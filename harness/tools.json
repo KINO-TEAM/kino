@@ -1,0 +1,35 @@
+{
+  "policy": "No production credentials; no MCP server enabled by default",
+  "tools": [
+    {
+      "name": "uv",
+      "versionSource": "harness/toolchain.json",
+      "purpose": "Python environment and lockfile"
+    },
+    {
+      "name": "pnpm",
+      "versionSource": "package.json#packageManager",
+      "purpose": "JS tooling and future workspace"
+    },
+    {
+      "name": "git",
+      "purpose": "local version control"
+    },
+    {
+      "name": "github",
+      "purpose": "repository and PR management",
+      "credentials": "personal OAuth or gh login, never committed",
+      "writes": "only explicitly scoped user-authorized operations"
+    }
+  ],
+  "mcpServers": [],
+  "futureMcpApprovalFields": [
+    "owner",
+    "purpose",
+    "pinnedVersion",
+    "scopes",
+    "networkAccess",
+    "secretEnvironmentNames",
+    "verificationCommand"
+  ]
+}

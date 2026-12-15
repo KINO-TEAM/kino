@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+KINO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec python3 "$KINO_ROOT/scripts/dev.py" "$@"

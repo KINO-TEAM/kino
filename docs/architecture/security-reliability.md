@@ -1,0 +1,15 @@
+# Security and reliability
+
+인증 → 매장 소속/업무 권한 → 승인/현재 상태 검사 → 제한 DB 역할/RLS 순서로 방어한다. 요청 store_id와 AI의 주장을 신뢰하지 않는다. Runtime은 운영 DB 자격 증명을 갖지 않는다.
+
+직접 SQLAlchemy 연결에서 JWT가 자동으로 RLS 문맥이 된다고 가정하지 않는다. 검증된 사용자/매장 문맥을 트랜잭션 범위로 설정하고 기본 거부한다. 연결 풀 재사용 시 문맥 누출을 테스트한다. 실행 역할은 소유자·superuser·BYPASSRLS가 아니어야 한다. migration 역할은 분리한다. 적용 가능한 FORCE RLS와 복합 참조 제약을 검토한다.
+
+승인은 행위자·매장·업무·대상·입력 해시·만료와 연결한다. 실행 시 권한·상태를 재검사한다. 기억/외부 주문 메모는 비신뢰 데이터이지 실행 지시가 아니다. 임의 SQL/셸 Tool을 제품 AI에 노출하지 않는다.
+
+실패: 응답 유실은 멱등 키로 결과 확인, 커밋 후 전달 실패는 Outbox 재개, 중복/역순은 소비자 키·버전 검사, 외부 결과 불명은 재조회/대사, 재시도 소진은 수동 처리. AI 자원·연결 예산을 Core와 분리한다.
+
+인터넷/DB 장애 시 로컬 저장이 거래 확정을 의미하지 않는다. 오프라인 POS 동기화는 제외이며 기존 POS 복귀 절차를 현장 검증 전에 결정한다. 백업 복원 실험·RPO/RTO·보존 기간·로그 마스킹은 운영 전 필수다.
+
+현재 RLS·장애 복구는 설계이며 실행 검증되지 않았다.
+
+참고: [PostgreSQL RLS](https://www.postgresql.org/docs/current/ddl-rowsecurity.html), [MCP security](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices).

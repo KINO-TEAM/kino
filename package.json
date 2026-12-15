@@ -1,0 +1,17 @@
+{
+  "name": "kino-harness",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Tooling only; product apps are not scaffolded yet",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "format:check": "prettier --check .",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

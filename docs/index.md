@@ -1,0 +1,15 @@
+# Knowledge map
+
+| 작업                  | 먼저 읽을 정본                                      |
+| --------------------- | --------------------------------------------------- |
+| 제품 기능·범위 확인   | [제품 기획](product.md)                             |
+| 실행 환경·의존 방향   | [아키텍처](architecture/overview.md)                |
+| 모듈 책임·소유 데이터 | [도메인](architecture/domains.md)                   |
+| 주문·취소·상태 전이   | [런타임](architecture/runtime.md)                   |
+| 권한·장애·데이터 격리 | [보안과 복구](architecture/security-reliability.md) |
+| 결정 배경             | [기본 ADR](decisions/ADR-001-baseline.md)           |
+| 불확실한 정책         | [미결정 목록](decisions/open-questions.md)          |
+| 설치·PR·검증          | [개발 가이드](development.md)                       |
+| 현재 검사 증거        | [검증 보고](verification.md)                        |
+
+제품 사실은 product, 현재 설계는 architecture, 선택 근거는 ADR, 실제 계약은 향후 contracts 패키지가 정본이다. OpenAPI/TS 생성물을 수동으로 중복 관리하지 않는다. 도메인 문서가 커지면 해당 코드 옆으로 옮기고 이 지도에서 링크한다.

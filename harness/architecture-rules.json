@@ -1,0 +1,33 @@
+{
+  "core_root": "packages/business-core/src/restaurant",
+  "agent_root": "apps/agent-runtime",
+  "modules": ["access", "catalog", "orders", "kitchen", "inventory", "operations", "integrations"],
+  "public_entry": "public",
+  "domain_forbidden": [
+    "fastapi",
+    "sqlalchemy",
+    "mcp",
+    "openai",
+    "anthropic",
+    "httpx",
+    "requests",
+    "psycopg",
+    "psycopg2",
+    "asyncpg",
+    "subprocess"
+  ],
+  "agent_forbidden": ["restaurant", "sqlalchemy", "psycopg", "psycopg2", "asyncpg", "sqlite3"],
+  "required_docs": [
+    "AGENTS.md",
+    "README.md",
+    "docs/index.md",
+    "docs/product.md",
+    "docs/architecture/overview.md",
+    "docs/architecture/domains.md",
+    "docs/architecture/runtime.md",
+    "docs/architecture/security-reliability.md",
+    "docs/decisions/ADR-001-baseline.md",
+    "docs/decisions/open-questions.md",
+    "docs/development.md"
+  ]
+}

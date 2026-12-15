@@ -1,0 +1,119 @@
+"""Real negative fixtures: these prove the harness detects common violations."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from harness.check import ROOT, architecture_errors, doc_errors, toolchain_errors
+
+RULES = json.loads((ROOT / "harness/architecture-rules.json").read_text())
+
+
+def write(root: Path, path: str, text: str) -> None:
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+
+
+def core(root: Path, path: str, text: str) -> None:
+    write(root, RULES["core_root"] + "/" + path, text)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from restaurant.inventory.repository import Stock",
+        "from ..inventory.repository import Stock",
+        "from restaurant import inventory",
+        "import restaurant.inventory.repository",
+    ],
+)
+def test_reject_cross_module_internal_import(tmp_path, source):
+    core(tmp_path, "orders/service.py", source)
+    errors, count = architecture_errors(tmp_path, RULES)
+    assert count == 1
+    assert any("public" in error for error in errors)
+
+
+def test_allow_public_boundary_in_path_with_spaces(tmp_path):
+    root = tmp_path / "my kino"
+    core(root, "orders/service.py", "from restaurant.inventory.public import ReserveStock")
+    assert architecture_errors(root, RULES) == ([], 1)
+
+
+def test_package_relative_import(tmp_path):
+    core(tmp_path, "orders/__init__.py", "from ..inventory.repository import Stock")
+    assert architecture_errors(tmp_path, RULES)[0]
+
+
+@pytest.mark.parametrize("dependency", ["sqlalchemy", "fastapi", "openai", "mcp"])
+def test_domain_rejects_infrastructure(tmp_path, dependency):
+    core(tmp_path, "orders/domain/model.py", f"import {dependency}")
+    assert any("domain forbidden" in e for e in architecture_errors(tmp_path, RULES)[0])
+
+
+def test_domain_cannot_use_other_domain_even_public(tmp_path):
+    core(tmp_path, "orders/domain/model.py", "from restaurant.inventory.public import Stock")
+    assert any("another module" in e for e in architecture_errors(tmp_path, RULES)[0])
+
+
+def test_cycle_is_rejected(tmp_path):
+    core(tmp_path, "orders/service.py", "from restaurant.inventory.public import Stock")
+    core(tmp_path, "inventory/service.py", "from restaurant.orders.public import Order")
+    assert any("cycle" in e for e in architecture_errors(tmp_path, RULES)[0])
+
+
+@pytest.mark.parametrize("dependency", ["sqlalchemy", "psycopg", "restaurant"])
+def test_agent_cannot_access_database_or_core(tmp_path, dependency):
+    write(tmp_path, RULES["agent_root"] + "/main.py", f"import {dependency}")
+    assert any("agent forbidden" in e for e in architecture_errors(tmp_path, RULES)[0])
+
+
+def test_workflow_can_coordinate_public_services(tmp_path):
+    core(tmp_path, "workflows/create.py", "from restaurant.orders.public import CreateOrder")
+    assert architecture_errors(tmp_path, RULES)[0] == []
+
+
+def test_module_cannot_depend_on_workflow(tmp_path):
+    core(tmp_path, "orders/service.py", "from restaurant.workflows import CreateOrder")
+    assert architecture_errors(tmp_path, RULES)[0]
+
+
+def test_shared_cannot_import_module(tmp_path):
+    core(tmp_path, "shared/id.py", "from restaurant.orders.public import Order")
+    assert architecture_errors(tmp_path, RULES)[0]
+
+
+def test_missing_and_broken_docs_are_rejected(tmp_path):
+    write(tmp_path, "README.md", "[missing](gone.md)")
+    errors = doc_errors(tmp_path, RULES)
+    assert any("missing required" in e for e in errors)
+    assert any("broken" in e for e in errors)
+
+
+def test_valid_links_and_examples(tmp_path):
+    write(
+        tmp_path, "README.md", "[doc](docs/a.md) [web](https://example.org)\n```\n[x](no.md)\n```"
+    )
+    write(tmp_path, "docs/a.md", "[back](../README.md)")
+    assert doc_errors(tmp_path, {"required_docs": ["README.md"]}) == []
+
+
+def test_nonportable_link_rejected(tmp_path):
+    write(tmp_path, "README.md", "[outside](/etc/hosts)")
+    assert doc_errors(tmp_path, {"required_docs": []})
+
+
+def test_toolchain_drift_rejected(tmp_path):
+    for name in ("harness/toolchain.json", "package.json", ".python-version", ".node-version"):
+        write(tmp_path, name, (ROOT / name).read_text())
+    write(tmp_path, "uv.lock", "fixture")
+    write(tmp_path, "pnpm-lock.yaml", "fixture")
+    assert toolchain_errors(tmp_path) == []
+    write(tmp_path, ".node-version", "22")
+    assert "Node version sources disagree" in toolchain_errors(tmp_path)
+
+
+def test_product_absence_is_explicit(tmp_path):
+    assert architecture_errors(tmp_path, RULES) == ([], 0)

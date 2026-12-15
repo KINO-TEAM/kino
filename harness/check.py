@@ -1,0 +1,158 @@
+"""Check explicit Python boundaries, canonical docs and toolchain consistency."""
+
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+SKIP = {".git", ".tools", ".venv", "node_modules", "__pycache__", ".pytest_cache", ".ruff_cache"}
+
+
+def files(root: Path, suffix: str):
+    for path in root.rglob(f"*{suffix}"):
+        if not SKIP.intersection(path.relative_to(root).parts):
+            yield path
+
+
+def imports(tree: ast.AST, module: str, is_package: bool = False) -> list[str]:
+    result = []
+    package = module.split(".") if is_package else module.split(".")[:-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            result.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                prefix = package[: len(package) - node.level + 1]
+                base = ".".join([*prefix, *([node.module] if node.module else [])])
+            else:
+                base = node.module or ""
+            result.append(base)
+            result.extend(f"{base}.{alias.name}" for alias in node.names)
+    return result
+
+
+def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
+    errors = []
+    graph = {name: set() for name in rules["modules"]}
+    core = root / rules["core_root"]
+    agent = root / rules["agent_root"]
+    checked = 0
+    for path in files(root, ".py"):
+        in_core = path.is_relative_to(core)
+        in_agent = path.is_relative_to(agent)
+        if not (in_core or in_agent):
+            continue
+        checked += 1
+        relative = path.relative_to(root)
+        if in_core:
+            parts = path.relative_to(core).with_suffix("").parts
+            owner = parts[0]
+            if len(parts) > 1 and owner not in {*graph, "shared", "workflows"}:
+                errors.append(f"{relative}: unknown core module {owner}")
+            module = ".".join(["restaurant", *parts])
+        else:
+            parts = ()
+            owner = "agent"
+            module = path.stem
+        try:
+            tree = ast.parse(path.read_text())
+        except SyntaxError as exc:
+            errors.append(f"{relative}: syntax error: {exc.msg}")
+            continue
+        targets = imports(tree, module.removesuffix(".__init__"), path.name == "__init__.py")
+        for target in targets:
+            name = target.split(".")[0]
+            if in_agent and name in rules["agent_forbidden"]:
+                errors.append(f"{relative}: agent forbidden import {target}")
+            if "domain" in parts and name in rules["domain_forbidden"]:
+                errors.append(f"{relative}: domain forbidden import {target}")
+            if in_core and name in {"agent_runtime", "apps"}:
+                errors.append(f"{relative}: core cannot depend on apps/runtime: {target}")
+            split = target.split(".")
+            if not in_core or len(split) < 2 or split[0] != "restaurant":
+                continue
+            other = split[1]
+            if owner in graph and other == "workflows":
+                errors.append(f"{relative}: module cannot depend on workflow coordinator")
+            if owner == "shared" and other in graph:
+                errors.append(f"{relative}: shared cannot depend on domain module {other}")
+            if other not in graph or other == owner:
+                continue
+            if owner in graph:
+                graph[owner].add(other)
+            if "domain" in parts:
+                errors.append(f"{relative}: domain cannot import another module: {target}")
+            elif len(split) < 3 or split[2] != rules["public_entry"]:
+                # 'from restaurant.orders.public import X' also adds its base, which is valid.
+                errors.append(f"{relative}: cross-module access must use public: {target}")
+    visited, active = set(), set()
+
+    def visit(name: str) -> None:
+        if name in active:
+            errors.append(f"module dependency cycle involving {name}")
+            return
+        if name in visited:
+            return
+        active.add(name)
+        for child in sorted(graph[name]):
+            visit(child)
+        active.remove(name)
+        visited.add(name)
+
+    for name in graph:
+        visit(name)
+    return sorted(set(errors)), checked
+
+
+def doc_errors(root: Path, rules: dict) -> list[str]:
+    errors = []
+    for name in rules["required_docs"]:
+        if not (root / name).is_file():
+            errors.append(f"missing required doc: {name}")
+    for path in files(root, ".md"):
+        source = re.sub(r"```.*?```", "", path.read_text(), flags=re.S)
+        for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", source):
+            link = link.strip().strip("<>")
+            parsed = urlsplit(link)
+            if parsed.scheme or not parsed.path:
+                continue
+            target = (path.parent / unquote(parsed.path)).resolve()
+            if not target.is_relative_to(root.resolve()) or not target.exists():
+                errors.append(f"{path.relative_to(root)}: broken/nonportable link: {link}")
+    return errors
+
+
+def toolchain_errors(root: Path) -> list[str]:
+    config = json.loads((root / "harness/toolchain.json").read_text())
+    package = json.loads((root / "package.json").read_text())
+    errors = []
+    if package["packageManager"] != f"pnpm@{config['pnpm']}":
+        errors.append("pnpm version sources disagree")
+    if (root / ".python-version").read_text().strip() != config["python"]:
+        errors.append("Python version sources disagree")
+    if (root / ".node-version").read_text().strip() != str(config["nodeMajor"]):
+        errors.append("Node version sources disagree")
+    for name in ("uv.lock", "pnpm-lock.yaml"):
+        if not (root / name).is_file():
+            errors.append(f"missing lockfile: {name}")
+    return errors
+
+
+def main() -> int:
+    rules = json.loads((ROOT / "harness/architecture-rules.json").read_text())
+    errors, count = architecture_errors(ROOT, rules)
+    errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT)
+    for error in errors:
+        print(f"ERROR: {error}")
+    print(f"Product Python files checked: {count}")
+    if count == 0:
+        print("NOT IMPLEMENTED: product, DB isolation, runtime recovery, frontend boundaries")
+    print(f"Harness static checks: {'FAIL' if errors else 'PASS'}")
+    return bool(errors)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

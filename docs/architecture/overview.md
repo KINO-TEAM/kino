@@ -1,0 +1,36 @@
+# Architecture baseline
+
+상태: 하네스 구축을 위한 작업 기준. 기술·업무 후보의 승인을 뜻하지 않는다.
+Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향으로 사용한다.
+
+```mermaid
+flowchart LR
+  Staff[사장님·직원] --> Web[POS GUI · KDS]
+  Staff --> Agent[AI Runtime]
+  Agent --> LLM[외부 LLM]
+  Agent -->|제한된 MCP| API[Core API: REST · MCP]
+  Web --> API
+  API --> Core[Business Core]
+  Worker[Core Worker] --> Core
+  Core --> DB[(PostgreSQL)]
+  Worker --> DB
+  Mock[Mock Adapter] --> API
+```
+
+Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. Runtime은 별도 실행 자원·권한을 갖고 DB에 직접 연결하지 않는다. 기존 POS·실배달 플랫폼·결제는 현재 연결되어 있지 않다.
+
+## Dependency direction
+
+진입점 → 업무 흐름 → 모듈 공개 Application Service → Domain/Port. DB·외부 Adapter가 Port를 구현한다. 업무 흐름 계층만 승인된 교차 모듈 트랜잭션을 조정한다.
+
+향후 Python core 경로는 `packages/business-core/src/restaurant/`다. 모듈의 진입점은 `public.py`, 공통 식별자 등은 `shared`, 조정은 `workflows`로 제한한다. 모듈 내부 접근·순환 의존을 금지한다. Domain은 프레임워크·ORM·LLM SDK를 import하지 않는다.
+
+기계 규칙의 정본: [architecture-rules.json](../../harness/architecture-rules.json). Python 정적 import를 검사한다. 동적 import·SQL·네트워크·런타임 권한까지 증명하지 않는다.
+
+## Contracts
+
+Python 계약 모델을 전용 패키지에 두고 JSON Schema/OpenAPI/TS를 생성하는 안을 우선 검증한다. 계약을 먼저 리뷰하고 REST/MCP가 같은 업무 서비스를 호출한다. store_id는 권한 증명이 아니다. 멱등 키·오류·승인 조건·동기/비동기 결과를 계약에 포함한다.
+
+## Future layout; do not create empty folders
+
+`apps/{web,core-api,core-worker,agent-runtime}`, `packages/{contracts,business-core,api-client}`, `migrations`는 제품 구현 시 필요한 것만 만든다.
