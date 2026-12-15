@@ -4,4 +4,8 @@
 
 - [계약 변경](contract-change/SKILL.md)
 - [DB 변경](database-change/SKILL.md)
+- [결정 기록](decision-record/SKILL.md)
+- [화면 변경](frontend-change/SKILL.md)
+- [MCP Tool 변경](mcp-tool-change/SKILL.md)
+- [새 모듈](new-module/SKILL.md)
 - [변경 검증](verify-change/SKILL.md)
