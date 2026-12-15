@@ -21,4 +21,6 @@ main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다.
 
 [harness/tools.json](../harness/tools.json)이 허용 도구 기록이다. 기본 활성 MCP 서버 없음. 새 서버는 목적·버전·권한·네트워크·환경변수 이름·검증 명령을 리뷰한다. 비밀값은 개인 환경에만 둔다. 공유 Skills는 [목록](../harness/skills/README.md)에서 필요한 것만 읽는다.
 
+개인 opt-in으로 승인된 개발용 MCP는 GitHub(읽기 전용 기본), Context7(문서 조회), Playwright(로컬 화면 검증)이다. Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
+
 프로젝트 테스트 Python은 uv가 .tools/python에 설치한 .python-version의 정확한 버전이다. 런처용 Python(3.10 이상)과 분리하여 Anaconda/시스템 확장 모듈 충돌을 피한다. bootstrap은 전역 Python 실행 링크를 만들지 않는다.

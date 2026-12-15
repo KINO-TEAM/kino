@@ -1,5 +1,5 @@
 {
-  "policy": "No production credentials; no MCP server enabled by default",
+  "policy": "No production credentials; no MCP server enabled by default. Listed servers are reviewed for personal opt-in only.",
   "tools": [
     {
       "name": "uv",
@@ -22,7 +22,56 @@
       "writes": "only explicitly scoped user-authorized operations"
     }
   ],
-  "mcpServers": [],
+  "mcpServers": [
+    {
+      "name": "github",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Issue/PR/CI context for the two-person team; complements gh CLI",
+      "source": "https://github.com/github/github-mcp-server",
+      "pinnedVersion": "remote https://api.githubcopilot.com/mcp (local binary v2.3.0 if self-hosted)",
+      "scopes": "toolsets=repos,issues,pull_requests,actions; X-MCP-Readonly: true by default; repo KINO-TEAM/kino only",
+      "networkAccess": "api.githubcopilot.com, api.github.com",
+      "secretEnvironmentNames": ["GITHUB_PAT (only if not using OAuth)"],
+      "verificationCommand": "Ask the agent to list open PRs in KINO-TEAM/kino; confirm no write tools are listed"
+    },
+    {
+      "name": "context7",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Current docs for FastAPI, SQLAlchemy/Alembic, Pydantic, React, MCP SDK while the stack is new",
+      "source": "https://github.com/upstash/context7",
+      "pinnedVersion": "@upstash/context7-mcp@4.9.9",
+      "scopes": "read-only documentation lookup (resolve-library-id, query-docs)",
+      "networkAccess": "context7.com",
+      "secretEnvironmentNames": ["CONTEXT7_API_KEY (optional)"],
+      "verificationCommand": "Ask for FastAPI dependency-injection docs; confirm a context7 tool call"
+    },
+    {
+      "name": "playwright",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Drive local POS GUI/KDS screens for frontend-change verification",
+      "source": "https://github.com/microsoft/playwright-mcp",
+      "pinnedVersion": "@playwright/mcp@0.0.87",
+      "scopes": "local dev hosts only (localhost); no real store accounts or payment pages",
+      "networkAccess": "localhost only",
+      "secretEnvironmentNames": [],
+      "verificationCommand": "Open the local web app and take a snapshot"
+    },
+    {
+      "name": "supabase",
+      "status": "pending-D06",
+      "owner": "5bottle",
+      "purpose": "Schema/log/advisor inspection of a Supabase dev project once D06 adopts Supabase",
+      "source": "https://github.com/supabase/mcp",
+      "pinnedVersion": "remote https://mcp.supabase.com/mcp",
+      "scopes": "project_ref=<dev project>&read_only=true&features=database,docs,debugging; never a production project",
+      "networkAccess": "mcp.supabase.com, *.supabase.co",
+      "secretEnvironmentNames": ["SUPABASE_ACCESS_TOKEN (only if not using OAuth)"],
+      "verificationCommand": "list_tables on the dev project; confirm apply_migration/execute_sql writes are refused"
+    }
+  ],
   "futureMcpApprovalFields": [
     "owner",
     "purpose",
@@ -31,5 +80,37 @@
     "networkAccess",
     "secretEnvironmentNames",
     "verificationCommand"
+  ],
+  "externalSkills": [
+    {
+      "name": "mcp-builder",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/mcp-builder",
+      "license": "Apache-2.0",
+      "use": "Core API MCP endpoint and tool design (Python/FastMCP); kino-mcp-tool-change rules win"
+    },
+    {
+      "name": "webapp-testing",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/webapp-testing",
+      "license": "Apache-2.0",
+      "use": "Playwright scripts for POS/KDS verification"
+    },
+    {
+      "name": "frontend-design",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design",
+      "license": "Apache-2.0",
+      "use": "POS GUI/KDS visual direction; kino-frontend-change rules win"
+    },
+    {
+      "name": "supabase-postgres-best-practices",
+      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices",
+      "license": "MIT",
+      "use": "PostgreSQL schema, index, migration, tenant isolation review; applies even without Supabase"
+    },
+    {
+      "name": "supabase",
+      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase",
+      "license": "MIT",
+      "use": "Only after D06 adopts Supabase"
+    }
   ]
 }
