@@ -14,8 +14,11 @@
 
 Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independent tests now use isolated uv-managed Python 3.12.16 under .tools/python. Global Python and shell configuration were not modified. pnpm 10.34.10 runs through installed Node 24 instead of the incompatible bundled launcher. Dependencies and tool versions are committed via lockfiles/configuration.
 
+## Remote verification
+
+GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
+
 ## Pending
 
-GitHub Actions: workflow prepared; remote result pending initial push.
 Product API/GUI, PostgreSQL/RLS, migration, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team-member CODEOWNERS and branch protection: not configured; real reviewer identity and team policy remain open.
