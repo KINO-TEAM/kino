@@ -1,6 +1,7 @@
 {
   "core_root": "packages/business-core/src/restaurant",
   "agent_root": "apps/agent-runtime",
+  "entry_roots": ["apps/core-api", "apps/core-worker"],
   "modules": ["access", "catalog", "orders", "kitchen", "inventory", "operations", "integrations"],
   "public_entry": "public",
   "domain_forbidden": [

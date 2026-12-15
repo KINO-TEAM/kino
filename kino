@@ -1,4 +1,11 @@
 #!/bin/sh
 set -eu
 KINO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec python3 "$KINO_ROOT/scripts/dev.py" "$@"
+# Launcher only: project tests run on uv-managed Python from .python-version.
+for candidate in "${KINO_PYTHON:-}" python3.12 python3; do
+  if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1; then
+    exec "$candidate" "$KINO_ROOT/scripts/dev.py" "$@"
+  fi
+done
+echo "ERROR: Python 3.10+ not found. Install it or set KINO_PYTHON." >&2
+exit 1

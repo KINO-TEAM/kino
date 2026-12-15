@@ -14,6 +14,12 @@
 
 Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independent tests now use isolated uv-managed Python 3.12.16 under .tools/python. Global Python and shell configuration were not modified. pnpm 10.34.10 runs through installed Node 24 instead of the incompatible bundled launcher. Dependencies and tool versions are committed via lockfiles/configuration.
 
+## Harness hardening (2026-12-15, cloud Linux x86_64)
+
+- Launcher accepts Python 3.10+ (`KINO_PYTHON` → `python3.12` → `python3`); project tests still use uv-managed 3.12.16.
+- New negative fixtures: entry points importing module internals, domain importing its own outer layers, old launcher Python.
+- `./kino check` with Node 24.24.0: 37 pytest cases and all static checks passed; bootstrap also ran with a Python 3.13 launcher.
+
 ## Remote verification
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
