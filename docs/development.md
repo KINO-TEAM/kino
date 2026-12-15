@@ -2,7 +2,7 @@
 
 ## Environment
 
-Python 3.12, Node 24와 npm, Git을 먼저 설치한다. `./kino bootstrap`은 로컬 도구·의존성을 설치한다. `./kino doctor`는 버전·lockfile·Git 상태를 진단한다. `./kino check`는 동결 설치 확인, Ruff, 하네스 pytest, 문서/의존 검사, Prettier를 실행한다. `./kino format`은 포맷만 수정한다.
+실행용 Python 3.10 이상, Node 24와 npm, Git을 먼저 설치한다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. `./kino bootstrap`은 로컬 도구·의존성을 설치한다. `./kino doctor`는 버전·lockfile·Git 상태를 진단한다. `./kino check`는 동결 설치 확인, Ruff, 하네스 pytest, 문서/의존 검사, Prettier를 실행한다. `./kino format`은 포맷만 수정한다.
 
 버전 정본: Python은 .python-version, Node는 .node-version, uv/pnpm은 harness/toolchain.json 및 package.json 일치 검사. 잠금 파일 uv.lock/pnpm-lock.yaml은 커밋한다. 버전 업데이트는 설정·잠금·CI 검증을 같은 PR에서 변경한다.
 
@@ -21,4 +21,4 @@ main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다.
 
 [harness/tools.json](../harness/tools.json)이 허용 도구 기록이다. 기본 활성 MCP 서버 없음. 새 서버는 목적·버전·권한·네트워크·환경변수 이름·검증 명령을 리뷰한다. 비밀값은 개인 환경에만 둔다. 공유 Skills는 [목록](../harness/skills/README.md)에서 필요한 것만 읽는다.
 
-프로젝트 테스트 Python은 uv가 .tools/python에 설치한 .python-version의 정확한 버전이다. 런처용 Python 3.12와 분리하여 Anaconda/시스템 확장 모듈 충돌을 피한다. bootstrap은 전역 Python 실행 링크를 만들지 않는다.
+프로젝트 테스트 Python은 uv가 .tools/python에 설치한 .python-version의 정확한 버전이다. 런처용 Python(3.10 이상)과 분리하여 Anaconda/시스템 확장 모듈 충돌을 피한다. bootstrap은 전역 Python 실행 링크를 만들지 않는다.

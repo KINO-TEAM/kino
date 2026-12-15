@@ -6,7 +6,7 @@
 
 ## 시작하기
 
-Python 3.12와 Node.js 24 (npm 포함), Git이 필요합니다. macOS/Linux 기준:
+Python 3.10 이상(실행용, `python3.12`를 먼저 찾고 `KINO_PYTHON`으로 지정 가능)과 Node.js 24 (npm 포함), Git이 필요합니다. 프로젝트 테스트용 Python 3.12는 bootstrap이 따로 설치합니다. macOS/Linux 기준:
 
 ```sh
 git clone https://github.com/KINO-TEAM/kino.git

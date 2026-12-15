@@ -117,3 +117,68 @@ def test_toolchain_drift_rejected(tmp_path):
 
 def test_product_absence_is_explicit(tmp_path):
     assert architecture_errors(tmp_path, RULES) == ([], 0)
+
+
+@pytest.mark.parametrize("entry", RULES["entry_roots"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from restaurant.orders.repository import OrderRepository",
+        "from restaurant import orders",
+        "import restaurant.orders.domain.model",
+    ],
+)
+def test_entry_point_rejects_module_internals(tmp_path, entry, source):
+    write(tmp_path, f"{entry}/routes.py", source)
+    errors, count = architecture_errors(tmp_path, RULES)
+    assert count == 1
+    assert any("entry point must use module public" in e for e in errors)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from restaurant.orders.public import CreateOrder",
+        "from restaurant.workflows.create import PlaceOrder",
+        "from restaurant.shared.ids import StoreId",
+    ],
+)
+def test_entry_point_allows_public_services(tmp_path, source):
+    write(tmp_path, "apps/core-api/routes.py", source)
+    assert architecture_errors(tmp_path, RULES) == ([], 1)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from restaurant.orders.repository import OrderRepository",
+        "from ..repository import OrderRepository",
+        "from .. import service",
+    ],
+)
+def test_domain_rejects_own_outer_layers(tmp_path, source):
+    core(tmp_path, "orders/domain/model.py", source)
+    assert any("outer layers" in e for e in architecture_errors(tmp_path, RULES)[0])
+
+
+def test_domain_allows_own_domain_and_shared(tmp_path):
+    core(
+        tmp_path,
+        "orders/domain/model.py",
+        "from restaurant.orders.domain.money import Money\n"
+        "from .status import Status\n"
+        "from restaurant.shared.ids import StoreId",
+    )
+    assert architecture_errors(tmp_path, RULES)[0] == []
+
+
+def test_launcher_accepts_newer_python_and_rejects_old(monkeypatch):
+    from scripts import dev
+
+    monkeypatch.setattr(dev.shutil, "which", lambda tool: f"/usr/bin/{tool}")
+    monkeypatch.setattr(dev.subprocess, "check_output", lambda *a, **k: "v24.0.0")
+    monkeypatch.setattr(dev.sys, "version_info", (3, 13, 1))
+    dev.require_runtime()
+    monkeypatch.setattr(dev.sys, "version_info", (3, 9, 6))
+    with pytest.raises(RuntimeError, match="KINO_PYTHON"):
+        dev.require_runtime()

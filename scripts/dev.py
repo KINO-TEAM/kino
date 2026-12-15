@@ -14,6 +14,8 @@ TOOLS = ROOT / ".tools"
 os.environ["UV_PYTHON_INSTALL_DIR"] = str(TOOLS / "python")
 os.environ["UV_PYTHON_PREFERENCE"] = "only-managed"
 CONFIG = json.loads((ROOT / "harness/toolchain.json").read_text())
+# The launcher only drives tools; tests use uv-managed Python from .python-version.
+LAUNCHER_MIN_PYTHON = (3, 10)
 
 
 def run(args: list[str]) -> None:
@@ -22,9 +24,12 @@ def run(args: list[str]) -> None:
 
 
 def require_runtime() -> None:
-    expected = tuple(map(int, CONFIG["python"].split(".")))
-    if sys.version_info[:2] != expected[:2]:
-        raise RuntimeError(f"Python {CONFIG['python']} required; found {sys.version.split()[0]}")
+    if sys.version_info < LAUNCHER_MIN_PYTHON:
+        minimum = ".".join(map(str, LAUNCHER_MIN_PYTHON))
+        raise RuntimeError(
+            f"Launcher needs Python {minimum}+; found {sys.version.split()[0]}. "
+            "Set KINO_PYTHON to a newer interpreter."
+        )
     for tool in ("node", "npm", "git"):
         if not shutil.which(tool):
             raise RuntimeError(f"Missing prerequisite: {tool}")
@@ -105,7 +110,8 @@ def main() -> None:
     ensure_tools()
     if args.command == "doctor":
         print(f"Repository: {ROOT}")
-        print(f"Python: {sys.version.split()[0]}")
+        print(f"Launcher Python: {sys.version.split()[0]}")
+        print(f"Project Python (uv-managed): {CONFIG['python']}")
         run(["node", "--version"])
         run([*uv(), "--version"])
         run([*pnpm(), "--version"])

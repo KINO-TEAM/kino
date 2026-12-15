@@ -23,7 +23,7 @@ Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. 
 
 진입점 → 업무 흐름 → 모듈 공개 Application Service → Domain/Port. DB·외부 Adapter가 Port를 구현한다. 업무 흐름 계층만 승인된 교차 모듈 트랜잭션을 조정한다.
 
-향후 Python core 경로는 `packages/business-core/src/restaurant/`다. 모듈의 진입점은 `public.py`, 공통 식별자 등은 `shared`, 조정은 `workflows`로 제한한다. 모듈 내부 접근·순환 의존을 금지한다. Domain은 프레임워크·ORM·LLM SDK를 import하지 않는다.
+향후 Python core 경로는 `packages/business-core/src/restaurant/`다. 모듈의 진입점은 `public.py`, 공통 식별자 등은 `shared`, 조정은 `workflows`로 제한한다. 모듈 내부 접근·순환 의존을 금지한다. Domain은 프레임워크·ORM·LLM SDK와 자기 모듈의 바깥 계층(service·repository 등)을 import하지 않는다. 진입점(`apps/core-api`, `apps/core-worker`)은 모듈의 `public`, `workflows`, `shared`만 사용해 REST와 MCP가 같은 Application Service를 호출하게 한다.
 
 기계 규칙의 정본: [architecture-rules.json](../../harness/architecture-rules.json). Python 정적 import를 검사한다. 동적 import·SQL·네트워크·런타임 권한까지 증명하지 않는다.
 

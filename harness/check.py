@@ -39,11 +39,13 @@ def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
     graph = {name: set() for name in rules["modules"]}
     core = root / rules["core_root"]
     agent = root / rules["agent_root"]
+    entries = [root / entry for entry in rules.get("entry_roots", [])]
     checked = 0
     for path in files(root, ".py"):
         in_core = path.is_relative_to(core)
         in_agent = path.is_relative_to(agent)
-        if not (in_core or in_agent):
+        in_entry = any(path.is_relative_to(entry) for entry in entries)
+        if not (in_core or in_agent or in_entry):
             continue
         checked += 1
         relative = path.relative_to(root)
@@ -55,7 +57,7 @@ def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
             module = ".".join(["restaurant", *parts])
         else:
             parts = ()
-            owner = "agent"
+            owner = "agent" if in_agent else "entry"
             module = path.stem
         try:
             tree = ast.parse(path.read_text())
@@ -72,9 +74,17 @@ def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
             if in_core and name in {"agent_runtime", "apps"}:
                 errors.append(f"{relative}: core cannot depend on apps/runtime: {target}")
             split = target.split(".")
+            if in_entry and len(split) >= 2 and split[0] == "restaurant" and split[1] in graph:
+                # REST and MCP entry points share module Application Services via public.
+                if len(split) < 3 or split[2] != rules["public_entry"]:
+                    errors.append(f"{relative}: entry point must use module public: {target}")
             if not in_core or len(split) < 2 or split[0] != "restaurant":
                 continue
             other = split[1]
+            if "domain" in parts and other == owner and len(split) >= 3 and split[2] != "domain":
+                errors.append(
+                    f"{relative}: domain cannot import its module's outer layers: {target}"
+                )
             if owner in graph and other == "workflows":
                 errors.append(f"{relative}: module cannot depend on workflow coordinator")
             if owner == "shared" and other in graph:
