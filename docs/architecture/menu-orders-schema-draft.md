@@ -35,6 +35,8 @@ erDiagram
     OPTION_GROUPS ||--o{ MENU_ITEM_OPTION_GROUPS : ""
     ORDERS ||--|{ ORDER_ITEMS : "order_id"
     ORDER_ITEMS ||--o{ ORDER_ITEM_OPTIONS : "order_item_id"
+    ORDERS ||--o{ ORDER_ADJUSTMENTS : "order_id"
+    ORDERS ||--o| ORDER_CONTACTS : "order_id"
     MENU_ITEMS ||..o{ ORDER_ITEMS : "스냅샷 기록만, 외래 키 없음"
 ```
 
@@ -127,62 +129,119 @@ erDiagram
 
 ### orders
 
-| 칸                | 타입        | 제약                                                                                   |
-| ----------------- | ----------- | -------------------------------------------------------------------------------------- |
-| `id`              | uuid        | PK                                                                                     |
-| `store_id`        | uuid        | NOT NULL, FK 매장                                                                      |
-| `status`          | text        | NOT NULL, `IN ('accepted')`. ⚠️ 나머지 상태는 [D02](../decisions/open-questions.md) 뒤 |
-| `channel`         | text        | NOT NULL, `IN ('pos')`. 전화·배달 플랫폼 값은 그 기능 때                               |
-| `total_amount`    | bigint      | NOT NULL, ≥ 0. 항목 `line_total_amount` 합(앱이 계산해 저장)                           |
-| `memo`            | text        | NULL, ≤ 200자. 비신뢰 데이터                                                           |
-| `ordered_at`      | timestamptz | NOT NULL, 서버 시각                                                                    |
-| `business_date`   | date        | NOT NULL. 저장 때 서버가 계산하고 이후 바꾸지 않음                                     |
-| `created_by_type` | text        | NOT NULL, `IN ('user', 'ai', 'system')`                                                |
-| `created_by_id`   | uuid        | NOT NULL                                                                               |
-| `version`         | integer     | NOT NULL DEFAULT 1                                                                     |
-| `created_at`      | timestamptz | NOT NULL                                                                               |
-| `updated_at`      | timestamptz | NOT NULL                                                                               |
+| 칸                   | 타입        | 제약                                                                                        |
+| -------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `id`                 | uuid        | PK                                                                                          |
+| `store_id`           | uuid        | NOT NULL, FK 매장                                                                           |
+| `status`             | text        | NOT NULL, `IN ('accepted')`. ⚠️ 나머지 상태는 [D02](../decisions/open-questions.md) 뒤      |
+| `channel`            | text        | NOT NULL, `IN ('pos', 'baemin', 'coupang_eats', 'yogiyo', 'ddangyo')`. 계약 3-1절           |
+| `order_no`           | integer     | NOT NULL, ≥ 1. 영업일별 주문 번호(콜신저 "순서"). 6절                                       |
+| `fulfillment_type`   | text        | NOT NULL, `IN ('delivery', 'takeout', 'dine_in')`(배달·포장·홀). 6절                        |
+| `table_label`        | text        | NULL, ≤ 20자. 홀 주문의 테이블(예: "홀 2")                                                  |
+| `items_total_amount` | bigint      | NOT NULL, ≥ 0. 항목 `line_total_amount` 합                                                  |
+| `total_amount`       | bigint      | NOT NULL, ≥ 0. `items_total_amount` + 조정 합계(`order_adjustments`, 6절). 앱이 계산해 저장 |
+| `payment_method`     | text        | NULL. ⚠️ 후보 `IN ('platform_prepaid', 'card', 'cash', 'transfer', 'other')`. 6절           |
+| `payment_status`     | text        | NOT NULL, `IN ('paid', 'unpaid')`(받음·미수). 6절                                           |
+| `paid_at`            | timestamptz | NULL. 수금을 기록한 서버 시각                                                               |
+| `store_request`      | text        | NULL. 손님의 가게 요청사항(비신뢰 데이터). ⚠️ 길이 6절                                      |
+| `rider_request`      | text        | NULL. 손님의 배달 요청사항(비신뢰 데이터)                                                   |
+| `utensils_needed`    | boolean     | NULL(모름). 수저·포크 필요 여부                                                             |
+| `memo`               | text        | NULL, ≤ 200자. 매장 직원이 남기는 메모. 비신뢰 데이터                                       |
+| `ordered_at`         | timestamptz | NOT NULL, 서버 시각                                                                         |
+| `business_date`      | date        | NOT NULL. 저장 때 서버가 계산하고 이후 바꾸지 않음                                          |
+| `created_by_type`    | text        | NOT NULL, `IN ('user', 'ai', 'system')`                                                     |
+| `created_by_id`      | uuid        | NOT NULL                                                                                    |
+| `version`            | integer     | NOT NULL DEFAULT 1                                                                          |
+| `created_at`         | timestamptz | NOT NULL                                                                                    |
+| `updated_at`         | timestamptz | NOT NULL                                                                                    |
 
 - `UNIQUE (store_id, id)`.
 - 인덱스 `(store_id, business_date, ordered_at DESC, id DESC)`: "오늘(영업일) 주문" 목록과 커서 페이지(`ordered_at`, `id`)를 한 인덱스로 처리한다. 상태 필터는 지금 값이 하나라 따로 인덱스를 두지 않는다.
-- ⚠️ 영업일별 주문 번호(예: 17번)는 계약 다음 버전. 생기면 `UNIQUE (store_id, business_date, order_no)`.
+- `UNIQUE (store_id, business_date, order_no)`. 부분 인덱스 `(store_id, business_date) WHERE payment_status = 'unpaid'`(미수 필터).
 
 ### order_items (주문 당시 스냅샷)
 
-| 칸                  | 타입    | 제약                                                     |
-| ------------------- | ------- | -------------------------------------------------------- |
-| `id`                | uuid    | PK                                                       |
-| `store_id`          | uuid    | NOT NULL                                                 |
-| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)` |
-| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                 |
-| `menu_item_id`      | uuid    | NOT NULL. 기록용, 외래 키 없음                           |
-| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                            |
-| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)            |
-| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액   |
-| `quantity`          | integer | NOT NULL, 1~99                                           |
-| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)        |
+| 칸                  | 타입    | 제약                                                                                                |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `id`                | uuid    | PK                                                                                                  |
+| `store_id`          | uuid    | NOT NULL                                                                                            |
+| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)`                                            |
+| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                                                            |
+| `menu_item_id`      | uuid    | NULL. 기록용, 외래 키 없음. `pos` 주문은 앱이 항상 채움, 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL |
+| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                                                                       |
+| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)                                                       |
+| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액                                              |
+| `quantity`          | integer | NOT NULL, 1~99                                                                                      |
+| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)                                                   |
 
 - `UNIQUE (store_id, id)`, `UNIQUE (order_id, line_no)`. 같은 메뉴가 여러 줄이어도 줄마다 행 하나(계약 결정).
+- 배달 플랫폼 주문은 받은 이름·가격을 그대로 저장하고 우리 메뉴 연결은 선택이다([계약 3-1절](../contracts/menu-orders-v1-draft.md), 2026-12-16 결정). 나중에 재고·통계용으로 연결을 채울 때 쓰도록 인덱스 `(store_id, menu_item_id)`를 둔다.
 - `base_price_amount`는 계약 응답에는 없지만 옵션 금액과 메뉴 가격을 나눠 볼 수 있게 남긴다(영수증·정산 확인용).
 
 ### order_item_options (고른 옵션 스냅샷)
 
-| 칸                   | 타입    | 제약                                                               |
-| -------------------- | ------- | ------------------------------------------------------------------ |
-| `id`                 | uuid    | PK                                                                 |
-| `store_id`           | uuid    | NOT NULL                                                           |
-| `order_item_id`      | uuid    | NOT NULL. `(store_id, order_item_id) → order_items (store_id, id)` |
-| `position`           | integer | NOT NULL, ≥ 1. 옵션 그룹 순서·그룹 안 순서로 정렬한 순번           |
-| `option_group_id`    | uuid    | NOT NULL. 기록용                                                   |
-| `option_group_name`  | text    | NOT NULL                                                           |
-| `price_rule`         | text    | NOT NULL, `IN ('sum', 'max')`. 주문 시점 그룹 규칙                 |
-| `option_id`          | uuid    | NOT NULL. 기록용                                                   |
-| `name`               | text    | NOT NULL                                                           |
-| `price_delta_amount` | bigint  | NOT NULL, ≥ 0                                                      |
-| `quantity`           | integer | NOT NULL, ≥ 1                                                      |
+| 칸                   | 타입    | 제약                                                                  |
+| -------------------- | ------- | --------------------------------------------------------------------- |
+| `id`                 | uuid    | PK                                                                    |
+| `store_id`           | uuid    | NOT NULL                                                              |
+| `order_item_id`      | uuid    | NOT NULL. `(store_id, order_item_id) → order_items (store_id, id)`    |
+| `position`           | integer | NOT NULL, ≥ 1. 옵션 그룹 순서·그룹 안 순서로 정렬한 순번              |
+| `option_group_id`    | uuid    | NULL. 기록용. 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL              |
+| `option_group_name`  | text    | NOT NULL                                                              |
+| `price_rule`         | text    | NOT NULL, `IN ('sum', 'max')`. 주문 시점 그룹 규칙(외부 주문은 `sum`) |
+| `option_id`          | uuid    | NULL. 기록용. 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL              |
+| `name`               | text    | NOT NULL                                                              |
+| `price_delta_amount` | bigint  | NOT NULL, ≥ 0                                                         |
+| `quantity`           | integer | NOT NULL, ≥ 1                                                         |
 
-- `UNIQUE (order_item_id, position)`, `UNIQUE (order_item_id, option_id)`(같은 옵션은 수량으로, 계약 규칙).
+- `UNIQUE (order_item_id, position)`, `UNIQUE (order_item_id, option_id)`(같은 옵션은 수량으로, 계약 규칙. NULL끼리는 겹쳐도 되므로 연결 안 된 외부 옵션은 막지 않는다).
 - 금액 계산(`sum`/`max`)은 Domain이 하고 결과는 `order_items.unit_price_amount`에 저장한다. 이 표는 무엇을 골랐는지 다시 보여 주는 근거다.
+
+## 6. 콜신저 주문목록과 비교해 더한 칸 (2026-12-16)
+
+참고 매장이 지금 쓰는 콜신저 주문목록 화면(칸 구조만 봄, 손님 정보는 옮기지 않음)과 비교해, 매장이 매일 보는 칸 중 빠진 것을 더했다. 메뉴·옵션(콜신저는 "메뉴, ㄴ옵션" 글자 한 줄)·시각·합계·플랫폼 구분은 이미 맞았다. 계약 API 형식은 구현 PR에서 이 칸들에 맞춰 고친다.
+
+| 콜신저 칸                  | 우리 설계                                                                                              | 남은 결정                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 순서                       | `orders.order_no`: 영업일별 1부터. 주문 저장 트랜잭션에서 매장·영업일 단위로 잠그고 다음 번호를 붙인다 | 번호 형식(배달·홀 따로 셀지)                                                                                                     |
+| 배달/매장 필터, "홀 2"     | `fulfillment_type`, `table_label`                                                                      |                                                                                                                                  |
+| 상품명 안의 할인·배달팁    | `order_adjustments` 표(아래). 합계 = 항목 합 + 더하는 조정 − 할인                                      | ⚠️ 플랫폼 수수료·정산은 손님 합계가 아니라 여기 두지 않음                                                                        |
+| 결제방식/수금, 미수 필터   | `payment_method`, `payment_status`, `paid_at`. 기록만 하고 카드 결제 연동은 아님                       | ⚠️ 값 목록, 누가 수금을 표시하는지, 영수증과의 관계([D05](../decisions/open-questions.md)·[D11](../decisions/open-questions.md)) |
+| 메모(가게·라이더·수저포크) | `store_request`, `rider_request`, `utensils_needed`, 직원용 `memo`                                     | ⚠️ 요청사항 길이 상한(플랫폼 메모는 200자를 넘을 수 있어 500자 후보)                                                             |
+| 주문자명·전화번호·배송지   | `order_contacts` 표(아래)로 분리                                                                       | ⚠️ 보존 기간·가리기·접근 권한([D09](../decisions/open-questions.md))                                                             |
+| 담당자                     | 이번에 두지 않음                                                                                       | 배달 기사·직원 배정은 배달 관리 기능 때                                                                                          |
+| 대기중·미회수 필터         | 주문 상태는 늘리지 않음                                                                                | 상태·전이는 [D02](../decisions/open-questions.md)                                                                                |
+
+### order_adjustments (할인·배달팁 등)
+
+| 칸         | 타입    | 제약                                                                      |
+| ---------- | ------- | ------------------------------------------------------------------------- |
+| `id`       | uuid    | PK                                                                        |
+| `store_id` | uuid    | NOT NULL                                                                  |
+| `order_id` | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)`                  |
+| `position` | integer | NOT NULL, ≥ 1                                                             |
+| `kind`     | text    | NOT NULL, `IN ('discount', 'delivery_fee', 'packaging_fee', 'other_fee')` |
+| `name`     | text    | NOT NULL, 1~40자. 예: "포장할인", "배달팁"                                |
+| `amount`   | bigint  | NOT NULL, ≥ 0. 부호는 `kind`가 정한다(`discount`는 빼고 나머지는 더함)    |
+
+- `UNIQUE (store_id, id)`, `UNIQUE (order_id, position)`. 금액은 ADR-005대로 0 이상 정수로 두고 빼기·더하기는 종류로 나눈다.
+- 할인 계산은 TDD 필수 영역이다. 합계가 0 미만이 되는 할인은 거부한다(`total_amount ≥ 0`).
+
+### order_contacts (손님 연락처·배송지, 개인정보)
+
+| 칸               | 타입        | 제약                                               |
+| ---------------- | ----------- | -------------------------------------------------- |
+| `order_id`       | uuid        | PK. `(store_id, order_id) → orders (store_id, id)` |
+| `store_id`       | uuid        | NOT NULL                                           |
+| `customer_name`  | text        | NULL                                               |
+| `phone`          | text        | NULL. 플랫폼 주문은 보통 안심번호                  |
+| `address`        | text        | NULL                                               |
+| `address_detail` | text        | NULL                                               |
+| `created_at`     | timestamptz | NOT NULL                                           |
+
+- 주문 표와 나눠 둔 이유: 개인정보만 따로 권한을 좁히고, 보존 기간이 지나면 이 표만 지우거나 가릴 수 있게 하려는 것이다.
+- 이 표의 값은 감사 기록 입력 해시 외에 로그·이벤트(`orders.order.placed`) payload·AI 문맥에 넣지 않는다. 화면 목록은 필요한 칸만 가려서 보여 준다.
+- ⚠️ 보존 기간, 암호화·가리기, 누가 볼 수 있는지는 [D09](../decisions/open-questions.md)에서 정한다. 그 전에는 개발 DB에 가짜 값만 넣는다. 손님 단골 관리(콜신저 "회원관리")는 이 표와 별개의 기능이다.
 
 ## 5. 시드와 검증 계획
 
