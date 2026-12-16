@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -48,17 +49,124 @@ def platform_problems(
     return errors, warnings
 
 
-def check_platform() -> list[str]:
+def kernel_release() -> str:
     try:
-        release = Path("/proc/sys/kernel/osrelease").read_text()
+        return Path("/proc/sys/kernel/osrelease").read_text()
     except OSError:
-        release = ""
+        return ""
+
+
+def check_platform() -> list[str]:
+    release = kernel_release()
     errors, warnings = platform_problems(sys.platform, dict(os.environ), release, str(ROOT))
     if errors:
         raise RuntimeError(" ".join(errors))
     for warning in warnings:
         print(f"WARNING: {warning}", file=sys.stderr)
     return warnings
+
+
+DOCKER_GUIDE = "docs/development.md#local-database-docker"
+COMPOSE = ["docker", "compose", "--project-directory", str(ROOT), "-f", str(ROOT / "compose.yaml")]
+DB_ACTIONS = ("up", "down", "reset", "status", "psql")
+DB_DEFAULTS = {"KINO_DB_USER": "kino", "KINO_DB_NAME": "kino_dev", "KINO_DB_PORT": "54329"}
+
+
+def docker_hint(platform: str, kernel_release: str) -> str:
+    if platform == "darwin":
+        return f"Install and start Docker Desktop for Mac, see {DOCKER_GUIDE}"
+    if "microsoft" in kernel_release.lower():
+        return (
+            "In WSL2 turn on Docker Desktop > Settings > Resources > WSL integration for this "
+            f"distro, or install Docker Engine inside WSL, see {DOCKER_GUIDE}"
+        )
+    return f"Install Docker Engine with the Compose plugin, see {DOCKER_GUIDE}"
+
+
+def probe(args: list[str]) -> tuple[int, str]:
+    """Run a read-only command; a missing binary is exit code 127."""
+    try:
+        result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=30)
+    except FileNotFoundError:
+        return 127, ""
+    except subprocess.TimeoutExpired:
+        return 124, ""
+    return result.returncode, (result.stdout or result.stderr).strip()
+
+
+def docker_problem(probe=probe) -> str | None:
+    """Return why the local DB cannot run, or None when Docker and Compose v2 are usable."""
+    if probe(["docker", "--version"])[0]:
+        return "Docker CLI not found"
+    if probe(["docker", "compose", "version"])[0]:
+        return "Docker Compose v2 (`docker compose`) not available"
+    if probe(["docker", "info", "--format", "{{.ServerVersion}}"])[0]:
+        return "Docker daemon not running or not reachable (start Docker Desktop/Engine)"
+    return None
+
+
+def read_env(path: Path) -> dict[str, str]:
+    values = {}
+    if path.is_file():
+        for line in path.read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if sep and not key.lstrip().startswith("#"):
+                values[key.strip()] = value.strip()
+    return values
+
+
+def ensure_env(root: Path, token=secrets.token_urlsafe) -> bool:
+    """Create .env from .env.example with a random local DB password. Never overwrite."""
+    env = root / ".env"
+    if env.exists():
+        return False
+    lines = []
+    for line in (root / ".env.example").read_text().splitlines():
+        if line.startswith("KINO_DB_PASSWORD=") and not line.partition("=")[2].strip():
+            line = f"KINO_DB_PASSWORD={token(24)}"
+        lines.append(line)
+    env.write_text("\n".join(lines) + "\n")
+    env.chmod(0o600)
+    return True
+
+
+def db_settings(root: Path) -> dict[str, str]:
+    return {**DB_DEFAULTS, **{k: v for k, v in read_env(root / ".env").items() if v}}
+
+
+def masked_url(settings: dict[str, str]) -> str:
+    return (
+        f"postgresql://{settings['KINO_DB_USER']}:***@127.0.0.1:"
+        f"{settings['KINO_DB_PORT']}/{settings['KINO_DB_NAME']}"
+    )
+
+
+def database(action: str, confirmed: bool, platform: str, kernel_release: str) -> None:
+    problem = docker_problem()
+    if problem:
+        raise RuntimeError(f"{problem}. {docker_hint(platform, kernel_release)}")
+    if action in {"up", "reset"} and ensure_env(ROOT):
+        print("Created .env from .env.example with a random local DB password (not committed).")
+    if not (ROOT / ".env").is_file():
+        raise RuntimeError("Missing .env; run ./kino db up first")
+    if action == "up":
+        run([*COMPOSE, "up", "--detach", "--wait", "db"])
+        print(f"DB ready: {masked_url(db_settings(ROOT))} (password in .env)")
+        print("No product schema or seed yet; tables arrive with the first DB feature.")
+    elif action == "down":
+        run([*COMPOSE, "down"])
+        print("DB stopped; data volume kept. Use ./kino db reset --yes to wipe it.")
+    elif action == "reset":
+        if not confirmed:
+            raise RuntimeError("reset deletes all local DB data; rerun with --yes")
+        run([*COMPOSE, "down", "--volumes"])
+        run([*COMPOSE, "up", "--detach", "--wait", "db"])
+        print(f"DB recreated empty: {masked_url(db_settings(ROOT))}")
+    elif action == "status":
+        run([*COMPOSE, "ps", "--all", "db"])
+    elif action == "psql":
+        shell = 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+        run([*COMPOSE, "exec", "db", "sh", "-c", shell])
 
 
 def run(args: list[str]) -> None:
@@ -160,9 +268,20 @@ def sync() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format"])
+    parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format", "db"])
+    parser.add_argument(
+        "action", nargs="?", choices=DB_ACTIONS, help="db only: local development PostgreSQL"
+    )
+    parser.add_argument("--yes", action="store_true", help="db reset: confirm wiping local data")
     args = parser.parse_args()
+    if (args.command == "db") != bool(args.action):
+        parser.error(
+            "use `./kino db {" + ",".join(DB_ACTIONS) + "}`; other commands take no action"
+        )
     warnings = check_platform()
+    if args.command == "db":
+        database(args.action, args.yes, sys.platform, kernel_release())
+        return
     require_runtime()
     if args.command == "bootstrap":
         bootstrap()
@@ -183,10 +302,19 @@ def main() -> None:
             message = "Secret-scan pre-commit hook not installed; run ./kino bootstrap"
             print(f"WARNING: {message}", file=sys.stderr)
             warnings.append(message)
+        problem = docker_problem()
+        if problem:
+            # Docker is only needed for the local DB; harness checks run without it.
+            message = f"{problem}. {docker_hint(sys.platform, kernel_release())}"
+            print(f"WARNING: {message}", file=sys.stderr)
+            warnings.append(message)
+        else:
+            run(["docker", "--version"])
+            run(["docker", "compose", "version"])
         if warnings:
-            print(f"OK with {len(warnings)} warning(s) above. Product/DB not configured.")
+            print(f"OK with {len(warnings)} warning(s) above. Product schema not configured.")
             return
-        print("OK: harness toolchain. Product/DB not configured.")
+        print("OK: harness toolchain and Docker. Product schema not configured.")
         return
     if args.command == "format":
         run([*uv(), "run", "--locked", "ruff", "format", "."])

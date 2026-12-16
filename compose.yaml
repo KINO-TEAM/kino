@@ -1,0 +1,22 @@
+# Local development PostgreSQL only (ADR-003). Never point this at production or real store data.
+# Use ./kino db up|down|reset|status|psql. Image version must match harness/toolchain.json.
+name: kino
+services:
+  db:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_USER: ${KINO_DB_USER:-kino}
+      POSTGRES_PASSWORD: ${KINO_DB_PASSWORD:?run ./kino db up to create .env}
+      POSTGRES_DB: ${KINO_DB_NAME:-kino_dev}
+    ports:
+      # Loopback only: the DB is not reachable from other machines on the network.
+      - "127.0.0.1:${KINO_DB_PORT:-54329}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  db-data:

@@ -179,10 +179,30 @@ def toolchain_errors(root: Path) -> list[str]:
     return errors
 
 
+def compose_errors(root: Path) -> list[str]:
+    """Local DB images are pinned; the Postgres version matches harness/toolchain.json."""
+    compose = root / "compose.yaml"
+    if not compose.is_file():
+        return ["missing compose.yaml (local development DB)"]
+    expected = json.loads((root / "harness/toolchain.json").read_text())["postgres"]
+    images = re.findall(r"^\s*image:\s*[\"']?([^\s\"'#]+)", compose.read_text(), flags=re.M)
+    errors = []
+    for image in images:
+        name, _, tag = image.rpartition(":") if ":" in image else (image, "", "")
+        if not tag or tag == "latest" or not re.match(r"^\d", tag):
+            errors.append(f"compose.yaml: image not pinned to a version: {image}")
+        elif name == "postgres" and tag.split("-")[0] != expected:
+            errors.append(f"compose.yaml: postgres {tag} != toolchain postgres {expected}")
+    if not any(image.startswith("postgres:") for image in images):
+        errors.append("compose.yaml: postgres image missing")
+    return errors
+
+
 def main() -> int:
     rules = json.loads((ROOT / "harness/architecture-rules.json").read_text())
     errors, count = architecture_errors(ROOT, rules)
     errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT) + line_ending_errors(ROOT)
+    errors += compose_errors(ROOT)
     for error in errors:
         print(f"ERROR: {error}")
     print(f"Product Python files checked: {count}")

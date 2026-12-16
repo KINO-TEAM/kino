@@ -26,11 +26,18 @@ Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independ
 - `./kino doctor`/all commands stop on native Windows shells (win32/cygwin/msys or `MSYSTEM`) and warn on WSL1 or a repository under `/mnt/<drive>`.
 - `./kino check` with Node 24.24.0: 47 pytest cases and all static checks passed. Detection was tested with fixtures, not on a real Windows/WSL2 machine.
 
+## Local database (2026-12-16, cloud Linux x86_64)
+
+- Docker 29.9.3, Compose v5.7.1, image `postgres:17.12-trixie`.
+- `./kino db up` created `.env` (mode 600, random password) and waited for the healthcheck; `./kino db psql` returned PostgreSQL 17.12; a host-side client logged in with the `.env` password and a wrong password was rejected.
+- A table survived `./kino db down` + `up`; `./kino db reset --yes` removed it; `reset` without `--yes` refused.
+- Pytest fixtures cover Docker detection per platform, `.env` creation without overwrite, masked URL and the compose version pin. Not run on a real Mac or WSL2 machine. No product schema, migration, seed or RLS exists yet.
+
 ## Remote verification
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
 
 ## Pending
 
-Product API/GUI, PostgreSQL/RLS, migration, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
+Product API/GUI, product schema/RLS on PostgreSQL, migration, seed, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team policy decided in ADR-002 (PR + CI required, Codex review, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
