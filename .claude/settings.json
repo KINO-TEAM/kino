@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "context-mode": {
+      "source": {
+        "source": "github",
+        "repo": "mksglu/context-mode",
+        "ref": "v2.2.20"
+      },
+      "autoUpdate": false
+    }
+  },
+  "enabledPlugins": {
+    "context-mode@context-mode": true
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "policy": "No production credentials; no MCP server enabled by default. Listed servers are reviewed for personal opt-in only.",
+  "policy": "No production credentials; no MCP server enabled by default (listed servers are personal opt-in). Exception: agentPlugins with status default-project are enabled for every member via .claude/settings.json.",
   "tools": [
     {
       "name": "uv",
@@ -80,6 +80,29 @@
     "networkAccess",
     "secretEnvironmentNames",
     "verificationCommand"
+  ],
+  "agentPlugins": [
+    {
+      "name": "context-mode",
+      "status": "default-project",
+      "owner": "5bottle",
+      "purpose": "Keep large tool output (logs, test runs, file reads) out of the agent context via local sandbox + SQLite index. Enabled by default for the team; the harness and CI must still run without it",
+      "source": "https://github.com/mksglu/context-mode",
+      "license": "Elastic-2.0 (source-available; free local use at work)",
+      "pinnedVersion": "context-mode@2.2.20 (marketplace mksglu/context-mode ref v2.2.20, autoUpdate off)",
+      "runtime": "Node >=24.15.0 on every member machine; Windows also needs Git for Windows (shell tools run in Git Bash)",
+      "install": {
+        "projectSettings": ".claude/settings.json registers the marketplace (after folder trust) and enables the plugin",
+        "firstTimePerMember": "claude plugin install context-mode@context-mode --scope project",
+        "update": "bump ref in .claude/settings.json and pinnedVersion here in one PR, then claude plugin marketplace update context-mode",
+        "optOut": "claude plugin disable context-mode@context-mode (personal, not committed)"
+      },
+      "scopes": "project scope via .claude/settings.json; ctx_execute runs code as the local user, so keep agent permission prompts on and never add it to permission allow lists",
+      "networkAccess": "none after install except user/agent-initiated calls listed in its README Security and privacy section; zero telemetry",
+      "secretEnvironmentNames": [],
+      "excluded": "Context Mode Gateway (paid hosted Recall/Memory service): not used; do not create an account or send KINO data to it",
+      "verificationCommand": "Restart Claude Code, run /ctx-doctor; every check PASS"
+    }
   ],
   "externalSkills": [
     {
