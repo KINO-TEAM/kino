@@ -1,0 +1,3455 @@
+{
+  "store": {
+    "name": "피자뉴스 (개발용 예시)"
+  },
+  "menu_groups": [
+    {
+      "id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "알뜰셋트 메뉴",
+      "description": null,
+      "sort_order": 0
+    },
+    {
+      "id": "4c9ef9dd-7834-56f3-bfaa-f34efa6567ba",
+      "name": "반반피자(내맘대로2가지맛)",
+      "description": "많은피자메뉴에 내가원하는대로 2가지골라먹는피자",
+      "sort_order": 1
+    },
+    {
+      "id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "Regular(레귤러) 피자",
+      "description": null,
+      "sort_order": 2
+    },
+    {
+      "id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "Large(라지) 피자",
+      "description": null,
+      "sort_order": 3
+    },
+    {
+      "id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "Family(패밀리) 피자",
+      "description": null,
+      "sort_order": 4
+    },
+    {
+      "id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "스파게티 & 사이드 메뉴",
+      "description": null,
+      "sort_order": 5
+    },
+    {
+      "id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "음료 & 소스",
+      "description": null,
+      "sort_order": 6
+    },
+    {
+      "id": "835a3b04-14b6-56fd-9efa-cb49b8f835ac",
+      "name": "주류",
+      "description": "배달 주문 시, 주류메뉴는 다른 메뉴와 함께 구매해주세요.",
+      "sort_order": 7
+    }
+  ],
+  "option_groups": [
+    {
+      "id": "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+      "name": "음료 변경",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 0,
+      "options": [
+        {
+          "id": "6e1a3624-880d-5070-b927-6d98f91e5a4a",
+          "name": "코카콜라500ml 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "eb97e44e-6e31-5295-9d61-92df4b9dd80a",
+          "name": "ZERO콜라(캔)355ml 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "826ba28d-c940-560f-b3da-5be7d86217ec",
+          "name": "코카콜라1.25L변경",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "cd7c88ce-0236-5ad2-80cd-54d132345f00",
+          "name": "ZERO콜라500ml 변경",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "816280f2-b7a1-563a-ae9d-4360a2284863",
+          "name": "ZERO콜라1.25L 변경",
+          "price_delta": {
+            "amount": 1700,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "8aa6dd65-8aed-57d2-ac65-290e9930d060",
+          "name": "스프라이트500ml 변경",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "dc4c5406-9fe5-515b-b58a-ef610398d214",
+          "name": "스프라이트1.5L 변경",
+          "price_delta": {
+            "amount": 1700,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        }
+      ]
+    },
+    {
+      "id": "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+      "name": "L토핑 추가",
+      "min_select": 0,
+      "max_select": 17,
+      "sort_order": 1,
+      "options": [
+        {
+          "id": "66ccda7f-827b-550e-a100-7a4150625744",
+          "name": "치즈토핑100g 추가",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "56259b8e-6514-5714-a4ce-2e836f6af9b4",
+          "name": "페퍼로니 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "facd93d9-4526-5378-be2a-49045e206e3e",
+          "name": "국산햄 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "85c75f86-9616-5c28-a7a4-1c273e1a41b2",
+          "name": "베이컨 추가",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "fdc39444-aa67-5e9c-b632-64848be5532b",
+          "name": "불고기 추가",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "c6687a22-a114-582b-a01f-7a4027cb5421",
+          "name": "포크토핑 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "1d4a0e1d-f46f-5454-add8-366d49f4e63c",
+          "name": "파인애플 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "21ebe08e-f4a7-5b01-85db-1a71e72e312b",
+          "name": "블랙올리브 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        },
+        {
+          "id": "b7e2054c-5971-5c2f-b5b8-c917dff82376",
+          "name": "옥수수 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 8
+        },
+        {
+          "id": "1896c934-983f-52f5-8bba-51e04c494535",
+          "name": "웨지감자 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 9
+        },
+        {
+          "id": "9ad09c9a-b1a6-50ce-bbbb-60726464c858",
+          "name": "할라피뇨 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 10
+        },
+        {
+          "id": "73626156-cb04-54a7-90e8-5e0eef8b69c2",
+          "name": "양파 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 11
+        },
+        {
+          "id": "ba5edbc9-7ffc-55f9-a757-091834f09a33",
+          "name": "피망 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 12
+        },
+        {
+          "id": "2e27770b-debf-5cc3-a2f4-8291ebf89c7b",
+          "name": "양송이 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 13
+        },
+        {
+          "id": "c40149f2-8b14-59d2-b772-d5dd57bf1eb3",
+          "name": "고구마벌집 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 14
+        },
+        {
+          "id": "450c9cf3-f712-5e1e-a3f5-4ae9ecd71818",
+          "name": "고구마무스 추가",
+          "price_delta": {
+            "amount": 2500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 15
+        },
+        {
+          "id": "39578650-dcb0-5c9c-b720-af7d7f0a1409",
+          "name": "새우 추가",
+          "price_delta": {
+            "amount": 4000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 16
+        }
+      ]
+    },
+    {
+      "id": "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+      "name": "F토핑 추가",
+      "min_select": 0,
+      "max_select": 17,
+      "sort_order": 2,
+      "options": [
+        {
+          "id": "5fa89113-8305-5dae-9199-6e678846843e",
+          "name": "치즈토핑150g 추가",
+          "price_delta": {
+            "amount": 4500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "bc92802b-b527-5d06-b043-687d34e73bec",
+          "name": "페퍼로니 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "51629132-7f84-5de5-b2b6-a59fba5532d3",
+          "name": "국산햄 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "ff5fe8a9-da32-54b8-971c-96e14ce33d6c",
+          "name": "베이컨 추가",
+          "price_delta": {
+            "amount": 4000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "c6ffd4c2-e9b3-5aef-bb2b-1b3110c3e7ee",
+          "name": "불고기 추가",
+          "price_delta": {
+            "amount": 4000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "76abac8a-8f0b-56db-98de-1faab30a29f3",
+          "name": "포크토핑 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "2e4af855-b54b-58fe-af36-00f59cf45bdf",
+          "name": "파인애플 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "77130d18-9291-575f-9976-1a5211073ab0",
+          "name": "블랙올리브 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        },
+        {
+          "id": "92e03f59-3ef6-5d28-a1c7-88d54189d5b3",
+          "name": "옥수수 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 8
+        },
+        {
+          "id": "0cf7220d-6ce7-585b-ad81-151476e4401c",
+          "name": "웨지감자 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 9
+        },
+        {
+          "id": "2562216b-f0eb-578f-a948-fe5b7989e51d",
+          "name": "할라피뇨 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 10
+        },
+        {
+          "id": "4acb1506-dfc6-5897-9239-a79a574d3ba5",
+          "name": "양파 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 11
+        },
+        {
+          "id": "6851a364-b8a4-5e3b-b0a7-9a3b0eb5c27c",
+          "name": "피망 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 12
+        },
+        {
+          "id": "3e2db45d-607f-5077-94bc-96bfff5033e7",
+          "name": "양송이 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 13
+        },
+        {
+          "id": "9b793054-06b8-57ef-bb26-1677471df743",
+          "name": "고구마벌집 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 14
+        },
+        {
+          "id": "35b3bb76-2813-536e-9033-5accbca65978",
+          "name": "고구마무스 추가",
+          "price_delta": {
+            "amount": 3500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 15
+        },
+        {
+          "id": "a603a1cb-932e-504b-9b39-4ee7f88532db",
+          "name": "새우 추가",
+          "price_delta": {
+            "amount": 5000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 16
+        }
+      ]
+    },
+    {
+      "id": "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+      "name": "음료 추가",
+      "min_select": 0,
+      "max_select": 2,
+      "sort_order": 3,
+      "options": [
+        {
+          "id": "39a9a8d0-923a-5c15-b147-42a459e5440c",
+          "name": "코카콜라500ml 추가",
+          "price_delta": {
+            "amount": 1900,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "ae28b5d8-47ea-5f09-945b-2d65bbbd893e",
+          "name": "코카콜라1.25L 추가",
+          "price_delta": {
+            "amount": 2900,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "4d4456f9-6f82-5124-99d8-f4a3ee9cd86c",
+          "name": "제로콜라(캔)355ml 추가",
+          "price_delta": {
+            "amount": 1700,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "434cf0a8-a6db-5b74-ac52-e94126eb6ed9",
+          "name": "제로콜라500ml 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "ca6f9fdd-e0fa-5db7-a07d-6ea132795fee",
+          "name": "제로콜라1.25L 추가",
+          "price_delta": {
+            "amount": 2900,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "207fd361-5b36-5150-ae0a-e26c1374db9e",
+          "name": "스프라이트500ml 추가",
+          "price_delta": {
+            "amount": 1900,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "f9a7ebcc-64ee-5288-a9c7-fd54d91258e5",
+          "name": "스프라이트1.5L 추가",
+          "price_delta": {
+            "amount": 2900,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        }
+      ]
+    },
+    {
+      "id": "4e449a26-2309-5508-a1ec-14e9525918fc",
+      "name": "셋트피자 선택",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 4,
+      "options": [
+        {
+          "id": "e8501048-da2c-5552-918a-cdc5c88a12ca",
+          "name": "콤비네이션피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "90f1f462-dab2-51f7-a76b-0a0e59fc23e0",
+          "name": "불고기피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "862dfabb-9377-514d-adc9-c922b5adf0ff",
+          "name": "포테이토베이컨피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "2ee4e95c-0ff4-5b86-8583-d7e7c187ce74",
+          "name": "고구마벌집피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "af4a64a4-d395-5692-8a8c-018a3e4c3649",
+          "name": "페퍼로니피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "03055216-97d8-5719-ae42-ca8097493a9c",
+          "name": "하와이언피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "9c830689-b967-581e-b34b-b824d22ba324",
+          "name": "야채다이어트피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "2272f9f6-5a8a-502b-8051-f425cb893aed",
+          "name": "프레인치즈피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        },
+        {
+          "id": "9c349d57-ee96-504b-9bef-eabee846af80",
+          "name": "포테이토불고기피자",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 8
+        },
+        {
+          "id": "951047a2-07ac-551f-a7bf-5b4f788ede0b",
+          "name": "핫(매운)콤비피자",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 9
+        },
+        {
+          "id": "2f7fbbf2-be5e-5567-b6d9-af5f517f2d49",
+          "name": "체다콘마요치즈피자",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 10
+        },
+        {
+          "id": "c7b048c8-dc2a-55c6-958f-6f8d2f2094f0",
+          "name": "갈릭불고기피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 11
+        },
+        {
+          "id": "9986c8ba-7a45-5dc6-a63b-5d6027ae77fe",
+          "name": "연탄불고기피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 12
+        },
+        {
+          "id": "7fc6aca6-3079-5ad0-8fac-9cb58fe8afcf",
+          "name": "핫(매운)치킨피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 13
+        },
+        {
+          "id": "9e8cfd39-9b6b-56f0-9cbf-2d857c8be2ef",
+          "name": "단호박샐러드피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 14
+        },
+        {
+          "id": "b36b0608-6783-5cc8-bca4-9acaafb690e2",
+          "name": "베이컨머스타드피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 15
+        },
+        {
+          "id": "cc1cb98a-e57a-5f41-a443-ced0c6821819",
+          "name": "갈릭스테이크피자",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 16
+        }
+      ]
+    },
+    {
+      "id": "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+      "name": "스파게티 변경",
+      "min_select": 0,
+      "max_select": 1,
+      "sort_order": 5,
+      "options": [
+        {
+          "id": "65361b6b-cfa0-5b76-88ba-3ca898b7c643",
+          "name": "까르보나라스파게티 변경",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "d78f47d0-f365-533b-9e52-5dc1fb9c01ae",
+          "name": "미트볼스파게티 변경",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "520ad929-9004-5966-a5b9-d90795e3ee94",
+          "name": "페퍼로니스파게티 변경",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "0ecafdc2-962b-5ad7-976b-b3e1aa708745",
+          "name": "불고기스파게티 변경",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "9a9f6a05-51f1-5d1d-a5a8-561316fe7902",
+          "name": "베이컨치즈스파게티 변경",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        }
+      ]
+    },
+    {
+      "id": "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+      "name": "R토핑 추가",
+      "min_select": 0,
+      "max_select": 17,
+      "sort_order": 6,
+      "options": [
+        {
+          "id": "b839fb23-5ba8-5674-b35e-5ac9a29c88e5",
+          "name": "치즈토핑 50g 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "4eacce53-6160-5489-9841-b45ec1a7be49",
+          "name": "페퍼로니 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "9e02df42-df94-52eb-914e-cc3d1c46f6b3",
+          "name": "국산햄 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "bad64430-aa39-5890-b109-4b49d08e055c",
+          "name": "베이컨 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "116405e8-feba-5532-85a5-84ef249288ec",
+          "name": "불고기 추가",
+          "price_delta": {
+            "amount": 2000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "81271af0-9db8-5d35-8b2d-eed0dcda8db7",
+          "name": "포크토핑 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "c7139d27-f684-58cd-af16-80f778a505a4",
+          "name": "파인애플 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "751729ae-f1e8-54ed-82e0-1f2b9024a740",
+          "name": "블랙올리브 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        },
+        {
+          "id": "b4e96ad7-566f-5012-9fa6-c9270e9d299e",
+          "name": "옥수수 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 8
+        },
+        {
+          "id": "b6e420c7-4e7d-5a7a-b374-d756c7d3c33c",
+          "name": "웨지감자 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 9
+        },
+        {
+          "id": "dd423801-1387-53b7-9092-0fd018c82c0a",
+          "name": "할라파뇨 추가",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 10
+        },
+        {
+          "id": "342e48b5-bb9d-598e-ac09-f14cc6502c0c",
+          "name": "양파 추가",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 11
+        },
+        {
+          "id": "cd04dd53-2c1e-56fb-9851-7b584a52ffec",
+          "name": "피망 추가",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 12
+        },
+        {
+          "id": "48bbb542-18b6-542c-b3ae-256bc876b0e3",
+          "name": "양송이 추가",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 13
+        },
+        {
+          "id": "e0a4ad93-3d4b-5617-84eb-0c443a690b87",
+          "name": "고구마벌집 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 14
+        },
+        {
+          "id": "4d1a4239-54a5-55ce-bdda-548f330e364c",
+          "name": "고구마무스 추가",
+          "price_delta": {
+            "amount": 1500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 15
+        },
+        {
+          "id": "601f93ed-43f7-5ec0-b152-afc096a174cb",
+          "name": "새우 추가",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 16
+        }
+      ]
+    },
+    {
+      "id": "a40086af-5f08-5965-851d-b67c6be67280",
+      "name": "반반피자메뉴 선택",
+      "min_select": 2,
+      "max_select": 2,
+      "sort_order": 7,
+      "options": [
+        {
+          "id": "2e1539ed-1c2f-598c-bb0a-9b42ed7d2b0c",
+          "name": "콤비네이션",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "a73fb2b3-e524-5c06-9c2c-befe39d068ba",
+          "name": "불고기",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "14fcf719-b837-5121-9f88-f8cf039a2cf2",
+          "name": "페페로니",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "55e0a8df-0f65-550a-bc7e-c263b3113fb2",
+          "name": "하와이언",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "48633e6e-2af2-5f25-868e-617c6c5f655e",
+          "name": "체다콘마요치즈",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "0953f60f-6d69-53b2-b4de-03eaa5ce492b",
+          "name": "야채다이어트",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "94fc5558-b7d5-5223-a1f3-488e192362d5",
+          "name": "프레인치즈",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "6691968c-f844-5c0f-a32c-eeeb7ea607c7",
+          "name": "포테이토불고기",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        },
+        {
+          "id": "ab4c973f-669d-5740-8ac7-c1dc1fdb765c",
+          "name": "핫(매운)콤비",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 8
+        },
+        {
+          "id": "e4d4afff-914c-51b9-900e-ef7c9c298bd8",
+          "name": "포테이토베이컨",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 9
+        },
+        {
+          "id": "dc995126-1d25-580d-b828-70089344e754",
+          "name": "갈릭불고기",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 10
+        },
+        {
+          "id": "68b05cd0-d66a-5756-83b7-d1beb7013693",
+          "name": "베이컨머스타드",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 11
+        },
+        {
+          "id": "60c81a63-1cdd-54cd-826b-c7af3430268b",
+          "name": "연탄불고기",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 12
+        },
+        {
+          "id": "79ab20a7-0650-5a5d-9fae-60608ff7b120",
+          "name": "고구마벌집",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 13
+        },
+        {
+          "id": "e2a12336-097c-590c-85cd-ed4ce33f0832",
+          "name": "단호박샐러드",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 14
+        },
+        {
+          "id": "908b6d98-ace5-5378-b59b-7abae4a70c75",
+          "name": "핫(매운)치킨",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 15
+        },
+        {
+          "id": "6c0f34c8-84df-56e5-ad87-1a97b3884f58",
+          "name": "갈릭스테이크",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 16
+        }
+      ]
+    },
+    {
+      "id": "e429508d-c4e8-547b-aad6-521f98f9ed3c",
+      "name": "셋트음료(대) 변경",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 8,
+      "options": [
+        {
+          "id": "477788a8-93e6-5b08-a595-a2e953ac88cf",
+          "name": "코카콜라1.25L 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "de7eda8b-b41a-5554-9b88-a35aa093369a",
+          "name": "제로콜라500ml 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "813f15e4-9030-5fa0-a622-87c0f685a125",
+          "name": "제로콜라1.25L 변경",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "34d73c6b-5f25-59fc-bc96-44283a901940",
+          "name": "스프라이트1.5L 변경",
+          "price_delta": {
+            "amount": 1000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        }
+      ]
+    },
+    {
+      "id": "c5a01652-b7a1-5479-add7-abd88b8a309e",
+      "name": "스파게티 추가",
+      "min_select": 0,
+      "max_select": 6,
+      "sort_order": 9,
+      "options": [
+        {
+          "id": "46007b7a-1add-5e00-b3e9-e78f96129d63",
+          "name": "치즈오븐스파게티 추가",
+          "price_delta": {
+            "amount": 6500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "ef185914-41a1-563f-a9f3-b9776cc8c7cb",
+          "name": "까르보나라스파게티 추가",
+          "price_delta": {
+            "amount": 8000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "dfbfd9ac-e667-54de-9eda-c6527fcb0ba8",
+          "name": "미트볼스파게티 추가",
+          "price_delta": {
+            "amount": 7500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "96f164d5-8cc0-56b1-9198-09bcd8c0429a",
+          "name": "페퍼로니스파게티 추가",
+          "price_delta": {
+            "amount": 7500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "35e3ee31-e21b-5dc8-991c-4205826f06a8",
+          "name": "불고기스파게티 추가",
+          "price_delta": {
+            "amount": 7500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "3cf0998c-c3af-5013-8cde-1c490766d53d",
+          "name": "베이컨치즈스파게티 추가",
+          "price_delta": {
+            "amount": 8000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        }
+      ]
+    },
+    {
+      "id": "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+      "name": "F도우&엣지 선택",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 10,
+      "options": [
+        {
+          "id": "655d8285-e2a4-5d98-9e37-2c896aa3796d",
+          "name": "스크린 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "a3cb685e-db7b-515e-b8ba-24bc181a5314",
+          "name": "치즈크러스트 변경",
+          "price_delta": {
+            "amount": 5000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "e91af910-b736-5e1e-9a38-819f9222994f",
+          "name": "더블리치골드(빵끝고구마무스+막대치즈+고구마무스) 변경",
+          "price_delta": {
+            "amount": 7000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "b395d101-03e8-594c-b6d7-f715f6526cdb",
+          "name": "고구마골드크러스트+체다치즈 변경",
+          "price_delta": {
+            "amount": 7000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "0bf1192b-c0c8-57d7-98e2-d983ffd799f9",
+          "name": "페스츄리바이트+퐁듀소스 변경",
+          "price_delta": {
+            "amount": 8000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        }
+      ]
+    },
+    {
+      "id": "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+      "name": "사이드 추가",
+      "min_select": 0,
+      "max_select": 4,
+      "sort_order": 11,
+      "options": [
+        {
+          "id": "1186ae94-1623-53a5-8d20-dcec81c70b71",
+          "name": "버팔로윙(8조각) 추가",
+          "price_delta": {
+            "amount": 8000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "c3a71f46-3b13-5468-93a0-d9f6980f8d47",
+          "name": "치킨텐더(5조각) 추가",
+          "price_delta": {
+            "amount": 5500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "66f72bcf-27ec-544e-89af-63e3566dbbd8",
+          "name": "새우링(8조각) 추가",
+          "price_delta": {
+            "amount": 6500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "0893535e-bfaf-5da6-bea3-01817dd68d24",
+          "name": "치즈스틱(6조각) 추가",
+          "price_delta": {
+            "amount": 5000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        }
+      ]
+    },
+    {
+      "id": "4ff1e320-60bc-52eb-9fa8-8c5ac2d66f66",
+      "name": "치즈크러스트엣지 변경",
+      "min_select": 0,
+      "max_select": 1,
+      "sort_order": 12,
+      "options": [
+        {
+          "id": "b47064ff-6852-5329-81ae-8a0267e8cef0",
+          "name": "더블리치골드(빵끝고구마무스+막대치즈+고구마무스) 변경",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "f5fa45ec-8fd2-5673-95e6-6b9e3c7b6e81",
+          "name": "고구마골드크러스트+체다치즈 변경",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "80bcd5fb-24f5-57fd-ba80-e2fbd892a58a",
+          "name": "페스츄리바이트+퐁듀소스 변경",
+          "price_delta": {
+            "amount": 4000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        }
+      ]
+    },
+    {
+      "id": "0abd4be6-359a-5eea-aac8-2608b266b237",
+      "name": "L도우&엣지 선택",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 13,
+      "options": [
+        {
+          "id": "0877a940-5a51-5195-8ccb-8d1adfdbdf95",
+          "name": "팬",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "d0d0ef0f-46e1-5662-989f-d4bcda8d7797",
+          "name": "씬 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "f27425e8-db63-53b3-a1f7-045d0595aeba",
+          "name": "스크린 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "4f1777a2-1398-5f4b-a446-f2dcb8905a1a",
+          "name": "치즈크러스트 변경",
+          "price_delta": {
+            "amount": 4000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "57483de0-d24c-53b6-82b2-e3414ddfa91f",
+          "name": "더블리치골드(빵끝고구마무스+막대치즈+고구마무스) 변경",
+          "price_delta": {
+            "amount": 6000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "25044cc7-201d-5760-9925-eeee27581a0b",
+          "name": "고구마골드크러스트+체다치즈 변경",
+          "price_delta": {
+            "amount": 6000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "fa0b68bd-becf-5e9d-97fc-f5a27468ba88",
+          "name": "페스츄리바이트+퐁듀소스 변경",
+          "price_delta": {
+            "amount": 7000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        }
+      ]
+    },
+    {
+      "id": "ed78839c-2de8-51ec-b87e-b9164c25f349",
+      "name": "소스 추가",
+      "min_select": 0,
+      "max_select": 8,
+      "sort_order": 14,
+      "options": [
+        {
+          "id": "9b2f4eaf-c971-59da-8584-747edca13019",
+          "name": "피클 추가",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "0596323b-3225-55a9-a1aa-c81ef4bd253c",
+          "name": "핫소스 추가",
+          "price_delta": {
+            "amount": 200,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "1f3a4d7a-7068-54f0-8075-48271d936613",
+          "name": "치즈가루 추가",
+          "price_delta": {
+            "amount": 300,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "d0d6c2ed-f3b1-5114-8dd6-92c02b295e6c",
+          "name": "갈릭딥핑소스 추가",
+          "price_delta": {
+            "amount": 400,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "03bfda8e-8a49-5bb1-866e-8ae31e306b41",
+          "name": "요거트소스 추가",
+          "price_delta": {
+            "amount": 500,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "abbebce2-6cd7-57c8-867e-af93e6d70280",
+          "name": "머스타드소스 추가",
+          "price_delta": {
+            "amount": 300,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "c18fcebd-9313-5b82-a1d9-369285eb5d6d",
+          "name": "퐁듀소스 추가",
+          "price_delta": {
+            "amount": 1200,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        },
+        {
+          "id": "85e6489f-a73b-5d0f-ad32-d4d4d0f966b7",
+          "name": "꿀(용기) 추가",
+          "price_delta": {
+            "amount": 1200,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 7
+        }
+      ]
+    },
+    {
+      "id": "d74e959f-714f-5c2b-bff3-b5fc7d775e8c",
+      "name": "R도우&엣지 선택",
+      "min_select": 1,
+      "max_select": 1,
+      "sort_order": 15,
+      "options": [
+        {
+          "id": "a8bf764e-e012-52e2-9934-5f87c0451563",
+          "name": "팬",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 0
+        },
+        {
+          "id": "79b13b4c-25f8-5678-858a-f4173c525708",
+          "name": "씬 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 1
+        },
+        {
+          "id": "3834e2fa-a740-5d93-821a-056ae260212b",
+          "name": "스크린 변경",
+          "price_delta": {
+            "amount": 0,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 2
+        },
+        {
+          "id": "82bfcb8a-3073-5da7-98d0-de1e8469ab68",
+          "name": "치즈크러스트 변경",
+          "price_delta": {
+            "amount": 3000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 3
+        },
+        {
+          "id": "20781129-1e46-5240-affd-4454f2f87c59",
+          "name": "더블리치골드(빵끝고구마무스+막대치즈+고구마무스) 변경",
+          "price_delta": {
+            "amount": 5000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 4
+        },
+        {
+          "id": "ca4dc259-44c0-5d3d-a48d-e8c9ba7e9689",
+          "name": "고구마골드크러스트+체다치즈 변경",
+          "price_delta": {
+            "amount": 5000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 5
+        },
+        {
+          "id": "b5c7879f-5721-5373-8a2d-c4f4831e5e8a",
+          "name": "페스츄리바이트+퐁듀소스 변경",
+          "price_delta": {
+            "amount": 6000,
+            "currency": "KRW"
+          },
+          "sale_status": "on_sale",
+          "sort_order": 6
+        }
+      ]
+    }
+  ],
+  "menu_items": [
+    {
+      "id": "b6b4439c-c076-5a47-954d-e3c8d263f9dc",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "3인셋트",
+      "price": {
+        "amount": 24900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": "피클2+갈릭소스1+치즈가루1+핫소스1(무료제공)",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "27836f02-2e0e-5668-8b21-6a79c095f056",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "4인셋트",
+      "price": {
+        "amount": 29900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": "피클2+갈릭딥핑소스1+치즈가루+핫소스1(무료제공)",
+      "option_group_ids": [
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "e429508d-c4e8-547b-aad6-521f98f9ed3c",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "9a7d2122-a819-5a81-b642-226fcdab5943",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "5인셋트",
+      "price": {
+        "amount": 34900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": "피클3+갈릭소스1+핫소스2+치즈가루2(무료제공)",
+      "option_group_ids": [
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "e429508d-c4e8-547b-aad6-521f98f9ed3c",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "d7613e50-0a5d-5a2b-80b1-2670c5884026",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "A형셋트",
+      "price": {
+        "amount": 33900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": "피클2+갈릭딥핑소스1+핫소스1+치즈가루1(무료제공)",
+      "option_group_ids": [
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "e429508d-c4e8-547b-aad6-521f98f9ed3c",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "4ff1e320-60bc-52eb-9fa8-8c5ac2d66f66",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a570c3be-e67a-5027-8c97-c904c10020c9",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "B형셋트",
+      "price": {
+        "amount": 27900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": "피클2+갈릭딥핑소스1+핫소스1+치즈가루1(무료제공)",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "4ff1e320-60bc-52eb-9fa8-8c5ac2d66f66",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a29d6049-dbf0-5bd7-a435-243fbb4dcfad",
+      "menu_group_id": "f4ec4218-936e-54b0-a5c1-d52f274b0765",
+      "name": "패밀리셋트",
+      "price": {
+        "amount": 35900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": "피클3+갈릭딥핑소스1+핫소스2+치즈가루2(무료제공)",
+      "option_group_ids": [
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "4e449a26-2309-5508-a1ec-14e9525918fc",
+        "45af8d01-3664-5ce5-a3f5-ab1b5ab315be",
+        "e429508d-c4e8-547b-aad6-521f98f9ed3c",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "83471757-93a5-5f65-8d40-351bcf3982fe",
+      "menu_group_id": "4c9ef9dd-7834-56f3-bfaa-f34efa6567ba",
+      "name": "반반피자(R)",
+      "price": {
+        "amount": 20900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": null,
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "a40086af-5f08-5965-851d-b67c6be67280",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "ce857835-0f40-5556-839f-55d3ec7f67aa",
+      "menu_group_id": "4c9ef9dd-7834-56f3-bfaa-f34efa6567ba",
+      "name": "반반피자(L)",
+      "price": {
+        "amount": 24900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": null,
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "a40086af-5f08-5965-851d-b67c6be67280",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "29deccd8-4133-5134-ba5b-184d2b46c0f1",
+      "menu_group_id": "4c9ef9dd-7834-56f3-bfaa-f34efa6567ba",
+      "name": "반반피자(F)",
+      "price": {
+        "amount": 29900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": null,
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "a40086af-5f08-5965-851d-b67c6be67280",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "ae7d7c0f-525f-50a1-9920-36a77bf3e0bf",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "콤비네이션피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": "신선한야채와햄.페파로니등 여러가지가 들어간 정통오리지널피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "5d2bbe76-82f3-50ff-b72a-f773517514ac",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "불고기피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": "한국인 입맛에 맞게 직접 양념하여 불고기 맛을 낸 우리업소대표적인 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "0c3498e0-621d-5452-8969-dc209a84f4de",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "포테이토베이컨피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": "감자위에 짭조름한 베이컨과 마요네즈가~~올려져 고소한 맛을 내는 우리피자뉴스의 BEST3 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "5ce1d73f-aac1-5abd-9181-9109f0a144e6",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "고구마벌집피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": "담백한 화이트소스에 달콤한 파인애플과 고구마가 얹힌 최고조합 메뉴~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "c1a5d451-9e8e-5bc2-b461-72baeb79e2bf",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "페퍼로니피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": "페파로니와 풍부한 치즈가 어우러진 정통의 맛",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "ab98546c-41c9-5e48-9490-5d9b208d5ee4",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "하와이언피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": "토마토 소스와 파인애플로 상큼한 맛을 낸 지중해풍 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "fca44bfd-c610-5f84-8649-dda32d8e1b6e",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "야채다이어트피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 6,
+      "description": "옥수수.양파.버섯 신선한 야채가들어가 담백한 맛이 일품인 웰빙피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "33416e6b-0bd1-560b-96ff-d13de4c342de",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "프레인치즈피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 7,
+      "description": "맛있는 모짜렐라치즈가 듬뿍~ 들어간 고소하고 담백한 치즈피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "120f02e0-158a-52a6-bf25-bf716eef1134",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "포테이토불고기피자(R)",
+      "price": {
+        "amount": 20900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 8,
+      "description": "저의업소에서 직접양념한불고기와 웻지감자가어우러져한층업그레이드된 마니아들을위한맛~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "1ef1220e-9822-599e-89c6-65873b5dcc74",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "핫(매운)콤비피자(R)",
+      "price": {
+        "amount": 20900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 9,
+      "description": "매운소스와 풍성한 토핑에 할라피뇨가 들어간 매콤한 핫~피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "74eeb639-a929-549e-9395-54cfe063af01",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "체다콘마요치즈피자(R)",
+      "price": {
+        "amount": 19900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 10,
+      "description": "달콤하고 고소한 맛의 피자~~~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "fa55f669-2277-5cb6-b45a-8fb4461662e6",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "갈릭불고기피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 11,
+      "description": "쫄깃한 불고기와 구운마늘이 만나 한국인 입맛에 딱 맞는 갈릭불고기~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "bf09c678-a4ea-5e3f-8caa-1d2699d1bda0",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "칠리쉬림프골드피자(R)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 12,
+      "description": "매콤한 칠리소스에 고구마크러스트와 톡톡 터지는 식감이 일품인 통통한 새우와의 만남~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "23666b0c-ab94-5215-9394-ae3719bedd9c",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "연탄불고기피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 13,
+      "description": "그윽한숯불향의불고기와 고소한모짜렐라치즈가 듬뿍담긴 피자~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "d9f5b6cb-86fe-586b-b643-e61335701801",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "핫(매운)치킨피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 14,
+      "description": "매운소스와 통통하고매콤한치킨.파인애플과 어우러진 인기짱~ 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "801713c1-1b25-5899-ad26-ff7c03a47729",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "단호박샐러드피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 15,
+      "description": "샐러드와함께 단호박이들어간 비타민영양이 풍부한 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "7b587ff9-051d-5684-af1f-e45ea28c3035",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "베이컨머스타드피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 16,
+      "description": "짭조름한 베이컨과 달콤한 머스타드소스에 토핑을 얹인 단짠~피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "39f9013b-b63f-5312-9825-4dcaa887a5b8",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "갈릭스테이크피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 17,
+      "description": "갈릭소스 리얼스테이크로 신선한야채와함께어우러진럭셔리한맛~의피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349",
+        "d74e959f-714f-5c2b-bff3-b5fc7d775e8c"
+      ]
+    },
+    {
+      "id": "bbe5cfd7-f968-5cd0-b621-072c1fb93dd1",
+      "menu_group_id": "a2fb16c0-703e-576f-92eb-b778239388a2",
+      "name": "고르곤졸라피자(R)",
+      "price": {
+        "amount": 21900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 18,
+      "description": "이태리의 대표적인 숙성된블루치즈 특유의 톡쏘는 고소함과 달콤한 꿀과함께 ~즐길수 있는 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "98cf85ec-7246-5b9f-87f0-2ddd7d459b39",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "5a89be0c-d7a8-55f1-8dc6-cefd1837a69c",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "콤비네이션피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": "신선한야채와 햄, 페파로니등 여러가지재료가 들어간 정통오리지널피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "bf9486e3-0858-56dc-b8c8-4c8845b14c93",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "불고기피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": "한국인 입맛에 맞게 직접 양념하여 불고기맛을낸 우리업소의대표적인 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "498f42c5-9478-5086-9240-27deaf3e5a55",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "포테이토베이컨피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": "감자위에 짭조름한 베이컨과 마요네즈가~~올려져 고소한 맛을 내는 우리피자뉴스의 BEST3~메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "c4021685-b3cc-5b56-a993-5916ccf30251",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "고구마벌집피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": "담백한 화이트소스에 달콤한 파인애플과 고구마와샐러드가 얹힌 최고조합 메뉴~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "404a854f-0086-5a8d-ae2f-537f989870fb",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "페퍼로니피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": "페파로니마니아들에게맞는 풍부한 치즈와어우러진 정통의 맛~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "773d6ba6-3ee9-5b55-b632-016cde5d758a",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "하와이언피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": "토마토 소스와 파인애플로 상큼한 맛을 낸 지중해풍 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "4aa379b4-d971-5765-91df-de4faa79227e",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "야채다이어트피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 6,
+      "description": "옥수수. 양파 .버섯 각종신선한 야채가 들어간 담백한 맛이 일품인 웰빙피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e8fa47aa-346d-50f1-bc1d-8a46044303c3",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "프레인치즈피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 7,
+      "description": "맛있는 모짜렐라치즈가 듬뿍~들어간 고소하고 담백한 치즈피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a17e5bfa-58fa-582d-a8a5-7f4038f31bee",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "포테이토불고기피자(L)",
+      "price": {
+        "amount": 24900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 8,
+      "description": "신선한 야채에 도톰한 소고기가 만나 고급진 맛의 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "17c3de25-6fa7-5522-9b1c-cb611e5537c9",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "핫(매운)콤비피자(L)",
+      "price": {
+        "amount": 24900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 9,
+      "description": "매운소스와 풍성한 토핑에 할라피뇨가 들어간 매콤한 핫~피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a0d7d4e1-ea1b-55cb-9215-9875523f474b",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "체다콘마요치즈피자(L)",
+      "price": {
+        "amount": 23900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 10,
+      "description": "고소하고달콤한맛의피자~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "73cad0aa-ecfa-5a86-8c1c-2d391e66b807",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "갈릭불고기피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 11,
+      "description": "쫄깃한 불고기와 구운마늘이 만나 한국인 입맛에 딱 맞는 갈릭불고기~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "497e279b-af3b-5f09-a322-e68a3b97ce54",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "칠리쉬림프골드피자(L)",
+      "price": {
+        "amount": 29900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 12,
+      "description": "매콤한 칠리소스에 고구마크러스트와 톡톡 터지는 식감이 일품인 통통한 새우와의 만남",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "4ba461d6-6b44-5d4f-ac73-40c04297c542",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "연탄불고기피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 13,
+      "description": "숯불향이 그윽한 불고기와 고소한 모짜렐라치즈가 듬뿍담긴 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "49827f61-4fb0-5fad-a756-69ae4ed89272",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "핫(매운)치킨피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 14,
+      "description": "매운소스와 통통한 치킨. 파인애플로 매운맛 마니아들에겐 인기짱~메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e704b448-57e6-52a2-b825-2eadd3f7cb9a",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "단호박샐러드피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 15,
+      "description": "큼지막한 단호박이 들어가 비타민 영양이 풍부한 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "9423ffbe-f191-525f-ab9d-74a6062b2d9e",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "베이컨머스타드피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 16,
+      "description": "짭조름한 베이컨과 달콤한 머스타드소스에 토핑을 얹인 단짠~피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "fd59b5f8-678d-5a76-be4f-5d77b2b141fe",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "갈릭스테이크피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 17,
+      "description": "갈릭소스 리얼스테이크로 시선한야채와함께어우러진럭셔리한맛~의피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "0abd4be6-359a-5eea-aac8-2608b266b237",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "028ad1dc-cb56-5309-9554-0e569c1cf2d1",
+      "menu_group_id": "a1f9a574-2953-5f2d-a2ca-7cfccd5beacd",
+      "name": "고르곤졸라피자(L)",
+      "price": {
+        "amount": 25900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 18,
+      "description": "이태리의 대표적인 블루치즈 특유의 톡쏘는 고소함과 달콤한 꿀로 함께 즐길수 있는 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "b3f1ab5b-2b03-511f-9b9a-734ed4d89bee",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a2f1b251-ecd2-572d-9afc-6a53f1928517",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "콤비네이션피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": "신선한야채와 햄, 페파로니등 여러가지재료가 들어간 정통오리지널피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "4b0a9429-623f-5c78-ba8b-11d2622156d3",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "불고기피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": "한국인 입맛에 맞게 직접 양념하여 불고기 맛을 낸 우리업소 대표적인 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "f3bba6a8-b9f4-5c52-92e7-598ce60edeb6",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "포테이토베이컨피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": "감자위에 짭조름한 베이컨과 마요네즈가~~올려져 고소한 맛을 내는 우리피자뉴스의 BEST3~메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e54b1194-e3cc-57e7-b2ae-5ff13f653c09",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "고구마벌집피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": "담백한 화이트소스에 달콤한 파인애플과 고구마가 얹힌 최고조합 메뉴~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "ed507eb0-bab2-5792-b111-5cd8c496c4c3",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "페퍼로니피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": "페파로니와 풍부한 치즈가 어우러진 정통의 맛",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "19140bd3-22c0-52c4-8c19-72aebddd4b2b",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "하와이언피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": "토마토 소스와 파인애플로 상큼한 맛을 낸 지중해풍 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "fcece6f9-135b-5925-a3a7-696e63ac4db3",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "야채다이어트피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 6,
+      "description": "옥수수, 양파, 버섯 등 신선한 야채가 들어간 담백한 맛이 일품인 웰빙피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "a8894c17-6370-5c66-bbab-01e0ec15ef7c",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "프레인치즈피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 7,
+      "description": "맛있는 모짜렐라치즈가 듬뿍 들어간 고소하고 담백한 치즈피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "4497e4f5-f920-5fe6-bdba-16df1d396d27",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "포테이토불고기피자(F)",
+      "price": {
+        "amount": 29900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 8,
+      "description": "신선한 야채에 도톰한 소고기가 만나 고급진 맛의 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "d704cae1-cd9b-570b-94f8-9f1df1981669",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "핫(매운)콤비피자(F)",
+      "price": {
+        "amount": 29900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 9,
+      "description": "매운소스와 풍성한 토핑에 할라피뇨가 들어간 매콤한 핫 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e58b7715-2350-5be8-be7a-df61e7b44927",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "체다콘마요치즈피자(F)",
+      "price": {
+        "amount": 28900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 10,
+      "description": "달콤하고 고소한맛의피자~~~",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "4adf7bc2-47a0-5dc5-8b3b-d79d3c543bab",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "갈릭불고기피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 11,
+      "description": null,
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "ec55de94-ec7b-5caf-b4a1-1e5e9384122c",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "칠리쉬림프골드피자(F)",
+      "price": {
+        "amount": 35900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 12,
+      "description": "매콤한 칠리소스에 고구마크러스트와 톡톡 터지는 식감이 일품인 통통한 새우와의 만남",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "ecf16ba7-4da9-54c8-b561-8cb3c6182f35",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "연탄불고기피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 13,
+      "description": null,
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e46c8f7c-6e8b-535d-a1e6-9559941eec77",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "핫(매운)치킨피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 14,
+      "description": "매운소스와 통통한 치킨. 파인애플로 매운맛 마니아들에겐 인기짱 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "e9d101b5-9b69-5bca-bc29-2dee3941802e",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "단호박샐러드피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 15,
+      "description": "큼지막한 단호박이 들어가 비타민 영양이 풍부한 메뉴",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "86ac7ccb-ba8a-56c0-8926-4409a59a12ee",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "베이컨머스타드피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 16,
+      "description": "짭조름한 베이컨과 달콤한 머스타드소스에 토핑을 얹인 단짠~피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "5a4f9740-0c71-536b-8043-b17d34aeb5ff",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "갈릭스테이크피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 17,
+      "description": "갈릭소스 리얼스테크로 신선한야채와함께어우러진 럭셔리한맛~의 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "4cb53058-9d54-5c58-b66b-3a9bb5967a03",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "cff5c768-0bed-5538-91f3-789a1e8a491b",
+      "menu_group_id": "f2aa7afd-f012-592a-be34-e3f93c48258c",
+      "name": "고르곤졸라피자(F)",
+      "price": {
+        "amount": 30900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 18,
+      "description": "이태리의 대표적인 블루치즈 특유의 톡쏘는 고소함과 달콤한 꿀로 함께 즐길수 있는 피자",
+      "option_group_ids": [
+        "bd703dba-97c5-5c68-8ece-9b0d62be508c",
+        "e58e56ae-eff7-5476-a3a4-0508de9aeb3a",
+        "e3290fa5-4a3b-56c5-9c87-be36c08c73f4",
+        "c5a01652-b7a1-5479-add7-abd88b8a309e",
+        "d91f006c-1df4-5ff3-9d59-215e72e3ff5c",
+        "ed78839c-2de8-51ec-b87e-b9164c25f349"
+      ]
+    },
+    {
+      "id": "7ae04024-6c49-5d01-b42e-94cdf8e6ee6b",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "치즈오븐스파게티 추가",
+      "price": {
+        "amount": 6500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "386575a8-3dfd-5636-8880-88029fc71f8c",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "까르보나라스파게티 추가",
+      "price": {
+        "amount": 8000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "2a534be1-0205-5321-96f3-2ebd62f74014",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "불고기스파게티 추가",
+      "price": {
+        "amount": 7500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "658dcf28-4a9b-5efa-932e-c1c31faedd2f",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "미트볼스파게티 추가",
+      "price": {
+        "amount": 7500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "f67dbc3e-ee15-58ca-9219-81b219b21648",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "페퍼로니스파게티 추가",
+      "price": {
+        "amount": 7000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "1959f447-ec0b-5059-a523-20750879161f",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "베이컨치즈스파게티 추가",
+      "price": {
+        "amount": 7500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "0e2f94ae-e80c-5017-a9d8-c4fab6d85ee0",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "버팔로윙(8조각) 추가",
+      "price": {
+        "amount": 8000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 6,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "8203f0a2-a88d-5263-8df2-b1f933ac6023",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "치킨텐더(5조각) 추가",
+      "price": {
+        "amount": 5500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 7,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "59d7a4c4-2679-5eb7-9c94-c9955968a5f7",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "새우링(8조각) 추가",
+      "price": {
+        "amount": 6500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 8,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "f7829c1a-82b4-5481-9281-e9279fbdb947",
+      "menu_group_id": "950c51e8-4183-5bd8-8905-c97879153847",
+      "name": "치즈스틱(6조각) 추가",
+      "price": {
+        "amount": 5000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 9,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "764805e9-8873-5f05-96d3-14b5ecd840df",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "피클 추가",
+      "price": {
+        "amount": 500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "243f0d88-9427-59f8-8c9a-5d98c499e851",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "핫소스 추가",
+      "price": {
+        "amount": 200,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "b844bc61-5333-55d2-80cd-b84c4908c9d2",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "치즈가루 추가",
+      "price": {
+        "amount": 300,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "92c3acf4-f43e-5d6b-841a-e978a736e848",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "갈릭딥핑소스 추가",
+      "price": {
+        "amount": 400,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "18937ea4-aed1-5865-bd3a-11540cf9621e",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "요거트소스 추가",
+      "price": {
+        "amount": 500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 4,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "aac3e454-c4d4-568c-a2f0-c6647f803c29",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "머스타드소스 추가",
+      "price": {
+        "amount": 300,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 5,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "85042eff-f133-50bc-ba4e-5abce48ebd04",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "퐁듀소스 추가",
+      "price": {
+        "amount": 1200,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 6,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "6fe89539-fdf6-579a-8b06-a43eb5b7bdb0",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "꿀(용기) 추가",
+      "price": {
+        "amount": 1200,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 7,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "33fcf6ef-1742-5450-acaa-efdb227ad95d",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "코카콜라500ml 추가",
+      "price": {
+        "amount": 1900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 8,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "a9d816f5-9199-51d7-9c35-9e1075d54d50",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "코카콜라1.25L 추가",
+      "price": {
+        "amount": 2900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 9,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "cceaaa61-8c2e-53ae-9ba4-1058fe5e0035",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "스프라이트500ml 추가",
+      "price": {
+        "amount": 1900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 10,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "e38a5257-b838-581c-b825-41ea00b4c58b",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "스프라이트1.5L 추가",
+      "price": {
+        "amount": 2900,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 11,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "26c2e6f8-b5a5-58b7-bde3-a8117d3417b6",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "제로콜라(캔)355ml 추가",
+      "price": {
+        "amount": 1700,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 12,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "0ee9bb8c-30da-5365-b2b2-78d43411fe27",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "제로콜라500ml 추가",
+      "price": {
+        "amount": 2000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 13,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "f7251d4e-5db2-550c-b893-816e56e5ebef",
+      "menu_group_id": "38f5c063-f287-5e02-8c6a-2f1a0fe8535d",
+      "name": "제로콜라1.25L 추가",
+      "price": {
+        "amount": 3000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 14,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "22dbfab6-e26b-5f5c-ae83-86b58b371a70",
+      "menu_group_id": "835a3b04-14b6-56fd-9efa-cb49b8f835ac",
+      "name": "참이슬 후레쉬",
+      "price": {
+        "amount": 3500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 0,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "4e8d033f-0784-5691-9f98-eb79a408a9bb",
+      "menu_group_id": "835a3b04-14b6-56fd-9efa-cb49b8f835ac",
+      "name": "이제우린",
+      "price": {
+        "amount": 3500,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 1,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "39b50f68-b9b7-5885-96c2-49bf04c4cc8e",
+      "menu_group_id": "835a3b04-14b6-56fd-9efa-cb49b8f835ac",
+      "name": "카스",
+      "price": {
+        "amount": 4000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 2,
+      "description": null,
+      "option_group_ids": []
+    },
+    {
+      "id": "7208cd91-4be2-5f51-843e-01b15c608de5",
+      "menu_group_id": "835a3b04-14b6-56fd-9efa-cb49b8f835ac",
+      "name": "테라",
+      "price": {
+        "amount": 4000,
+        "currency": "KRW"
+      },
+      "sale_status": "on_sale",
+      "sort_order": 3,
+      "description": null,
+      "option_group_ids": []
+    }
+  ]
+}

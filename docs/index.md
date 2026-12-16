@@ -14,6 +14,7 @@
 | ID·금액·시간 규칙     | [ADR-005](decisions/ADR-005-id-money-time.md)            |
 | 백엔드 스택·1차 담당  | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md) |
 | 메뉴·주문 API 초안    | [계약 초안 v1](contracts/menu-orders-v1-draft.md)        |
+| 개발용 메뉴 시드      | [fixtures/seed](../fixtures/seed/README.md)              |
 | 불확실한 정책         | [미결정 목록](decisions/open-questions.md)               |
 | 설치·PR·검증          | [개발 가이드](development.md)                            |
 | 현재 검사 증거        | [검증 보고](verification.md)                             |
