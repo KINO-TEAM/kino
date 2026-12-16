@@ -6,7 +6,6 @@
 from uuid import UUID
 
 import pytest
-
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
     MenuItemSoldOut,

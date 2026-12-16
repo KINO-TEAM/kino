@@ -1,7 +1,6 @@
 """메뉴 등록 입력 규칙 (계약 초안 v1 §2 MenuItem)."""
 
 import pytest
-
 from restaurant.catalog.domain.menu_item import MenuItemRules, NewMenuItem, SaleStatus
 from restaurant.shared.money import Money
 

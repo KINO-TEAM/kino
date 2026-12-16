@@ -1,7 +1,6 @@
 """금액 값 객체 (ADR-005: 정수 원 + KRW, 계산은 서버만)."""
 
 import pytest
-
 from restaurant.shared.money import Money, MoneyError
 
 

@@ -19,7 +19,7 @@ description: 제품 코드에 테스트를 새로 쓰거나 기존 테스트를 
 
 TDD를 강제하지 않는 것: 화면 배치·디자인(눈으로 확인 후 주요 흐름만 Playwright), 방향을 찾는 실험·프로토타입(방향이 정해지면 테스트를 붙이고, 그 코드를 필수 영역에 넣기 전에 테스트를 채운다), 단순 조회 API, 설정 파일, 문서.
 
-하네스 연결: `./kino check`는 코드가 있는 Core 모듈(`packages/business-core/src/restaurant/<module>/`)에 `packages/business-core/tests/<module>/test_*.py`가 하나도 없으면 실패한다(경로 후보는 [architecture-rules.json](../../architecture-rules.json)의 `tdd`. 첫 제품 PR에서 확정하고 pyproject.toml의 pytest `testpaths`에도 추가한다). 변경마다 테스트가 붙었는지는 리뷰가 본다(AGENTS.md Code Review Rules P1).
+하네스 연결: `./kino check`는 코드가 있는 Core 모듈(`packages/business-core/src/restaurant/<module>/`)에 `packages/business-core/tests/<module>/test_*.py`가 하나도 없으면 실패한다(경로는 [architecture-rules.json](../../architecture-rules.json)의 `tdd`이고 pyproject.toml의 pytest `testpaths`·`pythonpath`에 등록돼 있다. 모듈 간 공용 값(예: 금액)은 `restaurant/shared/`, 테스트는 `tests/shared/`). 변경마다 테스트가 붙었는지는 리뷰가 본다(AGENTS.md Code Review Rules P1).
 
 ## 작성 규칙
 

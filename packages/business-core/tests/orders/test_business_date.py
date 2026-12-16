@@ -6,7 +6,6 @@
 from datetime import UTC, date, datetime, time, timedelta, timezone
 
 import pytest
-
 from restaurant.orders.domain.business_date import BusinessDateError, business_date_of
 
 KST = timezone(timedelta(hours=9))
