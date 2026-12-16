@@ -90,7 +90,7 @@
       "source": "https://github.com/mksglu/context-mode",
       "license": "Elastic-2.0 (source-available; free local use at work)",
       "pinnedVersion": "context-mode@2.2.20 (marketplace mksglu/context-mode ref v2.2.20, autoUpdate off)",
-      "runtime": "Node >=24.15.0 on every member machine; Windows also needs Git for Windows (shell tools run in Git Bash)",
+      "runtime": "Node >=24.15.0 on every member machine; Windows members run Claude Code inside WSL2 Ubuntu (docs/development.md#windows-wsl2), so Git for Windows is not needed",
       "install": {
         "projectSettings": ".claude/settings.json registers the marketplace (after folder trust) and enables the plugin",
         "firstTimePerMember": "claude plugin install context-mode@context-mode --scope project",

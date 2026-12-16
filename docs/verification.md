@@ -20,6 +20,12 @@ Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independ
 - New negative fixtures: entry points importing module internals, domain importing its own outer layers, old launcher Python.
 - `./kino check` with Node 24.24.0: 37 pytest cases and all static checks passed; bootstrap also ran with a Python 3.13 launcher.
 
+## Mac·Windows(WSL2) compatibility (2026-12-16, cloud Linux x86_64)
+
+- `.gitattributes` fixes LF for all text files; `./kino check` now rejects CRLF in harness-owned text files and a missing LF rule.
+- `./kino doctor`/all commands stop on native Windows shells (win32/cygwin/msys or `MSYSTEM`) and warn on WSL1 or a repository under `/mnt/<drive>`.
+- `./kino check` with Node 24.24.0: 47 pytest cases and all static checks passed. Detection was tested with fixtures, not on a real Windows/WSL2 machine.
+
 ## Remote verification
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).

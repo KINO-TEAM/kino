@@ -22,6 +22,7 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 ## Work and verify
 
 - 시작: `./kino doctor`; 최초 환경 설치: `./kino bootstrap`.
+- Windows는 WSL2 Ubuntu의 Linux 홈에서만 실행한다(`/mnt/c`·Git Bash 금지). 텍스트 파일은 LF.
 - 변경 후: `./kino check`. 포맷 수정: `./kino format`.
 - 계획·변경·실제 검사·남은 제한을 PR에 기록한다.
 - 코드와 관련 계약/정본 문서는 같은 PR에서 갱신한다.

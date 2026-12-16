@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from harness.check import ROOT, architecture_errors, doc_errors, toolchain_errors
+from harness.check import (
+    ROOT,
+    architecture_errors,
+    doc_errors,
+    line_ending_errors,
+    toolchain_errors,
+)
 
 RULES = json.loads((ROOT / "harness/architecture-rules.json").read_text())
 
@@ -182,3 +188,43 @@ def test_launcher_accepts_newer_python_and_rejects_old(monkeypatch):
     monkeypatch.setattr(dev.sys, "version_info", (3, 9, 6))
     with pytest.raises(RuntimeError, match="KINO_PYTHON"):
         dev.require_runtime()
+
+
+def test_crlf_and_missing_gitattributes_rejected(tmp_path):
+    assert any(".gitattributes" in e for e in line_ending_errors(tmp_path))
+    write(tmp_path, ".gitattributes", "* text=auto eol=lf\n")
+    write(tmp_path, "docs/a.md", "ok\n")
+    assert line_ending_errors(tmp_path) == []
+    (tmp_path / "kino").write_bytes(b"#!/bin/sh\r\necho hi\r\n")
+    (tmp_path / "logo.png").write_bytes(b"\x89PNG\r\n")
+    assert line_ending_errors(tmp_path) == ["kino: CRLF line endings; use LF"]
+
+
+@pytest.mark.parametrize(
+    ("platform", "env"),
+    [("win32", {}), ("cygwin", {}), ("msys", {}), ("linux", {"MSYSTEM": "MINGW64"})],
+)
+def test_native_windows_points_to_wsl2(platform, env):
+    from scripts import dev
+
+    errors, _ = dev.platform_problems(platform, env, "", "C:/Users/me/kino")
+    assert errors and "WSL2" in errors[0]
+
+
+@pytest.mark.parametrize(
+    ("release", "root", "expected"),
+    [
+        ("6.6.87.2-microsoft-standard-WSL2", "/home/me/kino", []),
+        ("6.6.87.2-microsoft-standard-WSL2", "/mnt/c/Users/me/kino", ["Windows drive"]),
+        ("4.4.0-19041-Microsoft", "/home/me/kino", ["WSL1"]),
+        ("6.8.0-1015-azure", "/mnt/c/data/kino", []),
+        ("24.6.0", "/Users/me/kino", []),
+    ],
+)
+def test_wsl_location_warnings(release, root, expected):
+    from scripts import dev
+
+    errors, warnings = dev.platform_problems("linux", {}, release, root)
+    assert errors == []
+    assert len(warnings) == len(expected)
+    assert all(word in warning for word, warning in zip(expected, warnings, strict=True))
