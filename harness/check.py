@@ -198,6 +198,20 @@ def compose_errors(root: Path) -> list[str]:
     return errors
 
 
+def has_code(path: Path) -> bool:
+    """True unless the file only holds a docstring, imports or __all__ (a package marker)."""
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue
+        targets = [getattr(t, "id", None) for t in getattr(node, "targets", [])]
+        if isinstance(node, ast.Assign) and targets == ["__all__"]:
+            continue
+        return True
+    return False
+
+
 def tdd_errors(root: Path, rules: dict) -> list[str]:
     """TDD-required core modules that contain code must ship tests (kino-test-writing)."""
     tdd = rules.get("tdd")
@@ -208,11 +222,7 @@ def tdd_errors(root: Path, rules: dict) -> list[str]:
     errors = []
     for module in tdd["required_modules"]:
         sources = (
-            [
-                path
-                for path in files(core / module, ".py")
-                if path.name != "__init__.py" and path.read_text().strip()
-            ]
+            [path for path in files(core / module, ".py") if has_code(path)]
             if (core / module).is_dir()
             else []
         )

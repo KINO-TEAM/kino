@@ -329,7 +329,13 @@ def test_tdd_module_with_tests_passes(tmp_path):
 
 def test_tdd_ignores_empty_package_markers(tmp_path):
     core(tmp_path, "inventory/__init__.py", "")
+    core(tmp_path, "orders/__init__.py", '"""Orders."""\nfrom .public import x\n__all__ = ["x"]\n')
     assert tdd_errors(tmp_path, RULES) == []
+
+
+def test_tdd_counts_code_inside_package_init(tmp_path):
+    core(tmp_path, "orders/domain/__init__.py", "def total(items):\n    return sum(items)\n")
+    assert [e for e in tdd_errors(tmp_path, RULES) if "orders" in e]
 
 
 def test_tdd_tests_for_other_module_do_not_count(tmp_path):
