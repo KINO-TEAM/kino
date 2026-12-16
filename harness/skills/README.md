@@ -14,13 +14,15 @@
 - [속성 기반 테스트](property-testing/SKILL.md)
 - [매장 격리 검증](tenant-isolation-check/SKILL.md)
 - [테스트 작성](test-writing/SKILL.md)
+- [화면 디자인 기준](ui-style/SKILL.md)
 - [새 모듈](new-module/SKILL.md)
 - [변경 검증](verify-change/SKILL.md)
 
-가져온 공유 Skills(원본 그대로, [출처·라이선스](vendor/superpowers/SOURCE.md)):
+가져온 공유 Skills(원본 그대로, 출처·라이선스는 각 `vendor/*/SOURCE.md`):
 
-- [테스트 먼저 쓰기](vendor/superpowers/test-driven-development/SKILL.md): 구현 전에 실패하는 테스트부터. test-writing 규칙이 우선
+- [테스트 먼저 쓰기](vendor/superpowers/test-driven-development/SKILL.md) ([superpowers 출처](vendor/superpowers/SOURCE.md)): 구현 전에 실패하는 테스트부터. test-writing 규칙이 우선
 - [체계적 디버깅](vendor/superpowers/systematic-debugging/SKILL.md): 버그·실패 테스트의 원인부터 찾기
+- [화면 시각 방향](vendor/anthropics/frontend-design/SKILL.md): 흔한 AI 티 나는 화면을 피하는 글꼴·색·배치 방향. ui-style 규칙이 우선 ([출처·라이선스](vendor/anthropics/SOURCE.md))
 
 ## External skills (personal install, pinned)
 
@@ -30,7 +32,6 @@
 | -------------------------------- | -------------------------------------- | --------------------------------------------------------------------------- |
 | mcp-builder                      | Core API의 MCP 엔드포인트·Tool 설계    | "API 전체 노출" 권고 대신 mcp-tool-change의 업무 단위 좁은 Tool 원칙을 따름 |
 | webapp-testing                   | POS GUI·KDS를 Playwright로 확인        | 로컬 개발 서버만 대상                                                       |
-| frontend-design                  | POS GUI·KDS 화면 방향 잡기             | frontend-change의 접근성·상태 규칙 우선                                     |
 | supabase-postgres-best-practices | 스키마·인덱스·migration·매장 격리 검토 | Supabase 채택과 무관하게 PostgreSQL에 적용                                  |
 | supabase                         | Supabase Auth·Realtime·RLS 작업        | D06에서 Supabase 채택 후에만                                                |
 
