@@ -10,7 +10,7 @@
 | operations   | 실행·승인·일정·기억·실행 이력          | 각 업무 규칙        |
 | integrations | 외부 ID 매핑·수신 이력·Adapter         | 내부 주문 정책      |
 
-각 모듈은 소유 데이터만 수정한다. 다른 모듈의 ORM/Repository 직접 접근 금지. 핵심 불변식에는 공유 DB 트랜잭션을 허용한다. 어떤 모듈 간 변경을 묶을지는 미결정([D13](../decisions/open-questions.md))이다. 모듈별 스키마는 후보이며 실제 migration 전 결정한다.
+각 모듈은 소유 데이터만 수정한다. 다른 모듈의 ORM/Repository 직접 접근 금지. 핵심 불변식에는 공유 DB 트랜잭션을 허용한다. 어떤 모듈 간 변경을 묶을지는 미결정([D13](../decisions/open-questions.md))이다. 모듈별 스키마는 후보이며 실제 migration 전 결정한다. catalog·orders 테이블 설계 초안은 [메뉴·주문 DB 설계](menu-orders-schema-draft.md).
 
 매장 소속 데이터는 store_id, 매장 간 참조에는 가능한 경우 복합 키를 사용한다. 주문 항목은 당시 메뉴·가격·옵션 스냅샷을 보존한다. 재고 이동은 원장과 보정 기록으로 추적하고 레시피 버전을 기록한다. 금액·수량은 정밀도·통화·단위를 명시한다. ID·금액·시각 형식은 [ADR-005](../decisions/ADR-005-id-money-time.md)를 따른다(UUID, 정수 원 + KRW, 서버 시각 `timestamptz`).
 
