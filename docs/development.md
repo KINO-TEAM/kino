@@ -25,7 +25,11 @@
 ## Collaboration
 
 별도 branch/worktree로 작업한다. 계약을 먼저 리뷰하고 공개 계약 fake로 독립 개발한다. 공통 계약·migration 변경은 Issue에서 담당을 알린다. 제품 도입 후 Alembic 단일 head와 개발자별 DB 격리를 적용한다.
-main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다. 필수 CI와 상대 개발자 리뷰를 권고한다. GitHub 보호 설정은 파일로 자동 활성화되지 않는다. 팀원 ID 확인 후 CODEOWNERS/보호 규칙을 설정한다. 가짜 사용자명을 넣지 않는다.
+main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다. 필수 CI를 권고한다.
+
+리뷰는 Codex 자동 리뷰로 한다(2026-12-16 결정). 저장소 관리자가 Codex 설정에서 이 저장소의 Review code > Automatic review를 켜면 PR마다 Codex가 [AGENTS.md의 Code Review Rules](../AGENTS.md#code-review-rules) 기준으로 P0/P1 문제만 코멘트한다. 수동 요청은 PR에 `@codex review` 코멘트. Codex 리뷰는 GitHub 승인으로 집계되지 않으므로 합치기 조건 후보는 PR과 CI 통과이며, Codex의 P0/P1 지적은 고치거나 PR에 남기는 이유를 적는다. 상대 개발자 리뷰를 필수로 할지와 브랜치 보호 설정은 D10에서 계속 정한다.
+
+노션 정리는 PR이 main에 합쳐진 뒤 Claude가 한다: 바뀐 정본에 맞춰 노션 KINO의 해당 페이지(개발환경 가이드, 개발 도구, Decisions 등)와 개발 태스크 DB 상태를 갱신하고 PR 링크를 남긴다. 노션과 저장소가 다르면 저장소가 기준이다. Codex는 리뷰만 하고 노션을 고치지 않는다. GitHub 보호 설정은 파일로 자동 활성화되지 않는다. 팀원 ID 확인 후 CODEOWNERS/보호 규칙을 설정한다. 가짜 사용자명을 넣지 않는다.
 
 ## Done
 
