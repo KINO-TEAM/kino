@@ -12,6 +12,7 @@
 | 로컬 개발 DB          | [ADR-003](decisions/ADR-003-local-dev-database.md)  |
 | 목표 우선순위         | [ADR-004](decisions/ADR-004-goal-priority.md)       |
 | ID·금액·시간 규칙     | [ADR-005](decisions/ADR-005-id-money-time.md)       |
+| 메뉴·주문 API 초안    | [계약 초안 v1](contracts/menu-orders-v1-draft.md)   |
 | 불확실한 정책         | [미결정 목록](decisions/open-questions.md)          |
 | 설치·PR·검증          | [개발 가이드](development.md)                       |
 | 현재 검사 증거        | [검증 보고](verification.md)                        |
