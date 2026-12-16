@@ -132,7 +132,7 @@ erDiagram
 | `id`              | uuid        | PK                                                                                     |
 | `store_id`        | uuid        | NOT NULL, FK 매장                                                                      |
 | `status`          | text        | NOT NULL, `IN ('accepted')`. ⚠️ 나머지 상태는 [D02](../decisions/open-questions.md) 뒤 |
-| `channel`         | text        | NOT NULL, `IN ('pos')`. 전화·배달 플랫폼 값은 그 기능 때                               |
+| `channel`         | text        | NOT NULL, `IN ('pos', 'baemin', 'coupang_eats', 'yogiyo', 'ddangyo')`. 계약 3-1절      |
 | `total_amount`    | bigint      | NOT NULL, ≥ 0. 항목 `line_total_amount` 합(앱이 계산해 저장)                           |
 | `memo`            | text        | NULL, ≤ 200자. 비신뢰 데이터                                                           |
 | `ordered_at`      | timestamptz | NOT NULL, 서버 시각                                                                    |
@@ -149,39 +149,40 @@ erDiagram
 
 ### order_items (주문 당시 스냅샷)
 
-| 칸                  | 타입    | 제약                                                     |
-| ------------------- | ------- | -------------------------------------------------------- |
-| `id`                | uuid    | PK                                                       |
-| `store_id`          | uuid    | NOT NULL                                                 |
-| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)` |
-| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                 |
-| `menu_item_id`      | uuid    | NOT NULL. 기록용, 외래 키 없음                           |
-| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                            |
-| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)            |
-| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액   |
-| `quantity`          | integer | NOT NULL, 1~99                                           |
-| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)        |
+| 칸                  | 타입    | 제약                                                                                   |
+| ------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `id`                | uuid    | PK                                                                                     |
+| `store_id`          | uuid    | NOT NULL                                                                               |
+| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)`                               |
+| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                                               |
+| `menu_item_id`      | uuid    | NULL. 기록용, 외래 키 없음. `pos` 주문은 앱이 항상 채움, 외부 주문은 연결 못 하면 NULL |
+| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                                                          |
+| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)                                          |
+| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액                                 |
+| `quantity`          | integer | NOT NULL, 1~99                                                                         |
+| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)                                      |
 
 - `UNIQUE (store_id, id)`, `UNIQUE (order_id, line_no)`. 같은 메뉴가 여러 줄이어도 줄마다 행 하나(계약 결정).
+- 배달 플랫폼 주문은 받은 이름·가격을 그대로 저장하고 우리 메뉴 연결은 선택이다([계약 3-1절](../contracts/menu-orders-v1-draft.md), 2026-12-16 결정). 나중에 재고·통계용으로 연결을 채울 때 쓰도록 인덱스 `(store_id, menu_item_id)`를 둔다.
 - `base_price_amount`는 계약 응답에는 없지만 옵션 금액과 메뉴 가격을 나눠 볼 수 있게 남긴다(영수증·정산 확인용).
 
 ### order_item_options (고른 옵션 스냅샷)
 
-| 칸                   | 타입    | 제약                                                               |
-| -------------------- | ------- | ------------------------------------------------------------------ |
-| `id`                 | uuid    | PK                                                                 |
-| `store_id`           | uuid    | NOT NULL                                                           |
-| `order_item_id`      | uuid    | NOT NULL. `(store_id, order_item_id) → order_items (store_id, id)` |
-| `position`           | integer | NOT NULL, ≥ 1. 옵션 그룹 순서·그룹 안 순서로 정렬한 순번           |
-| `option_group_id`    | uuid    | NOT NULL. 기록용                                                   |
-| `option_group_name`  | text    | NOT NULL                                                           |
-| `price_rule`         | text    | NOT NULL, `IN ('sum', 'max')`. 주문 시점 그룹 규칙                 |
-| `option_id`          | uuid    | NOT NULL. 기록용                                                   |
-| `name`               | text    | NOT NULL                                                           |
-| `price_delta_amount` | bigint  | NOT NULL, ≥ 0                                                      |
-| `quantity`           | integer | NOT NULL, ≥ 1                                                      |
+| 칸                   | 타입    | 제약                                                                  |
+| -------------------- | ------- | --------------------------------------------------------------------- |
+| `id`                 | uuid    | PK                                                                    |
+| `store_id`           | uuid    | NOT NULL                                                              |
+| `order_item_id`      | uuid    | NOT NULL. `(store_id, order_item_id) → order_items (store_id, id)`    |
+| `position`           | integer | NOT NULL, ≥ 1. 옵션 그룹 순서·그룹 안 순서로 정렬한 순번              |
+| `option_group_id`    | uuid    | NULL. 기록용. 외부 주문은 연결 못 하면 NULL                           |
+| `option_group_name`  | text    | NOT NULL                                                              |
+| `price_rule`         | text    | NOT NULL, `IN ('sum', 'max')`. 주문 시점 그룹 규칙(외부 주문은 `sum`) |
+| `option_id`          | uuid    | NULL. 기록용. 외부 주문은 연결 못 하면 NULL                           |
+| `name`               | text    | NOT NULL                                                              |
+| `price_delta_amount` | bigint  | NOT NULL, ≥ 0                                                         |
+| `quantity`           | integer | NOT NULL, ≥ 1                                                         |
 
-- `UNIQUE (order_item_id, position)`, `UNIQUE (order_item_id, option_id)`(같은 옵션은 수량으로, 계약 규칙).
+- `UNIQUE (order_item_id, position)`, `UNIQUE (order_item_id, option_id)`(같은 옵션은 수량으로, 계약 규칙. NULL끼리는 겹쳐도 되므로 연결 안 된 외부 옵션은 막지 않는다).
 - 금액 계산(`sum`/`max`)은 Domain이 하고 결과는 `order_items.unit_price_amount`에 저장한다. 이 표는 무엇을 골랐는지 다시 보여 주는 근거다.
 
 ## 5. 시드와 검증 계획
