@@ -1,5 +1,5 @@
 {
-  "policy": "No production credentials; no MCP server enabled by default",
+  "policy": "No production credentials; no MCP server enabled by default (listed servers are personal opt-in). Exception: agentPlugins with status default-project are enabled for every member via .claude/settings.json.",
   "tools": [
     {
       "name": "uv",
@@ -22,7 +22,56 @@
       "writes": "only explicitly scoped user-authorized operations"
     }
   ],
-  "mcpServers": [],
+  "mcpServers": [
+    {
+      "name": "github",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Issue/PR/CI context for the two-person team; complements gh CLI",
+      "source": "https://github.com/github/github-mcp-server",
+      "pinnedVersion": "remote https://api.githubcopilot.com/mcp (local binary v2.3.0 if self-hosted)",
+      "scopes": "toolsets=repos,issues,pull_requests,actions; X-MCP-Readonly: true by default; repo KINO-TEAM/kino only",
+      "networkAccess": "api.githubcopilot.com, api.github.com",
+      "secretEnvironmentNames": ["GITHUB_PAT (only if not using OAuth)"],
+      "verificationCommand": "Ask the agent to list open PRs in KINO-TEAM/kino; confirm no write tools are listed"
+    },
+    {
+      "name": "context7",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Current docs for FastAPI, SQLAlchemy/Alembic, Pydantic, React, MCP SDK while the stack is new",
+      "source": "https://github.com/upstash/context7",
+      "pinnedVersion": "@upstash/context7-mcp@4.9.9",
+      "scopes": "read-only documentation lookup (resolve-library-id, query-docs)",
+      "networkAccess": "context7.com",
+      "secretEnvironmentNames": ["CONTEXT7_API_KEY (optional)"],
+      "verificationCommand": "Ask for FastAPI dependency-injection docs; confirm a context7 tool call"
+    },
+    {
+      "name": "playwright",
+      "status": "approved-opt-in",
+      "owner": "5bottle",
+      "purpose": "Drive local POS GUI/KDS screens for frontend-change verification",
+      "source": "https://github.com/microsoft/playwright-mcp",
+      "pinnedVersion": "@playwright/mcp@0.0.87",
+      "scopes": "local dev hosts only (localhost); no real store accounts or payment pages",
+      "networkAccess": "localhost only",
+      "secretEnvironmentNames": [],
+      "verificationCommand": "Open the local web app and take a snapshot"
+    },
+    {
+      "name": "supabase",
+      "status": "pending-D06",
+      "owner": "5bottle",
+      "purpose": "Schema/log/advisor inspection of a Supabase dev project once D06 adopts Supabase",
+      "source": "https://github.com/supabase/mcp",
+      "pinnedVersion": "remote https://mcp.supabase.com/mcp",
+      "scopes": "project_ref=<dev project>&read_only=true&features=database,docs,debugging; never a production project",
+      "networkAccess": "mcp.supabase.com, *.supabase.co",
+      "secretEnvironmentNames": ["SUPABASE_ACCESS_TOKEN (only if not using OAuth)"],
+      "verificationCommand": "list_tables on the dev project; confirm apply_migration/execute_sql writes are refused"
+    }
+  ],
   "futureMcpApprovalFields": [
     "owner",
     "purpose",
@@ -31,5 +80,60 @@
     "networkAccess",
     "secretEnvironmentNames",
     "verificationCommand"
+  ],
+  "agentPlugins": [
+    {
+      "name": "context-mode",
+      "status": "default-project",
+      "owner": "5bottle",
+      "purpose": "Keep large tool output (logs, test runs, file reads) out of the agent context via local sandbox + SQLite index. Enabled by default for the team; the harness and CI must still run without it",
+      "source": "https://github.com/mksglu/context-mode",
+      "license": "Elastic-2.0 (source-available; free local use at work)",
+      "pinnedVersion": "context-mode@2.2.20 (marketplace mksglu/context-mode ref v2.2.20, autoUpdate off)",
+      "runtime": "Node >=24.15.0 on every member machine; Windows also needs Git for Windows (shell tools run in Git Bash)",
+      "install": {
+        "projectSettings": ".claude/settings.json registers the marketplace (after folder trust) and enables the plugin",
+        "firstTimePerMember": "claude plugin install context-mode@context-mode --scope project",
+        "update": "bump ref in .claude/settings.json and pinnedVersion here in one PR, then claude plugin marketplace update context-mode",
+        "optOut": "claude plugin disable context-mode@context-mode (personal, not committed)"
+      },
+      "scopes": "project scope via .claude/settings.json; ctx_execute runs code as the local user, so keep agent permission prompts on and never add it to permission allow lists",
+      "networkAccess": "none after install except user/agent-initiated calls listed in its README Security and privacy section; zero telemetry",
+      "secretEnvironmentNames": [],
+      "excluded": "Context Mode Gateway (paid hosted Recall/Memory service): not used; do not create an account or send KINO data to it",
+      "verificationCommand": "Restart Claude Code, run /ctx-doctor; every check PASS"
+    }
+  ],
+  "externalSkills": [
+    {
+      "name": "mcp-builder",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/mcp-builder",
+      "license": "Apache-2.0",
+      "use": "Core API MCP endpoint and tool design (Python/FastMCP); kino-mcp-tool-change rules win"
+    },
+    {
+      "name": "webapp-testing",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/webapp-testing",
+      "license": "Apache-2.0",
+      "use": "Playwright scripts for POS/KDS verification"
+    },
+    {
+      "name": "frontend-design",
+      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design",
+      "license": "Apache-2.0",
+      "use": "POS GUI/KDS visual direction; kino-frontend-change rules win"
+    },
+    {
+      "name": "supabase-postgres-best-practices",
+      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices",
+      "license": "MIT",
+      "use": "PostgreSQL schema, index, migration, tenant isolation review; applies even without Supabase"
+    },
+    {
+      "name": "supabase",
+      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase",
+      "license": "MIT",
+      "use": "Only after D06 adopts Supabase"
+    }
   ]
 }
