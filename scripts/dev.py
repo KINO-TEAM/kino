@@ -18,6 +18,49 @@ CONFIG = json.loads((ROOT / "harness/toolchain.json").read_text())
 LAUNCHER_MIN_PYTHON = (3, 10)
 
 
+WSL_GUIDE = "docs/development.md#windows-wsl2"
+
+
+def platform_problems(
+    platform: str, env: dict[str, str], kernel_release: str, root: str
+) -> tuple[list[str], list[str]]:
+    """Return (errors, warnings). Windows members work inside WSL2 Ubuntu only."""
+    errors, warnings = [], []
+    native = platform in {"win32", "cygwin", "msys"} or bool(env.get("MSYSTEM"))
+    if native:
+        errors.append(
+            "Native Windows shell (PowerShell/Git Bash/MSYS) is not supported. "
+            f"Open WSL2 Ubuntu and clone into the Linux home (~/), see {WSL_GUIDE}"
+        )
+        return errors, warnings
+    release = kernel_release.lower()
+    if "microsoft" not in release:
+        return errors, warnings
+    if "wsl2" not in release and "microsoft-standard" not in release:
+        warnings.append(
+            f"WSL1 detected; upgrade with `wsl --set-version <distro> 2`, see {WSL_GUIDE}"
+        )
+    if re.match(r"^/mnt/[a-zA-Z](/|$)", root):
+        warnings.append(
+            f"Repository is on the Windows drive ({root}). Clone it inside WSL (e.g. ~/kino): "
+            f"/mnt/c is slow and breaks file permissions and watchers, see {WSL_GUIDE}"
+        )
+    return errors, warnings
+
+
+def check_platform() -> list[str]:
+    try:
+        release = Path("/proc/sys/kernel/osrelease").read_text()
+    except OSError:
+        release = ""
+    errors, warnings = platform_problems(sys.platform, dict(os.environ), release, str(ROOT))
+    if errors:
+        raise RuntimeError(" ".join(errors))
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    return warnings
+
+
 def run(args: list[str]) -> None:
     print("+ " + " ".join(args), flush=True)
     subprocess.run(args, cwd=ROOT, check=True)
@@ -103,6 +146,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format"])
     args = parser.parse_args()
+    warnings = check_platform()
     require_runtime()
     if args.command == "bootstrap":
         bootstrap()
@@ -119,6 +163,9 @@ def main() -> None:
         for name in ("uv.lock", "pnpm-lock.yaml"):
             if not (ROOT / name).is_file():
                 raise RuntimeError(f"Missing {name}")
+        if warnings:
+            print(f"OK with {len(warnings)} platform warning(s) above. Product/DB not configured.")
+            return
         print("OK: harness toolchain. Product/DB not configured.")
         return
     if args.command == "format":

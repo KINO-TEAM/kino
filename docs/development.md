@@ -6,7 +6,21 @@
 
 버전 정본: Python은 .python-version, Node는 .node-version, uv/pnpm은 harness/toolchain.json 및 package.json 일치 검사. 잠금 파일 uv.lock/pnpm-lock.yaml은 커밋한다. 버전 업데이트는 설정·잠금·CI 검증을 같은 PR에서 변경한다.
 
-일반 셸의 깨진 pnpm 대신 `.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs`를 현재 Node로 실행한다. 모든 CLI는 저장소 루트를 자동 탐지한다. 전역 PATH, 셸 profile, 운영 환경은 수정하지 않는다. 기본 지원은 macOS/Linux이며 Windows는 WSL에서 실행한다.
+일반 셸의 깨진 pnpm 대신 `.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs`를 현재 Node로 실행한다. 모든 CLI는 저장소 루트를 자동 탐지한다. 전역 PATH, 셸 profile, 운영 환경은 수정하지 않는다. 지원 환경은 macOS, Linux, Windows의 WSL2(Ubuntu)다. 네이티브 Windows(PowerShell, Git Bash/MSYS)는 지원하지 않는다. 최종 기준은 Linux CI다.
+
+## Windows (WSL2)
+
+윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. Windows 쪽 Python, Node, Git for Windows는 필요 없다.
+
+1. 관리자 PowerShell에서 `wsl --install`(기본 Ubuntu) 실행 후 재부팅하고, Ubuntu를 열어 Linux 사용자를 만든다. 이미 WSL이 있으면 `wsl -l -v`에서 VERSION이 2인지 확인하고, 1이면 `wsl --set-version Ubuntu 2`.
+2. Ubuntu 셸에서 기본 도구를 설치한다: `sudo apt update && sudo apt install -y git curl ca-certificates python3 python3-pip`.
+3. Node 24.15 이상(npm 포함)을 설치한다. 예: `curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs`, 확인은 `node --version`.
+4. GitHub 인증을 WSL 안에서 설정한다(SSH 키 또는 `gh auth login`). Windows 자격 증명은 자동 공유되지 않는다.
+5. 저장소는 반드시 Linux 홈에 클론한다: `cd ~ && git clone https://github.com/KINO-TEAM/kino.git && cd kino`. `/mnt/c/...` 아래는 느리고 실행 권한·파일 감시가 깨진다.
+6. `./kino bootstrap`, `./kino doctor`, `./kino check`. doctor가 네이티브 Windows면 오류, WSL1이나 `/mnt/c` 아래면 경고를 낸다.
+7. Claude Code도 WSL 안에 설치한다: `curl -fsSL https://claude.ai/install.sh | bash`. 저장소 폴더에서 `claude`를 실행하고, context-mode는 [첫 설치 절차](../harness/skills/README.md#agent-plugins-project-default)를 따른다.
+
+편집기는 VS Code의 WSL 확장(`code .`)처럼 WSL 안의 파일을 직접 여는 방식을 쓴다. 줄바꿈은 [.gitattributes](../.gitattributes)가 LF로 고정하고 `./kino check`가 CRLF를 거부하므로, Windows 편집기로 `\\wsl$` 경로를 열 때도 LF를 유지한다.
 
 ## Collaboration
 
@@ -23,6 +37,6 @@ main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다.
 
 개인 opt-in으로 승인된 개발용 MCP는 GitHub(읽기 전용 기본), Context7(문서 조회), Playwright(로컬 화면 검증)이다. Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
 
-예외로 컨텍스트 절약용 Claude Code 플러그인 context-mode(v2.2.20 고정)는 [.claude/settings.json](../.claude/settings.json)으로 팀 기본 활성화한다. 팀원 PC에는 Node 24.15 이상, 윈도우는 Git for Windows가 필요하고, 처음 한 번 설치 명령을 실행한다([절차](../harness/skills/README.md#agent-plugins-project-default)). 하네스와 CI는 이 플러그인에 의존하지 않고, 유료 Gateway는 쓰지 않는다.
+예외로 컨텍스트 절약용 Claude Code 플러그인 context-mode(v2.2.20 고정)는 [.claude/settings.json](../.claude/settings.json)으로 팀 기본 활성화한다. 팀원 PC(윈도우는 WSL2 안)에는 Node 24.15 이상이 필요하고, 처음 한 번 설치 명령을 실행한다([절차](../harness/skills/README.md#agent-plugins-project-default)). 하네스와 CI는 이 플러그인에 의존하지 않고, 유료 Gateway는 쓰지 않는다.
 
 프로젝트 테스트 Python은 uv가 .tools/python에 설치한 .python-version의 정확한 버전이다. 런처용 Python(3.10 이상)과 분리하여 Anaconda/시스템 확장 모듈 충돌을 피한다. bootstrap은 전역 Python 실행 링크를 만들지 않는다.

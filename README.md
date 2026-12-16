@@ -6,7 +6,7 @@
 
 ## 시작하기
 
-Python 3.10 이상(실행용, `python3.12`를 먼저 찾고 `KINO_PYTHON`으로 지정 가능)과 Node.js 24 (npm 포함), Git이 필요합니다. 프로젝트 테스트용 Python 3.12는 bootstrap이 따로 설치합니다. macOS/Linux 기준:
+Python 3.10 이상(실행용, `python3.12`를 먼저 찾고 `KINO_PYTHON`으로 지정 가능)과 Node.js 24 (npm 포함), Git이 필요합니다. 프로젝트 테스트용 Python 3.12는 bootstrap이 따로 설치합니다. macOS/Linux 기준(Windows는 아래 참고):
 
 ```sh
 git clone https://github.com/KINO-TEAM/kino.git
@@ -17,6 +17,8 @@ cd kino
 ```
 
 `bootstrap`은 버전이 고정된 uv·pnpm을 `.tools/`에 설치하고 잠금 파일로 개발 의존성을 설치합니다. 전역 도구와 셸 설정을 변경하지 않습니다. 최초 실행에는 패키지 다운로드를 위한 인터넷 연결이 필요합니다.
+
+**Windows**는 WSL2(Ubuntu) 안에서만 작업합니다. PowerShell이나 Git Bash에서 직접 실행하는 것은 지원하지 않습니다. `wsl --install` 후 Ubuntu에서 Python·Node 24.15+·Git을 설치하고, 저장소는 `/mnt/c`가 아닌 Linux 홈(`~/kino`)에 클론한 뒤 위 명령을 그대로 실행합니다. 자세한 절차는 [WSL2 설정](docs/development.md#windows-wsl2)에 있습니다. 줄바꿈은 [.gitattributes](.gitattributes)로 LF 고정입니다.
 
 - [AI 진입점](AGENTS.md)
 - [지식 지도](docs/index.md)

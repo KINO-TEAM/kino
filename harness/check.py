@@ -135,6 +135,27 @@ def doc_errors(root: Path, rules: dict) -> list[str]:
     return errors
 
 
+# Text files the harness owns; CRLF here breaks ./kino on Linux/WSL2 and creates noisy diffs.
+TEXT_SUFFIXES = {".py", ".md", ".json", ".toml", ".yaml", ".yml", ".sh", ".ts", ".tsx", ".js"}
+TEXT_NAMES = {"kino", ".gitattributes", ".editorconfig", ".python-version", ".node-version"}
+
+
+def line_ending_errors(root: Path) -> list[str]:
+    errors = []
+    attributes = root / ".gitattributes"
+    lines = attributes.read_text().splitlines() if attributes.is_file() else []
+    if "* text=auto eol=lf" not in (line.strip() for line in lines):
+        errors.append(".gitattributes must contain '* text=auto eol=lf'")
+    for path in root.rglob("*"):
+        relative = path.relative_to(root)
+        if SKIP.intersection(relative.parts) or not path.is_file():
+            continue
+        if path.suffix in TEXT_SUFFIXES or path.name in TEXT_NAMES:
+            if b"\r\n" in path.read_bytes():
+                errors.append(f"{relative}: CRLF line endings; use LF")
+    return errors
+
+
 def toolchain_errors(root: Path) -> list[str]:
     config = json.loads((root / "harness/toolchain.json").read_text())
     package = json.loads((root / "package.json").read_text())
@@ -154,7 +175,7 @@ def toolchain_errors(root: Path) -> list[str]:
 def main() -> int:
     rules = json.loads((ROOT / "harness/architecture-rules.json").read_text())
     errors, count = architecture_errors(ROOT, rules)
-    errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT)
+    errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT) + line_ending_errors(ROOT)
     for error in errors:
         print(f"ERROR: {error}")
     print(f"Product Python files checked: {count}")
