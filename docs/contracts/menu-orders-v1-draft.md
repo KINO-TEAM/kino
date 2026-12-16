@@ -278,7 +278,7 @@ Content-Type: application/json
 - 저장 경로는 위 `POST .../orders`가 아니다. integrations 모듈의 외부 주문 Adapter(MVP는 Mock, [제품 기획](../product.md))가 플랫폼 주문을 내부 형식으로 바꿔 orders 모듈의 별도 공개 서비스로 넘긴다. 그 서비스와 Adapter 계약은 외부 주문 기능 PR에서 정한다.
 - `channel`에 플랫폼 값(`baemin`, `coupang_eats`, `yogiyo`, `ddangyo`)을 적는다. ⚠️ 플랫폼 후보와 연동 가능 여부는 검증 전이다. 플랫폼 주문 번호 등 외부 ID는 integrations 모듈이 매핑한다(ADR-005).
 - 항목 이름·단가·옵션 이름·옵션 금액은 플랫폼이 준 값을 그대로 스냅샷으로 저장한다. `line_total = unit_price × quantity`, `total = line_total 합`은 외부 주문도 같다. ⚠️ 플랫폼 할인·배달료·플랫폼 수수료를 어디에 둘지는 외부 주문 기능 때 정한다.
-- 우리 메뉴와 연결: 이름이 같으면 연결하고, 못 찾으면 `menu_item_id`·`option_id`를 `null`로 둔다. 연결은 재고·판매 통계처럼 필요한 기능에서 나중에 채운다(예: AI 추천 후 사장님 확인). ⚠️ 연결 방법과 시점은 재고([D03](../decisions/open-questions.md))·통계 기능 때 정한다.
+- 우리 메뉴와 연결: 연결 규칙이 정해지기 전에는 외부 주문의 `menu_item_id`·`option_id`를 `null`로 저장한다. 같은 매장 안 메뉴 이름 중복이 허용되므로 이름 일치는 연결 후보 제안일 뿐 자동 연결 근거가 아니다(예: 후보 제안 후 사장님 확인). ⚠️ 연결 방법과 시점은 재고([D03](../decisions/open-questions.md))·통계 기능 때 정한다.
 - 플랫폼 옵션은 금액이 항상 합이므로 외부 주문의 `price_rule`은 `sum`으로 적는다.
 
 ## 4. 이벤트 (Outbox에 기록만, 전달은 다음 단계)

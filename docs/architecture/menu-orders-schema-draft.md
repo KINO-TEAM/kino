@@ -161,18 +161,18 @@ erDiagram
 
 ### order_items (주문 당시 스냅샷)
 
-| 칸                  | 타입    | 제약                                                                                   |
-| ------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `id`                | uuid    | PK                                                                                     |
-| `store_id`          | uuid    | NOT NULL                                                                               |
-| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)`                               |
-| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                                               |
-| `menu_item_id`      | uuid    | NULL. 기록용, 외래 키 없음. `pos` 주문은 앱이 항상 채움, 외부 주문은 연결 못 하면 NULL |
-| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                                                          |
-| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)                                          |
-| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액                                 |
-| `quantity`          | integer | NOT NULL, 1~99                                                                         |
-| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)                                      |
+| 칸                  | 타입    | 제약                                                                                                |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `id`                | uuid    | PK                                                                                                  |
+| `store_id`          | uuid    | NOT NULL                                                                                            |
+| `order_id`          | uuid    | NOT NULL. `(store_id, order_id) → orders (store_id, id)`                                            |
+| `line_no`           | integer | NOT NULL, ≥ 1. 요청 순서                                                                            |
+| `menu_item_id`      | uuid    | NULL. 기록용, 외래 키 없음. `pos` 주문은 앱이 항상 채움, 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL |
+| `name`              | text    | NOT NULL. 주문 시점 메뉴 이름                                                                       |
+| `base_price_amount` | bigint  | NOT NULL, ≥ 0. 주문 시점 메뉴 가격(옵션 제외)                                                       |
+| `unit_price_amount` | bigint  | NOT NULL, ≥ `base_price_amount`. 메뉴 가격 + 옵션 금액                                              |
+| `quantity`          | integer | NOT NULL, 1~99                                                                                      |
+| `line_total_amount` | bigint  | NOT NULL, `= unit_price_amount * quantity`(CHECK)                                                   |
 
 - `UNIQUE (store_id, id)`, `UNIQUE (order_id, line_no)`. 같은 메뉴가 여러 줄이어도 줄마다 행 하나(계약 결정).
 - 배달 플랫폼 주문은 받은 이름·가격을 그대로 저장하고 우리 메뉴 연결은 선택이다([계약 3-1절](../contracts/menu-orders-v1-draft.md), 2026-12-16 결정). 나중에 재고·통계용으로 연결을 채울 때 쓰도록 인덱스 `(store_id, menu_item_id)`를 둔다.
@@ -186,10 +186,10 @@ erDiagram
 | `store_id`           | uuid    | NOT NULL                                                              |
 | `order_item_id`      | uuid    | NOT NULL. `(store_id, order_item_id) → order_items (store_id, id)`    |
 | `position`           | integer | NOT NULL, ≥ 1. 옵션 그룹 순서·그룹 안 순서로 정렬한 순번              |
-| `option_group_id`    | uuid    | NULL. 기록용. 외부 주문은 연결 못 하면 NULL                           |
+| `option_group_id`    | uuid    | NULL. 기록용. 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL              |
 | `option_group_name`  | text    | NOT NULL                                                              |
 | `price_rule`         | text    | NOT NULL, `IN ('sum', 'max')`. 주문 시점 그룹 규칙(외부 주문은 `sum`) |
-| `option_id`          | uuid    | NULL. 기록용. 외부 주문은 연결 못 하면 NULL                           |
+| `option_id`          | uuid    | NULL. 기록용. 외부 주문은 연결 규칙(⚠️ 미정) 전까지 NULL              |
 | `name`               | text    | NOT NULL                                                              |
 | `price_delta_amount` | bigint  | NOT NULL, ≥ 0                                                         |
 | `quantity`           | integer | NOT NULL, ≥ 1                                                         |
