@@ -30,5 +30,19 @@
     "docs/decisions/ADR-001-baseline.md",
     "docs/decisions/open-questions.md",
     "docs/development.md"
-  ]
+  ],
+  "tdd": {
+    "test_root": "packages/business-core/tests",
+    "required_modules": [
+      "access",
+      "catalog",
+      "orders",
+      "kitchen",
+      "inventory",
+      "operations",
+      "integrations",
+      "workflows"
+    ],
+    "note": "A core module with product code must have at least one test_*.py under test_root/<module>/. Which changes need test-first is in harness/skills/test-writing/SKILL.md; reviewers enforce per-change coverage."
+  }
 }
