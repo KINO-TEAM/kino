@@ -58,6 +58,7 @@
       "name": "음료 변경",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 0,
       "options": [
         {
@@ -68,7 +69,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "eb97e44e-6e31-5295-9d61-92df4b9dd80a",
@@ -78,7 +80,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "826ba28d-c940-560f-b3da-5be7d86217ec",
@@ -88,7 +91,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "cd7c88ce-0236-5ad2-80cd-54d132345f00",
@@ -98,7 +102,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "816280f2-b7a1-563a-ae9d-4360a2284863",
@@ -108,7 +113,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "8aa6dd65-8aed-57d2-ac65-290e9930d060",
@@ -118,7 +124,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "dc4c5406-9fe5-515b-b58a-ef610398d214",
@@ -128,7 +135,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         }
       ]
     },
@@ -137,6 +145,7 @@
       "name": "L토핑 추가",
       "min_select": 0,
       "max_select": 17,
+      "price_rule": "sum",
       "sort_order": 1,
       "options": [
         {
@@ -147,7 +156,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "56259b8e-6514-5714-a4ce-2e836f6af9b4",
@@ -157,7 +167,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "facd93d9-4526-5378-be2a-49045e206e3e",
@@ -167,7 +178,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "85c75f86-9616-5c28-a7a4-1c273e1a41b2",
@@ -177,7 +189,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "fdc39444-aa67-5e9c-b632-64848be5532b",
@@ -187,7 +200,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "c6687a22-a114-582b-a01f-7a4027cb5421",
@@ -197,7 +211,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "1d4a0e1d-f46f-5454-add8-366d49f4e63c",
@@ -207,7 +222,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "21ebe08e-f4a7-5b01-85db-1a71e72e312b",
@@ -217,7 +233,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         },
         {
           "id": "b7e2054c-5971-5c2f-b5b8-c917dff82376",
@@ -227,7 +244,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 8
+          "sort_order": 8,
+          "max_quantity": 1
         },
         {
           "id": "1896c934-983f-52f5-8bba-51e04c494535",
@@ -237,7 +255,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 9
+          "sort_order": 9,
+          "max_quantity": 1
         },
         {
           "id": "9ad09c9a-b1a6-50ce-bbbb-60726464c858",
@@ -247,7 +266,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 10
+          "sort_order": 10,
+          "max_quantity": 1
         },
         {
           "id": "73626156-cb04-54a7-90e8-5e0eef8b69c2",
@@ -257,7 +277,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 11
+          "sort_order": 11,
+          "max_quantity": 1
         },
         {
           "id": "ba5edbc9-7ffc-55f9-a757-091834f09a33",
@@ -267,7 +288,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 12
+          "sort_order": 12,
+          "max_quantity": 1
         },
         {
           "id": "2e27770b-debf-5cc3-a2f4-8291ebf89c7b",
@@ -277,7 +299,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 13
+          "sort_order": 13,
+          "max_quantity": 1
         },
         {
           "id": "c40149f2-8b14-59d2-b772-d5dd57bf1eb3",
@@ -287,7 +310,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 14
+          "sort_order": 14,
+          "max_quantity": 1
         },
         {
           "id": "450c9cf3-f712-5e1e-a3f5-4ae9ecd71818",
@@ -297,7 +321,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 15
+          "sort_order": 15,
+          "max_quantity": 1
         },
         {
           "id": "39578650-dcb0-5c9c-b720-af7d7f0a1409",
@@ -307,7 +332,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 16
+          "sort_order": 16,
+          "max_quantity": 1
         }
       ]
     },
@@ -316,6 +342,7 @@
       "name": "F토핑 추가",
       "min_select": 0,
       "max_select": 17,
+      "price_rule": "sum",
       "sort_order": 2,
       "options": [
         {
@@ -326,7 +353,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "bc92802b-b527-5d06-b043-687d34e73bec",
@@ -336,7 +364,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "51629132-7f84-5de5-b2b6-a59fba5532d3",
@@ -346,7 +375,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "ff5fe8a9-da32-54b8-971c-96e14ce33d6c",
@@ -356,7 +386,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "c6ffd4c2-e9b3-5aef-bb2b-1b3110c3e7ee",
@@ -366,7 +397,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "76abac8a-8f0b-56db-98de-1faab30a29f3",
@@ -376,7 +408,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "2e4af855-b54b-58fe-af36-00f59cf45bdf",
@@ -386,7 +419,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "77130d18-9291-575f-9976-1a5211073ab0",
@@ -396,7 +430,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         },
         {
           "id": "92e03f59-3ef6-5d28-a1c7-88d54189d5b3",
@@ -406,7 +441,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 8
+          "sort_order": 8,
+          "max_quantity": 1
         },
         {
           "id": "0cf7220d-6ce7-585b-ad81-151476e4401c",
@@ -416,7 +452,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 9
+          "sort_order": 9,
+          "max_quantity": 1
         },
         {
           "id": "2562216b-f0eb-578f-a948-fe5b7989e51d",
@@ -426,7 +463,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 10
+          "sort_order": 10,
+          "max_quantity": 1
         },
         {
           "id": "4acb1506-dfc6-5897-9239-a79a574d3ba5",
@@ -436,7 +474,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 11
+          "sort_order": 11,
+          "max_quantity": 1
         },
         {
           "id": "6851a364-b8a4-5e3b-b0a7-9a3b0eb5c27c",
@@ -446,7 +485,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 12
+          "sort_order": 12,
+          "max_quantity": 1
         },
         {
           "id": "3e2db45d-607f-5077-94bc-96bfff5033e7",
@@ -456,7 +496,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 13
+          "sort_order": 13,
+          "max_quantity": 1
         },
         {
           "id": "9b793054-06b8-57ef-bb26-1677471df743",
@@ -466,7 +507,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 14
+          "sort_order": 14,
+          "max_quantity": 1
         },
         {
           "id": "35b3bb76-2813-536e-9033-5accbca65978",
@@ -476,7 +518,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 15
+          "sort_order": 15,
+          "max_quantity": 1
         },
         {
           "id": "a603a1cb-932e-504b-9b39-4ee7f88532db",
@@ -486,7 +529,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 16
+          "sort_order": 16,
+          "max_quantity": 1
         }
       ]
     },
@@ -495,6 +539,7 @@
       "name": "음료 추가",
       "min_select": 0,
       "max_select": 2,
+      "price_rule": "sum",
       "sort_order": 3,
       "options": [
         {
@@ -505,7 +550,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "ae28b5d8-47ea-5f09-945b-2d65bbbd893e",
@@ -515,7 +561,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "4d4456f9-6f82-5124-99d8-f4a3ee9cd86c",
@@ -525,7 +572,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "434cf0a8-a6db-5b74-ac52-e94126eb6ed9",
@@ -535,7 +583,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "ca6f9fdd-e0fa-5db7-a07d-6ea132795fee",
@@ -545,7 +594,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "207fd361-5b36-5150-ae0a-e26c1374db9e",
@@ -555,7 +605,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "f9a7ebcc-64ee-5288-a9c7-fd54d91258e5",
@@ -565,7 +616,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         }
       ]
     },
@@ -574,6 +626,7 @@
       "name": "셋트피자 선택",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 4,
       "options": [
         {
@@ -584,7 +637,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "90f1f462-dab2-51f7-a76b-0a0e59fc23e0",
@@ -594,7 +648,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "862dfabb-9377-514d-adc9-c922b5adf0ff",
@@ -604,7 +659,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "2ee4e95c-0ff4-5b86-8583-d7e7c187ce74",
@@ -614,7 +670,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "af4a64a4-d395-5692-8a8c-018a3e4c3649",
@@ -624,7 +681,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "03055216-97d8-5719-ae42-ca8097493a9c",
@@ -634,7 +692,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "9c830689-b967-581e-b34b-b824d22ba324",
@@ -644,7 +703,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "2272f9f6-5a8a-502b-8051-f425cb893aed",
@@ -654,7 +714,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         },
         {
           "id": "9c349d57-ee96-504b-9bef-eabee846af80",
@@ -664,7 +725,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 8
+          "sort_order": 8,
+          "max_quantity": 1
         },
         {
           "id": "951047a2-07ac-551f-a7bf-5b4f788ede0b",
@@ -674,7 +736,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 9
+          "sort_order": 9,
+          "max_quantity": 1
         },
         {
           "id": "2f7fbbf2-be5e-5567-b6d9-af5f517f2d49",
@@ -684,7 +747,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 10
+          "sort_order": 10,
+          "max_quantity": 1
         },
         {
           "id": "c7b048c8-dc2a-55c6-958f-6f8d2f2094f0",
@@ -694,7 +758,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 11
+          "sort_order": 11,
+          "max_quantity": 1
         },
         {
           "id": "9986c8ba-7a45-5dc6-a63b-5d6027ae77fe",
@@ -704,7 +769,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 12
+          "sort_order": 12,
+          "max_quantity": 1
         },
         {
           "id": "7fc6aca6-3079-5ad0-8fac-9cb58fe8afcf",
@@ -714,7 +780,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 13
+          "sort_order": 13,
+          "max_quantity": 1
         },
         {
           "id": "9e8cfd39-9b6b-56f0-9cbf-2d857c8be2ef",
@@ -724,7 +791,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 14
+          "sort_order": 14,
+          "max_quantity": 1
         },
         {
           "id": "b36b0608-6783-5cc8-bca4-9acaafb690e2",
@@ -734,7 +802,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 15
+          "sort_order": 15,
+          "max_quantity": 1
         },
         {
           "id": "cc1cb98a-e57a-5f41-a443-ced0c6821819",
@@ -744,7 +813,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 16
+          "sort_order": 16,
+          "max_quantity": 1
         }
       ]
     },
@@ -753,6 +823,7 @@
       "name": "스파게티 변경",
       "min_select": 0,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 5,
       "options": [
         {
@@ -763,7 +834,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "d78f47d0-f365-533b-9e52-5dc1fb9c01ae",
@@ -773,7 +845,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "520ad929-9004-5966-a5b9-d90795e3ee94",
@@ -783,7 +856,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "0ecafdc2-962b-5ad7-976b-b3e1aa708745",
@@ -793,7 +867,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "9a9f6a05-51f1-5d1d-a5a8-561316fe7902",
@@ -803,7 +878,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         }
       ]
     },
@@ -812,6 +888,7 @@
       "name": "R토핑 추가",
       "min_select": 0,
       "max_select": 17,
+      "price_rule": "sum",
       "sort_order": 6,
       "options": [
         {
@@ -822,7 +899,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "4eacce53-6160-5489-9841-b45ec1a7be49",
@@ -832,7 +910,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "9e02df42-df94-52eb-914e-cc3d1c46f6b3",
@@ -842,7 +921,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "bad64430-aa39-5890-b109-4b49d08e055c",
@@ -852,7 +932,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "116405e8-feba-5532-85a5-84ef249288ec",
@@ -862,7 +943,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "81271af0-9db8-5d35-8b2d-eed0dcda8db7",
@@ -872,7 +954,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "c7139d27-f684-58cd-af16-80f778a505a4",
@@ -882,7 +965,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "751729ae-f1e8-54ed-82e0-1f2b9024a740",
@@ -892,7 +976,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         },
         {
           "id": "b4e96ad7-566f-5012-9fa6-c9270e9d299e",
@@ -902,7 +987,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 8
+          "sort_order": 8,
+          "max_quantity": 1
         },
         {
           "id": "b6e420c7-4e7d-5a7a-b374-d756c7d3c33c",
@@ -912,7 +998,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 9
+          "sort_order": 9,
+          "max_quantity": 1
         },
         {
           "id": "dd423801-1387-53b7-9092-0fd018c82c0a",
@@ -922,7 +1009,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 10
+          "sort_order": 10,
+          "max_quantity": 1
         },
         {
           "id": "342e48b5-bb9d-598e-ac09-f14cc6502c0c",
@@ -932,7 +1020,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 11
+          "sort_order": 11,
+          "max_quantity": 1
         },
         {
           "id": "cd04dd53-2c1e-56fb-9851-7b584a52ffec",
@@ -942,7 +1031,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 12
+          "sort_order": 12,
+          "max_quantity": 1
         },
         {
           "id": "48bbb542-18b6-542c-b3ae-256bc876b0e3",
@@ -952,7 +1042,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 13
+          "sort_order": 13,
+          "max_quantity": 1
         },
         {
           "id": "e0a4ad93-3d4b-5617-84eb-0c443a690b87",
@@ -962,7 +1053,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 14
+          "sort_order": 14,
+          "max_quantity": 1
         },
         {
           "id": "4d1a4239-54a5-55ce-bdda-548f330e364c",
@@ -972,7 +1064,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 15
+          "sort_order": 15,
+          "max_quantity": 1
         },
         {
           "id": "601f93ed-43f7-5ec0-b152-afc096a174cb",
@@ -982,7 +1075,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 16
+          "sort_order": 16,
+          "max_quantity": 1
         }
       ]
     },
@@ -991,6 +1085,7 @@
       "name": "반반피자메뉴 선택",
       "min_select": 2,
       "max_select": 2,
+      "price_rule": "max",
       "sort_order": 7,
       "options": [
         {
@@ -1001,7 +1096,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "a73fb2b3-e524-5c06-9c2c-befe39d068ba",
@@ -1011,7 +1107,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "14fcf719-b837-5121-9f88-f8cf039a2cf2",
@@ -1021,7 +1118,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "55e0a8df-0f65-550a-bc7e-c263b3113fb2",
@@ -1031,7 +1129,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "48633e6e-2af2-5f25-868e-617c6c5f655e",
@@ -1041,7 +1140,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "0953f60f-6d69-53b2-b4de-03eaa5ce492b",
@@ -1051,7 +1151,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "94fc5558-b7d5-5223-a1f3-488e192362d5",
@@ -1061,7 +1162,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "6691968c-f844-5c0f-a32c-eeeb7ea607c7",
@@ -1071,7 +1173,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         },
         {
           "id": "ab4c973f-669d-5740-8ac7-c1dc1fdb765c",
@@ -1081,7 +1184,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 8
+          "sort_order": 8,
+          "max_quantity": 1
         },
         {
           "id": "e4d4afff-914c-51b9-900e-ef7c9c298bd8",
@@ -1091,7 +1195,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 9
+          "sort_order": 9,
+          "max_quantity": 1
         },
         {
           "id": "dc995126-1d25-580d-b828-70089344e754",
@@ -1101,7 +1206,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 10
+          "sort_order": 10,
+          "max_quantity": 1
         },
         {
           "id": "68b05cd0-d66a-5756-83b7-d1beb7013693",
@@ -1111,7 +1217,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 11
+          "sort_order": 11,
+          "max_quantity": 1
         },
         {
           "id": "60c81a63-1cdd-54cd-826b-c7af3430268b",
@@ -1121,7 +1228,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 12
+          "sort_order": 12,
+          "max_quantity": 1
         },
         {
           "id": "79ab20a7-0650-5a5d-9fae-60608ff7b120",
@@ -1131,7 +1239,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 13
+          "sort_order": 13,
+          "max_quantity": 1
         },
         {
           "id": "e2a12336-097c-590c-85cd-ed4ce33f0832",
@@ -1141,7 +1250,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 14
+          "sort_order": 14,
+          "max_quantity": 1
         },
         {
           "id": "908b6d98-ace5-5378-b59b-7abae4a70c75",
@@ -1151,7 +1261,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 15
+          "sort_order": 15,
+          "max_quantity": 1
         },
         {
           "id": "6c0f34c8-84df-56e5-ad87-1a97b3884f58",
@@ -1161,7 +1272,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 16
+          "sort_order": 16,
+          "max_quantity": 1
         }
       ]
     },
@@ -1170,6 +1282,7 @@
       "name": "셋트음료(대) 변경",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 8,
       "options": [
         {
@@ -1180,7 +1293,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "de7eda8b-b41a-5554-9b88-a35aa093369a",
@@ -1190,7 +1304,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "813f15e4-9030-5fa0-a622-87c0f685a125",
@@ -1200,7 +1315,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "34d73c6b-5f25-59fc-bc96-44283a901940",
@@ -1210,7 +1326,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         }
       ]
     },
@@ -1219,6 +1336,7 @@
       "name": "스파게티 추가",
       "min_select": 0,
       "max_select": 6,
+      "price_rule": "sum",
       "sort_order": 9,
       "options": [
         {
@@ -1229,7 +1347,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "ef185914-41a1-563f-a9f3-b9776cc8c7cb",
@@ -1239,7 +1358,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "dfbfd9ac-e667-54de-9eda-c6527fcb0ba8",
@@ -1249,7 +1369,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "96f164d5-8cc0-56b1-9198-09bcd8c0429a",
@@ -1259,7 +1380,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "35e3ee31-e21b-5dc8-991c-4205826f06a8",
@@ -1269,7 +1391,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "3cf0998c-c3af-5013-8cde-1c490766d53d",
@@ -1279,7 +1402,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         }
       ]
     },
@@ -1288,6 +1412,7 @@
       "name": "F도우&엣지 선택",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 10,
       "options": [
         {
@@ -1298,7 +1423,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "a3cb685e-db7b-515e-b8ba-24bc181a5314",
@@ -1308,7 +1434,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "e91af910-b736-5e1e-9a38-819f9222994f",
@@ -1318,7 +1445,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "b395d101-03e8-594c-b6d7-f715f6526cdb",
@@ -1328,7 +1456,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "0bf1192b-c0c8-57d7-98e2-d983ffd799f9",
@@ -1338,7 +1467,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         }
       ]
     },
@@ -1347,6 +1477,7 @@
       "name": "사이드 추가",
       "min_select": 0,
       "max_select": 4,
+      "price_rule": "sum",
       "sort_order": 11,
       "options": [
         {
@@ -1357,7 +1488,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "c3a71f46-3b13-5468-93a0-d9f6980f8d47",
@@ -1367,7 +1499,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "66f72bcf-27ec-544e-89af-63e3566dbbd8",
@@ -1377,7 +1510,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "0893535e-bfaf-5da6-bea3-01817dd68d24",
@@ -1387,7 +1521,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         }
       ]
     },
@@ -1396,6 +1531,7 @@
       "name": "치즈크러스트엣지 변경",
       "min_select": 0,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 12,
       "options": [
         {
@@ -1406,7 +1542,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "f5fa45ec-8fd2-5673-95e6-6b9e3c7b6e81",
@@ -1416,7 +1553,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "80bcd5fb-24f5-57fd-ba80-e2fbd892a58a",
@@ -1426,7 +1564,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         }
       ]
     },
@@ -1435,6 +1574,7 @@
       "name": "L도우&엣지 선택",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 13,
       "options": [
         {
@@ -1445,7 +1585,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "d0d0ef0f-46e1-5662-989f-d4bcda8d7797",
@@ -1455,7 +1596,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "f27425e8-db63-53b3-a1f7-045d0595aeba",
@@ -1465,7 +1607,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "4f1777a2-1398-5f4b-a446-f2dcb8905a1a",
@@ -1475,7 +1618,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "57483de0-d24c-53b6-82b2-e3414ddfa91f",
@@ -1485,7 +1629,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "25044cc7-201d-5760-9925-eeee27581a0b",
@@ -1495,7 +1640,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "fa0b68bd-becf-5e9d-97fc-f5a27468ba88",
@@ -1505,7 +1651,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         }
       ]
     },
@@ -1514,6 +1661,7 @@
       "name": "소스 추가",
       "min_select": 0,
       "max_select": 8,
+      "price_rule": "sum",
       "sort_order": 14,
       "options": [
         {
@@ -1524,7 +1672,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "0596323b-3225-55a9-a1aa-c81ef4bd253c",
@@ -1534,7 +1683,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "1f3a4d7a-7068-54f0-8075-48271d936613",
@@ -1544,7 +1694,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "d0d6c2ed-f3b1-5114-8dd6-92c02b295e6c",
@@ -1554,7 +1705,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "03bfda8e-8a49-5bb1-866e-8ae31e306b41",
@@ -1564,7 +1716,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "abbebce2-6cd7-57c8-867e-af93e6d70280",
@@ -1574,7 +1727,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "c18fcebd-9313-5b82-a1d9-369285eb5d6d",
@@ -1584,7 +1738,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         },
         {
           "id": "85e6489f-a73b-5d0f-ad32-d4d4d0f966b7",
@@ -1594,7 +1749,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 7
+          "sort_order": 7,
+          "max_quantity": 1
         }
       ]
     },
@@ -1603,6 +1759,7 @@
       "name": "R도우&엣지 선택",
       "min_select": 1,
       "max_select": 1,
+      "price_rule": "sum",
       "sort_order": 15,
       "options": [
         {
@@ -1613,7 +1770,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 0
+          "sort_order": 0,
+          "max_quantity": 1
         },
         {
           "id": "79b13b4c-25f8-5678-858a-f4173c525708",
@@ -1623,7 +1781,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 1
+          "sort_order": 1,
+          "max_quantity": 1
         },
         {
           "id": "3834e2fa-a740-5d93-821a-056ae260212b",
@@ -1633,7 +1792,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 2
+          "sort_order": 2,
+          "max_quantity": 1
         },
         {
           "id": "82bfcb8a-3073-5da7-98d0-de1e8469ab68",
@@ -1643,7 +1803,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 3
+          "sort_order": 3,
+          "max_quantity": 1
         },
         {
           "id": "20781129-1e46-5240-affd-4454f2f87c59",
@@ -1653,7 +1814,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 4
+          "sort_order": 4,
+          "max_quantity": 1
         },
         {
           "id": "ca4dc259-44c0-5d3d-a48d-e8c9ba7e9689",
@@ -1663,7 +1825,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 5
+          "sort_order": 5,
+          "max_quantity": 1
         },
         {
           "id": "b5c7879f-5721-5373-8a2d-c4f4831e5e8a",
@@ -1673,7 +1836,8 @@
             "currency": "KRW"
           },
           "sale_status": "on_sale",
-          "sort_order": 6
+          "sort_order": 6,
+          "max_quantity": 1
         }
       ]
     }

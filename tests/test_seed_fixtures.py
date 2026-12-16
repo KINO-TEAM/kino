@@ -53,12 +53,20 @@ def test_option_groups_follow_contract() -> None:
         assert 1 <= len(group["name"]) <= 40
         assert group["options"]
         assert 0 <= group["min_select"] <= group["max_select"]
-        assert 1 <= group["max_select"] <= len(group["options"])
+        assert 1 <= group["max_select"] <= sum(o["max_quantity"] for o in group["options"])
+        assert group["price_rule"] in {"sum", "max"}
         for option in group["options"]:
             assert 1 <= len(option["name"]) <= 40
             assert is_money(option["price_delta"])
             assert option["sale_status"] in {"on_sale", "sold_out"}
+            assert 1 <= option["max_quantity"] <= 10
 
 
 def test_seed_has_no_platform_ids() -> None:
     assert "baemin" not in SEED.read_text(encoding="utf-8").lower()
+
+
+def test_half_and_half_uses_most_expensive_flavor() -> None:
+    groups = {g["name"]: g for g in load()["option_groups"]}
+    assert groups["반반피자메뉴 선택"]["price_rule"] == "max"
+    assert {g["price_rule"] for n, g in groups.items() if n != "반반피자메뉴 선택"} == {"sum"}
