@@ -33,4 +33,4 @@ Python 계약 모델을 전용 패키지에 두고 JSON Schema/OpenAPI/TS를 생
 
 ## Future layout; do not create empty folders
 
-`apps/{web,core-api,core-worker,agent-runtime}`, `packages/{contracts,business-core,api-client}`, `migrations`는 제품 구현 시 필요한 것만 만든다.
+`apps/{web,core-api,core-worker,agent-runtime}`, `packages/{contracts,business-core,api-client}`, `migrations`는 제품 구현 시 필요한 것만 만든다. 각 폴더의 자리·모듈 안쪽 계층·담당은 [레포 폴더 구조](repo-layout.md)를 따른다.
