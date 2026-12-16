@@ -81,6 +81,9 @@ def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
             if not in_core or len(split) < 2 or split[0] != "restaurant":
                 continue
             other = split[1]
+            # shared.db re-exports ORM types, which would bypass domain_forbidden.
+            if "domain" in parts and split[1:3] == ["shared", "db"]:
+                errors.append(f"{relative}: domain cannot import shared.db: {target}")
             if "domain" in parts and other == owner and len(split) >= 3 and split[2] != "domain":
                 errors.append(
                     f"{relative}: domain cannot import its module's outer layers: {target}"

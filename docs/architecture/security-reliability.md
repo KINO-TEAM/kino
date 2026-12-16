@@ -10,6 +10,8 @@
 
 인터넷/DB 장애 시 로컬 저장이 거래 확정을 의미하지 않는다. 오프라인 POS 동기화는 제외이며 기존 POS 복귀 절차를 현장 검증 전에 결정한다. 백업 복원 실험·RPO/RTO·보존 기간·로그 마스킹은 운영 전 필수다.
 
-현재 RLS·장애 복구는 설계이며 실행 검증되지 않았다.
+로컬 DB에서 실행 역할(`kino_app`)과 migration 역할(`kino_migrator`) 분리는 구현·테스트했다([역할 정의](../../scripts/db_roles.sql)). 매장 문맥, RLS, 장애 복구, 운영 DB 역할은 설계이며 실행 검증되지 않았다.
+
+후속 안건(공통 오류 형식을 정하는 PR): DB 오류에서 SQLAlchemy의 파라미터는 숨겼지만, PostgreSQL 원문의 `DETAIL`에는 저장하려던 값이 남을 수 있다(예: 중복 키의 값). 공통 오류 처리는 DB 오류 원문을 응답이나 로그에 그대로 쓰지 않고 오류 종류와 SQLSTATE만 남겨야 한다. 그 전까지 `IntegrityError` 등을 `logger.exception`으로 남기지 않는다.
 
 참고: [PostgreSQL RLS](https://www.postgresql.org/docs/current/ddl-rowsecurity.html), [MCP security](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices).

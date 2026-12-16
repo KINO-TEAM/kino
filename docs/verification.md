@@ -33,11 +33,22 @@ Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independ
 - A table survived `./kino db down` + `up`; `./kino db reset --yes` removed it; `reset` without `--yes` refused.
 - Pytest fixtures cover Docker detection per platform, `.env` creation without overwrite, masked URL and the compose version pin. Not run on a real Mac or WSL2 machine. No product schema, migration, seed or RLS exists yet.
 
+## Backend foundation (2026-12-16, WSL2 Ubuntu x86_64)
+
+- Docker 29.10.2, Compose v5.8.1, `postgres:17.12-trixie`, Python 3.12.16, SQLAlchemy 2.1.10, psycopg 3.3.10, Alembic 1.20.1, FastAPI 0.168.1.
+- `./kino check`: 210 tests without a DB passed. `./kino db test`: 29 tests on real PostgreSQL passed. They cover migration upgrade/downgrade/upgrade, single head, model/migration drift, `kino_app` denied DDL and ungranted tables, commit/rollback, pool reuse without leaking a transaction-local setting, and UTC + KST columns.
+- Deliberate violations made the tests fail: Unit of Work without commit, `kino_app` as a member of `kino_migrator`, model without migration, migration without GRANT.
+- `./kino api`: `/health/ready` returned 200, 503 while the DB was stopped, and 200 again after restart without restarting the server.
+- Fresh copy with its own Compose project: `bootstrap`, `db up`, `db migrate`, `db test` and `db reset --yes` ran in order. An existing `.env` and volume also upgraded in place without `reset`.
+- Review fixes: settings errors carry no `.env` value in text, structured data or chained exceptions; Alembic and integration tests refuse a non-local target before connecting (a decoy server saw no connection) and check the real peer address again after connecting; `./kino db up` revoked deliberately added role memberships; KST columns stay readable after an UPDATE block; SQL parameters are hidden in errors.
+- Inside the Codex sandbox (0.178.0) sockets and Docker are blocked: DB tests cannot run and `TestClient` hangs even with a minimal app without KINO code. Run these outside the sandbox.
+- Not tested: macOS, the new GitHub Actions `database` job, RLS/store isolation, load, production roles. No business table or seed exists yet.
+
 ## Remote verification
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
 
 ## Pending
 
-Product API/GUI, product schema/RLS on PostgreSQL, migration, seed, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
+Menu/order API and GUI, business tables, authentication and store isolation (RLS), seed, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team policy decided in ADR-002 (PR + CI required, Codex review, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
