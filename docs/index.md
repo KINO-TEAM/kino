@@ -8,6 +8,7 @@
 | 주문·취소·상태 전이   | [런타임](architecture/runtime.md)                   |
 | 권한·장애·데이터 격리 | [보안과 복구](architecture/security-reliability.md) |
 | 결정 배경             | [기본 ADR](decisions/ADR-001-baseline.md)           |
+| 팀 작업 규칙          | [ADR-002](decisions/ADR-002-team-workflow.md)       |
 | 불확실한 정책         | [미결정 목록](decisions/open-questions.md)          |
 | 설치·PR·검증          | [개발 가이드](development.md)                       |
 | 현재 검사 증거        | [검증 보고](verification.md)                        |

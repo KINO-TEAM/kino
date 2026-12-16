@@ -132,6 +132,22 @@ def bootstrap() -> None:
     ensure_tools()
     run([*uv(), "python", "install", CONFIG["python"], "--no-bin"])
     sync()
+    install_hooks()
+
+
+HOOKS_PATH = ".githooks"
+
+
+def install_hooks() -> None:
+    """Repository-local Git setting only; the pre-commit hook blocks staged secrets."""
+    run(["git", "config", "core.hooksPath", HOOKS_PATH])
+
+
+def hooks_installed() -> bool:
+    result = subprocess.run(
+        ["git", "config", "--get", "core.hooksPath"], cwd=ROOT, capture_output=True, text=True
+    )
+    return result.stdout.strip() == HOOKS_PATH
 
 
 def sync() -> None:
@@ -163,8 +179,12 @@ def main() -> None:
         for name in ("uv.lock", "pnpm-lock.yaml"):
             if not (ROOT / name).is_file():
                 raise RuntimeError(f"Missing {name}")
+        if not hooks_installed():
+            message = "Secret-scan pre-commit hook not installed; run ./kino bootstrap"
+            print(f"WARNING: {message}", file=sys.stderr)
+            warnings.append(message)
         if warnings:
-            print(f"OK with {len(warnings)} platform warning(s) above. Product/DB not configured.")
+            print(f"OK with {len(warnings)} warning(s) above. Product/DB not configured.")
             return
         print("OK: harness toolchain. Product/DB not configured.")
         return
@@ -178,6 +198,7 @@ def main() -> None:
         ["ruff", "format", "--check", "."],
         ["pytest", "-q"],
         ["python", "harness/check.py"],
+        ["python", "harness/secret_scan.py", "--all"],
     ):
         run([*uv(), "run", "--locked", *command])
     run([*pnpm(), "run", "format:check"])

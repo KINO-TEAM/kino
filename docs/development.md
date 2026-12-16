@@ -24,8 +24,39 @@
 
 ## Collaboration
 
-별도 branch/worktree로 작업한다. 계약을 먼저 리뷰하고 공개 계약 fake로 독립 개발한다. 공통 계약·migration 변경은 Issue에서 담당을 알린다. 제품 도입 후 Alembic 단일 head와 개발자별 DB 격리를 적용한다.
-main 직접 push는 초기 저장소 업로드 이후 금지하는 정책이다. 필수 CI와 상대 개발자 리뷰를 권고한다. GitHub 보호 설정은 파일로 자동 활성화되지 않는다. 팀원 ID 확인 후 CODEOWNERS/보호 규칙을 설정한다. 가짜 사용자명을 넣지 않는다.
+팀 작업 규칙의 결정 배경은 [ADR-002](decisions/ADR-002-team-workflow.md)다. 계약을 먼저 리뷰하고 공개 계약 fake로 독립 개발한다. 공통 계약·migration 변경은 Issue에서 담당을 알린다. 제품 도입 후 Alembic 단일 head와 개발자별 DB 격리를 적용한다. 단계별 절차는 [Git 작업 흐름 Skill](../harness/skills/git-workflow/SKILL.md)에 있다.
+
+### Branch, commit, PR
+
+- main에 직접 push하지 않는다. 최신 main에서 `<type>/<짧은-영문-설명>` 브랜치(예: `feat/order-accept`) 또는 별도 worktree로 작업한다.
+- 커밋 메시지와 PR 제목은 `type(scope): 요약`이다. type은 feat, fix, docs, refactor, test, chore, ci. scope는 선택, 요약은 한국어 가능.
+- 합치기는 squash만 쓴다. PR 제목이 main의 최종 커밋 제목이 되고, 합친 뒤 브랜치는 자동 삭제된다.
+- 합치기 조건은 PR과 CI(Verify의 `harness`) 통과다. 사람 리뷰는 권장이며 필수가 아니다. 제품 코드가 들어오기 시작하면 상대 개발자 승인 1명 필수로 올릴지 다시 정한다.
+
+### Review (Codex)
+
+PR 리뷰는 Codex 자동 리뷰로 한다. 저장소 관리자가 ChatGPT의 Codex 설정에서 이 저장소를 연결하고 Review code > Automatic review를 켜면, PR마다 Codex가 [AGENTS.md의 Code Review Rules](../AGENTS.md#code-review-rules) 기준으로 P0/P1 문제만 코멘트한다. 다시 받으려면 PR에 `@codex review`를 코멘트한다. Codex 리뷰는 GitHub 승인으로 집계되지 않는다. Codex의 P0/P1 지적은 고치거나 PR에 남기는 이유를 적는다. Codex는 리뷰만 하고 코드·노션을 고치지 않는다.
+
+### AI agents
+
+- AI는 브랜치·커밋·PR까지 한다. 합치기 결정은 사람이 하며, 사람이 특정 PR을 합치라고 명시적으로 요청한 경우에만 AI가 대신 합친다. AI는 PR 승인, 브랜치 보호·저장소 보안 설정 변경을 하지 않는다.
+- 공통 지침은 [AGENTS.md](../AGENTS.md) 하나다. Claude Code는 CLAUDE.md가 없으면 AGENTS.md를 읽으므로 저장소에 CLAUDE.md를 만들지 않는다. 개인 취향은 각자 `~/.claude/CLAUDE.md` 같은 개인 설정에 둔다.
+- PR이 main에 합쳐진 뒤 Claude가 바뀐 정본에 맞춰 노션 KINO의 해당 페이지(개발환경 가이드, 개발 도구, Decisions 등)와 개발 태스크 DB를 갱신하고 PR 링크를 남긴다. 노션과 저장소가 다르면 저장소가 기준이다.
+
+### Secrets
+
+- 비밀값(API 키, DB 비밀번호, 토큰)은 팀 공용 비밀번호 관리자(1Password, Bitwarden 등 중 팀이 고른 것)에만 보관하고, 각자 로컬 `.env`로 가져와 쓴다. 메신저·이슈·PR·노션·AI 대화에 붙여넣지 않는다.
+- 저장소에는 변수 이름과 설명만 담은 `.env.example`을 둔다(첫 기능에서 실제 변수가 생길 때 만든다). `.env`, `.env.*`, 키 파일은 .gitignore로 막혀 있다.
+- `./kino bootstrap`이 커밋 직전 훅(`.githooks/pre-commit`)을 켠다. 훅은 올리려는 파일에서 비밀값 모양과 `.env`·키 파일을 찾아 커밋을 막는다. `--no-verify`로 우회하지 않는다. 일부러 넣은 가짜 값만 줄 끝에 `kino-secret-scan: allow`를 단다. `./kino check`와 CI도 같은 검사를 전체 파일에 돌린다. GitHub 쪽 비밀값 검사·푸시 보호는 저장소 설정에서 켠다.
+- 훅의 포맷 정리는 강제하지 않는다. 편집기 저장 시 자동 정리나 `./kino format`을 쓰고, 최종 확인은 CI가 한다.
+
+### Editor
+
+VS Code를 권장한다. `.vscode/extensions.json`의 추천 확장(EditorConfig, Prettier, Ruff, Python, WSL)을 설치하면 `.vscode/settings.json`대로 저장 시 Prettier·Ruff로 정리되고 LF가 유지된다. 다른 편집기는 `.editorconfig`와 `./kino format`을 따른다.
+
+### Not now
+
+devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 uv·`.node-version` 고정이 같은 역할을 해서 이중 관리가 된다. devcontainer는 로컬 DB를 붙일 때(D06) 다시 검토한다.
 
 ## Done
 
