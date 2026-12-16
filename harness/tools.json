@@ -1,5 +1,5 @@
 {
-  "policy": "No production credentials; no MCP server enabled by default (listed servers are personal opt-in). Exception: agentPlugins with status default-project are enabled for every member via .claude/settings.json.",
+  "policy": "No production credentials or secrets in the repository. mcpServers with status default-project are enabled for every member via .mcp.json (secrets come from personal environment variables); other listed servers are opt-in. agentPlugins with status default-project are enabled via .claude/settings.json.",
   "tools": [
     {
       "name": "uv",
@@ -25,19 +25,22 @@
   "mcpServers": [
     {
       "name": "github",
-      "status": "approved-opt-in",
+      "status": "default-project",
       "owner": "5bottle",
       "purpose": "Issue/PR/CI context for the two-person team; complements gh CLI",
       "source": "https://github.com/github/github-mcp-server",
       "pinnedVersion": "remote https://api.githubcopilot.com/mcp (local binary v2.3.0 if self-hosted)",
       "scopes": "toolsets=repos,issues,pull_requests,actions; X-MCP-Readonly: true by default; repo KINO-TEAM/kino only",
       "networkAccess": "api.githubcopilot.com, api.github.com",
-      "secretEnvironmentNames": ["GITHUB_PAT (only if not using OAuth)"],
-      "verificationCommand": "Ask the agent to list open PRs in KINO-TEAM/kino; confirm no write tools are listed"
+      "secretEnvironmentNames": [
+        "GITHUB_PAT (fine-grained, KINO-TEAM/kino read-only; required, remote server has no OAuth for Claude Code)"
+      ],
+      "verificationCommand": "Ask the agent to list open PRs in KINO-TEAM/kino; confirm no write tools are listed",
+      "config": ".mcp.json"
     },
     {
       "name": "context7",
-      "status": "approved-opt-in",
+      "status": "default-project",
       "owner": "5bottle",
       "purpose": "Current docs for FastAPI, SQLAlchemy/Alembic, Pydantic, React, MCP SDK while the stack is new",
       "source": "https://github.com/upstash/context7",
@@ -45,19 +48,21 @@
       "scopes": "read-only documentation lookup (resolve-library-id, query-docs)",
       "networkAccess": "context7.com",
       "secretEnvironmentNames": ["CONTEXT7_API_KEY (optional)"],
-      "verificationCommand": "Ask for FastAPI dependency-injection docs; confirm a context7 tool call"
+      "verificationCommand": "Ask for FastAPI dependency-injection docs; confirm a context7 tool call",
+      "config": ".mcp.json"
     },
     {
       "name": "playwright",
-      "status": "approved-opt-in",
+      "status": "default-project",
       "owner": "5bottle",
       "purpose": "Drive local POS GUI/KDS screens for frontend-change verification",
       "source": "https://github.com/microsoft/playwright-mcp",
       "pinnedVersion": "@playwright/mcp@0.0.87",
-      "scopes": "local dev hosts only (localhost); no real store accounts or payment pages",
+      "scopes": "--isolated; --allowed-origins localhost/127.0.0.1 ports 5173 (web) and 8000 (api), update when app ports are fixed; no real store accounts or payment pages. Origin list is a convenience guard, not a security boundary",
       "networkAccess": "localhost only",
       "secretEnvironmentNames": [],
-      "verificationCommand": "Open the local web app and take a snapshot"
+      "verificationCommand": "Open the local web app and take a snapshot",
+      "config": ".mcp.json"
     },
     {
       "name": "supabase",
@@ -139,19 +144,15 @@
       "name": "test-driven-development",
       "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/test-driven-development",
       "license": "MIT",
-      "use": "Write a failing test before implementation; copy this skill only, not the whole superpowers plugin. kino-test-writing rules win"
+      "use": "Write a failing test before implementation. kino-test-writing rules win; vendored unmodified with MIT LICENSE, see SOURCE.md",
+      "vendoredPath": "harness/skills/vendor/superpowers/test-driven-development"
     },
     {
       "name": "systematic-debugging",
       "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/systematic-debugging",
       "license": "MIT",
-      "use": "Find root cause before fixing a bug or failing test; copy this skill only"
-    },
-    {
-      "name": "property-based-testing",
-      "source": "https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing",
-      "license": "CC-BY-SA-4.0",
-      "use": "Hypothesis tests for money, quantity, unit conversion and state rules. Share-alike license: personal install only, never copy into this repository"
+      "use": "Find root cause before fixing a bug or failing test; vendored unmodified with MIT LICENSE, see SOURCE.md",
+      "vendoredPath": "harness/skills/vendor/superpowers/systematic-debugging"
     }
   ]
 }

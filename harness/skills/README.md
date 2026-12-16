@@ -9,27 +9,30 @@
 - [화면 변경](frontend-change/SKILL.md)
 - [멱등성·감사 기록](idempotency-audit/SKILL.md)
 - [MCP Tool 변경](mcp-tool-change/SKILL.md)
+- [속성 기반 테스트](property-testing/SKILL.md)
 - [매장 격리 검증](tenant-isolation-check/SKILL.md)
 - [테스트 작성](test-writing/SKILL.md)
+
+가져온 공유 Skills(원본 그대로, [출처·라이선스](vendor/superpowers/SOURCE.md)):
+
+- [테스트 먼저 쓰기](vendor/superpowers/test-driven-development/SKILL.md): 구현 전에 실패하는 테스트부터. test-writing 규칙이 우선
+- [체계적 디버깅](vendor/superpowers/systematic-debugging/SKILL.md): 버그·실패 테스트의 원인부터 찾기
 - [새 모듈](new-module/SKILL.md)
 - [변경 검증](verify-change/SKILL.md)
 
 ## External skills (personal install, pinned)
 
-검증된 외부 Skills는 저장소에 복사하지 않고 [tools.json](../tools.json)의 `externalSkills`에 고정 커밋으로 기록한다. 필요한 사람만 개인 환경(`~/.claude/skills/` 등)에 설치한다. 아래 kino-\* Skills와 규칙이 다르면 kino-\* 쪽을 따른다.
+아래 외부 Skills는 저장소에 복사하지 않고 [tools.json](../tools.json)의 `externalSkills`에 고정 커밋으로 기록한다. 필요한 사람만 개인 환경(`~/.claude/skills/` 등)에 설치한다. 위 `vendor/`의 공유 Skills는 예외로 원본과 라이선스를 함께 저장소에 둔다. 아래 kino-\* Skills와 규칙이 다르면 kino-\* 쪽을 따른다.
 
-| Skill                            | 언제                                              | 주의                                                                            |
-| -------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------- |
-| mcp-builder                      | Core API의 MCP 엔드포인트·Tool 설계               | "API 전체 노출" 권고 대신 mcp-tool-change의 업무 단위 좁은 Tool 원칙을 따름     |
-| webapp-testing                   | POS GUI·KDS를 Playwright로 확인                   | 로컬 개발 서버만 대상                                                           |
-| frontend-design                  | POS GUI·KDS 화면 방향 잡기                        | frontend-change의 접근성·상태 규칙 우선                                         |
-| supabase-postgres-best-practices | 스키마·인덱스·migration·매장 격리 검토            | Supabase 채택과 무관하게 PostgreSQL에 적용                                      |
-| supabase                         | Supabase Auth·Realtime·RLS 작업                   | D06에서 Supabase 채택 후에만                                                    |
-| test-driven-development          | 구현 전에 실패하는 테스트부터 쓰기                | superpowers 플러그인 전체가 아니라 이 Skill 폴더만 복사. test-writing 규칙 우선 |
-| systematic-debugging             | 버그·실패 테스트의 원인부터 찾기                  | 이 Skill 폴더만 복사                                                            |
-| property-based-testing           | 금액·수량·단위 환산·상태 전이를 Hypothesis로 검사 | CC-BY-SA-4.0이라 저장소에 복사하지 않고 개인 설치만                             |
+| Skill                            | 언제                                   | 주의                                                                        |
+| -------------------------------- | -------------------------------------- | --------------------------------------------------------------------------- |
+| mcp-builder                      | Core API의 MCP 엔드포인트·Tool 설계    | "API 전체 노출" 권고 대신 mcp-tool-change의 업무 단위 좁은 Tool 원칙을 따름 |
+| webapp-testing                   | POS GUI·KDS를 Playwright로 확인        | 로컬 개발 서버만 대상                                                       |
+| frontend-design                  | POS GUI·KDS 화면 방향 잡기             | frontend-change의 접근성·상태 규칙 우선                                     |
+| supabase-postgres-best-practices | 스키마·인덱스·migration·매장 격리 검토 | Supabase 채택과 무관하게 PostgreSQL에 적용                                  |
+| supabase                         | Supabase Auth·Realtime·RLS 작업        | D06에서 Supabase 채택 후에만                                                |
 
-설치 예: `git clone https://github.com/anthropics/skills /tmp/as && git -C /tmp/as checkout <tools.json의 커밋> && cp -r /tmp/as/skills/mcp-builder ~/.claude/skills/`. superpowers는 `skills/<이름>`, trailofbits/skills는 `plugins/property-based-testing/skills/property-based-testing` 폴더를 같은 방식으로 복사한다.
+설치 예: `git clone https://github.com/anthropics/skills /tmp/as && git -C /tmp/as checkout <tools.json의 커밋> && cp -r /tmp/as/skills/mcp-builder ~/.claude/skills/`.
 
 ## Agent plugins (project default)
 

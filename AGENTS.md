@@ -8,7 +8,7 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 1. [지식 지도](docs/index.md)에서 작업에 필요한 정본만 선택한다.
 2. 제품 범위 변경은 [제품 기획](docs/product.md), 설계 변경은 [아키텍처](docs/architecture/overview.md)를 먼저 읽는다.
 3. [미결정 정책](docs/decisions/open-questions.md)을 임의로 확정하지 않는다.
-4. 계약·DB·모듈·MCP·화면·결정 기록·검증·테스트·매장 격리·멱등성·Adapter 작업에는 [공유 Skills](harness/skills/README.md)를 사용한다.
+4. 계약·DB·모듈·MCP·화면·결정 기록·검증·테스트·디버깅·매장 격리·멱등성·Adapter 작업에는 [공유 Skills](harness/skills/README.md)를 사용한다.
 
 ## Non-negotiable boundaries
 

@@ -3,3 +3,5 @@
 node_modules/
 uv.lock
 pnpm-lock.yaml
+harness/skills/vendor/superpowers/test-driven-development/
+harness/skills/vendor/superpowers/systematic-debugging/
