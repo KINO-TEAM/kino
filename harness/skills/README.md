@@ -3,7 +3,9 @@
 도구별 자동 검색에 의존하지 않는다. AGENTS.md와 이 목록으로 필요한 파일을 읽는다. 로컬 개인 Skills와 충돌하면 프로젝트의 승인된 범위를 우선한다.
 
 - [Adapter 변경](adapter-change/SKILL.md)
+- [개발 환경 준비](dev-setup/SKILL.md)
 - [계약 변경](contract-change/SKILL.md)
+- [Git 작업 흐름](git-workflow/SKILL.md)
 - [DB 변경](database-change/SKILL.md)
 - [결정 기록](decision-record/SKILL.md)
 - [화면 변경](frontend-change/SKILL.md)
@@ -12,13 +14,13 @@
 - [속성 기반 테스트](property-testing/SKILL.md)
 - [매장 격리 검증](tenant-isolation-check/SKILL.md)
 - [테스트 작성](test-writing/SKILL.md)
+- [새 모듈](new-module/SKILL.md)
+- [변경 검증](verify-change/SKILL.md)
 
 가져온 공유 Skills(원본 그대로, [출처·라이선스](vendor/superpowers/SOURCE.md)):
 
 - [테스트 먼저 쓰기](vendor/superpowers/test-driven-development/SKILL.md): 구현 전에 실패하는 테스트부터. test-writing 규칙이 우선
 - [체계적 디버깅](vendor/superpowers/systematic-debugging/SKILL.md): 버그·실패 테스트의 원인부터 찾기
-- [새 모듈](new-module/SKILL.md)
-- [변경 검증](verify-change/SKILL.md)
 
 ## External skills (personal install, pinned)
 

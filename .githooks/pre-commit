@@ -1,0 +1,12 @@
+#!/bin/sh
+# Installed by ./kino bootstrap (git config core.hooksPath .githooks). Required: secret scan only.
+# Formatting is optional (editor format-on-save or ./kino format); CI enforces it.
+set -eu
+ROOT=$(git rev-parse --show-toplevel)
+for candidate in "${KINO_PYTHON:-}" python3.12 python3; do
+  if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1; then
+    exec "$candidate" "$ROOT/harness/secret_scan.py" --staged
+  fi
+done
+echo "ERROR: Python 3.10+ not found for the secret scan hook. Set KINO_PYTHON." >&2
+exit 1
