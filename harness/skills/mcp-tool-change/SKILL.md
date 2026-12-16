@@ -16,4 +16,4 @@ description: 제품 AI가 호출하는 MCP Tool을 추가하거나 바꿀 때 �
 
 개발용 MCP 서버
 
-- [tools.json](../../tools.json)의 `futureMcpApprovalFields`(담당·목적·고정 버전·권한·네트워크·환경변수 이름·검증 명령)를 채워 리뷰한다. 기본 활성화하지 않고 비밀값은 개인 환경에만 둔다.
+- [tools.json](../../tools.json)의 `futureMcpApprovalFields`(담당·목적·고정 버전·권한·네트워크·환경변수 이름·검증 명령)를 채워 리뷰한다. 팀 기본으로 켤 때만 사용자 결정 후 `.mcp.json`에 넣고 status를 default-project로 바꾼다. 비밀값은 `${ENV:-}` 형태로 개인 환경변수에서 읽고 저장소에 넣지 않는다.
