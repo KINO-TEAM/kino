@@ -20,6 +20,6 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["."]
+testpaths = ["tests", "packages/business-core/tests"]
+pythonpath = [".", "packages/business-core/src"]
 addopts = "-ra"
