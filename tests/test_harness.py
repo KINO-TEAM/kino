@@ -8,6 +8,7 @@ import pytest
 from harness.check import (
     ROOT,
     architecture_errors,
+    compose_errors,
     doc_errors,
     line_ending_errors,
     toolchain_errors,
@@ -228,3 +229,84 @@ def test_wsl_location_warnings(release, root, expected):
     assert errors == []
     assert len(warnings) == len(expected)
     assert all(word in warning for word, warning in zip(expected, warnings, strict=True))
+
+
+def compose_fixture(root: Path, image: str) -> None:
+    write(root, "harness/toolchain.json", json.dumps({"postgres": "17.12"}))
+    write(root, "compose.yaml", f"services:\n  db:\n    image: {image}\n")
+
+
+@pytest.mark.parametrize(
+    ("image", "expected"),
+    [
+        ("postgres:17.12-trixie", None),
+        ("postgres:17.12", None),
+        ("postgres:latest", "not pinned"),
+        ("postgres", "not pinned"),
+        ("postgres:18.1", "!= toolchain"),
+        ("redis:7.4", "postgres image missing"),
+    ],
+)
+def test_compose_image_pinned_to_toolchain(tmp_path, image, expected):
+    compose_fixture(tmp_path, image)
+    errors = compose_errors(tmp_path)
+    assert (errors == []) if expected is None else any(expected in e for e in errors)
+
+
+def test_repository_compose_matches_toolchain():
+    assert compose_errors(ROOT) == []
+
+
+def test_docker_problem_reports_first_missing_piece():
+    from scripts import dev
+
+    def fake(failing):
+        return lambda args: (1, "") if args[:2] == failing else (0, "ok")
+
+    assert "CLI" in dev.docker_problem(fake(["docker", "--version"]))
+    assert "Compose" in dev.docker_problem(fake(["docker", "compose"]))
+    assert "daemon" in dev.docker_problem(fake(["docker", "info"]))
+    assert dev.docker_problem(lambda args: (0, "ok")) is None
+
+
+@pytest.mark.parametrize(
+    ("platform", "release", "word"),
+    [
+        ("darwin", "", "Docker Desktop for Mac"),
+        ("linux", "6.6.87.2-microsoft-standard-WSL2", "WSL integration"),
+        ("linux", "6.8.0-1015-azure", "Docker Engine"),
+    ],
+)
+def test_docker_hint_per_platform(platform, release, word):
+    from scripts import dev
+
+    assert word in dev.docker_hint(platform, release)
+
+
+def test_ensure_env_fills_password_once_and_never_overwrites(tmp_path):
+    from scripts import dev
+
+    write(tmp_path, ".env.example", "# c\nKINO_DB_USER=kino\nKINO_DB_PASSWORD=\n")
+    assert dev.ensure_env(tmp_path, token=lambda n: "generated")
+    env = dev.read_env(tmp_path / ".env")
+    assert env == {"KINO_DB_USER": "kino", "KINO_DB_PASSWORD": "generated"}
+    assert (tmp_path / ".env").stat().st_mode & 0o077 == 0
+    (tmp_path / ".env").write_text("KINO_DB_PASSWORD=mine\n")
+    assert not dev.ensure_env(tmp_path, token=lambda n: "other")
+    assert dev.read_env(tmp_path / ".env")["KINO_DB_PASSWORD"] == "mine"
+
+
+def test_env_example_has_names_but_no_password():
+    from scripts import dev
+
+    example = dev.read_env(ROOT / ".env.example")
+    assert example["KINO_DB_PASSWORD"] == ""
+    assert set(dev.DB_DEFAULTS) <= set(example)
+
+
+def test_db_url_is_masked(tmp_path):
+    from scripts import dev
+
+    write(tmp_path, ".env", "KINO_DB_PASSWORD=hidden\nKINO_DB_PORT=6000\n")
+    url = dev.masked_url(dev.db_settings(tmp_path))
+    assert url == "postgresql://kino:***@127.0.0.1:6000/kino_dev"

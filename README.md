@@ -2,7 +2,7 @@
 
 자체 POS GUI를 만들고 실제 매장에서 검증한 뒤 기존 POS를 대체하는 Restaurant AI Agent 프로젝트입니다.
 
-현재 저장소에는 **개발 환경과 하네스만** 있습니다. POS, 영수증, 주문 API, DB, AI 제품 기능은 아직 구현하지 않았습니다.
+현재 저장소에는 **개발 환경과 하네스만** 있습니다. POS, 영수증, 주문 API, DB 스키마, AI 제품 기능은 아직 구현하지 않았습니다.
 
 ## 시작하기
 
@@ -19,6 +19,8 @@ cd kino
 `bootstrap`은 버전이 고정된 uv·pnpm을 `.tools/`에 설치하고 잠금 파일로 개발 의존성을 설치합니다. 전역 도구와 셸 설정을 변경하지 않습니다. 최초 실행에는 패키지 다운로드를 위한 인터넷 연결이 필요합니다.
 
 **Windows**는 WSL2(Ubuntu) 안에서만 작업합니다. PowerShell이나 Git Bash에서 직접 실행하는 것은 지원하지 않습니다. `wsl --install` 후 Ubuntu에서 Python·Node 24.15+·Git을 설치하고, 저장소는 `/mnt/c`가 아닌 Linux 홈(`~/kino`)에 클론한 뒤 위 명령을 그대로 실행합니다. 자세한 절차는 [WSL2 설정](docs/development.md#windows-wsl2)에 있습니다. 줄바꿈은 [.gitattributes](.gitattributes)로 LF 고정입니다.
+
+로컬 개발 DB(PostgreSQL 17)는 Docker로 띄웁니다: `./kino db up`. Docker 설치와 다른 명령은 [로컬 DB](docs/development.md#local-database-docker)에 있습니다.
 
 - [AI 진입점](AGENTS.md)
 - [지식 지도](docs/index.md)

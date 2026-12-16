@@ -22,6 +22,38 @@
 
 편집기는 Windows용 VS Code에 WSL 확장을 설치하고 Ubuntu 셸의 저장소에서 `code .`로 여는 것처럼 WSL 안의 파일을 직접 여는 방식을 쓴다. 줄바꿈은 [.gitattributes](../.gitattributes)가 LF로 고정하고 `./kino check`가 CRLF를 거부하므로, Windows 편집기로 `\\wsl$` 경로를 열 때도 LF를 유지한다.
 
+## Local database (Docker)
+
+로컬 개발 DB는 Docker Compose로 띄우는 PostgreSQL 17이다([ADR-003](decisions/ADR-003-local-dev-database.md)). 개발자 PC 전용이며 운영 DB, 실매장 데이터, 공유 원격 DB와 연결하지 않는다. Supabase 채택 여부(D06)는 아직 미결이라 Supabase 전용 기능(인증, Storage, Realtime)은 쓰지 않는 일반 PostgreSQL이다. 이미지 버전은 [compose.yaml](../compose.yaml)과 [harness/toolchain.json](../harness/toolchain.json)의 `postgres`가 같아야 하며 `./kino check`가 확인한다.
+
+### Docker 설치
+
+- macOS: [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)을 칩에 맞게(Apple silicon/Intel) 설치하고 한 번 실행해 둔다. 메뉴 막대 고래 아이콘이 실행 중이어야 한다.
+- Windows(WSL2): 둘 중 하나를 고른다. (A) Windows에 [Docker Desktop](https://docs.docker.com/desktop/features/wsl/)을 설치하고 Settings > Resources > WSL integration에서 쓰는 Ubuntu를 켠다. (B) Docker Desktop 없이 WSL Ubuntu 안에 [Docker Engine](https://docs.docker.com/engine/install/ubuntu/)과 Compose 플러그인을 설치하고 `sudo usermod -aG docker $USER` 후 WSL을 다시 연다. 어느 쪽이든 명령은 Ubuntu 셸에서 실행한다.
+- Linux: Docker Engine과 Compose 플러그인(`docker compose`).
+- Docker Desktop은 직원 250명 이상이거나 연 매출 1천만 달러 이상인 조직에서는 유료 구독이 필요하다([조건](https://docs.docker.com/subscription/desktop-license/)). 지금 팀 규모는 무료 범위다.
+- 확인: `./kino doctor`가 Docker CLI, Compose v2, 데몬 실행 여부를 보고 경고와 설치 안내를 낸다. Docker가 없어도 `./kino check`는 동작한다.
+
+### Commands
+
+| 명령                    | 하는 일                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `./kino db up`          | `.env`가 없으면 `.env.example`로 만들고 임의 비밀번호를 채운 뒤, DB를 띄우고 준비될 때까지 기다림 |
+| `./kino db status`      | 컨테이너 상태와 포트                                                                              |
+| `./kino db psql`        | 컨테이너 안 `psql` 접속                                                                           |
+| `./kino db down`        | DB 정지. 데이터(볼륨 `kino_db-data`)는 남김                                                       |
+| `./kino db reset --yes` | 로컬 데이터를 모두 지우고 빈 DB로 다시 띄움. `--yes` 없이는 실행하지 않음                         |
+
+접속 정보는 `127.0.0.1:54329`, DB `kino_dev`, 사용자 `kino`이고 비밀번호는 각자 `.env`에 있다(커밋 금지, 기기마다 다름). 포트가 겹치면 `.env`의 `KINO_DB_PORT`를 바꾼다. 포트는 127.0.0.1에만 열려 같은 네트워크의 다른 기기에서 접속할 수 없다. 팀원끼리 DB를 공유하지 않고 각자 PC에 따로 둔다.
+
+### Schema and seed
+
+아직 제품 테이블과 seed가 없어 `up`과 `reset`은 빈 DB를 만든다. 첫 DB 기능 PR에서 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)대로 migration(Alembic 후보)과 가짜 매장 2개 seed를 추가하고, `reset`이 migration과 seed까지 실행하도록 넓힌다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
+
+### Supabase로 바꿀 때
+
+D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.com/docs/guides/local-development)의 `supabase start`(역시 Docker 사용, PostgreSQL 17)로 바꾸는 것을 검토한다. 그때 `compose.yaml` 대신 `supabase/config.toml`을 두고, `./kino db` 명령 이름은 그대로 두어 팀원 사용법이 바뀌지 않게 한다. 버전을 17로 맞춘 것도 이 전환을 쉽게 하기 위해서다. 운영 DB 구성은 이 절의 범위가 아니다.
+
 ## Collaboration
 
 팀 작업 규칙의 결정 배경은 [ADR-002](decisions/ADR-002-team-workflow.md)다. 계약을 먼저 리뷰하고 공개 계약 fake로 독립 개발한다. 공통 계약·migration 변경은 Issue에서 담당을 알린다. 제품 도입 후 Alembic 단일 head와 개발자별 DB 격리를 적용한다. 단계별 절차는 [Git 작업 흐름 Skill](../harness/skills/git-workflow/SKILL.md)에 있다.
@@ -46,7 +78,7 @@ PR 리뷰는 Codex 자동 리뷰로 한다. 저장소 관리자가 ChatGPT의 Co
 ### Secrets
 
 - 비밀값(API 키, DB 비밀번호, 토큰)은 팀 공용 비밀번호 관리자(1Password, Bitwarden 등 중 팀이 고른 것)에만 보관하고, 각자 로컬 `.env`로 가져와 쓴다. 메신저·이슈·PR·노션·AI 대화에 붙여넣지 않는다.
-- 저장소에는 변수 이름과 설명만 담은 `.env.example`을 둔다(첫 기능에서 실제 변수가 생길 때 만든다). `.env`, `.env.*`, 키 파일은 .gitignore로 막혀 있다.
+- 저장소에는 변수 이름과 설명만 담은 [.env.example](../.env.example)을 둔다(지금은 로컬 DB 변수만 있다. 로컬 DB 비밀번호는 팀 공유 비밀값이 아니라 `./kino db up`이 PC마다 만든다). `.env`, `.env.*`, 키 파일은 .gitignore로 막혀 있다.
 - `./kino bootstrap`이 커밋 직전 훅(`.githooks/pre-commit`)을 켠다. 훅은 올리려는 파일에서 비밀값 모양과 `.env`·키 파일을 찾아 커밋을 막는다. `--no-verify`로 우회하지 않는다. 일부러 넣은 가짜 값만 줄 끝에 `kino-secret-scan: allow`를 단다. `./kino check`와 CI도 같은 검사를 전체 파일에 돌린다. GitHub 쪽 비밀값 검사·푸시 보호는 저장소 설정에서 켠다.
 - 훅의 포맷 정리는 강제하지 않는다. 편집기 저장 시 자동 정리나 `./kino format`을 쓰고, 최종 확인은 CI가 한다.
 
@@ -56,7 +88,7 @@ VS Code를 권장한다. `.vscode/extensions.json`의 추천 확장(EditorConfig
 
 ### Not now
 
-devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 uv·`.node-version` 고정이 같은 역할을 해서 이중 관리가 된다. devcontainer는 로컬 DB를 붙일 때(D06) 다시 검토한다.
+devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 uv·`.node-version` 고정이 같은 역할을 해서 이중 관리가 된다. 로컬 DB는 devcontainer 없이 Docker Compose로 붙였다([ADR-003](decisions/ADR-003-local-dev-database.md)). devcontainer는 D06 결정 뒤 다시 검토한다.
 
 ## Done
 
