@@ -8,5 +8,6 @@
 
 - 형식은 [메뉴·주문 계약 초안](../../docs/contracts/menu-orders-v1-draft.md) 2절·2-1절을 따른다. 금액은 `{amount, currency}` 정수 원, ID는 UUID(이름에서 만든 uuid5라 다시 만들어도 같음).
 - 외부 플랫폼 ID는 넣지 않는다. 플랫폼 ID 매핑은 integrations 모듈 몫이다(ADR-005).
+- 옵션 `max_quantity`는 모두 1로 넣었다(토핑 중복 주문은 있지만 옵션별 상한은 매장 확인 필요). 반반피자 맛 선택 그룹만 `price_rule: max`.
 - 메뉴별 옵션 그룹 순서는 플랫폼 화면에서 메뉴마다 확인하지 않았고 매장 전체 옵션 그룹 순서로 넣었다.
 - 계약 규칙 검사: `tests/test_seed_fixtures.py`.
