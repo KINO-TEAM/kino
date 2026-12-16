@@ -12,15 +12,15 @@
 
 윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. Windows 쪽 Python, Node, Git for Windows는 필요 없다.
 
-1. 관리자 PowerShell에서 `wsl --install`(기본 Ubuntu) 실행 후 재부팅하고, Ubuntu를 열어 Linux 사용자를 만든다. 이미 WSL이 있으면 `wsl -l -v`에서 VERSION이 2인지 확인하고, 1이면 `wsl --set-version Ubuntu 2`.
-2. Ubuntu 셸에서 기본 도구를 설치한다: `sudo apt update && sudo apt install -y git curl ca-certificates python3 python3-pip`.
-3. Node 24.15 이상(npm 포함)을 설치한다. 예: `curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs`, 확인은 `node --version`.
-4. GitHub 인증을 WSL 안에서 설정한다(SSH 키 또는 `gh auth login`). Windows 자격 증명은 자동 공유되지 않는다.
+1. 관리자 PowerShell에서 `wsl --install`(기본 Ubuntu) 실행 후 재부팅하고, Ubuntu를 열어 Linux 사용자를 만든다. `wsl -l -v`에서 VERSION이 2인지 확인하고, 1이면 `wsl --set-version Ubuntu 2`(오래된 WSL은 먼저 `wsl --update`). 가상화 오류가 나면 BIOS/UEFI 가상화와 Windows 기능 "Linux용 Windows 하위 시스템", "가상 머신 플랫폼"을 켠다. 이후 명령은 모두 Ubuntu 셸에서 실행한다.
+2. 기본 도구: `sudo apt update && sudo apt install -y git curl ca-certificates python3 python3-pip`.
+3. Node 24.15 이상(npm 포함). 예: `curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs`, 확인은 `node --version`.
+4. Git 사용자(`git config --global user.name`, `user.email`)와 GitHub 인증을 WSL 안에서 설정한다. Windows 자격 증명은 공유되지 않는다. `sudo apt install -y gh && gh auth login && gh auth setup-git` 또는 SSH 키(`ssh-keygen -t ed25519`) 등록.
 5. 저장소는 반드시 Linux 홈에 클론한다: `cd ~ && git clone https://github.com/KINO-TEAM/kino.git && cd kino`. `/mnt/c/...` 아래는 느리고 실행 권한·파일 감시가 깨진다.
 6. `./kino bootstrap`, `./kino doctor`, `./kino check`. doctor가 네이티브 Windows면 오류, WSL1이나 `/mnt/c` 아래면 경고를 낸다.
 7. Claude Code도 WSL 안에 설치한다: `curl -fsSL https://claude.ai/install.sh | bash`. 저장소 폴더에서 `claude`를 실행하고, context-mode는 [첫 설치 절차](../harness/skills/README.md#agent-plugins-project-default)를 따른다.
 
-편집기는 VS Code의 WSL 확장(`code .`)처럼 WSL 안의 파일을 직접 여는 방식을 쓴다. 줄바꿈은 [.gitattributes](../.gitattributes)가 LF로 고정하고 `./kino check`가 CRLF를 거부하므로, Windows 편집기로 `\\wsl$` 경로를 열 때도 LF를 유지한다.
+편집기는 Windows용 VS Code에 WSL 확장을 설치하고 Ubuntu 셸의 저장소에서 `code .`로 여는 것처럼 WSL 안의 파일을 직접 여는 방식을 쓴다. 줄바꿈은 [.gitattributes](../.gitattributes)가 LF로 고정하고 `./kino check`가 CRLF를 거부하므로, Windows 편집기로 `\\wsl$` 경로를 열 때도 LF를 유지한다.
 
 ## Collaboration
 
