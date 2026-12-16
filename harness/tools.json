@@ -134,6 +134,24 @@
       "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase",
       "license": "MIT",
       "use": "Only after D06 adopts Supabase"
+    },
+    {
+      "name": "test-driven-development",
+      "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/test-driven-development",
+      "license": "MIT",
+      "use": "Write a failing test before implementation; copy this skill only, not the whole superpowers plugin. kino-test-writing rules win"
+    },
+    {
+      "name": "systematic-debugging",
+      "source": "https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/systematic-debugging",
+      "license": "MIT",
+      "use": "Find root cause before fixing a bug or failing test; copy this skill only"
+    },
+    {
+      "name": "property-based-testing",
+      "source": "https://github.com/trailofbits/skills/tree/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5/plugins/property-based-testing/skills/property-based-testing",
+      "license": "CC-BY-SA-4.0",
+      "use": "Hypothesis tests for money, quantity, unit conversion and state rules. Share-alike license: personal install only, never copy into this repository"
     }
   ]
 }
