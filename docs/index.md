@@ -5,6 +5,7 @@
 | 제품 기능·범위 확인    | [제품 기획](product.md)                                  |
 | 실행 환경·의존 방향    | [아키텍처](architecture/overview.md)                     |
 | 모듈 책임·소유 데이터  | [도메인](architecture/domains.md)                        |
+| 폴더 자리·모듈 계층    | [레포 폴더 구조](architecture/repo-layout.md)            |
 | 주문·취소·상태 전이    | [런타임](architecture/runtime.md)                        |
 | 권한·장애·데이터 격리  | [보안과 복구](architecture/security-reliability.md)      |
 | 결정 배경              | [기본 ADR](decisions/ADR-001-baseline.md)                |
