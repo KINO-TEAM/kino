@@ -33,4 +33,4 @@ GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for ini
 ## Pending
 
 Product API/GUI, PostgreSQL/RLS, migration, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
-Team-member CODEOWNERS and branch protection: not configured; real reviewer identity and team policy remain open.
+Team policy decided in ADR-002 (PR + CI required, Codex review, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.

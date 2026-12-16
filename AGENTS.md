@@ -28,6 +28,8 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 - 코드와 관련 계약/정본 문서는 같은 PR에서 갱신한다.
 - 검사 통과는 하네스 검증이다. 제품·DB 격리·장애 복구 검증으로 표현하지 않는다.
 - 하위 AGENTS.md는 지역 규칙만 추가한다. 이 문서를 복제하지 않는다.
+- 저장소에 CLAUDE.md를 만들지 않는다(Claude Code는 이 문서를 읽는다). 커밋 직전 비밀값 훅을 `--no-verify`로 우회하지 않는다.
+- AI는 PR까지 한다. 합치기는 사람이 결정하고, 사람이 그 PR을 합치라고 명시적으로 요청할 때만 AI가 대신 합친다. 브랜치·커밋·PR 규칙은 [Git 작업 흐름](harness/skills/git-workflow/SKILL.md).
 - 역할: PR 리뷰는 Codex가 한다(아래 Code Review Rules). PR이 main에 합쳐진 뒤 Claude가 바뀐 내용을 노션 KINO의 해당 페이지와 개발 태스크 DB에 반영한다. 정본은 저장소이고 노션은 요약이다. 미결정 항목은 노션에서도 확정으로 쓰지 않는다.
 
 ## Code Review Rules

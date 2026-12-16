@@ -137,7 +137,14 @@ def doc_errors(root: Path, rules: dict) -> list[str]:
 
 # Text files the harness owns; CRLF here breaks ./kino on Linux/WSL2 and creates noisy diffs.
 TEXT_SUFFIXES = {".py", ".md", ".json", ".toml", ".yaml", ".yml", ".sh", ".ts", ".tsx", ".js"}
-TEXT_NAMES = {"kino", ".gitattributes", ".editorconfig", ".python-version", ".node-version"}
+TEXT_NAMES = {
+    "kino",
+    "pre-commit",
+    ".gitattributes",
+    ".editorconfig",
+    ".python-version",
+    ".node-version",
+}
 
 
 def line_ending_errors(root: Path) -> list[str]:
