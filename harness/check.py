@@ -198,11 +198,40 @@ def compose_errors(root: Path) -> list[str]:
     return errors
 
 
+def tdd_errors(root: Path, rules: dict) -> list[str]:
+    """TDD-required core modules that contain code must ship tests (kino-test-writing)."""
+    tdd = rules.get("tdd")
+    if not tdd:
+        return []
+    core = root / rules["core_root"]
+    tests = root / tdd["test_root"]
+    errors = []
+    for module in tdd["required_modules"]:
+        sources = (
+            [
+                path
+                for path in files(core / module, ".py")
+                if path.name != "__init__.py" and path.read_text().strip()
+            ]
+            if (core / module).is_dir()
+            else []
+        )
+        if not sources:
+            continue
+        module_tests = tests / module
+        if not module_tests.is_dir() or not any(module_tests.rglob("test_*.py")):
+            errors.append(
+                f"{rules['core_root']}/{module}: TDD-required module has code but no "
+                f"{tdd['test_root']}/{module}/test_*.py (see harness/skills/test-writing/SKILL.md)"
+            )
+    return errors
+
+
 def main() -> int:
     rules = json.loads((ROOT / "harness/architecture-rules.json").read_text())
     errors, count = architecture_errors(ROOT, rules)
     errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT) + line_ending_errors(ROOT)
-    errors += compose_errors(ROOT)
+    errors += compose_errors(ROOT) + tdd_errors(ROOT, rules)
     for error in errors:
         print(f"ERROR: {error}")
     print(f"Product Python files checked: {count}")

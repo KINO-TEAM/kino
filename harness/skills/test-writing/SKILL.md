@@ -3,7 +3,27 @@ name: kino-test-writing
 description: 제품 코드에 테스트를 새로 쓰거나 기존 테스트를 고칠 때 사용한다. 어떤 테스트를 어디에 어떻게 둘지 정한다.
 ---
 
-1. 구현 전에 실패하는 테스트부터 쓴다. 절차는 [test-driven-development](../vendor/superpowers/test-driven-development/SKILL.md)를 따르되 이 Skill과 다르면 이 Skill이 우선한다. 버그 수정은 버그를 재현하는 테스트가 먼저다.
+## TDD 필수 영역
+
+틀리면 돈이나 데이터가 잘못되는 곳은 실패하는 테스트를 먼저 쓰고 구현한다.
+
+| 영역                   | 테스트 먼저 쓸 것                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| 금액 계산              | 주문 합계, 옵션 가격, 할인, 부가세, 반올림·정밀도                                             |
+| 주문·주방 상태 전이    | 허용 흐름과 막아야 할 흐름(확정된 상태 정의만, D02 전 새 상태 금지)                           |
+| 재고 차감·복원         | 주문·취소 시 수량, 원장 합계(정책은 D03 결정 후)                                              |
+| 매장 격리              | 다른 매장 데이터 읽기·쓰기 거부([tenant-isolation-check](../tenant-isolation-check/SKILL.md)) |
+| 멱등성                 | 같은 요청 두 번 → 한 번만 처리([idempotency-audit](../idempotency-audit/SKILL.md))            |
+| 외부 주문 Adapter 변환 | 외부 형식 → 내부 형식, 누락·이상 값([adapter-change](../adapter-change/SKILL.md))             |
+| 버그 수정              | 버그를 재현해 실패하는 테스트를 먼저                                                          |
+
+TDD를 강제하지 않는 것: 화면 배치·디자인(눈으로 확인 후 주요 흐름만 Playwright), 방향을 찾는 실험·프로토타입(방향이 정해지면 테스트를 붙이고, 그 코드를 필수 영역에 넣기 전에 테스트를 채운다), 단순 조회 API, 설정 파일, 문서.
+
+하네스 연결: `./kino check`는 코드가 있는 Core 모듈(`packages/business-core/src/restaurant/<module>/`)에 `packages/business-core/tests/<module>/test_*.py`가 하나도 없으면 실패한다(경로 후보는 [architecture-rules.json](../../architecture-rules.json)의 `tdd`. 첫 제품 PR에서 확정하고 pyproject.toml의 pytest `testpaths`에도 추가한다). 변경마다 테스트가 붙었는지는 리뷰가 본다(AGENTS.md Code Review Rules P1).
+
+## 작성 규칙
+
+1. 구현 전에 실패하는 테스트부터 쓴다. 절차는 [test-driven-development](../vendor/superpowers/test-driven-development/SKILL.md)를 따르되 적용 범위는 위 필수 영역이고, 이 Skill과 다르면 이 Skill이 우선한다. 버그 수정은 버그를 재현하는 테스트가 먼저다.
 2. 계층을 나눈다.
    - Domain 단위 테스트: 프레임워크·DB 없이 순수 규칙만 검사한다. 다른 모듈은 `public` 계약의 fake로 대신하고, 다른 모듈의 Repository를 mock하지 않는다.
    - Application/통합 테스트: 트랜잭션·제약·매장 격리는 mock이나 SQLite가 아닌 로컬 Docker PostgreSQL(`./kino db`)에서 검사한다.

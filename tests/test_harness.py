@@ -11,6 +11,7 @@ from harness.check import (
     compose_errors,
     doc_errors,
     line_ending_errors,
+    tdd_errors,
     toolchain_errors,
 )
 
@@ -310,3 +311,34 @@ def test_db_url_is_masked(tmp_path):
     write(tmp_path, ".env", "KINO_DB_PASSWORD=hidden\nKINO_DB_PORT=6000\n")
     url = dev.masked_url(dev.db_settings(tmp_path))
     assert url == "postgresql://kino:***@127.0.0.1:6000/kino_dev"
+
+
+def test_tdd_module_with_code_needs_tests(tmp_path):
+    core(tmp_path, "orders/domain/pricing.py", "def total(items):\n    return sum(items)\n")
+    errors = tdd_errors(tmp_path, RULES)
+    assert len(errors) == 1 and "orders" in errors[0] and "test-writing" in errors[0]
+
+
+def test_tdd_module_with_tests_passes(tmp_path):
+    core(tmp_path, "orders/domain/pricing.py", "def total(items):\n    return sum(items)\n")
+    write(
+        tmp_path, RULES["tdd"]["test_root"] + "/orders/test_pricing.py", "def test_x():\n    pass\n"
+    )
+    assert tdd_errors(tmp_path, RULES) == []
+
+
+def test_tdd_ignores_empty_package_markers(tmp_path):
+    core(tmp_path, "inventory/__init__.py", "")
+    assert tdd_errors(tmp_path, RULES) == []
+
+
+def test_tdd_tests_for_other_module_do_not_count(tmp_path):
+    core(tmp_path, "inventory/domain/stock.py", "LIMIT = 1\n")
+    write(
+        tmp_path, RULES["tdd"]["test_root"] + "/orders/test_pricing.py", "def test_x():\n    pass\n"
+    )
+    assert [e for e in tdd_errors(tmp_path, RULES) if "inventory" in e]
+
+
+def test_repository_meets_tdd_rule():
+    assert tdd_errors(ROOT, RULES) == []
