@@ -10,6 +10,7 @@
 | 결정 배경             | [기본 ADR](decisions/ADR-001-baseline.md)           |
 | 팀 작업 규칙          | [ADR-002](decisions/ADR-002-team-workflow.md)       |
 | 로컬 개발 DB          | [ADR-003](decisions/ADR-003-local-dev-database.md)  |
+| 목표 우선순위         | [ADR-004](decisions/ADR-004-goal-priority.md)       |
 | 불확실한 정책         | [미결정 목록](decisions/open-questions.md)          |
 | 설치·PR·검증          | [개발 가이드](development.md)                       |
 | 현재 검사 증거        | [검증 보고](verification.md)                        |
