@@ -132,7 +132,10 @@ jobs:
           if jq -e '.body // "" | split("\n") | any(test("^- 리뷰 도구 — (Codex|미사용)\\s*$"; "i"))' "$RUNNER_TEMP/current.json" >/dev/null; then
             exit 0
           fi
-          current=$(jq 'select(.state == "open" and .draft == false) | .head.sha' "$RUNNER_TEMP/current.json")
-          [[ "$current" == "$SHA" ]] || exit 0
+          current=$(jq -r 'select(.state == "open" and .draft == false) | .head.sha' "$RUNNER_TEMP/current.json")
+          if [[ "$current" != "$SHA" ]]; then
+            echo "Skipped stale, closed or draft PR." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           { echo "### Claude review · $SHA"; echo; printf %s "$BODY" | base64 --decode; } > "$RUNNER_TEMP/body.md"
-          gh api "$endpoint/reviews" -f event=COMMENT -f commit_id="$SHA" -F "body=@$RUNNER_TEMP/body.md" --silent
+          gh api "$endpoint/reviews" -f event=COMMENT -f commit_id="$SHA" -F "body=@$RUNNER_TEMP/body.md" --jq '.html_url' >> "$GITHUB_STEP_SUMMARY"
