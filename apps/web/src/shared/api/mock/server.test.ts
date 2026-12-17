@@ -191,7 +191,7 @@ describe("Mock 주문 저장", () => {
     const { body } = simple();
     const second = await api.createOrder(body, "key-b");
     const list = await api.listOrders();
-    expect(list.summary).toEqual({
+    expect(list.summary).toMatchObject({
       order_count: 2,
       total: { amount: first.total.amount + second.total.amount, currency: "KRW" },
     });
@@ -207,5 +207,25 @@ describe("Mock 주문 저장", () => {
       expect.arrayContaining([dough.name, coke.name, "불고기", "페페로니"]),
     );
     expect(summary).not.toHaveProperty("item_lines.0.line_total");
+  });
+
+  it("summary는 채널별·시간대별로 나눠 주고, 나눈 합은 전체와 같다(연습용 예시 주문 포함)", async () => {
+    const { api, server } = setup(() => new Date("2026-12-17T12:30:00Z")); // 한국 21:30
+    const added = server.loadDemoOrders(30);
+    expect(added).toBeGreaterThan(10);
+    await api.createOrder(simple().body, "key-pos");
+    const { summary, items } = await api.listOrders();
+    expect(summary.order_count).toBe(added + 1);
+    const sum = (list: { order_count: number; total: { amount: number } }[]) =>
+      list.reduce((a, b) => ({ n: a.n + b.order_count, won: a.won + b.total.amount }), {
+        n: 0,
+        won: 0,
+      });
+    expect(sum(summary.by_channel)).toEqual({ n: summary.order_count, won: summary.total.amount });
+    expect(sum(summary.by_hour)).toEqual({ n: summary.order_count, won: summary.total.amount });
+    expect(summary.by_hour.at(-1)!.hour).toBe(21);
+    expect(items[0]!.ordered_at >= items[1]!.ordered_at).toBe(true);
+    server.clearOrders();
+    expect((await api.listOrders()).summary.order_count).toBe(0);
   });
 });

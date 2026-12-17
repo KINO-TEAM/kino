@@ -9,6 +9,7 @@ import {
   formatTime,
   formatWon,
 } from "../shared/format";
+import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
 
@@ -16,13 +17,9 @@ import { useNow } from "../shared/useNow";
 const STATUS: Record<OrderStatus, string> = {
   accepted: "접수",
 };
-const CHANNEL: Record<OrderChannel, string> = {
-  pos: "POS",
-  baemin: "배민",
-  coupang_eats: "쿠팡이츠",
-  yogiyo: "요기요",
-  ddangyo: "땡겨요",
-};
+const CHANNEL = CHANNEL_LABEL;
+/** 이 시간 안에 들어온 주문은 "새 주문"으로 강조한다(화면 표시만). */
+const NEW_MS = 3 * 60_000;
 
 function StatusBadge({ status }: { status: OrderStatus }) {
   return (
@@ -40,7 +37,7 @@ function ChannelCell({ channel }: { channel: OrderChannel }) {
   );
 }
 
-export function OrderListScreen() {
+export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
   const api = useApi();
   const now = useNow();
   const [page, setPage] = useState<OrderPage | null>(null);
@@ -69,7 +66,7 @@ export function OrderListScreen() {
     );
   }, [api]);
 
-  useEffect(load, [load]);
+  useEffect(load, [load, refreshKey]);
 
   // 한 영업일 주문이 한 페이지(100건)를 넘으면 다음 커서로 이어 받는다.
   function loadMore() {
@@ -127,6 +124,25 @@ export function OrderListScreen() {
           </ActionButton>
         </header>
 
+        {page && page.summary.order_count > 0 && (
+          <div className="kpis" aria-label="오늘 요약">
+            <span className="kpi">
+              <span className="kpi__label">주문</span>
+              <span className="kpi__value num">{page.summary.order_count}건</span>
+            </span>
+            <span className="kpi">
+              <span className="kpi__label">합계</span>
+              <span className="kpi__value num">{formatWon(page.summary.total)}</span>
+            </span>
+            <span className="kpis__channels">
+              {page.summary.by_channel.map((c) => (
+                <span key={c.channel} className="channel channel--chip" data-channel={c.channel}>
+                  {CHANNEL[c.channel]} <span className="num">{c.order_count}</span>
+                </span>
+              ))}
+            </span>
+          </div>
+        )}
         {error ? (
           <div className="pad-sm">
             <Notice tone="error">
@@ -172,6 +188,9 @@ export function OrderListScreen() {
                   <tr
                     key={o.id}
                     className="otable__row"
+                    data-new={
+                      now.getTime() - new Date(o.ordered_at).getTime() < NEW_MS || undefined
+                    }
                     aria-selected={o.id === selected}
                     tabIndex={0}
                     onClick={() => setSelected(o.id)}
@@ -185,8 +204,8 @@ export function OrderListScreen() {
                     <td className="otable__turn num">{turnOf(index)}</td>
                     <td className="num">{formatTime(o.ordered_at)}</td>
                     <td className="otable__elapsed">{formatElapsed(o.ordered_at, now)}</td>
-                    <td>
-                      <ChannelCell channel={o.channel} />
+                    <td className="otable__channel" data-channel={o.channel}>
+                      {CHANNEL[o.channel]}
                     </td>
                     <td className="otable__menu">
                       {o.item_lines.map((l, i) => (

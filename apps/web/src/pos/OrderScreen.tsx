@@ -1,6 +1,8 @@
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
+import { useSettings } from "../shared/settings";
+import { useGridFit } from "../shared/useFit";
 import { NetworkError } from "../shared/api/client";
 import type { MenuGroup, MenuItem, Order, SelectedOptionInput } from "../shared/api/types";
 import { formatDelta, formatWon } from "../shared/format";
@@ -18,15 +20,20 @@ type Submit =
 
 const NO_GROUP = "none";
 
-export function OrderScreen({
-  onOrderPlaced,
-  pageSize = 30,
-}: {
-  onOrderPlaced: () => void;
-  /** 한 페이지 타일 수(열 × 줄). 글자 크기 설정에 따라 바뀐다. */
-  pageSize?: number;
-}) {
+const TEXT_SCALE = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
+
+export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
   const api = useApi();
+  const [settings] = useSettings();
+  const scale = TEXT_SCALE[settings.textSize];
+  const tilesRef = useRef<HTMLDivElement>(null);
+  const fit = useGridFit(tilesRef, {
+    maxCols: settings.tileCols,
+    minTileWidth: Math.round(156 * scale),
+    tileHeight: Math.round(88 * scale),
+    gap: 8,
+  });
+  const pageSize = fit.cols * fit.rows;
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
@@ -58,8 +65,13 @@ export function OrderScreen({
   const request = useMemo(() => (cart.length ? toRequest(cart, memo) : null), [cart, memo]);
   const quote = useQuote(request ? { items: request.items } : null);
   const groupItems = useMemo(
-    () => menu?.items.filter((m) => (m.menu_group_id ?? NO_GROUP) === groupId) ?? [],
-    [menu, groupId],
+    () =>
+      menu?.items.filter(
+        (m) =>
+          (m.menu_group_id ?? NO_GROUP) === groupId &&
+          !(settings.hideSoldOut && m.sale_status === "sold_out"),
+      ) ?? [],
+    [menu, groupId, settings.hideSoldOut],
   );
   const pageCount = Math.max(1, Math.ceil(groupItems.length / pageSize));
   const page = Math.min(pageIndex, pageCount - 1);
@@ -156,7 +168,14 @@ export function OrderScreen({
                 </button>
               )}
             </nav>
-            <div className="tiles">
+            <div
+              className="tiles"
+              ref={tilesRef}
+              style={{
+                gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`,
+                gridAutoRows: `${Math.round(88 * scale)}px`,
+              }}
+            >
               {tiles.length === 0 && <p className="muted pad">이 그룹에는 아직 메뉴가 없어요.</p>}
               {tiles.map((item) => {
                 const soldOut = item.sale_status === "sold_out";

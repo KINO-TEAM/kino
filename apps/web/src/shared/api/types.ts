@@ -145,6 +145,9 @@ export interface OrderItemLine {
 export interface OrderDaySummary {
   order_count: number;
   total: Money;
+  by_channel: { channel: OrderChannel; order_count: number; total: Money }[];
+  /** hour는 한국 시각 0~23. 영업일 순서(마감 시각부터)로 온다. */
+  by_hour: { hour: number; order_count: number; total: Money }[];
 }
 
 /** 주문 목록 응답. business_date는 실제로 조회한 영업일(제안, 계약 3-2절). */

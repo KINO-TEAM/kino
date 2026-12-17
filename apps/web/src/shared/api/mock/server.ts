@@ -10,7 +10,10 @@ import type {
   Option,
   OptionGroup,
   Order,
+  OrderChannel,
   OrderCreateRequest,
+  OrderDaySummary,
+  OrderItemInput,
   OrderSummary,
   Problem,
 } from "../types";
@@ -24,6 +27,43 @@ const SEEDED_AT = "2026-12-16T00:00:00Z";
 /** 계약 3절의 임시 영업일 마감 시각(한국 시간 05:00). */
 const CUTOFF_HOURS = 5;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+const won = (amount: number) => ({ amount, currency: "KRW" as const });
+
+/** 계약 3-2절 제안: 영업일 전체 건수·합계, 채널별·시간대(한국 시각)별 묶음. 서버가 계산한다. */
+function summarize(ofDay: Order[]): OrderDaySummary {
+  const byChannel = new Map<OrderChannel, { count: number; amount: number }>();
+  const byHour = new Map<number, { count: number; amount: number }>();
+  for (const o of ofDay) {
+    const hour = new Date(new Date(o.ordered_at).getTime() + KST_OFFSET_MS).getUTCHours();
+    for (const [map, key] of [
+      [byChannel, o.channel],
+      [byHour, hour],
+    ] as const) {
+      const cur = (map as Map<unknown, { count: number; amount: number }>).get(key) ?? {
+        count: 0,
+        amount: 0,
+      };
+      cur.count += 1;
+      cur.amount += o.total.amount;
+      (map as Map<unknown, { count: number; amount: number }>).set(key, cur);
+    }
+  }
+  return {
+    order_count: ofDay.length,
+    total: won(ofDay.reduce((sum, o) => sum + o.total.amount, 0)),
+    by_channel: CHANNELS.filter((c) => byChannel.has(c)).map((channel) => ({
+      channel,
+      order_count: byChannel.get(channel)!.count,
+      total: won(byChannel.get(channel)!.amount),
+    })),
+    by_hour: [...byHour.entries()]
+      .sort(([a], [b]) => ((a - CUTOFF_HOURS + 24) % 24) - ((b - CUTOFF_HOURS + 24) % 24))
+      .map(([hour, v]) => ({ hour, order_count: v.count, total: won(v.amount) })),
+  };
+}
+
+const CHANNELS: OrderChannel[] = ["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"];
 
 interface MockServerOptions {
   /** 응답 지연(ms). 화면의 로딩 상태를 보려고 둔다. 테스트는 0. */
@@ -251,13 +291,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         ordered_at: o.ordered_at,
         business_date: o.business_date,
       }));
-      const summary = {
-        order_count: ofDay.length,
-        total: {
-          amount: ofDay.reduce((sum, o) => sum + o.total.amount, 0),
-          currency: "KRW" as const,
-        },
-      };
+      const summary = summarize(ofDay);
       return [200, { ...page(list, url), business_date: date, summary }];
     }
     const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
@@ -312,5 +346,93 @@ export function createMockServer(options: MockServerOptions = {}) {
     return new Response(JSON.stringify(body), { status, headers: responseHeaders });
   }
 
-  return { fetch };
+  /**
+   * 연습 모드용 예시 주문. 시드 메뉴로 실제처럼 옵션을 채우고 금액은 같은 계산(priceLine)을 쓴다.
+   * 배달 채널 주문은 원래 외부 주문 경로(계약 3-1절)로 들어오지만, 그 경로가 생기기 전이라
+   * 화면 확인용으로만 직접 넣는다. 손님 정보는 없다.
+   */
+  function loadDemoOrders(count = 32, seedNumber = 7) {
+    let x = seedNumber;
+    const rand = () => {
+      x = (x * 1103515245 + 12345) % 2147483648;
+      return x / 2147483648;
+    };
+    const pickOne = <T>(list: T[]) => list[Math.floor(rand() * list.length)]!;
+    const onSale = menuItems.filter((m) => m.sale_status === "on_sale");
+    const weighted: OrderChannel[] = [
+      "baemin",
+      "baemin",
+      "baemin",
+      "baemin",
+      "coupang_eats",
+      "coupang_eats",
+      "coupang_eats",
+      "ddangyo",
+      "yogiyo",
+      "pos",
+      "pos",
+    ];
+    const memos = [
+      "",
+      "",
+      "",
+      "덜 맵게",
+      "문 앞에 두고 벨 눌러 주세요",
+      "수저 포크 빼 주세요",
+      "피클 많이",
+    ];
+    const end = now().getTime();
+    // 영업일 안에서 끝 시각부터 거꾸로 3~20분 간격으로 쌓는다.
+    let at = end - 2 * 60_000;
+    const dayStart =
+      new Date(`${businessDate(now())}T00:00:00Z`).getTime() -
+      KST_OFFSET_MS +
+      CUTOFF_HOURS * 3_600_000;
+    const created: Order[] = [];
+    for (let n = 0; n < count && at > dayStart; n++) {
+      const lines = 1 + Math.floor(rand() * 3);
+      const items: OrderItemInput[] = [];
+      for (let l = 0; l < lines; l++) {
+        const menu = pickOne(onSale);
+        const options = menu.option_group_ids.flatMap((gid) => {
+          const group = optionGroups.get(gid)!;
+          const avail = group.options.filter((o) => o.sale_status === "on_sale");
+          const want = Math.max(
+            group.min_select,
+            rand() < 0.25 ? Math.min(1, group.max_select) : 0,
+          );
+          const picked = new Set<string>();
+          while (picked.size < Math.min(want, avail.length)) picked.add(pickOne(avail).id);
+          return [...picked].map((option_id) => ({ option_id }));
+        });
+        items.push({ menu_item_id: menu.id, quantity: rand() < 0.2 ? 2 : 1, options });
+      }
+      const priced = quote({ items });
+      const ordered = new Date(at);
+      const memo = pickOne(memos);
+      created.push({
+        id: crypto.randomUUID(),
+        status: "accepted",
+        channel: pickOne(weighted),
+        items: priced.items.map((i) => ({ id: crypto.randomUUID(), ...i })),
+        total: priced.total,
+        memo: memo || null,
+        ordered_at: ordered.toISOString(),
+        business_date: businessDate(ordered),
+        created_by: { actor_type: "system", actor_id: "00000000-0000-4000-8000-0000000000d0" },
+        version: 1,
+      });
+      at -= (3 + Math.floor(rand() * 18)) * 60_000;
+    }
+    orders.push(...created);
+    orders.sort((a, b) => b.ordered_at.localeCompare(a.ordered_at));
+    return created.length;
+  }
+
+  function clearOrders() {
+    orders.length = 0;
+    replies.clear();
+  }
+
+  return { fetch, loadDemoOrders, clearOrders };
 }

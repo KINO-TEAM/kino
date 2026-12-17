@@ -57,8 +57,8 @@ describe("POS 주문 흐름 (Mock API)", () => {
 
     await user.click(screen.getByRole("button", { name: /주문 현황/ }));
     const list = await screen.findByRole("region", { name: "주문 목록" });
-    // 합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
-    expect(await within(list).findAllByText("41,800원")).toHaveLength(2);
+    // 요약 줄·합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
+    expect(await within(list).findAllByText("41,800원")).toHaveLength(3);
     expect(within(list).getByText(/ㄴ .*불고기/)).toBeInTheDocument();
     const detail = screen.getByRole("region", { name: "주문 상세" });
     expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
