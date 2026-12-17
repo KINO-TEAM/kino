@@ -133,6 +133,15 @@ PR 양식에 실제 조합을 기록한다. 작업 중 도구를 바꾸면 이 �
 4. 구현 담당은 지적을 확인하고 버그는 재현 테스트부터 추가한다. P0/P1은 수정하거나 반영하지 않은 근거를 PR에 남긴다. 수정 커밋을 올린 뒤 리뷰 담당에게 새 SHA로 재검토를 요청한다.
 5. 최신 커밋의 리뷰 결과와 CI를 확인하고 사람이 병합을 결정한다. AI 리뷰 결과는 GitHub 승인으로 집계하지 않는다.
 
+### Claude Pro 자동 리뷰
+
+[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 양식의 도구 선택은 이 조건을 변경하지 않는다. 다른 작성자의 Codex 자동 리뷰는 각자의 Codex 설정에서 관리한다.
+
+- 구독 소유자가 신뢰하는 로컬 터미널에서 `claude setup-token`을 실행하고 [Actions secrets](https://github.com/KINO-TEAM/kino/settings/secrets/actions)에 `CLAUDE_CODE_OAUTH_TOKEN`으로 등록한다. 토큰을 채팅·코드·로그에 넣지 않는다. 저장소에 워크플로를 추가할 수 있는 팀원을 신뢰할 수 있을 때만 개인 토큰을 등록한다.
+- 토큰이 없으면 경고를 남기고 검토를 건너뛴다. 등록한 뒤 해당 PR의 Claude review 작업을 다시 실행한다. 성공 여부는 최신 SHA에 게시된 GitHub Actions 봇의 리뷰로 확인한다.
+- Claude Code CLI는 PR diff와 관련 파일을 Anthropic으로 전송하며 개인 구독 사용량을 소모한다. 읽기 도구만 허용하고, GitHub Actions가 결과를 COMMENT로 게시한다. 자동 승인은 하지 않는다.
+- 중지하려면 해당 secret을 삭제한다. 자세한 인증 절차는 [Claude Code 문서](https://code.claude.com/docs/en/github-actions)를 참고한다.
+
 ### AI agents
 
 - AI는 브랜치·커밋·PR까지 한다. 합치기 결정은 사람이 하며, 사람이 특정 PR을 합치라고 명시적으로 요청한 경우에만 AI가 대신 합친다. AI는 PR 승인, 브랜치 보호·저장소 보안 설정 변경을 하지 않는다.
