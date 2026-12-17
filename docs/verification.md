@@ -42,7 +42,22 @@ Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independ
 - Fresh copy with its own Compose project: `bootstrap`, `db up`, `db migrate`, `db test` and `db reset --yes` ran in order. An existing `.env` and volume also upgraded in place without `reset`.
 - Review fixes: settings errors carry no `.env` value in text, structured data or chained exceptions; Alembic and integration tests refuse a non-local target before connecting (a decoy server saw no connection) and check the real peer address again after connecting; `./kino db up` revoked deliberately added role memberships; KST columns stay readable after an UPDATE block; SQL parameters are hidden in errors.
 - Inside the Codex sandbox (0.178.0) sockets and Docker are blocked: DB tests cannot run and `TestClient` hangs even with a minimal app without KINO code. Run these outside the sandbox.
-- Not tested: macOS, the new GitHub Actions `database` job, RLS/store isolation, load, production roles. No business table or seed exists yet.
+- Not tested: macOS, the new GitHub Actions `database` job, load, production roles. Store isolation was added later, see the next section.
+
+## Store access and isolation (2026-12-17, WSL2 Ubuntu x86_64)
+
+- PyJWT 2.15.1; other versions as in the section above. Only fake stores and users were used.
+- `./kino check`: 293 tests without a DB passed. `./kino db test` in an isolated copy: 96 tests on real PostgreSQL 17.12 passed.
+- As `kino_app`, with the store condition left out on purpose: reading, changing and deleting another store's rows found nothing; inserting into it, moving a row to it or overwriting it through `ON CONFLICT` was rejected; writes to the own store worked. The table was a test table with the same policy as a real store table.
+- Store context: never set (NULL), left over after a transaction (empty string) and explicitly set to nothing all showed no rows; a non-UUID value raised an error; nothing leaked through a reused connection.
+- A removed member got 404 and a demoted owner got 403 on the next request with the same token. A transaction already open when the membership was removed finished normally.
+- Catalog checks fail when a store table lacks RLS or has another policy condition, and when `kino_app` gets a way around RLS (ADR-008 lists them).
+- Deliberate violations in an isolated copy made tests fail, one at a time: no empty-string handling, session-wide context, RLS off, no membership check, no permission check, no store context, development flag ignored, TRUNCATE granted.
+- Isolated copy with its own Compose project: `db up`, `db migrate`, `db seed` twice, `db reset --yes`, downgrade to base and upgrade again. A running API with a temporary test route returned 200, 403, 404 and 401 as expected, 401 without `KINO_ENV=development`, and refused to start with a remote DB host.
+- Codex review fixes, isolated copy: with the whole `.env` plus `KINO_ENV=development` exported, the normal server answered 401 to a valid dev token; the dev server answered 200, 404 for another store and 401 for `exp=Infinity`.
+- Same copy, `./kino api` started from a shell holding every `KINO_*` value, `PGHOSTADDR` and `UV_ENV_FILE`: `/proc/<pid>/environ` of uv, uvicorn and its workers had no admin or migrator password. Without the fix, `uv run` reloaded `.env` through `UV_ENV_FILE` and `docker compose exec --env NAME` resolved the migrator password from `.env`.
+- Unrelated rows in `access.*` survived the store access and API integration tests.
+- Not tested: macOS, load, production roles, a real login provider, MCP access, and catalog/orders tables (they do not exist yet).
 
 ## Remote verification
 
@@ -50,5 +65,5 @@ GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for ini
 
 ## Pending
 
-Menu/order API and GUI, business tables, authentication and store isolation (RLS), seed, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
+Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team policy decided in ADR-002 (PR + CI required, Codex review, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.

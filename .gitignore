@@ -13,3 +13,7 @@ __pycache__/
 .DS_Store
 coverage/
 dist/
+
+# 개인 지침
+/CLAUDE.local.md
+/AGENTS.override.md

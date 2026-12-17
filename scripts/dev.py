@@ -67,11 +67,18 @@ def check_platform() -> list[str]:
 
 
 DOCKER_GUIDE = "docs/development.md#local-database-docker"
-COMPOSE = ["docker", "compose", "--project-directory", str(ROOT), "-f", str(ROOT / "compose.yaml")]
-DB_ACTIONS = ("up", "migrate", "test", "down", "reset", "status", "psql")
+# Without --env-file Compose reads the whole .env by itself, including passwords it does not need.
+COMPOSE = [
+    *("docker", "compose", "--env-file", os.devnull),
+    *("--project-directory", str(ROOT), "-f", str(ROOT / "compose.yaml")),
+]
+DB_ACTIONS = ("up", "migrate", "test", "down", "reset", "status", "psql", "seed")
 DB_DEFAULTS = {"KINO_DB_USER": "kino", "KINO_DB_NAME": "kino_dev", "KINO_DB_PORT": "54329"}
 # Roles are created by scripts/db_roles.sql; the superuser KINO_DB_USER is for this script only.
-ROLE_PASSWORDS = ("KINO_DB_MIGRATOR_PASSWORD", "KINO_DB_APP_PASSWORD")
+ADMIN_PASSWORD = "KINO_DB_PASSWORD"
+MIGRATOR_PASSWORD = "KINO_DB_MIGRATOR_PASSWORD"
+APP_PASSWORD = "KINO_DB_APP_PASSWORD"
+ROLE_PASSWORDS = (MIGRATOR_PASSWORD, APP_PASSWORD)
 LOCAL_TARGET = {
     "KINO_DB_HOST": "127.0.0.1",
     "KINO_DB_APP_USER": "kino_app",
@@ -79,6 +86,12 @@ LOCAL_TARGET = {
 }
 TEST_DB = "kino_test"
 API_PORT = "8000"
+# Fake users from fixtures/seed/dev-access.sql, by ./kino token name.
+DEV_USERS = {
+    "owner": "00000000-0000-4000-8000-00000000a001",
+    "staff": "00000000-0000-4000-8000-00000000a002",
+    "other-owner": "00000000-0000-4000-8000-00000000b001",
+}
 
 
 def docker_hint(platform: str, kernel_release: str) -> str:
@@ -129,7 +142,7 @@ def read_env(path: Path) -> dict[str, str]:
 
 
 def ensure_env(root: Path, token=secrets.token_urlsafe) -> list[str]:
-    """Fill empty *_PASSWORD names from .env.example with random local values.
+    """Fill empty *_PASSWORD and *_SECRET names from .env.example with random local values.
 
     Creates .env when missing. Existing lines are never changed, only appended to.
     Returns the generated names.
@@ -138,7 +151,9 @@ def ensure_env(root: Path, token=secrets.token_urlsafe) -> list[str]:
     example = root / ".env.example"
     current = read_env(env)
     missing = [
-        name for name in read_env(example) if name.endswith("_PASSWORD") and not current.get(name)
+        name
+        for name in read_env(example)
+        if name.endswith(("_PASSWORD", "_SECRET")) and not current.get(name)
     ]
     if not missing:
         return []
@@ -169,16 +184,44 @@ def masked_url(settings: dict[str, str]) -> str:
     )
 
 
-def local_environment(database: str | None = None) -> dict[str, str]:
-    """Environment for every DB command: values from .env, address and roles always local.
+def inherited_environment() -> dict[str, str]:
+    """The caller's environment without KINO values; an editor may export the whole .env.
 
-    Exported KINO_DB_* and libpq PG* variables are dropped so they cannot redirect a command.
+    UV_ENV_FILE would make `uv run` load .env into the child again.
     """
-    kept = {k: v for k, v in os.environ.items() if not k.startswith(("KINO_DB_", "PG"))}
-    settings = {k: v for k, v in db_settings(ROOT).items() if k.startswith("KINO_DB_")}
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name == "KINO_PYTHON" or not name.startswith("KINO_") and name != "UV_ENV_FILE"
+    }
+
+
+def local_environment(*passwords: str, database: str | None = None) -> dict[str, str]:
+    """Environment for DB commands: address and roles always local, only the named passwords.
+
+    libpq reads PG* variables, so they are dropped here: they could redirect a connection.
+    """
+    kept = {k: v for k, v in inherited_environment().items() if not k.startswith("PG")}
+    values = db_settings(ROOT)
+    settings = {name: values[name] for name in (*DB_DEFAULTS, *passwords) if name in values}
     if database:
         settings["KINO_DB_NAME"] = database
     return {**kept, **settings, **LOCAL_TARGET}
+
+
+def dev_auth() -> dict[str, str]:
+    """Only the local API and token commands declare development and get the signing secret."""
+    secret = read_env(ROOT / ".env").get("KINO_DEV_AUTH_SECRET", "")
+    return {"KINO_ENV": "development", "KINO_DEV_AUTH_SECRET": secret}
+
+
+def api_environment() -> dict[str, str]:
+    return {**local_environment(APP_PASSWORD), **dev_auth()}
+
+
+def token_environment() -> dict[str, str]:
+    """Issuing a token does not touch the DB, so it gets no DB settings."""
+    return {**inherited_environment(), **dev_auth()}
 
 
 def require_local_container(settings: dict[str, str], published: str) -> None:
@@ -190,9 +233,9 @@ def require_local_container(settings: dict[str, str], published: str) -> None:
         )
 
 
-def admin_psql(database: str, *args: str) -> list[str]:
+def admin_psql(database: str, *args: str, passwords: tuple[str, ...] = ()) -> list[str]:
     """psql inside the DB container as the local superuser; never used by the app or Alembic."""
-    names = [flag for name in ROLE_PASSWORDS for flag in ("--env", name)]
+    names = [flag for name in passwords for flag in ("--env", name)]
     shell = 'db="$1"; shift; exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$db" "$@"'
     return [*COMPOSE, "exec", "-T", *names, "db", "sh", "-c", shell, "sh", database, *args]
 
@@ -200,12 +243,20 @@ def admin_psql(database: str, *args: str) -> list[str]:
 def apply_roles(database: str) -> None:
     """Create or update the migrator/app roles. Safe to repeat; passwords go through env only."""
     sql = (ROOT / "scripts/db_roles.sql").read_text()
-    run(admin_psql(database, "-f", "-"), env=local_environment(), stdin=sql)
+    command = admin_psql(database, "-f", "-", passwords=ROLE_PASSWORDS)
+    run(command, env=local_environment(ADMIN_PASSWORD, *ROLE_PASSWORDS), stdin=sql)
 
 
 def migrate(database: str) -> None:
-    run([*uv(), "run", "--locked", "alembic", "upgrade", "head"], env=local_environment(database))
-    run([*uv(), "run", "--locked", "alembic", "current"], env=local_environment(database))
+    env = local_environment(MIGRATOR_PASSWORD, database=database)
+    run([*uv(), "run", "--locked", "alembic", "upgrade", "head"], env=env)
+    run([*uv(), "run", "--locked", "alembic", "current"], env=env)
+
+
+def seed(database: str) -> None:
+    """Fake stores and users only. Safe to repeat; needs migrated tables."""
+    sql = (ROOT / "fixtures/seed/dev-access.sql").read_text()
+    run(admin_psql(database, "-f", "-"), env=local_environment(ADMIN_PASSWORD), stdin=sql)
 
 
 def require_separate_test_db(settings: dict[str, str]) -> None:
@@ -215,9 +266,9 @@ def require_separate_test_db(settings: dict[str, str]) -> None:
 
 def start_database() -> None:
     settings = db_settings(ROOT)
-    run([*COMPOSE, "up", "--detach", "--wait", "db"], env=local_environment())
+    run([*COMPOSE, "up", "--detach", "--wait", "db"], env=local_environment(ADMIN_PASSWORD))
     published = subprocess.check_output(
-        [*COMPOSE, "port", "db", "5432"], cwd=ROOT, env=local_environment(), text=True
+        [*COMPOSE, "port", "db", "5432"], cwd=ROOT, env=local_environment(ADMIN_PASSWORD), text=True
     )
     require_local_container(settings, published)
     apply_roles(settings["KINO_DB_NAME"])
@@ -252,29 +303,37 @@ def database(action: str, confirmed: bool, platform: str, kernel_release: str) -
             f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)",
             f"CREATE DATABASE {TEST_DB}",
         ):
-            run(admin_psql(settings["KINO_DB_NAME"], "-c", sql), env=local_environment())
+            run(
+                admin_psql(settings["KINO_DB_NAME"], "-c", sql),
+                env=local_environment(ADMIN_PASSWORD),
+            )
         apply_roles(TEST_DB)
         run(
             [*uv(), "run", "--locked", "pytest", "-q", "-m", "integration"],
-            env=local_environment(TEST_DB),
+            env=local_environment(*ROLE_PASSWORDS, database=TEST_DB),
         )
         print(
             f"PASS: integration tests on {TEST_DB}. "
             f"Data in {settings['KINO_DB_NAME']} was not changed."
         )
     elif action == "down":
-        run([*COMPOSE, "down"], env=local_environment())
+        run([*COMPOSE, "down"], env=local_environment(ADMIN_PASSWORD))
         print("DB stopped; data volume kept. Use ./kino db reset --yes to wipe it.")
     elif action == "reset":
-        run([*COMPOSE, "down", "--volumes"], env=local_environment())
+        run([*COMPOSE, "down", "--volumes"], env=local_environment(ADMIN_PASSWORD))
         start_database()
         migrate(settings["KINO_DB_NAME"])
-        print(f"DB recreated and migrated: {masked_url(settings)}. No seed yet.")
+        seed(settings["KINO_DB_NAME"])
+        print(f"DB recreated, migrated and seeded: {masked_url(settings)}.")
+    elif action == "seed":
+        start_database()
+        seed(settings["KINO_DB_NAME"])
+        print("Fake stores and users are ready; existing rows were kept. Next: ./kino token owner")
     elif action == "status":
-        run([*COMPOSE, "ps", "--all", "db"], env=local_environment())
+        run([*COMPOSE, "ps", "--all", "db"], env=local_environment(ADMIN_PASSWORD))
     elif action == "psql":
         shell = 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-        run([*COMPOSE, "exec", "db", "sh", "-c", shell], env=local_environment())
+        run([*COMPOSE, "exec", "db", "sh", "-c", shell], env=local_environment(ADMIN_PASSWORD))
 
 
 def run(args: list[str], env: dict[str, str] | None = None, stdin: str | None = None) -> None:
@@ -377,16 +436,28 @@ def sync() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format", "db", "api"])
     parser.add_argument(
-        "action", nargs="?", choices=DB_ACTIONS, help="db only: local development PostgreSQL"
+        "command", choices=["bootstrap", "doctor", "check", "format", "db", "api", "token"]
+    )
+    parser.add_argument(
+        "action",
+        nargs="?",
+        help=f"db: {', '.join(DB_ACTIONS)}; token: {', '.join(DEV_USERS)}",
     )
     parser.add_argument("--yes", action="store_true", help="db reset: confirm wiping local data")
     args = parser.parse_args()
-    if (args.command == "db") != bool(args.action):
+    actions = {"db": DB_ACTIONS, "token": tuple(DEV_USERS)}.get(args.command, (None,))
+    if args.action not in actions:
         parser.error(
-            "use `./kino db {" + ",".join(DB_ACTIONS) + "}`; other commands take no action"
+            "use `./kino db {"
+            + ",".join(DB_ACTIONS)
+            + "}` or `./kino token {"
+            + ",".join(DEV_USERS)
+            + "}`; other commands take no action"
         )
+    # Commands run without an explicit env inherit this process, so clean it once for all of them.
+    for name in os.environ.keys() - inherited_environment().keys():
+        del os.environ[name]
     warnings = check_platform()
     if args.command == "db":
         database(args.action, args.yes, sys.platform, kernel_release())
@@ -396,12 +467,21 @@ def main() -> None:
         bootstrap()
         return
     ensure_tools()
+    if args.command == "token":
+        # Only the token goes to stdout so it can be used in $(...).
+        ensure_env(ROOT)
+        command = [*uv(), "run", "--locked", "python", "scripts/dev_token.py"]
+        subprocess.run(
+            [*command, DEV_USERS[args.action]], cwd=ROOT, check=True, env=token_environment()
+        )
+        return
     if args.command == "api":
-        app = ["uvicorn", "--factory", "core_api.main:create_app"]
+        ensure_env(ROOT)
+        app = ["uvicorn", "--factory", "scripts.dev_api:create_dev_app"]
         address = ["--host", "127.0.0.1", "--port", API_PORT]
         # Watching the whole repository also polls .tools and .venv and burns CPU.
         reload = ["--reload", "--reload-dir", "apps", "--reload-dir", "packages"]
-        run([*uv(), "run", "--locked", *app, *address, *reload], env=local_environment())
+        run([*uv(), "run", "--locked", *app, *address, *reload], env=api_environment())
         return
     if args.command == "doctor":
         print(f"Repository: {ROOT}")

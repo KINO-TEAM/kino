@@ -36,15 +36,17 @@
 
 ### Commands
 
-| 명령                    | 하는 일                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `./kino db up`          | `.env`가 없으면 `.env.example`로 만들고 임의 비밀번호를 채운 뒤, DB를 띄우고 준비될 때까지 기다림 |
-| `./kino db migrate`     | DB를 띄우고 migration을 최신까지 적용                                                             |
-| `./kino db test`        | 전용 DB `kino_test`를 새로 만들어 통합 테스트 실행. 개발 DB의 데이터는 바꾸지 않음                |
-| `./kino db status`      | 컨테이너 상태와 포트                                                                              |
-| `./kino db psql`        | 컨테이너 안 `psql` 접속                                                                           |
-| `./kino db down`        | DB 정지. 데이터(볼륨 `kino_db-data`)는 남김                                                       |
-| `./kino db reset --yes` | 로컬 데이터를 모두 지우고 migration까지 적용한 DB로 다시 띄움. `--yes` 없이는 실행하지 않음       |
+| 명령                    | 하는 일                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `./kino db up`          | `.env`가 없으면 `.env.example`로 만들고 임의 비밀번호를 채운 뒤, DB를 띄우고 준비될 때까지 기다림  |
+| `./kino db migrate`     | DB를 띄우고 migration을 최신까지 적용                                                              |
+| `./kino db test`        | 전용 DB `kino_test`를 새로 만들어 통합 테스트 실행. 개발 DB의 데이터는 바꾸지 않음                 |
+| `./kino db status`      | 컨테이너 상태와 포트                                                                               |
+| `./kino db psql`        | 컨테이너 안 `psql` 접속                                                                            |
+| `./kino db down`        | DB 정지. 데이터(볼륨 `kino_db-data`)는 남김                                                        |
+| `./kino db seed`        | 가짜 매장 2개와 사용자 3명을 넣음. 이미 있는 행은 바꾸지 않음                                      |
+| `./kino db reset --yes` | 로컬 데이터를 모두 지우고 migration과 seed까지 적용한 DB로 다시 띄움. `--yes` 없이는 실행하지 않음 |
+| `./kino token owner`    | 개발용 로그인 토큰 출력. `owner`·`staff`(매장 A), `other-owner`(매장 B)                            |
 
 접속 정보는 `127.0.0.1:54329`, DB `kino_dev`이고 비밀번호는 각자 `.env`에 있다(커밋 금지, 기기마다 다름). 기존 `.env`에 새 비밀번호 이름이 없으면 `./kino db up`이 기존 줄은 그대로 두고 뒤에 추가한다. 포트가 겹치면 `.env`의 `KINO_DB_PORT`를 바꾼다. 포트는 127.0.0.1에만 열려 같은 네트워크의 다른 기기에서 접속할 수 없다. 팀원끼리 DB를 공유하지 않고 각자 PC에 따로 둔다.
 
@@ -60,11 +62,35 @@ Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db te
 | `kino_migrator` | Alembic               | DB 소유자. superuser·BYPASSRLS 아님                               |
 | `kino_app`      | API 서버, 통합 테스트 | migration이 GRANT한 것만. 테이블·스키마 생성 불가, BYPASSRLS 아님 |
 
-[scripts/db_roles.sql](../scripts/db_roles.sql)이 계정을 만들고, `up`·`migrate`·`test`·`reset` 때마다 다시 적용한다. 적용할 때 두 계정에 남아 있는 역할 멤버십도 모두 회수한다. 로컬에서는 세 비밀번호가 같은 `.env`에 있으므로 계정 분리는 실수 방지용이다. 운영에서 앱에 migration 계정을 주지 않는 것은 D06에서 배포 방식을 정할 때 적용한다.
+[scripts/db_roles.sql](../scripts/db_roles.sql)이 계정을 만들고, `up`·`migrate`·`test`·`reset` 때마다 다시 적용한다. 적용할 때 두 계정에 남아 있는 역할 멤버십도 모두 회수한다. 운영에서 앱에 migration 계정을 주지 않는 것은 D06에서 배포 방식을 정할 때 적용한다.
+
+`./kino`는 실행하는 프로그램마다 필요한 값만 환경변수로 넘긴다. 셸에 있던 `KINO_*` 값(`KINO_PYTHON` 제외)과 `UV_ENV_FILE`은 넘기지 않고, Compose가 `.env`를 스스로 읽는 동작도 끈다.
+
+| 프로그램                                       | 받는 비밀값                                                |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| Docker Compose                                 | `KINO_DB_PASSWORD`                                         |
+| 계정 만들기(`db_roles.sql`)                    | 위 값, `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD` |
+| Alembic                                        | `KINO_DB_MIGRATOR_PASSWORD`                                |
+| 통합 테스트                                    | `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD`        |
+| `./kino api`                                   | `KINO_DB_APP_PASSWORD`, `KINO_DEV_AUTH_SECRET`             |
+| `./kino token`                                 | `KINO_DEV_AUTH_SECRET`                                     |
+| `check`·`format`·`doctor`·`bootstrap`의 도구들 | 없음                                                       |
+
+이 제한은 `./kino`로 실행할 때만 적용된다. 같은 사용자로 도는 프로그램은 `.env` 파일을 직접 읽을 수 있으므로 로컬의 계정 분리는 실수 방지용이다. VS Code의 `python.terminal.useEnvFile`을 켜면 터미널에 `.env` 값이 모두 들어가고, 그 터미널에서 직접 실행한 프로그램은 모든 비밀번호를 받는다.
 
 ### Schema and seed
 
-migration은 [migrations/](../migrations/env.py)에 있다. 지금은 `public` 스키마 권한만 정리하고 업무 테이블은 없다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)을 따른다. 가짜 매장 2개 seed는 매장 테이블이 생기는 PR에서 추가하고 `reset`이 seed까지 실행하도록 넓힌다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
+migration은 [migrations/](../migrations/env.py)에 있다. 지금은 매장·사용자·소속을 담는 `access` 스키마가 있다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)을 따른다. 가짜 매장 2개는 [dev-access.sql](../fixtures/seed/dev-access.sql)에 있다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
+
+### 개발용 인증
+
+```sh
+./kino db migrate && ./kino db seed
+./kino api
+curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/stores/00000000-0000-4000-8000-00000000d001/...
+```
+
+토큰은 12시간 동안 쓸 수 있고 각자 `.env`의 `KINO_DEV_AUTH_SECRET`으로 서명한다. 이름이 없으면 `./kino`가 채운다. 개발용 인증은 `./kino api`가 띄우는 개발 전용 서버([scripts/dev_api.py](../scripts/dev_api.py))에서만 켜진다. 일반 서버(`core_api.main:create_app`)는 `KINO_ENV`가 `.env`나 셸에 있어도 인증이 필요한 요청을 모두 401로 거부한다.
 
 ### Supabase로 바꿀 때
 
