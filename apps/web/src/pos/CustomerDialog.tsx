@@ -1,0 +1,307 @@
+import {
+  ActionButton,
+  DialogBackdrop,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogPositioner,
+  DialogRoot,
+  DialogTitle,
+} from "@seed-design/react";
+import { useEffect, useState } from "react";
+import { useApi } from "../shared/api/context";
+import type { Customer, CustomerDetail, Order, OrderSummary } from "../shared/api/types";
+import { formatDay, formatPhone, formatWon, FULFILLMENT_LABEL } from "../shared/format";
+import { errorMessage, Icon, Notice } from "../shared/ui";
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "010", "0", "back"] as const;
+
+function orderLine(o: OrderSummary) {
+  const first = o.item_lines[0];
+  if (!first) return "";
+  const rest = o.item_lines.length - 1;
+  return `${first.name}${first.quantity > 1 ? ` ×${first.quantity}` : ""}${rest > 0 ? ` 외 ${rest}` : ""}`;
+}
+
+/**
+ * 손님 찾기 창. 전화번호(끝 4자리도 됨)나 이름으로 찾고, 고르면 주소·메모·최근 주문을 보여 준다.
+ * 전화가 왔을 때(incoming)도 같은 창을 번호가 채워진 채로 연다(콜신저 CID 팝업 자리).
+ * 손님 정보는 D09(보존·가리기) 전이라 연습용 가짜 번호만 쓴다.
+ */
+export function CustomerDialog({
+  initialQuery = "",
+  incoming = false,
+  onClose,
+  onPick,
+}: {
+  initialQuery?: string;
+  incoming?: boolean;
+  onClose: () => void;
+  onPick: (customer: Customer, reorder?: Order) => void;
+}) {
+  const api = useApi();
+  const [query, setQuery] = useState(initialQuery);
+  const [results, setResults] = useState<Customer[] | null>(null);
+  const [searchError, setSearchError] = useState<unknown>(null);
+  const [selected, setSelected] = useState<CustomerDetail | null>(null);
+  const [draft, setDraft] = useState({ name: "", address: "", address_detail: "", memo: "" });
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<unknown>(null);
+
+  const digits = query.replace(/\D/g, "");
+  const isNumber = query.trim() !== "" && /^[\d\s-]+$/.test(query.trim());
+  const searchable = isNumber ? digits.length >= 4 : query.trim().length >= 1;
+
+  useEffect(() => {
+    if (!searchable) {
+      setResults(null);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      api.searchCustomers(isNumber ? digits : query.trim()).then(
+        (list) => {
+          if (!current) return;
+          setResults(list);
+          setSearchError(null);
+          // 전체 번호가 정확히 맞으면 바로 그 손님을 연다(전화 수신과 같은 흐름).
+          const exact = list.find((c) => c.phone === digits);
+          if (exact && digits.length >= 10) void open(exact);
+        },
+        (e: unknown) => current && setSearchError(e),
+      );
+    }, 150);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, query]);
+
+  async function open(customer: Customer) {
+    setActionError(null);
+    try {
+      setSelected(await api.getCustomer(customer.id));
+    } catch (e) {
+      setActionError(e);
+    }
+  }
+
+  function press(key: (typeof KEYS)[number]) {
+    setSelected(null);
+    if (key === "back") setQuery((q) => q.replace(/\D/g, "").slice(0, -1));
+    else setQuery((q) => (q.replace(/\D/g, "") + key).slice(0, 12));
+  }
+
+  async function reorder(summary: OrderSummary) {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      onPick(selected, await api.getOrder(summary.id));
+    } catch (e) {
+      setActionError(e);
+      setBusy(false);
+    }
+  }
+
+  async function register() {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const created = await api.createCustomer(
+        {
+          phone: digits,
+          name: draft.name || null,
+          address: draft.address || null,
+          address_detail: draft.address_detail || null,
+          memo: draft.memo || null,
+        },
+        crypto.randomUUID(),
+      );
+      onPick(created);
+    } catch (e) {
+      setActionError(e);
+      setBusy(false);
+    }
+  }
+
+  const noMatch = results !== null && results.length === 0;
+  const canRegister = isNumber && digits.length >= 10 && noMatch;
+
+  return (
+    <DialogRoot open onOpenChange={(open) => !open && onClose()}>
+      <DialogBackdrop />
+      <DialogPositioner>
+        <DialogContent className="sheet sheet--customer" aria-labelledby="customer-title">
+          <DialogHeader className="sheet__header">
+            <DialogTitle id="customer-title" className="sheet__title">
+              {incoming ? (
+                <>
+                  <span className="ring" aria-hidden="true">
+                    <Icon name="phone" size={22} />
+                  </span>
+                  전화 왔어요
+                  <span className="sheet__price num">{formatPhone(initialQuery)}</span>
+                </>
+              ) : (
+                "손님 찾기"
+              )}
+            </DialogTitle>
+            <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
+              <Icon name="close" size={24} />
+            </button>
+          </DialogHeader>
+
+          <DialogBody className="cust">
+            <div className="cust__pad">
+              <label className="cust__field">
+                <Icon name="search" size={18} />
+                <input
+                  className="cust__input"
+                  value={isNumber && digits.length >= 8 ? formatPhone(digits) : query}
+                  placeholder="전화번호 / 이름"
+                  aria-label="손님 찾기"
+                  onChange={(e) => {
+                    setSelected(null);
+                    setQuery(e.target.value);
+                  }}
+                />
+              </label>
+              <div className="keypad" role="group" aria-label="번호 누르기">
+                {KEYS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className="keypad__key"
+                    aria-label={k === "back" ? "한 자리 지우기" : k}
+                    onClick={() => press(k)}
+                  >
+                    {k === "back" ? <Icon name="back" size={24} /> : k}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="cust__main">
+              {searchError ? <Notice tone="error">{errorMessage(searchError)}</Notice> : null}
+              {actionError ? <Notice tone="error">{errorMessage(actionError)}</Notice> : null}
+
+              {selected ? (
+                <article className="cinfo">
+                  <header className="cinfo__head">
+                    <span className="cinfo__name">{selected.name ?? "이름 없음"}</span>
+                    <span className="cinfo__phone num">{formatPhone(selected.phone)}</span>
+                    <span className="cinfo__tag">
+                      {selected.order_count > 0 ? `${selected.order_count}회` : "신규"}
+                    </span>
+                  </header>
+                  {selected.address && (
+                    <p className="cinfo__addr">
+                      <Icon name="pin" size={16} /> {selected.address} {selected.address_detail}
+                    </p>
+                  )}
+                  {selected.memo && <p className="cinfo__memo">{selected.memo}</p>}
+                  <p className="cinfo__stats muted">
+                    누적 <span className="num">{formatWon(selected.total_spent)}</span>
+                    {selected.last_ordered_at && ` · 최근 ${formatDay(selected.last_ordered_at)}`}
+                  </p>
+                  <h3 className="cinfo__sub">최근 주문</h3>
+                  {selected.recent_orders.length === 0 ? (
+                    <p className="muted">없음</p>
+                  ) : (
+                    <ul className="recent">
+                      {selected.recent_orders.map((o) => (
+                        <li key={o.id} className="recent__row">
+                          <span className="recent__day num">{formatDay(o.ordered_at)}</span>
+                          <span className="recent__kind">
+                            {FULFILLMENT_LABEL[o.fulfillment_type]}
+                          </span>
+                          <span className="recent__menu">{orderLine(o)}</span>
+                          <span className="recent__total num">{formatWon(o.total)}</span>
+                          <button
+                            type="button"
+                            className="wbtn"
+                            disabled={busy}
+                            onClick={() => void reorder(o)}
+                          >
+                            다시 담기
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              ) : results && results.length > 0 ? (
+                <ul className="cresults" aria-label="찾은 손님">
+                  {results.map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="cresult" onClick={() => void open(c)}>
+                        <span className="cresult__name">{c.name ?? "이름 없음"}</span>
+                        <span className="cresult__phone num">{formatPhone(c.phone)}</span>
+                        <span className="cresult__addr">{c.address}</span>
+                        <span className="cresult__count num">{c.order_count}회</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : canRegister ? (
+                <form
+                  className="cnew"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void register();
+                  }}
+                >
+                  <p className="cnew__title">
+                    신규 <span className="num">{formatPhone(digits)}</span>
+                  </p>
+                  {(
+                    [
+                      ["name", "이름", ""],
+                      ["address", "주소", ""],
+                      ["address_detail", "상세 주소", ""],
+                      ["memo", "메모", ""],
+                    ] as const
+                  ).map(([key, label, hint]) => (
+                    <label key={key} className="cnew__row">
+                      <span className="cnew__label">{label}</span>
+                      <input
+                        className="cnew__input"
+                        value={draft[key]}
+                        placeholder={hint}
+                        maxLength={key === "memo" ? 200 : 100}
+                        onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+                      />
+                    </label>
+                  ))}
+                  <ActionButton type="submit" variant="brandSolid" size="large" disabled={busy}>
+                    등록 후 주문
+                  </ActionButton>
+                </form>
+              ) : (
+                <p className="muted cust__hint">{noMatch ? "없음" : "끝 4자리"}</p>
+              )}
+            </div>
+          </DialogBody>
+
+          <DialogFooter className="sheet__footer">
+            <span className="sheet__status muted"></span>
+            <ActionButton variant="neutralWeak" size="large" onClick={onClose}>
+              닫기
+            </ActionButton>
+            <ActionButton
+              variant="brandSolid"
+              size="large"
+              className="sheet__add"
+              disabled={!selected || busy}
+              onClick={() => selected && onPick(selected)}
+            >
+              이 손님 주문 받기
+            </ActionButton>
+          </DialogFooter>
+        </DialogContent>
+      </DialogPositioner>
+    </DialogRoot>
+  );
+}

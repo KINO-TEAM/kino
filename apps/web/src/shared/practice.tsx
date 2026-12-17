@@ -4,6 +4,8 @@ import { createContext, useContext } from "react";
 export interface Practice {
   loadDemoOrders: () => number;
   clearOrders: () => void;
+  /** 전화가 온 것처럼 가짜 번호 하나를 준다(CID 연동 전 연습용). */
+  demoIncomingCall: () => string;
 }
 
 export const PracticeContext = createContext<Practice | null>(null);

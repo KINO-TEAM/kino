@@ -44,8 +44,21 @@
   --topbar-h: 56px;
   --order-panel-w: 400px;
   --detail-panel-w: 420px;
-  --radius: var(--seed-radius-r1); /* 4px. 8px 넘는 둥근 모서리 금지(kino-pos-screen) */
-  --radius-dialog: var(--seed-radius-r2);
+  /* 업무용 단말기처럼 각지게: 모서리 2px, SEED 부품(버튼·뱃지·창)도 같은 값으로 덮는다. */
+  --radius: 2px;
+  --radius-dialog: 2px;
+  --seed-radius-r0_5: 2px;
+  --seed-radius-r1: 2px;
+  --seed-radius-r1_5: 2px;
+  --seed-radius-r2: 2px;
+  --seed-radius-r2_5: 2px;
+  --seed-radius-r3: 2px;
+  --seed-radius-r3_5: 2px;
+  --seed-radius-r4: 2px;
+  --seed-radius-r5: 2px;
+  --seed-radius-r6: 2px;
+  --seed-radius-full: 2px;
+  --line: var(--seed-color-stroke-neutral-muted);
 
   /* 상품 타일 격자 기본값(설정 창에서 바꾼다) */
   --tile-cols: 5;

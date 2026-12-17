@@ -32,15 +32,16 @@ describe("PR 24 리뷰 반영", () => {
     const card = await screen.findByRole("button", { name: new RegExp(`^${simple.name}`) });
     await user.click(card);
     const cart = screen.getByRole("complementary", { name: "현재 주문" });
-    const submit = within(cart).getByRole("button", { name: "주문 접수" });
+    const submit = within(cart).getByRole("button", { name: /주문 접수$/ });
     await within(cart).findByText(/원$/, { selector: ".line__total" });
     await user.click(submit);
 
     expect(within(cart).getByRole("button", { name: "접수하는 중…" })).toBeDisabled();
     expect(card).toBeDisabled();
     expect(within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` })).toBeDisabled();
-    expect(within(cart).getByPlaceholderText(/덜 맵게/)).toBeDisabled();
-    expect(await within(cart).findByText(/주문을 접수했어요/)).toBeInTheDocument();
+    expect(within(cart).getByRole("button", { name: /^요청/ })).toBeDisabled();
+    expect(within(cart).getByRole("radio", { name: "배달" })).toBeDisabled();
+    expect(await within(cart).findByText(/접수 완료/)).toBeInTheDocument();
     expect(card).toBeEnabled();
   });
 

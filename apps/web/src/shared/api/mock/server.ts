@@ -4,6 +4,10 @@
 
 import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
 import type {
+  Adjustment,
+  Customer,
+  CustomerDetail,
+  FulfillmentType,
   MenuGroup,
   MenuItem,
   MenuItemDetail,
@@ -15,6 +19,7 @@ import type {
   OrderDaySummary,
   OrderItemInput,
   OrderSummary,
+  PaymentMethod,
   Problem,
 } from "../types";
 import { type Catalog, MockProblem, priceLine } from "./pricing";
@@ -49,6 +54,14 @@ function summarize(ofDay: Order[]): OrderDaySummary {
       (map as Map<unknown, { count: number; amount: number }>).set(key, cur);
     }
   }
+  const fulfillment = new Map<FulfillmentType, { count: number; amount: number }>();
+  for (const o of ofDay) {
+    const cur = fulfillment.get(o.fulfillment_type) ?? { count: 0, amount: 0 };
+    cur.count += 1;
+    cur.amount += o.total.amount;
+    fulfillment.set(o.fulfillment_type, cur);
+  }
+  const unpaid = ofDay.filter((o) => o.payment_status === "unpaid");
   return {
     order_count: ofDay.length,
     total: won(ofDay.reduce((sum, o) => sum + o.total.amount, 0)),
@@ -60,6 +73,37 @@ function summarize(ofDay: Order[]): OrderDaySummary {
     by_hour: [...byHour.entries()]
       .sort(([a], [b]) => ((a - CUTOFF_HOURS + 24) % 24) - ((b - CUTOFF_HOURS + 24) % 24))
       .map(([hour, v]) => ({ hour, order_count: v.count, total: won(v.amount) })),
+    by_fulfillment: FULFILLMENT_TYPES.filter((f) => fulfillment.has(f)).map((f) => ({
+      fulfillment_type: f,
+      order_count: fulfillment.get(f)!.count,
+      total: won(fulfillment.get(f)!.amount),
+    })),
+    unpaid: {
+      order_count: unpaid.length,
+      total: won(unpaid.reduce((sum, o) => sum + o.total.amount, 0)),
+    },
+  };
+}
+
+const FULFILLMENT_TYPES: FulfillmentType[] = ["delivery", "takeout", "dine_in"];
+const PAYMENT_METHODS: PaymentMethod[] = ["card", "cash", "transfer", "platform_prepaid", "other"];
+const ADJUSTMENT_KINDS = ["discount", "delivery_fee", "packaging_fee", "other_fee"];
+
+/** 번호는 숫자만 남긴다(계약 3-3절). */
+export function phoneDigits(phone: string): string {
+  return phone.replace(/\D/g, "");
+}
+
+/** 목록용으로 가린 연락처(D09 전 임시 규칙): 이름 첫 글자, 번호 끝 4자리, 주소의 동 이름. */
+function maskContact(contact: Order["contact"]): OrderSummary["contact_masked"] {
+  if (!contact) return null;
+  const name = contact.customer_name;
+  const digits = contact.phone ? phoneDigits(contact.phone) : "";
+  const dong = contact.address?.split(" ").find((w) => /[동읍면리가]$/.test(w)) ?? null;
+  return {
+    customer_name: name ? `${name.slice(0, 1)}${"*".repeat(Math.max(1, name.length - 1))}` : null,
+    phone_last4: digits ? digits.slice(-4) : null,
+    address_short: dong,
   };
 }
 
@@ -77,7 +121,22 @@ interface StoredReply {
   body: unknown;
 }
 
-const ORDER_FIELDS = new Set(["items", "memo"]);
+const ORDER_FIELDS = new Set([
+  "items",
+  "memo",
+  "fulfillment_type",
+  "table_label",
+  "customer_id",
+  "contact",
+  "store_request",
+  "rider_request",
+  "utensils_needed",
+  "adjustments",
+  "payment_method",
+  "payment_status",
+]);
+const CONTACT_FIELDS = new Set(["customer_name", "phone", "address", "address_detail"]);
+const CUSTOMER_FIELDS = new Set(["phone", "name", "address", "address_detail", "memo"]);
 const ITEM_FIELDS = new Set(["menu_item_id", "quantity", "options"]);
 const OPTION_FIELDS = new Set(["option_id", "quantity"]);
 
@@ -128,6 +187,68 @@ function checkOrderBody(raw: unknown): OrderCreateRequest {
   if (body.memo !== undefined && (typeof body.memo !== "string" || body.memo.length > 200)) {
     throw validation("메모는 200자까지 쓸 수 있어요.");
   }
+  const fulfillment = body.fulfillment_type ?? "takeout";
+  if (!FULFILLMENT_TYPES.includes(fulfillment as FulfillmentType)) {
+    throw validation("주문 방식은 배달·포장·홀 중 하나예요.");
+  }
+  for (const key of ["store_request", "rider_request"] as const) {
+    const v = body[key];
+    if (v !== undefined && (typeof v !== "string" || v.length > 500)) {
+      throw validation("요청사항은 500자까지 쓸 수 있어요.");
+    }
+  }
+  if (body.rider_request && fulfillment !== "delivery") {
+    throw validation("배달 요청은 배달 주문에만 쓸 수 있어요.");
+  }
+  if (body.table_label !== undefined) {
+    if (fulfillment !== "dine_in") throw validation("테이블은 홀 주문에만 쓸 수 있어요.");
+    if (typeof body.table_label !== "string" || body.table_label.length > 10) {
+      throw validation("테이블 이름은 10자까지예요.");
+    }
+  }
+  if (body.contact !== undefined) {
+    if (typeof body.contact !== "object" || body.contact === null)
+      throw validation("연락처 형식이 맞지 않아요.");
+    const extra = unknownKeys(body.contact, CONTACT_FIELDS);
+    if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+  }
+  const contact = (body.contact ?? {}) as Record<string, unknown>;
+  if (fulfillment === "delivery" && !body.customer_id && (!contact.phone || !contact.address)) {
+    throw validation("배달 주문은 손님 번호와 주소가 필요해요.");
+  }
+  if (contact.phone !== undefined) {
+    const digits = phoneDigits(String(contact.phone));
+    if (digits.length < 8 || digits.length > 12) throw validation("전화번호를 확인해 주세요.");
+  }
+  if (body.utensils_needed !== undefined && typeof body.utensils_needed !== "boolean") {
+    throw validation("수저 여부는 예/아니오예요.");
+  }
+  for (const adj of (body.adjustments as Record<string, unknown>[] | undefined) ?? []) {
+    if (
+      !ADJUSTMENT_KINDS.includes(String(adj.kind)) ||
+      typeof adj.name !== "string" ||
+      adj.name.length < 1 ||
+      adj.name.length > 40 ||
+      typeof adj.amount !== "number" ||
+      !Number.isInteger(adj.amount) ||
+      adj.amount < 0
+    ) {
+      throw validation("할인·추가 금액 형식이 맞지 않아요.");
+    }
+  }
+  if (
+    body.payment_method !== undefined &&
+    !PAYMENT_METHODS.includes(body.payment_method as PaymentMethod)
+  ) {
+    throw validation("결제 방식을 확인해 주세요.");
+  }
+  if (
+    body.payment_status !== undefined &&
+    body.payment_status !== "paid" &&
+    body.payment_status !== "unpaid"
+  ) {
+    throw validation("수금 상태는 받음·미수 중 하나예요.");
+  }
   return body as unknown as OrderCreateRequest;
 }
 
@@ -168,31 +289,232 @@ export function createMockServer(options: MockServerOptions = {}) {
   };
 
   const orders: Order[] = [];
+  const customers: Customer[] = [];
   const replies = new Map<string, StoredReply>();
 
+  /** 합계 = 메뉴 합 + 더하는 조정 − 할인(계약 3-3절). 0 미만이면 거부. */
   function quote(body: OrderCreateRequest) {
     const items = body.items.map((item) => priceLine(catalog, item));
-    const total = items.reduce((sum, i) => sum + i.line_total.amount, 0);
-    return { items, total: { amount: total, currency: "KRW" as const } };
+    const itemsTotal = items.reduce((sum, i) => sum + i.line_total.amount, 0);
+    const adjustments: Adjustment[] = (body.adjustments ?? []).map((a) => ({
+      kind: a.kind,
+      name: a.name,
+      amount: won(a.amount),
+    }));
+    const total = adjustments.reduce(
+      (sum, a) => sum + (a.kind === "discount" ? -a.amount.amount : a.amount.amount),
+      itemsTotal,
+    );
+    if (total < 0) {
+      throw new MockProblem(
+        422,
+        "ADJUSTMENT_INVALID",
+        "할인이 너무 커요",
+        "할인이 주문 금액보다 클 수 없어요.",
+      );
+    }
+    return { items, items_total: won(itemsTotal), adjustments, total: won(total) };
+  }
+
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+  function customerStats(c: Customer): Customer {
+    const mine = orders.filter((o) => o.customer_id === c.id);
+    return {
+      ...c,
+      order_count: mine.length,
+      total_spent: won(mine.reduce((sum, o) => sum + o.total.amount, 0)),
+      last_ordered_at: mine.reduce<string | null>(
+        (last, o) => (!last || o.ordered_at > last ? o.ordered_at : last),
+        null,
+      ),
+    };
+  }
+
+  function addCustomer(
+    input: {
+      phone: string;
+      name?: unknown;
+      address?: unknown;
+      address_detail?: unknown;
+      memo?: unknown;
+    },
+    at: Date,
+  ): Customer {
+    const stampAt = at.toISOString();
+    const customer: Customer = {
+      id: crypto.randomUUID(),
+      phone: phoneDigits(input.phone),
+      name: clean(input.name),
+      address: clean(input.address),
+      address_detail: clean(input.address_detail),
+      memo: clean(input.memo),
+      order_count: 0,
+      total_spent: won(0),
+      last_ordered_at: null,
+      version: 1,
+      created_at: stampAt,
+      updated_at: stampAt,
+    };
+    customers.push(customer);
+    return customer;
+  }
+
+  /** customer_id가 없으면 번호로 찾고, 없으면 새로 등록한다(⚠️ 자동 등록 동의는 D09). */
+  function resolveCustomer(body: OrderCreateRequest, at: Date): Customer | null {
+    if (body.customer_id) {
+      const found = customers.find((c) => c.id === body.customer_id);
+      if (!found) {
+        throw new MockProblem(
+          422,
+          "CUSTOMER_NOT_FOUND",
+          "손님을 찾을 수 없어요",
+          "손님을 다시 골라 주세요.",
+        );
+      }
+      return found;
+    }
+    const phone = body.contact?.phone ? phoneDigits(body.contact.phone) : null;
+    if (!phone) return null;
+    return (
+      customers.find((c) => c.phone === phone) ??
+      addCustomer(
+        {
+          phone,
+          name: body.contact?.customer_name,
+          address: body.contact?.address,
+          address_detail: body.contact?.address_detail,
+        },
+        at,
+      )
+    );
+  }
+
+  function nextOrderNo(date: string) {
+    return (
+      orders.reduce((max, o) => (o.business_date === date ? Math.max(max, o.order_no) : max), 0) + 1
+    );
+  }
+
+  function buildOrder(
+    body: OrderCreateRequest,
+    at: Date,
+    extra: {
+      channel?: Order["channel"];
+      actor?: Order["created_by"];
+      customer?: Customer | null;
+    } = {},
+  ): Order {
+    const priced = quote(body);
+    const customer = extra.customer !== undefined ? extra.customer : resolveCustomer(body, at);
+    const given = body.contact ?? {};
+    const contact =
+      customer || Object.values(given).some((v) => clean(v))
+        ? {
+            customer_name: clean(given.customer_name) ?? customer?.name ?? null,
+            phone: given.phone ? phoneDigits(given.phone) : (customer?.phone ?? null),
+            address: clean(given.address) ?? customer?.address ?? null,
+            address_detail: clean(given.address_detail) ?? customer?.address_detail ?? null,
+          }
+        : null;
+    const date = businessDate(at);
+    const fulfillment = body.fulfillment_type ?? "takeout";
+    const paid = body.payment_status === "paid";
+    return {
+      id: crypto.randomUUID(),
+      order_no: nextOrderNo(date),
+      status: "accepted",
+      channel: extra.channel ?? "pos",
+      fulfillment_type: fulfillment,
+      table_label: fulfillment === "dine_in" ? clean(body.table_label) : null,
+      customer_id: customer?.id ?? null,
+      contact,
+      store_request: clean(body.store_request),
+      rider_request: fulfillment === "delivery" ? clean(body.rider_request) : null,
+      utensils_needed: body.utensils_needed ?? false,
+      items: priced.items.map((i) => ({ id: crypto.randomUUID(), ...i })),
+      items_total: priced.items_total,
+      adjustments: priced.adjustments,
+      total: priced.total,
+      payment_method: body.payment_method ?? null,
+      payment_status: paid ? "paid" : "unpaid",
+      paid_at: paid ? at.toISOString() : null,
+      memo: body.memo?.trim() ? body.memo.trim() : null,
+      ordered_at: at.toISOString(),
+      business_date: date,
+      created_by: extra.actor ?? {
+        actor_type: "user",
+        actor_id: "00000000-0000-4000-8000-0000000000a1",
+      },
+      version: 1,
+    };
   }
 
   function createOrder(body: OrderCreateRequest): Order {
-    const priced = quote(body);
-    const at = now();
-    const order: Order = {
-      id: crypto.randomUUID(),
-      status: "accepted",
-      channel: "pos",
-      items: priced.items.map((i) => ({ id: crypto.randomUUID(), ...i })),
-      total: priced.total,
-      memo: body.memo?.trim() ? body.memo.trim() : null,
-      ordered_at: at.toISOString(),
-      business_date: businessDate(at),
-      created_by: { actor_type: "user", actor_id: "00000000-0000-4000-8000-0000000000a1" },
-      version: 1,
-    };
+    const order = buildOrder(body, now());
     orders.unshift(order);
     return order;
+  }
+
+  function toSummary(o: Order): OrderSummary {
+    return {
+      id: o.id,
+      order_no: o.order_no,
+      status: o.status,
+      channel: o.channel,
+      fulfillment_type: o.fulfillment_type,
+      table_label: o.table_label,
+      payment_method: o.payment_method,
+      payment_status: o.payment_status,
+      customer_id: o.customer_id,
+      contact_masked: maskContact(o.contact),
+      memo: o.memo ?? o.store_request,
+      total: o.total,
+      item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
+      item_lines: o.items.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
+        option_names: i.selected_options.map((s) =>
+          s.quantity > 1 ? `${s.name} ×${s.quantity}` : s.name,
+        ),
+      })),
+      ordered_at: o.ordered_at,
+      business_date: o.business_date,
+    };
+  }
+
+  function findCustomer(id: string) {
+    const found = customers.find((c) => c.id === id);
+    if (!found)
+      throw new MockProblem(404, "CUSTOMER_NOT_FOUND", "손님이 없어요", "손님을 찾을 수 없어요.");
+    return found;
+  }
+
+  function checkCustomerBody(raw: unknown, partial: boolean) {
+    if (typeof raw !== "object" || raw === null) throw validation("본문이 비어 있어요.");
+    const body = raw as Record<string, unknown>;
+    const extra = Object.keys(body).filter(
+      (k) => !CUSTOMER_FIELDS.has(k) || (partial && k === "phone"),
+    );
+    if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+    if (!partial) {
+      const digits = phoneDigits(String(body.phone ?? ""));
+      if (digits.length < 8 || digits.length > 12) throw validation("전화번호를 확인해 주세요.");
+      if (customers.some((c) => c.phone === digits)) {
+        throw new MockProblem(
+          409,
+          "CUSTOMER_PHONE_TAKEN",
+          "이미 있는 번호예요",
+          "같은 번호의 손님이 이미 있어요.",
+        );
+      }
+    }
+    for (const [k, v] of Object.entries(body)) {
+      if (v !== null && (typeof v !== "string" || v.length > (k === "memo" ? 200 : 100))) {
+        throw validation("손님 정보가 너무 길어요.");
+      }
+    }
+    return body;
   }
 
   function route(method: string, url: URL, headers: Headers, rawBody: unknown) {
@@ -274,26 +596,109 @@ export function createMockServer(options: MockServerOptions = {}) {
     if (method === "GET" && path === "/orders") {
       const date = url.searchParams.get("business_date") ?? businessDate(now());
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw validation("business_date는 YYYY-MM-DD예요.");
+      const customerId = url.searchParams.get("customer_id");
+      const fulfillment = url.searchParams.get("fulfillment_type");
+      const payment = url.searchParams.get("payment_status");
       const ofDay = orders.filter((o) => o.business_date === date);
-      const list: OrderSummary[] = ofDay.map((o) => ({
-        id: o.id,
-        status: o.status,
-        channel: o.channel,
-        total: o.total,
-        item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
-        item_lines: o.items.map((i) => ({
-          name: i.name,
-          quantity: i.quantity,
-          option_names: i.selected_options.map((s) =>
-            s.quantity > 1 ? `${s.name} ×${s.quantity}` : s.name,
-          ),
-        })),
-        ordered_at: o.ordered_at,
-        business_date: o.business_date,
-      }));
+      // 손님별 조회는 영업일과 관계없이 최근 순서로 준다.
+      const base = customerId ? orders.filter((o) => o.customer_id === customerId) : ofDay;
+      const list: OrderSummary[] = base
+        .filter((o) => !fulfillment || o.fulfillment_type === fulfillment)
+        .filter((o) => !payment || o.payment_status === payment)
+        .map(toSummary);
       const summary = summarize(ofDay);
       return [200, { ...page(list, url), business_date: date, summary }];
     }
+    const paymentMatch = path!.match(/^\/orders\/([^/]+)\/payment$/);
+    if (method === "POST" && paymentMatch) {
+      const index = orders.findIndex((o) => o.id === paymentMatch[1]);
+      if (index < 0) {
+        throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
+      }
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      const status = body.payment_status;
+      const methodValue = body.payment_method ?? null;
+      if (status !== "paid" && status !== "unpaid")
+        throw validation("수금 상태는 받음·미수 중 하나예요.");
+      if (methodValue !== null && !PAYMENT_METHODS.includes(methodValue as PaymentMethod)) {
+        throw validation("결제 방식을 확인해 주세요.");
+      }
+      const prev = orders[index]!;
+      const updated: Order = {
+        ...prev,
+        payment_method: methodValue as PaymentMethod | null,
+        payment_status: status,
+        paid_at: status === "paid" ? (prev.paid_at ?? now().toISOString()) : null,
+        version: prev.version + 1,
+      };
+      orders[index] = updated;
+      return [200, updated];
+    }
+
+    if (method === "GET" && path === "/customers") {
+      const q = (url.searchParams.get("q") ?? "").trim();
+      const digits = phoneDigits(q);
+      const hits = customers.filter((c) => {
+        if (!q) return true;
+        if (digits.length >= 4 && digits.length === q.replace(/[\s-]/g, "").length) {
+          return c.phone.includes(digits);
+        }
+        return (c.name ?? "").includes(q) || (c.address ?? "").includes(q);
+      });
+      const withStats = hits
+        .map(customerStats)
+        .sort((a, b) => (b.last_ordered_at ?? "").localeCompare(a.last_ordered_at ?? ""));
+      return [200, page(withStats, url)];
+    }
+    if (method === "POST" && path === "/customers") {
+      const key = headers.get("Idempotency-Key");
+      if (!key) {
+        throw new MockProblem(
+          400,
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "멱등 키가 필요해요",
+          "Idempotency-Key 헤더를 보내 주세요.",
+        );
+      }
+      const previous = replies.get(key);
+      if (previous) return [previous.status, previous.body, true];
+      const body = checkCustomerBody(rawBody, false);
+      const created = addCustomer(body as { phone: string }, now());
+      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
+      return [201, created];
+    }
+    const customerMatch = path!.match(/^\/customers\/([^/]+)$/);
+    if (method === "GET" && customerMatch) {
+      const c = customerStats(findCustomer(customerMatch[1]!));
+      const detail: CustomerDetail = {
+        ...c,
+        recent_orders: orders
+          .filter((o) => o.customer_id === c.id)
+          .sort((a, b) => b.ordered_at.localeCompare(a.ordered_at))
+          .slice(0, 5)
+          .map(toSummary),
+      };
+      return [200, detail];
+    }
+    if (method === "PATCH" && customerMatch) {
+      const current = findCustomer(customerMatch[1]!);
+      if (headers.get("If-Match") !== String(current.version)) {
+        throw new MockProblem(
+          412,
+          "VERSION_CONFLICT",
+          "다른 곳에서 먼저 고쳤어요",
+          "손님 정보를 다시 불러와 주세요.",
+        );
+      }
+      const body = checkCustomerBody(rawBody, true);
+      for (const key of ["name", "address", "address_detail", "memo"] as const) {
+        if (key in body) current[key] = clean(body[key]);
+      }
+      current.version += 1;
+      current.updated_at = now().toISOString();
+      return [200, customerStats(current)];
+    }
+
     const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
     if (method === "GET" && orderMatch) {
       const order = orders.find((o) => o.id === orderMatch[1]);
@@ -347,9 +752,36 @@ export function createMockServer(options: MockServerOptions = {}) {
   }
 
   /**
-   * 연습 모드용 예시 주문. 시드 메뉴로 실제처럼 옵션을 채우고 금액은 같은 계산(priceLine)을 쓴다.
+   * 연습 모드용 예시 손님. 번호는 010-0000-으로 시작하는 가짜 번호, 주소는 "예시" 표시가 붙은
+   * 가짜 주소다(D09 전에는 실제 손님 정보를 쓰지 않는다).
+   */
+  const DEMO_CUSTOMERS = [
+    ["김하늘", "대전 유성구 봉명동 예시아파트", "101동 1203호", "벨 누르지 말고 노크"],
+    ["이준호", "대전 유성구 궁동 예시빌라", "2층", null],
+    ["박서연", "대전 유성구 장대동 예시오피스텔", "905호", "피클 많이 좋아함"],
+    ["최민재", "대전 유성구 어은동 예시하우스", "302호", null],
+    ["정유나", "대전 유성구 봉명동 예시타워", "1502호", "매운 것 못 먹음"],
+    ["강도윤", "대전 유성구 구암동 예시맨션", "가동 201호", null],
+    ["윤지아", "대전 유성구 신성동 예시아파트", "203동 704호", "아이 있음, 조용히"],
+    ["임태현", "대전 유성구 지족동 예시아파트", "512동 1101호", null],
+    [null, "대전 유성구 봉명동 예시상가", "3층 사무실", "회사 단체 주문 자주"],
+    ["한소율", "대전 유성구 원신흥동 예시빌", "B01호", null],
+  ] as const;
+
+  function ensureDemoCustomers(rand: () => number) {
+    if (customers.length) return;
+    const joined = new Date(now().getTime() - 90 * 86_400_000);
+    DEMO_CUSTOMERS.forEach(([name, address, detail, memo], i) => {
+      const phone = `0100000${String(1000 + i * 811 + Math.floor(rand() * 100)).padStart(4, "0")}`;
+      addCustomer({ phone, name, address, address_detail: detail, memo }, joined);
+    });
+  }
+
+  /**
+   * 연습 모드용 예시 주문. 시드 메뉴로 실제처럼 옵션을 채우고 금액은 같은 계산(quote)을 쓴다.
    * 배달 채널 주문은 원래 외부 주문 경로(계약 3-1절)로 들어오지만, 그 경로가 생기기 전이라
-   * 화면 확인용으로만 직접 넣는다. 손님 정보는 없다.
+   * 화면 확인용으로만 직접 넣는다. 플랫폼 주문 연락처는 가짜 안심번호(0500-0000-…)다.
+   * 단골 손님에게는 지난 영업일 주문도 몇 건씩 만들어 최근 주문·주문 횟수가 보이게 한다.
    */
   function loadDemoOrders(count = 32, seedNumber = 7) {
     let x = seedNumber;
@@ -357,7 +789,8 @@ export function createMockServer(options: MockServerOptions = {}) {
       x = (x * 1103515245 + 12345) % 2147483648;
       return x / 2147483648;
     };
-    const pickOne = <T>(list: T[]) => list[Math.floor(rand() * list.length)]!;
+    const pickOne = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)]!;
+    ensureDemoCustomers(rand);
     const onSale = menuItems.filter((m) => m.sale_status === "on_sale");
     const weighted: OrderChannel[] = [
       "baemin",
@@ -371,25 +804,17 @@ export function createMockServer(options: MockServerOptions = {}) {
       "yogiyo",
       "pos",
       "pos",
+      "pos",
     ];
-    const memos = [
+    const storeRequests = ["", "", "", "덜 맵게", "피클 많이", "소스 따로 주세요", "치즈 많이"];
+    const riderRequests = [
       "",
-      "",
-      "",
-      "덜 맵게",
       "문 앞에 두고 벨 눌러 주세요",
-      "수저 포크 빼 주세요",
-      "피클 많이",
+      "도착하면 전화 주세요",
+      "경비실에 맡겨 주세요",
     ];
-    const end = now().getTime();
-    // 영업일 안에서 끝 시각부터 거꾸로 3~20분 간격으로 쌓는다.
-    let at = end - 2 * 60_000;
-    const dayStart =
-      new Date(`${businessDate(now())}T00:00:00Z`).getTime() -
-      KST_OFFSET_MS +
-      CUTOFF_HOURS * 3_600_000;
-    const created: Order[] = [];
-    for (let n = 0; n < count && at > dayStart; n++) {
+
+    function randomItems(): OrderItemInput[] {
       const lines = 1 + Math.floor(rand() * 3);
       const items: OrderItemInput[] = [];
       for (let l = 0; l < lines; l++) {
@@ -407,32 +832,120 @@ export function createMockServer(options: MockServerOptions = {}) {
         });
         items.push({ menu_item_id: menu.id, quantity: rand() < 0.2 ? 2 : 1, options });
       }
-      const priced = quote({ items });
-      const ordered = new Date(at);
-      const memo = pickOne(memos);
-      created.push({
-        id: crypto.randomUUID(),
-        status: "accepted",
-        channel: pickOne(weighted),
-        items: priced.items.map((i) => ({ id: crypto.randomUUID(), ...i })),
-        total: priced.total,
-        memo: memo || null,
-        ordered_at: ordered.toISOString(),
-        business_date: businessDate(ordered),
-        created_by: { actor_type: "system", actor_id: "00000000-0000-4000-8000-0000000000d0" },
-        version: 1,
-      });
+      return items;
+    }
+
+    function randomOrder(at: Date, channel: OrderChannel): Order {
+      const items = randomItems();
+      const store_request = pickOne(storeRequests) || undefined;
+      const actor = {
+        actor_type: "system" as const,
+        actor_id: "00000000-0000-4000-8000-0000000000d0",
+      };
+      if (channel !== "pos") {
+        const c = pickOne(customers);
+        const body: OrderCreateRequest = {
+          items,
+          fulfillment_type: rand() < 0.9 ? "delivery" : "takeout",
+          contact: {
+            phone: `05000000${String(Math.floor(rand() * 10000)).padStart(4, "0")}`,
+            address: c.address ?? undefined,
+            address_detail: c.address_detail ?? undefined,
+          },
+          store_request,
+          utensils_needed: rand() < 0.3,
+          adjustments:
+            rand() < 0.4 ? [{ kind: "discount", name: "플랫폼 쿠폰", amount: 2000 }] : [],
+          payment_method: "platform_prepaid",
+          payment_status: "paid",
+        };
+        if (body.fulfillment_type === "delivery") {
+          body.rider_request = pickOne(riderRequests) || undefined;
+          body.adjustments!.push({ kind: "delivery_fee", name: "배달팁", amount: 3000 });
+        } else {
+          delete body.contact;
+        }
+        return buildOrder(body, at, { channel, actor, customer: null });
+      }
+      const kind = pickOne<FulfillmentType>(["delivery", "delivery", "takeout", "dine_in"]);
+      const method = pickOne<PaymentMethod>(["card", "card", "cash", "transfer"]);
+      const c = kind === "dine_in" ? null : pickOne(customers);
+      const body: OrderCreateRequest = {
+        items,
+        fulfillment_type: kind,
+        customer_id: c?.id,
+        store_request,
+        payment_method: method,
+        payment_status: kind === "delivery" && rand() < 0.5 ? "unpaid" : "paid",
+      };
+      if (kind === "dine_in") body.table_label = `홀 ${1 + Math.floor(rand() * 8)}`;
+      if (kind === "delivery") {
+        body.adjustments = [{ kind: "delivery_fee", name: "배달비", amount: 2000 }];
+        body.rider_request = pickOne(riderRequests) || undefined;
+      }
+      if (kind === "takeout" && rand() < 0.5) {
+        body.adjustments = [{ kind: "discount", name: "포장 할인", amount: 2000 }];
+      }
+      return buildOrder(body, at, { channel, actor, customer: c });
+    }
+
+    const created: Order[] = [];
+    // 지난 영업일: 단골마다 1~6건.
+    for (const c of customers) {
+      const times = 1 + Math.floor(rand() * 6);
+      for (let t = 0; t < times; t++) {
+        const at = new Date(
+          now().getTime() -
+            (1 + Math.floor(rand() * 60)) * 86_400_000 -
+            Math.floor(rand() * 6) * 3_600_000,
+        );
+        const order = randomOrder(at, "pos");
+        orders.push({
+          ...order,
+          customer_id: c.id,
+          contact: order.contact && { ...order.contact, customer_name: c.name, phone: c.phone },
+        });
+      }
+    }
+    // 오늘 영업일: 끝 시각부터 거꾸로 3~20분 간격으로 쌓는다.
+    const end = now().getTime();
+    let at = end - 2 * 60_000;
+    const dayStart =
+      new Date(`${businessDate(now())}T00:00:00Z`).getTime() -
+      KST_OFFSET_MS +
+      CUTOFF_HOURS * 3_600_000;
+    const today: Order[] = [];
+    for (let n = 0; n < count && at > dayStart; n++) {
+      today.push(randomOrder(new Date(at), pickOne(weighted)));
       at -= (3 + Math.floor(rand() * 18)) * 60_000;
+    }
+    // 번호는 시간 순서로 다시 붙인다(오래된 주문이 1번).
+    const todayDate = businessDate(now());
+    let no = orders.reduce(
+      (max, o) => (o.business_date === todayDate ? Math.max(max, o.order_no) : max),
+      0,
+    );
+    for (const o of today.reverse()) {
+      o.order_no = ++no;
+      created.push(o);
     }
     orders.push(...created);
     orders.sort((a, b) => b.ordered_at.localeCompare(a.ordered_at));
     return created.length;
   }
 
+  /** 연습 모드 "전화 울리기": 단골 번호 또는 처음 거는 가짜 번호. */
+  function demoIncomingCall(): string {
+    const known = customers.length > 0 && Math.random() < 0.7;
+    if (known) return customers[Math.floor(Math.random() * customers.length)]!.phone;
+    return `0100000${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
+  }
+
   function clearOrders() {
     orders.length = 0;
+    customers.length = 0;
     replies.clear();
   }
 
-  return { fetch, loadDemoOrders, clearOrders };
+  return { fetch, loadDemoOrders, clearOrders, demoIncomingCall };
 }

@@ -18,10 +18,12 @@ import { usePractice } from "./shared/practice";
 import { type Settings, useSettings } from "./shared/settings";
 import { Icon } from "./shared/ui";
 import { useNow } from "./shared/useNow";
+import { CustomerDialog } from "./pos/CustomerDialog";
+import { CustomerScreen } from "./pos/CustomerScreen";
 import { OrderListScreen } from "./pos/OrderListScreen";
-import { OrderScreen } from "./pos/OrderScreen";
+import { type Intake, OrderScreen } from "./pos/OrderScreen";
 
-type Screen = "order" | "list";
+type Screen = "order" | "list" | "customers";
 
 /** 위 막대의 메뉴 하나. 누르면 그 아래에 작은 창이 뜬다(SEED Popover). */
 function MenuWindow({
@@ -37,8 +39,14 @@ function MenuWindow({
   width?: number;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <PopoverRoot placement="bottom-end" gutter={6}>
+    <PopoverRoot
+      placement="bottom-end"
+      gutter={6}
+      open={open}
+      onOpenChange={(next: boolean) => setOpen(next)}
+    >
       <PopoverTrigger asChild>
         <button type="button" className="topmenu">
           {icon}
@@ -51,7 +59,15 @@ function MenuWindow({
           <PopoverHeader className="window__head">
             <PopoverTitle className="window__title">{title}</PopoverTitle>
           </PopoverHeader>
-          <PopoverBody className="window__body">{children}</PopoverBody>
+          {/* data-close가 붙은 버튼을 누르면 창을 닫는다(다른 창을 여는 동작). */}
+          <PopoverBody
+            className="window__body"
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("[data-close]")) setOpen(false);
+            }}
+          >
+            {children}
+          </PopoverBody>
         </PopoverContent>
       </PopoverPositioner>
     </PopoverRoot>
@@ -135,7 +151,6 @@ function SettingsWindow() {
         ]}
         onChange={(v) => update({ hideSoldOut: v === "hide" })}
       />
-      <p className="window__note">이 기기에만 저장돼요. 창이 좁으면 메뉴 칸 수를 알아서 줄여요.</p>
     </MenuWindow>
   );
 }
@@ -156,7 +171,7 @@ function TodayWindow({ page }: { page: OrderPage | null }) {
       {!s ? (
         <p className="muted">불러오는 중…</p>
       ) : s.order_count === 0 ? (
-        <p className="muted">아직 주문이 없어요.</p>
+        <p className="muted">주문 없음</p>
       ) : (
         <>
           <div className="today__head">
@@ -173,22 +188,34 @@ function TodayWindow({ page }: { page: OrderPage | null }) {
   );
 }
 
-function PracticeWindow({ onChanged }: { onChanged: () => void }) {
+function PracticeWindow({
+  onChanged,
+  onRing,
+}: {
+  onChanged: () => void;
+  onRing: (phone: string) => void;
+}) {
   const practice = usePractice();
   const [note, setNote] = useState("");
   if (!practice) return null;
   return (
     <MenuWindow label="연습 모드" title="연습 모드" width={340}>
-      <p className="window__note">
-        실제 서버가 아니라 화면 확인용 가짜 데이터예요. 새로고침하면 처음 예시 주문으로 돌아가요.
-      </p>
+      <p className="window__note">가짜 데이터 · 새로고침하면 처음으로</p>
       <div className="window__actions">
+        <button
+          type="button"
+          className="wbtn wbtn--brand"
+          data-close
+          onClick={() => onRing(practice.demoIncomingCall())}
+        >
+          <Icon name="phone" size={16} /> 전화 울리기
+        </button>
         <button
           type="button"
           className="wbtn"
           onClick={() => {
             const n = practice.loadDemoOrders();
-            setNote(`예시 주문 ${n}건을 넣었어요.`);
+            setNote(`예시 주문 ${n}건 추가`);
             onChanged();
           }}
         >
@@ -199,7 +226,7 @@ function PracticeWindow({ onChanged }: { onChanged: () => void }) {
           className="wbtn wbtn--danger"
           onClick={() => {
             practice.clearOrders();
-            setNote("주문을 모두 비웠어요.");
+            setNote("전체 삭제됨");
             onChanged();
           }}
         >
@@ -222,6 +249,12 @@ export function App() {
   const [today, setToday] = useState<OrderPage | null>(null);
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
+  const [intake, setIntake] = useState<Intake | null>(null);
+  const [ringing, setRinging] = useState<string | null>(null);
+  const startOrder = (customer: Intake["customer"], reorder?: Intake["reorder"]) => {
+    setIntake((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, customer, reorder }));
+    setScreen("order");
+  };
 
   // 위 막대의 "오늘" 숫자와 오늘 매출 창. 서버 summary만 쓴다.
   useEffect(() => {
@@ -262,10 +295,18 @@ export function App() {
               <span className="topnav__count">{today.summary.order_count}</span>
             )}
           </button>
+          <button
+            type="button"
+            className="topnav"
+            aria-current={screen === "customers" ? "page" : undefined}
+            onClick={() => setScreen("customers")}
+          >
+            손님
+          </button>
         </nav>
         <span className="topbar__right">
           <TodayWindow page={today} />
-          <PracticeWindow onChanged={bump} />
+          <PracticeWindow onChanged={bump} onRing={setRinging} />
           <SettingsWindow />
           <time className="topbar__clock" dateTime={now.toISOString()}>
             {formatTime(now.toISOString())}
@@ -275,14 +316,32 @@ export function App() {
       <main className="screen">
         {/* 주문 받기 화면은 현황을 보고 와도 주문서가 남도록 숨기기만 한다. */}
         <div hidden={screen !== "order"} className="screen__pane">
-          <OrderScreen onOrderPlaced={bump} />
+          <OrderScreen onOrderPlaced={bump} intake={intake} />
         </div>
         {screen === "list" && (
           <div className="screen__pane">
-            <OrderListScreen refreshKey={dataVersion} />
+            <OrderListScreen refreshKey={dataVersion} onChanged={bump} />
+          </div>
+        )}
+        {screen === "customers" && (
+          <div className="screen__pane">
+            <CustomerScreen refreshKey={dataVersion} onStartOrder={(c) => startOrder(c)} />
           </div>
         )}
       </main>
+      {ringing && (
+        <CustomerDialog
+          key={ringing}
+          incoming
+          initialQuery={ringing}
+          onClose={() => setRinging(null)}
+          onPick={(c, reorder) => {
+            setRinging(null);
+            bump();
+            startOrder(c, reorder);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -82,9 +82,46 @@ export interface OrderItemInput {
   options?: SelectedOptionInput[];
 }
 
+export type FulfillmentType = "delivery" | "takeout" | "dine_in";
+/** ⚠️ 값 목록 임시(테이블 설계 6절). */
+export type PaymentMethod = "card" | "cash" | "transfer" | "platform_prepaid" | "other";
+export type PaymentStatus = "paid" | "unpaid";
+export type AdjustmentKind = "discount" | "delivery_fee" | "packaging_fee" | "other_fee";
+
+export interface AdjustmentInput {
+  kind: AdjustmentKind;
+  name: string;
+  amount: number;
+}
+
+export interface Adjustment {
+  kind: AdjustmentKind;
+  name: string;
+  amount: Money;
+}
+
+/** 주문 당시 연락처 사본(order_contacts, D09). */
+export interface OrderContact {
+  customer_name: string | null;
+  phone: string | null;
+  address: string | null;
+  address_detail: string | null;
+}
+
+/** 계약 3-3절 제안 필드는 모두 선택이다. */
 export interface OrderCreateRequest {
   items: OrderItemInput[];
   memo?: string;
+  fulfillment_type?: FulfillmentType;
+  table_label?: string;
+  customer_id?: Uuid;
+  contact?: Partial<OrderContact>;
+  store_request?: string;
+  rider_request?: string;
+  utensils_needed?: boolean;
+  adjustments?: AdjustmentInput[];
+  payment_method?: PaymentMethod;
+  payment_status?: PaymentStatus;
 }
 
 export interface SelectedOption {
@@ -112,10 +149,23 @@ export type OrderChannel = "pos" | "baemin" | "coupang_eats" | "yogiyo" | "ddang
 
 export interface Order {
   id: Uuid;
+  order_no: number;
   status: OrderStatus;
   channel: OrderChannel;
+  fulfillment_type: FulfillmentType;
+  table_label: string | null;
+  customer_id: Uuid | null;
+  contact: OrderContact | null;
+  store_request: string | null;
+  rider_request: string | null;
+  utensils_needed: boolean;
   items: OrderItem[];
+  items_total: Money;
+  adjustments: Adjustment[];
   total: Money;
+  payment_method: PaymentMethod | null;
+  payment_status: PaymentStatus;
+  paid_at: Timestamp | null;
   memo: string | null;
   ordered_at: Timestamp;
   business_date: BusinessDate;
@@ -125,8 +175,21 @@ export interface Order {
 
 export interface OrderSummary {
   id: Uuid;
+  order_no: number;
   status: OrderStatus;
   channel: OrderChannel;
+  fulfillment_type: FulfillmentType;
+  table_label: string | null;
+  payment_method: PaymentMethod | null;
+  payment_status: PaymentStatus;
+  customer_id: Uuid | null;
+  /** 목록용으로 가린 연락처(제안, 계약 3-3절, D09). */
+  contact_masked: {
+    customer_name: string | null;
+    phone_last4: string | null;
+    address_short: string | null;
+  } | null;
+  memo: string | null;
   total: Money;
   item_count: number;
   /** 표시용 메뉴·옵션 이름과 수량. 금액 없음(제안, 계약 3-2절). */
@@ -148,6 +211,8 @@ export interface OrderDaySummary {
   by_channel: { channel: OrderChannel; order_count: number; total: Money }[];
   /** hour는 한국 시각 0~23. 영업일 순서(마감 시각부터)로 온다. */
   by_hour: { hour: number; order_count: number; total: Money }[];
+  by_fulfillment: { fulfillment_type: FulfillmentType; order_count: number; total: Money }[];
+  unpaid: { order_count: number; total: Money };
 }
 
 /** 주문 목록 응답. business_date는 실제로 조회한 영업일(제안, 계약 3-2절). */
@@ -168,7 +233,45 @@ export interface OrderQuoteItem {
 
 export interface OrderQuote {
   items: OrderQuoteItem[];
+  items_total: Money;
+  adjustments: Adjustment[];
   total: Money;
+}
+
+/** 단골 손님(제안, 계약 3-3절, D09). 번호는 숫자만. */
+export interface Customer {
+  id: Uuid;
+  phone: string;
+  name: string | null;
+  address: string | null;
+  address_detail: string | null;
+  memo: string | null;
+  order_count: number;
+  total_spent: Money;
+  last_ordered_at: Timestamp | null;
+  version: number;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export interface CustomerDetail extends Customer {
+  recent_orders: OrderSummary[];
+}
+
+export interface CustomerInput {
+  phone: string;
+  name?: string | null;
+  address?: string | null;
+  address_detail?: string | null;
+  memo?: string | null;
+}
+
+export interface OrderListQuery {
+  business_date?: string;
+  cursor?: string;
+  fulfillment_type?: FulfillmentType;
+  payment_status?: PaymentStatus;
+  customer_id?: Uuid;
 }
 
 export interface Problem {

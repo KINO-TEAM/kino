@@ -4,11 +4,28 @@ import { useApi } from "../shared/api/context";
 import { useSettings } from "../shared/settings";
 import { useGridFit } from "../shared/useFit";
 import { NetworkError } from "../shared/api/client";
-import type { MenuGroup, MenuItem, Order, SelectedOptionInput } from "../shared/api/types";
-import { formatDelta, formatWon } from "../shared/format";
+import type {
+  Customer,
+  FulfillmentType,
+  MenuGroup,
+  MenuItem,
+  Order,
+  OrderCreateRequest,
+  PaymentMethod,
+  SelectedOptionInput,
+} from "../shared/api/types";
+import {
+  formatDelta,
+  formatPhone,
+  formatWon,
+  FULFILLMENT_LABEL,
+  PAYMENT_LABEL,
+} from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
+import { CustomerDialog } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
+import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
@@ -21,8 +38,25 @@ type Submit =
 const NO_GROUP = "none";
 
 const TEXT_SCALE = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
+const TABLES = ["홀 1", "홀 2", "홀 3", "홀 4", "홀 5", "홀 6", "홀 7", "홀 8"];
+const POS_PAYMENTS: PaymentMethod[] = ["card", "cash", "transfer"];
+const NO_REQUESTS: Requests = { store: "", rider: "", utensils: false };
+const NO_EXTRAS: Extras = { deliveryFee: 0, discount: 0 };
 
-export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
+/** 다른 화면(전화 수신 창, 손님 관리)에서 "이 손님 주문 받기"를 누르면 들어오는 값. */
+export interface Intake {
+  nonce: number;
+  customer: Customer;
+  reorder?: Order;
+}
+
+export function OrderScreen({
+  onOrderPlaced,
+  intake = null,
+}: {
+  onOrderPlaced: () => void;
+  intake?: Intake | null;
+}) {
   const api = useApi();
   const [settings] = useSettings();
   const scale = TEXT_SCALE[settings.textSize];
@@ -41,7 +75,17 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
   const [pageIndex, setPageIndex] = useState(0);
   const [optionFor, setOptionFor] = useState<MenuItem | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [memo, setMemo] = useState("");
+  const [kind, setKind] = useState<FulfillmentType>("takeout");
+  const [table, setTable] = useState("");
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [address, setAddress] = useState({ address: "", detail: "" });
+  const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
+  const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>({
+    method: null,
+    paid: false,
+  });
+  const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | null>(null);
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
   // 같은 주문서를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
   const idempotency = useRef<{ body: string; key: string } | null>(null);
@@ -62,8 +106,48 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
     };
   }, [api, reload]);
 
-  const request = useMemo(() => (cart.length ? toRequest(cart, memo) : null), [cart, memo]);
-  const quote = useQuote(request ? { items: request.items } : null);
+  const adjustments = useMemo(
+    () => [
+      ...(kind === "delivery" && extras.deliveryFee > 0
+        ? [{ kind: "delivery_fee" as const, name: "배달비", amount: extras.deliveryFee }]
+        : []),
+      ...(extras.discount > 0
+        ? [{ kind: "discount" as const, name: "할인", amount: extras.discount }]
+        : []),
+    ],
+    [kind, extras],
+  );
+  const request = useMemo((): OrderCreateRequest | null => {
+    if (!cart.length) return null;
+    const delivery = kind === "delivery";
+    return {
+      ...toRequest(cart, ""),
+      fulfillment_type: kind,
+      ...(kind === "dine_in" && table ? { table_label: table } : {}),
+      ...(customer ? { customer_id: customer.id } : {}),
+      ...(delivery && customer
+        ? {
+            contact: {
+              phone: customer.phone,
+              address: address.address.trim(),
+              address_detail: address.detail.trim(),
+            },
+          }
+        : {}),
+      ...(requests.store.trim() ? { store_request: requests.store.trim() } : {}),
+      ...(delivery && requests.rider.trim() ? { rider_request: requests.rider.trim() } : {}),
+      ...(requests.utensils ? { utensils_needed: true } : {}),
+      ...(adjustments.length ? { adjustments } : {}),
+      ...(payment.method ? { payment_method: payment.method } : {}),
+      payment_status: payment.paid ? "paid" : "unpaid",
+    };
+  }, [cart, kind, table, customer, address, requests, adjustments, payment]);
+  const quoteBody = useMemo(
+    () =>
+      request ? { items: request.items, ...(adjustments.length ? { adjustments } : {}) } : null,
+    [request, adjustments],
+  );
+  const quote = useQuote(quoteBody);
   const groupItems = useMemo(
     () =>
       menu?.items.filter(
@@ -97,6 +181,54 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
     setSubmit({ status: "idle" });
   }
 
+  function chooseCustomer(c: Customer | null) {
+    setCustomer(c);
+    setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
+    setSubmit({ status: "idle" });
+  }
+
+  // 다른 화면에서 손님을 골라 넘겨주면 그 손님으로 주문서를 연다. 주소가 있으면 배달로.
+  const intakeNonce = intake?.nonce;
+  useEffect(() => {
+    if (!intake) return;
+    chooseCustomer(intake.customer);
+    if (intake.reorder) {
+      reorderFrom(intake.reorder);
+    } else if (intake.customer.address) {
+      setKind("delivery");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intakeNonce]);
+
+  /** 지난 주문을 같은 메뉴·옵션으로 다시 담는다. 지금 메뉴에 없거나 품절이면 뺀다. */
+  function reorderFrom(order: Order) {
+    setKind(order.fulfillment_type);
+    setCart((prev) =>
+      order.items.reduce((acc, item) => {
+        const current = menu?.items.find((m) => m.id === item.menu_item_id);
+        if (!item.menu_item_id || (menu && (!current || current.sale_status === "sold_out"))) {
+          return acc;
+        }
+        const options = item.selected_options
+          .filter((o) => o.option_id)
+          .map((o) => ({
+            option_id: o.option_id!,
+            ...(o.quantity > 1 ? { quantity: o.quantity } : {}),
+          }));
+        return addLine(acc, item.menu_item_id, options, item.quantity);
+      }, prev),
+    );
+    setSubmit({ status: "idle" });
+  }
+
+  function resetInfo() {
+    chooseCustomer(null);
+    setTable("");
+    setRequests(NO_REQUESTS);
+    setExtras(NO_EXTRAS);
+    setPayment({ method: null, paid: false });
+  }
+
   async function placeOrder() {
     if (!request) return;
     const body = JSON.stringify(request);
@@ -108,7 +240,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
       const order = await api.createOrder(request, idempotency.current.key);
       idempotency.current = null;
       setCart([]);
-      setMemo("");
+      resetInfo();
       setSubmit({ status: "done", order });
       onOrderPlaced();
     } catch (error) {
@@ -118,7 +250,23 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
 
   const quoted = quote.status === "ok" ? quote.quote : null;
   const shownQuote = quoted ?? (quote.status === "loading" ? quote.previous : null);
-  const canSubmit = Boolean(request && quoted && submit.status !== "sending");
+  const blocker =
+    kind === "delivery" && !customer
+      ? "배달: 손님 번호 필요"
+      : kind === "delivery" && !address.address.trim()
+        ? "배달: 주소 필요"
+        : null;
+  const canSubmit = Boolean(request && quoted && !blocker && submit.status !== "sending");
+  const requestText = [
+    requests.store.trim(),
+    kind === "delivery" ? requests.rider.trim() : "",
+    requests.utensils ? "수저 넣기" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const extrasText = adjustments
+    .map((a) => `${a.name} ${a.kind === "discount" ? "−" : "+"}${a.amount.toLocaleString("ko-KR")}`)
+    .join(" · ");
   const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
   return (
@@ -176,10 +324,9 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
                 gridAutoRows: `${Math.round(88 * scale)}px`,
               }}
             >
-              {tiles.length === 0 && <p className="muted pad">이 그룹에는 아직 메뉴가 없어요.</p>}
+              {tiles.length === 0 && <p className="muted pad">메뉴 없음</p>}
               {tiles.map((item) => {
                 const soldOut = item.sale_status === "sold_out";
-                const hasOptions = item.option_group_ids.length > 0;
                 return (
                   <button
                     key={item.id}
@@ -191,9 +338,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
                   >
                     <span className="tile__name">{item.name}</span>
                     <span className="tile__foot">
-                      <span className="tile__mark">
-                        {soldOut ? "품절" : hasOptions ? "옵션" : ""}
-                      </span>
+                      {soldOut && <span className="tile__mark">품절</span>}
                       <span className="tile__price">{formatWon(item.price)}</span>
                     </span>
                   </button>
@@ -231,6 +376,104 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
       </section>
 
       <aside className="ticket" aria-label="현재 주문">
+        <div className="kind" role="radiogroup" aria-label="주문 방식">
+          {(["delivery", "takeout", "dine_in"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              className="kind__btn"
+              aria-checked={kind === k}
+              disabled={locked}
+              onClick={() => {
+                setKind(k);
+                setSubmit({ status: "idle" });
+              }}
+            >
+              {FULFILLMENT_LABEL[k]}
+            </button>
+          ))}
+        </div>
+
+        <section className="who" aria-label="손님">
+          {kind === "dine_in" && (
+            <div className="tables" role="radiogroup" aria-label="테이블">
+              {TABLES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  className="tables__btn"
+                  aria-checked={table === t}
+                  onClick={() => setTable(table === t ? "" : t)}
+                >
+                  {t.replace("홀 ", "")}
+                </button>
+              ))}
+            </div>
+          )}
+          {customer ? (
+            <div className="who__card">
+              <div className="who__line">
+                <Icon name="user" size={18} />
+                <strong className="who__name">{customer.name ?? "이름 없음"}</strong>
+                <span className="who__phone num">{formatPhone(customer.phone)}</span>
+                <span className="who__tag">
+                  {customer.order_count > 0 ? `${customer.order_count}회` : "신규"}
+                </span>
+                <button
+                  type="button"
+                  className="who__change"
+                  disabled={locked}
+                  onClick={() => setDialog("customer")}
+                >
+                  바꾸기
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--sm"
+                  aria-label="손님 빼기"
+                  disabled={locked}
+                  onClick={() => chooseCustomer(null)}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+              {kind === "delivery" && (
+                <div className="who__addr">
+                  <Icon name="pin" size={16} />
+                  <input
+                    className="who__input"
+                    aria-label="배달 주소"
+                    placeholder="배달 주소"
+                    value={address.address}
+                    onChange={(e) => setAddress((v) => ({ ...v, address: e.target.value }))}
+                  />
+                  <input
+                    className="who__input who__input--detail"
+                    aria-label="상세 주소"
+                    placeholder="동·호수"
+                    value={address.detail}
+                    onChange={(e) => setAddress((v) => ({ ...v, detail: e.target.value }))}
+                  />
+                </div>
+              )}
+              {customer.memo && <p className="who__memo">{customer.memo}</p>}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="who__find"
+              disabled={locked}
+              data-need={kind === "delivery" || undefined}
+              onClick={() => setDialog("customer")}
+            >
+              <Icon name="phone" size={18} />
+              {kind === "delivery" ? "손님 번호 (배달 필수)" : "손님 번호"}
+            </button>
+          )}
+        </section>
+
         <header className="ticket__head">
           <h2 className="ticket__title">
             주문서{lineCount > 0 && <span className="ticket__count">{lineCount}개</span>}
@@ -253,12 +496,12 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
         <div className="ticket__lines">
           {submit.status === "done" && cart.length === 0 && (
             <div className="pad-sm">
-              <Notice tone="done">주문을 접수했어요 · {formatWon(submit.order.total)}</Notice>
+              <Notice tone="done">
+                {`접수 완료 · ${submit.order.order_no}번 ${FULFILLMENT_LABEL[submit.order.fulfillment_type]} · ${formatWon(submit.order.total)}`}
+              </Notice>
             </div>
           )}
-          {cart.length === 0 ? (
-            <p className="muted pad">메뉴를 누르면 여기에 담겨요.</p>
-          ) : (
+          {cart.length === 0 ? null : (
             <ul className="lines">
               {cart.map((line, index) => {
                 const priced = shownQuote?.items[index];
@@ -301,17 +544,60 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
         </div>
 
         <footer className="ticket__foot">
-          <label className="memo">
-            <span className="memo__label">요청사항</span>
-            <input
-              className="memo__input"
-              value={memo}
-              maxLength={200}
+          <div className="extras">
+            <button
+              type="button"
+              className="extras__btn"
               disabled={locked}
-              placeholder="예: 덜 맵게, 문 앞에 두기"
-              onChange={(event) => setMemo(event.target.value)}
-            />
-          </label>
+              onClick={() => setDialog("requests")}
+            >
+              <span className="extras__label">요청</span>
+              <span className="extras__value">{requestText || "없음"}</span>
+            </button>
+            <button
+              type="button"
+              className="extras__btn"
+              disabled={locked}
+              onClick={() => setDialog("extras")}
+            >
+              <span className="extras__label">할인·배달비</span>
+              <span className="extras__value num">{extrasText || "없음"}</span>
+            </button>
+          </div>
+          <div className="pay" role="group" aria-label="결제">
+            <span className="pay__label">결제</span>
+            {POS_PAYMENTS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="pay__btn"
+                aria-pressed={payment.method === m}
+                disabled={locked}
+                onClick={() => setPayment((p) => ({ ...p, method: p.method === m ? null : m }))}
+              >
+                {PAYMENT_LABEL[m]}
+              </button>
+            ))}
+            <span className="pay__sep" />
+            <button
+              type="button"
+              className="pay__btn"
+              aria-pressed={payment.paid}
+              disabled={locked}
+              onClick={() => setPayment((p) => ({ ...p, paid: true }))}
+            >
+              받음
+            </button>
+            <button
+              type="button"
+              className="pay__btn pay__btn--unpaid"
+              aria-pressed={!payment.paid}
+              disabled={locked}
+              onClick={() => setPayment((p) => ({ ...p, paid: false }))}
+            >
+              미수
+            </button>
+          </div>
           {quote.status === "error" && <Notice tone="error">{errorMessage(quote.error)}</Notice>}
           {submit.status === "error" &&
             (submit.error instanceof NetworkError ? (
@@ -322,12 +608,30 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
             ) : (
               <Notice tone="error">{errorMessage(submit.error)}</Notice>
             ))}
+          {shownQuote && shownQuote.adjustments.length > 0 && (
+            <dl className="breakdown">
+              <div>
+                <dt>메뉴</dt>
+                <dd className="num">{formatWon(shownQuote.items_total)}</dd>
+              </div>
+              {shownQuote.adjustments.map((a) => (
+                <div key={a.kind + a.name}>
+                  <dt>{a.name}</dt>
+                  <dd className="num">
+                    {a.kind === "discount" ? "−" : "+"}
+                    {formatWon(a.amount)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <div className="ticket__sum">
             <span>합계</span>
             <span className="ticket__sum-value num" aria-live="polite">
               {shownQuote ? formatWon(shownQuote.total) : "0원"}
             </span>
           </div>
+          {blocker && cart.length > 0 && <p className="ticket__hint">{blocker}</p>}
           <ActionButton
             variant="brandSolid"
             size="large"
@@ -335,11 +639,46 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
             disabled={!canSubmit}
             onClick={placeOrder}
           >
-            {submit.status === "sending" ? "접수하는 중…" : "주문 접수"}
+            {submit.status === "sending"
+              ? "접수하는 중…"
+              : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`}
           </ActionButton>
         </footer>
       </aside>
 
+      {dialog === "customer" && (
+        <CustomerDialog
+          onClose={() => setDialog(null)}
+          onPick={(c, reorder) => {
+            chooseCustomer(c);
+            if (reorder) reorderFrom(reorder);
+            else if (c.address && kind === "takeout" && cart.length === 0) setKind("delivery");
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "requests" && (
+        <RequestDialog
+          value={requests}
+          delivery={kind === "delivery"}
+          onClose={() => setDialog(null)}
+          onApply={(v) => {
+            setRequests(v);
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "extras" && (
+        <ExtrasDialog
+          value={extras}
+          delivery={kind === "delivery"}
+          onClose={() => setDialog(null)}
+          onApply={(v) => {
+            setExtras(v);
+            setDialog(null);
+          }}
+        />
+      )}
       {optionFor && (
         <OptionSheet
           menuItemId={optionFor.id}

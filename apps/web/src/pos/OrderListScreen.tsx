@@ -1,13 +1,25 @@
 import { ActionButton, BadgeLabel, BadgeRoot } from "@seed-design/react";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../shared/api/context";
-import type { Order, OrderChannel, OrderPage, OrderStatus, Uuid } from "../shared/api/types";
+import type {
+  Order,
+  OrderChannel,
+  OrderListQuery,
+  OrderPage,
+  OrderStatus,
+  OrderSummary,
+  PaymentMethod,
+  Uuid,
+} from "../shared/api/types";
 import {
   formatBusinessDate,
   formatDelta,
   formatElapsed,
+  formatPhone,
   formatTime,
   formatWon,
+  FULFILLMENT_LABEL,
+  PAYMENT_LABEL,
 } from "../shared/format";
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
@@ -37,7 +49,38 @@ function ChannelCell({ channel }: { channel: OrderChannel }) {
   );
 }
 
-export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
+type Filter = "all" | "delivery" | "takeout" | "dine_in" | "unpaid";
+
+const FILTER_QUERY: Record<Filter, OrderListQuery> = {
+  all: {},
+  delivery: { fulfillment_type: "delivery" },
+  takeout: { fulfillment_type: "takeout" },
+  dine_in: { fulfillment_type: "dine_in" },
+  unpaid: { payment_status: "unpaid" },
+};
+
+function PayCell({ o }: { o: Pick<OrderSummary, "payment_method" | "payment_status"> }) {
+  return (
+    <span className="paycell" data-unpaid={o.payment_status === "unpaid" || undefined}>
+      {o.payment_method ? PAYMENT_LABEL[o.payment_method] : "—"}
+      <span className="paycell__state">{o.payment_status === "paid" ? "받음" : "미수"}</span>
+    </span>
+  );
+}
+
+function kindText(o: Pick<OrderSummary, "fulfillment_type" | "table_label">) {
+  return o.fulfillment_type === "dine_in" && o.table_label
+    ? o.table_label
+    : FULFILLMENT_LABEL[o.fulfillment_type];
+}
+
+export function OrderListScreen({
+  refreshKey = 0,
+  onChanged,
+}: {
+  refreshKey?: number;
+  onChanged?: () => void;
+}) {
   const api = useApi();
   const now = useNow();
   const [page, setPage] = useState<OrderPage | null>(null);
@@ -48,10 +91,12 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
   const [selected, setSelected] = useState<Uuid | null>(null);
   const [detail, setDetail] = useState<Order | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [paying, setPaying] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
-    api.listOrders().then(
+    api.listOrders(FILTER_QUERY[filter]).then(
       (result) => {
         setPage(result);
         setError(null);
@@ -64,25 +109,47 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
         setLoading(false);
       },
     );
-  }, [api]);
+  }, [api, filter]);
 
   useEffect(load, [load, refreshKey]);
+
+  async function markPaid(method: PaymentMethod) {
+    if (!detail) return;
+    setPaying(true);
+    try {
+      setDetail(
+        await api.recordPayment(detail.id, { payment_method: method, payment_status: "paid" }),
+      );
+      load();
+      onChanged?.();
+    } catch (e) {
+      setDetailError(e);
+    } finally {
+      setPaying(false);
+    }
+  }
 
   // 한 영업일 주문이 한 페이지(100건)를 넘으면 다음 커서로 이어 받는다.
   function loadMore() {
     if (!page?.next_cursor) return;
     setLoadingMore(true);
-    api.listOrders({ business_date: page.business_date, cursor: page.next_cursor }).then(
-      (next) => {
-        setPage((prev) => (prev ? { ...next, items: [...prev.items, ...next.items] } : next));
-        setError(null);
-        setLoadingMore(false);
-      },
-      (e: unknown) => {
-        setError(e);
-        setLoadingMore(false);
-      },
-    );
+    api
+      .listOrders({
+        ...FILTER_QUERY[filter],
+        business_date: page.business_date,
+        cursor: page.next_cursor,
+      })
+      .then(
+        (next) => {
+          setPage((prev) => (prev ? { ...next, items: [...prev.items, ...next.items] } : next));
+          setError(null);
+          setLoadingMore(false);
+        },
+        (e: unknown) => {
+          setError(e);
+          setLoadingMore(false);
+        },
+      );
   }
 
   useEffect(() => {
@@ -99,10 +166,15 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
     };
   }, [api, selected]);
 
-  // "순서"는 그 영업일에 들어온 차례(콜신저 방식). 목록은 최근 주문부터 온다.
-  // 주문 번호가 계약에 생기면(계약 6절) 그 값으로 바꾼다.
-  const turnOf = (index: number) => (page ? page.summary.order_count - index : 0);
-  const selectedIndex = page?.items.findIndex((o) => o.id === selected) ?? -1;
+  const s = page?.summary;
+  const countOf = (f: Filter) =>
+    !s
+      ? 0
+      : f === "all"
+        ? s.order_count
+        : f === "unpaid"
+          ? s.unpaid.order_count
+          : (s.by_fulfillment.find((b) => b.fulfillment_type === f)?.order_count ?? 0);
 
   return (
     <div className="orders">
@@ -111,10 +183,24 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
           <h2 className="orders__title">
             {page ? `${formatBusinessDate(page.business_date)} 영업일` : "주문 현황"}
           </h2>
-          <div className="status-tabs" role="tablist" aria-label="주문 상태">
-            <button type="button" role="tab" aria-selected="true" className="status-tab">
-              전체 <span className="num">{page?.summary.order_count ?? 0}</span>
-            </button>
+          <div className="status-tabs" role="tablist" aria-label="주문 거르기">
+            {(["all", "delivery", "takeout", "dine_in", "unpaid"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                role="tab"
+                aria-selected={filter === f}
+                className="status-tab"
+                data-tone={f === "unpaid" && countOf(f) > 0 ? "warn" : undefined}
+                onClick={() => {
+                  setFilter(f);
+                  setSelected(null);
+                }}
+              >
+                {f === "all" ? "전체" : f === "unpaid" ? "미수" : FULFILLMENT_LABEL[f]}{" "}
+                <span className="num">{countOf(f)}</span>
+              </button>
+            ))}
           </div>
           <span className="orders__updated muted">
             {updatedAt && `${formatTime(updatedAt.toISOString())} 갱신`}
@@ -134,6 +220,14 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
               <span className="kpi__label">합계</span>
               <span className="kpi__value num">{formatWon(page.summary.total)}</span>
             </span>
+            {page.summary.unpaid.order_count > 0 && (
+              <span className="kpi kpi--warn">
+                <span className="kpi__label">미수</span>
+                <span className="kpi__value num">
+                  {page.summary.unpaid.order_count}건 {formatWon(page.summary.unpaid.total)}
+                </span>
+              </span>
+            )}
             <span className="kpis__channels">
               {page.summary.by_channel.map((c) => (
                 <span key={c.channel} className="channel channel--chip" data-channel={c.channel}>
@@ -153,38 +247,49 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
         ) : null}
         {!page && !error && <p className="muted pad">주문을 불러오고 있어요…</p>}
         {page && page.items.length === 0 && (
-          <p className="muted pad">
-            아직 들어온 주문이 없어요. "주문 받기"에서 주문을 넣어 보세요.
-          </p>
+          <p className="muted pad">{filter === "all" ? "주문 없음" : "해당 주문 없음"}</p>
         )}
         {page && page.items.length > 0 && (
           <div className="table-wrap">
             <table className="otable">
               <thead>
                 <tr>
-                  <th className="otable__turn">순서</th>
+                  <th className="otable__turn">번호</th>
                   <th>시각</th>
-                  <th>경과</th>
                   <th>채널</th>
+                  <th>방식</th>
+                  <th>손님</th>
                   <th className="otable__menu">메뉴</th>
-                  <th className="num">수량</th>
                   <th className="num">금액</th>
+                  <th>결제</th>
                   <th>상태</th>
                 </tr>
                 <tr className="otable__sum">
-                  <td colSpan={5}>
-                    합계 <span className="num">{page.summary.order_count}</span>건
+                  <td colSpan={6}>
+                    {filter === "all" ? "합계" : "이 목록"}{" "}
+                    <span className="num">
+                      {filter === "all" ? page.summary.order_count : countOf(filter)}
+                    </span>
+                    건
                     {page.next_cursor && (
                       <span className="muted"> · {page.items.length}건 표시 중</span>
                     )}
                   </td>
-                  <td />
-                  <td className="num">{formatWon(page.summary.total)}</td>
-                  <td />
+                  <td className="num">
+                    {filter === "all"
+                      ? formatWon(page.summary.total)
+                      : filter === "unpaid"
+                        ? formatWon(page.summary.unpaid.total)
+                        : formatWon(
+                            page.summary.by_fulfillment.find((b) => b.fulfillment_type === filter)
+                              ?.total ?? { amount: 0, currency: "KRW" },
+                          )}
+                  </td>
+                  <td colSpan={2} />
                 </tr>
               </thead>
               <tbody>
-                {page.items.map((o, index) => (
+                {page.items.map((o) => (
                   <tr
                     key={o.id}
                     className="otable__row"
@@ -201,11 +306,33 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
                       }
                     }}
                   >
-                    <td className="otable__turn num">{turnOf(index)}</td>
-                    <td className="num">{formatTime(o.ordered_at)}</td>
-                    <td className="otable__elapsed">{formatElapsed(o.ordered_at, now)}</td>
+                    <td className="otable__turn num">{o.order_no}</td>
+                    <td className="num">
+                      {formatTime(o.ordered_at)}
+                      <div className="otable__elapsed">{formatElapsed(o.ordered_at, now)}</div>
+                    </td>
                     <td className="otable__channel" data-channel={o.channel}>
                       {CHANNEL[o.channel]}
+                    </td>
+                    <td className="otable__kind" data-kind={o.fulfillment_type}>
+                      {kindText(o)}
+                    </td>
+                    <td className="otable__who">
+                      {o.contact_masked ? (
+                        <>
+                          <span>
+                            {o.contact_masked.customer_name ?? ""}
+                            {o.contact_masked.phone_last4 && (
+                              <span className="num"> ·{o.contact_masked.phone_last4}</span>
+                            )}
+                          </span>
+                          {o.contact_masked.address_short && (
+                            <div className="otable__elapsed">{o.contact_masked.address_short}</div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
                     </td>
                     <td className="otable__menu">
                       {o.item_lines.map((l, i) => (
@@ -220,8 +347,10 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
                         </div>
                       ))}
                     </td>
-                    <td className="num">{o.item_count}</td>
                     <td className="num otable__amount">{formatWon(o.total)}</td>
+                    <td>
+                      <PayCell o={o} />
+                    </td>
                     <td>
                       <StatusBadge status={o.status} />
                     </td>
@@ -247,9 +376,7 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
       </section>
 
       <section className="orders__detail" aria-label="주문 상세">
-        {!selected ? (
-          <p className="muted pad">주문을 고르면 내용이 여기에 보여요.</p>
-        ) : detailError ? (
+        {!selected ? null : detailError ? (
           <div className="pad-sm">
             <Notice tone="error">{errorMessage(detailError)}</Notice>
           </div>
@@ -258,11 +385,12 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
         ) : (
           <article className="receipt">
             <header className="receipt__head">
-              <span className="receipt__turn num">
-                {selectedIndex >= 0 ? `#${turnOf(selectedIndex)}` : ""}
-              </span>
+              <span className="receipt__turn num">#{detail.order_no}</span>
               <span className="receipt__meta">
                 <ChannelCell channel={detail.channel} />
+                <span className="kindtag" data-kind={detail.fulfillment_type}>
+                  {kindText(detail)}
+                </span>
                 <StatusBadge status={detail.status} />
               </span>
               <span className="receipt__when muted">
@@ -296,15 +424,100 @@ export function OrderListScreen({ refreshKey = 0 }: { refreshKey?: number }) {
                 ))}
               </tbody>
             </table>
-            {detail.memo && (
-              <p className="receipt__memo">
-                <strong>요청사항</strong> {detail.memo}
-              </p>
+            {detail.contact && (
+              <dl className="rinfo">
+                {detail.contact.customer_name && (
+                  <div>
+                    <dt>손님</dt>
+                    <dd>{detail.contact.customer_name}</dd>
+                  </div>
+                )}
+                {detail.contact.phone && (
+                  <div>
+                    <dt>전화</dt>
+                    <dd className="num">{formatPhone(detail.contact.phone)}</dd>
+                  </div>
+                )}
+                {detail.contact.address && (
+                  <div>
+                    <dt>주소</dt>
+                    <dd>
+                      {detail.contact.address} {detail.contact.address_detail}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {(detail.store_request ||
+              detail.rider_request ||
+              detail.utensils_needed ||
+              detail.memo) && (
+              <dl className="rinfo rinfo--req">
+                {detail.store_request && (
+                  <div>
+                    <dt>가게 요청</dt>
+                    <dd>{detail.store_request}</dd>
+                  </div>
+                )}
+                {detail.rider_request && (
+                  <div>
+                    <dt>배달 요청</dt>
+                    <dd>{detail.rider_request}</dd>
+                  </div>
+                )}
+                {detail.utensils_needed && (
+                  <div>
+                    <dt>수저</dt>
+                    <dd>필요</dd>
+                  </div>
+                )}
+                {detail.memo && (
+                  <div>
+                    <dt>메모</dt>
+                    <dd>{detail.memo}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            {detail.adjustments.length > 0 && (
+              <dl className="breakdown breakdown--receipt">
+                <div>
+                  <dt>메뉴</dt>
+                  <dd className="num">{formatWon(detail.items_total)}</dd>
+                </div>
+                {detail.adjustments.map((a) => (
+                  <div key={a.kind + a.name}>
+                    <dt>{a.name}</dt>
+                    <dd className="num">
+                      {a.kind === "discount" ? "−" : "+"}
+                      {formatWon(a.amount)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             )}
             <footer className="receipt__total">
               <span>합계</span>
               <span className="num">{formatWon(detail.total)}</span>
             </footer>
+            <div className="receipt__pay">
+              <PayCell o={detail} />
+              {detail.payment_status === "unpaid" && (
+                <span className="receipt__payact">
+                  {(["card", "cash", "transfer"] as const).map((m) => (
+                    <ActionButton
+                      key={m}
+                      variant={detail.payment_method === m ? "brandSolid" : "neutralWeak"}
+                      size="medium"
+                      disabled={paying}
+                      onClick={() => void markPaid(m)}
+                    >
+                      {PAYMENT_LABEL[m]} 받음
+                    </ActionButton>
+                  ))}
+                </span>
+              )}
+            </div>
           </article>
         )}
       </section>
