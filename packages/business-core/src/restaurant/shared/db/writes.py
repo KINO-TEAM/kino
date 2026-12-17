@@ -12,7 +12,7 @@ from hashlib import sha256
 from hmac import compare_digest
 from uuid import UUID
 
-from sqlalchemy import Text, cast, func, select
+from sqlalchemy import Text, cast, func, select, text
 from sqlalchemy.orm import Session
 
 from restaurant.shared.clock import Clock
@@ -46,6 +46,8 @@ from restaurant.shared.idempotency import (
 
 records = IdempotencyRecord.__table__
 guards = WriteGuard.__table__
+_BEFORE_HANDLER = "kino_before_handler"
+_ENDED_SAVEPOINT = "handler가 공통 SAVEPOINT를 끝냈거나 자기 SAVEPOINT를 닫지 않았습니다."
 
 
 @dataclass(frozen=True)
@@ -128,12 +130,42 @@ def _run(
     hasher: InputHasher,
     binding: Binding,
 ) -> WriteSuccess | Rejection:
-    """SAVEPOINT 안에서 업무만 실행한다. 업무 거부면 업무 변경만 취소한다."""
+    """SAVEPOINT 안에서 업무만 실행한다. 업무 거부면 업무 변경만 취소한다.
+
+    바깥 지점은 SQL로 만든다. SQLAlchemy가 모르므로 handler의 Session이나 Connection 객체로 끝낼 수
+    없다. 거부는 언제나 여기로 되돌리고, 지점이 없으면 DB 오류로 트랜잭션 전체를 취소한다.
+    안쪽 SAVEPOINT를 handler가 끝냈다면 결과를 믿을 수 없어 역시 전체를 취소한다.
+    """
+    session.execute(text(f"SAVEPOINT {_BEFORE_HANDLER}"))
     try:
-        with write_handler(), session.begin_nested():
-            outcome = handler()
+        with write_handler(), session.begin_nested() as savepoint:
+            connection = session.connection()
+            nested = connection.get_nested_transaction()
+
+            def still_open() -> bool:
+                # flush가 실패한 session은 SQLAlchemy가 이 SAVEPOINT까지 되돌리고 멈춘 상태다.
+                # 그 뒤 Connection으로 쓴 변경은 아래에서 바깥 지점으로 되돌려 없앤다.
+                return session.get_nested_transaction() is savepoint and (
+                    not savepoint.is_active or connection.get_nested_transaction() is nested
+                )
+
+            try:
+                outcome = handler()
+            except BusinessRejected as error:
+                if not still_open():
+                    raise RuntimeError(_ENDED_SAVEPOINT) from error
+                raise
+            if not isinstance(outcome, WriteSuccess):
+                raise TypeError(
+                    "handler는 WriteSuccess만 반환합니다. 거부는 BusinessRejected입니다."
+                )
+            if not (still_open() and savepoint.is_active):
+                raise RuntimeError(_ENDED_SAVEPOINT)
     except BusinessRejected as error:
         outcome = Rejection(error.code, error.item_ids)
+        # 멈춘 session에 더한 객체가 남으면 다음 SQL 직전에 저장을 시도한다.
+        session.expunge_all()
+        session.execute(text(f"ROLLBACK TO SAVEPOINT {_BEFORE_HANDLER}"))
     # frozen dataclass 안의 중첩 JSON은 여전히 가변이다.
     if not compare_digest(binding.digest, hasher.digest(request.command, version=binding.version)):
         raise ValueError("업무 실행 도중 입력이 바뀌었습니다.")

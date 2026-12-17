@@ -30,8 +30,11 @@ Status: accepted (합의 범위), 2026-12-17. 박성근이 전달한 팀 합의�
 ### 업무 변경만 남는 일 막기
 
 - handler가 직접 COMMIT하면 감사·Outbox·멱등 기록 없이 업무만 저장된다. 커밋 뒤에 알아채면 늦으므로 DB가 COMMIT을 거부하게 한다. 공통 쓰기는 시작할 때 `shared.write_guards`에 표시를 넣고 기록을 마치면 지운다. 지연 제약 트리거가 COMMIT 때 닫혔는지 확인하고 아니면 트랜잭션 전체를 취소한다.
-- SQLAlchemy 이벤트로 `commit()`만 막는 안은 SQL로 보낸 `COMMIT`과 드라이버 호출을 놓쳐 택하지 않았다. 대신 쓰기마다 SQL 두 번이 늘어난다. 표시 테이블은 커밋된 행이 없어 UNLOGGED다.
+- SQLAlchemy 이벤트로 `commit()`만 막는 안은 SQL로 보낸 `COMMIT`과 드라이버 호출을 놓쳐 택하지 않았다. 대신 쓰기마다 SQL 두 번이 늘어난다(아래 SAVEPOINT를 더하면 세 번). 표시 테이블은 커밋된 행이 없어 UNLOGGED다.
 - 같은 스레드에서 별개 트랜잭션을 여는 것은 `UnitOfWork`가 거부한다. 새 스레드나 별도 엔진, 공통 쓰기를 아예 쓰지 않는 코드는 막지 못해 리뷰에 맡긴다.
+- COMMIT 검사만으로는 업무가 되돌려졌는데 성공 기록이 남는 일을 알 수 없다. handler가 끝나면 공통 SAVEPOINT가 그대로 열려 있는지 Session과 Connection에서 확인하고, 아니면 전체를 취소한다. handler가 스스로 열고 닫은 SAVEPOINT는 허용한다. DB 오류를 잡고 `BusinessRejected`로 거부하는 것도 정상이다.
+- `flush()`가 실패하면 Session만 멈추고 먼저 얻은 Connection은 계속 쓸 수 있다. 그래서 업무 전체를 감싸는 SAVEPOINT를 SQL로 하나 더 만들고, 거부는 언제나 그 지점으로 되돌린다. SQLAlchemy가 모르는 지점이라 handler가 객체로 끝낼 수 없고, 지점이 사라졌으면 DB 오류로 전체가 취소된다. Connection의 `begin_nested()`로 만드는 안은 SQL이 한 번 더 들고 handler가 같은 Connection에서 끝낼 수 있어 택하지 않았다.
+- SQLAlchemy가 안쪽 SAVEPOINT에 붙인 내부 이름으로 `ROLLBACK TO SAVEPOINT`를 직접 보내고 성공을 반환하는 코드는 알아채지 못한다. 실수로 쓸 수 있는 형태가 아니어서 리뷰에 맡긴다.
 
 ### 키 없는 수정·삭제
 

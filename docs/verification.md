@@ -70,6 +70,8 @@ Working tree based on `ee459349`, after an independent review and its fixes. Syn
 - Connection loss is tested with a TCP relay that drops the app side when COMMIT is sent. Separately, disconnecting the DB container's network once during COMMIT: the app returned in-progress after 29.5 s and the database released the key after 29.9 s, with no record stored.
 - Thirteen safeguards were removed one at a time (locks, guard trigger, RLS actor policy, timeouts, version lookup and others). At least one test failed each time.
 - A cleanup role with only the documented grants and policy deleted an expired record and kept an active one. This was a manual check; no such role exists in migrations.
+- Second independent review of `7612962`: four P1 findings were reproduced as failing tests, then fixed. Handlers that end the shared savepoint or return a `Rejection` now cancel the whole transaction; customer registration does not carry details to another number; unconfirmed payments keep their key per order. After the fixes `./kino check` passed 343 Python and 51 web cases, and `./kino db test` passed 259. Removing each of the 18 new conditions made at least one test fail.
+- The re-review found a fifth P1: after a failed ORM flush, rows written through a connection obtained earlier survived a `BusinessRejected`. It was reproduced with keyed and keyless writes, then fixed with an outer savepoint. `./kino db test` passed 277.
 - Not exercised: failover or replication lag, OS other than Linux for `tcp_user_timeout`, production secrets and roles, scheduled cleanup, Outbox delivery, real business endpoints, HTTP mapping of the new errors, GitHub CI. The 30-second limit is an initial value, not a measured one.
 
 ## Remote verification

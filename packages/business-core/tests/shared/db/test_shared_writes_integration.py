@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -20,7 +20,7 @@ from restaurant.shared.db.cleanup import prune_expired
 from restaurant.shared.db.writes import WriteScope, try_lock
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 pytestmark = pytest.mark.integration
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -801,6 +801,230 @@ def test_nested_savepoints_still_work_and_guard_leaves_no_rows(case, world, migr
     assert counts(migrator_engine, world) == [1, 1, 1, 1]
     with migrator_engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM shared.write_guards")) == 0
+
+
+# --- 공통 SAVEPOINT의 소유권과 반환값 ---------------------------------------------------------
+
+
+class ProbeBase(DeclarativeBase):
+    """앱 모델의 metadata와 섞이지 않는 테스트 전용 ORM."""
+
+
+class ProbeRow(ProbeBase):
+    __tablename__ = "write_probe"
+
+    store_id: Mapped[UUID]
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+
+
+def flush_duplicate(ctx):
+    target = uuid4()
+    ctx.session.add(ProbeRow(store_id=ctx.store_id, id=target))
+    ctx.session.flush()
+    ctx.session.expunge_all()
+    ctx.session.add(ProbeRow(store_id=ctx.store_id, id=target))
+    with pytest.raises(IntegrityError):
+        ctx.session.flush()
+
+
+def core_duplicate(ctx):
+    with pytest.raises(IntegrityError):
+        ctx.session.execute(text("INSERT INTO public.write_probe SELECT * FROM write_probe"))
+
+
+CAUGHT_ERRORS = {"flush_error": flush_duplicate, "core_error": core_duplicate}
+BROKEN_SAVEPOINTS = {
+    "rollback": lambda ctx: ctx.session.get_nested_transaction().rollback(),
+    "commit": lambda ctx: ctx.session.get_nested_transaction().commit(),
+    "connection_rollback": lambda ctx: ctx.session.connection().get_nested_transaction().rollback(),
+    "connection_commit": lambda ctx: ctx.session.connection().get_nested_transaction().commit(),
+    "session_rollback": lambda ctx: ctx.session.rollback(),
+    "sql_release": lambda ctx: ctx.session.execute(text("RELEASE SAVEPOINT sa_savepoint_1")),
+    "sql_rollback": lambda ctx: ctx.session.execute(text("ROLLBACK")),
+    "left_open": lambda ctx: ctx.session.begin_nested(),
+    **CAUGHT_ERRORS,
+}
+ENDINGS = ("success", "write_again", "reject", "write_and_reject")
+
+
+@pytest.mark.filterwarnings("ignore:nested transaction already deassociated")
+@pytest.mark.parametrize(
+    ("how", "ending"),
+    # DB 오류를 잡고 바로 거부하는 것은 정상이라 아래 테스트에서 따로 검사한다.
+    [
+        (how, ending)
+        for how in BROKEN_SAVEPOINTS
+        for ending in ENDINGS
+        if not (how in CAUGHT_ERRORS and ending == "reject")
+    ],
+)
+@pytest.mark.parametrize("keyed", [True, False])
+def test_handler_cannot_end_the_shared_savepoint(
+    case, change, world, migrator_engine, keyed, how, ending
+):
+    """공통 SAVEPOINT가 끝난 뒤의 성공이나 거부를 믿으면 업무와 기록이 어긋난다."""
+    _, handler, run = case
+
+    def broken(ctx, *_):
+        result = handler(ctx)
+        BROKEN_SAVEPOINTS[how](ctx)
+        if ending.startswith("write"):
+            result = handler(ctx)
+        if ending.endswith("reject"):
+            raise writes.BusinessRejected("SOLD_OUT")
+        return result
+
+    with pytest.raises(Exception) as error:  # noqa: PT011 - 경로마다 예외 종류가 다르다.
+        run(action=broken) if keyed else change(action=broken)
+    if how in ("rollback", "commit", "left_open") and not ending.startswith("write"):
+        assert "공통 SAVEPOINT" in str(error.value)
+    assert counts(migrator_engine, world) == [0, 0, 0, 0]
+    assert not run().replayed
+    assert counts(migrator_engine, world) == [1, 1, 1, 1]
+
+
+@pytest.mark.parametrize("failure", CAUGHT_ERRORS)
+@pytest.mark.parametrize("keyed", [True, False])
+def test_caught_database_error_can_still_be_rejected(
+    case, change, world, migrator_engine, keyed, failure
+):
+    """중복을 DB 오류로 알아채고 거부하는 것은 정상이다. 업무 변경만 취소된다."""
+    _, handler, run = case
+
+    def duplicate(ctx, *_):
+        handler(ctx)
+        CAUGHT_ERRORS[failure](ctx)
+        raise writes.BusinessRejected("DUPLICATE")
+
+    outcome = run(action=duplicate) if keyed else change(action=duplicate)
+    assert outcome == writes.Rejection("DUPLICATE", ())
+    assert counts(migrator_engine, world) == [0, int(keyed), 0, 0]
+    assert not run().replayed
+    assert counts(migrator_engine, world) == [1, 1, 1, 1]
+
+
+def add_to_stopped_session(ctx, _):
+    ctx.session.add(ProbeRow(store_id=ctx.store_id, id=uuid4()))
+
+
+def add_invalid_to_stopped_session(ctx, _):
+    """남은 객체를 저장하려다 실패하면 정상 거부가 시스템 오류로 바뀐다."""
+    ctx.session.add(ProbeRow(store_id=None, id=uuid4()))
+
+
+def insert_row(ctx, connection):
+    connection.execute(ProbeRow.__table__.insert().values(store_id=ctx.store_id, id=uuid4()))
+
+
+def insert_in_connection_savepoint(ctx, connection):
+    with connection.begin_nested():
+        insert_row(ctx, connection)
+
+
+def insert_and_leave_savepoint_open(ctx, connection):
+    connection.begin_nested()
+    insert_row(ctx, connection)
+
+
+def insert_with_driver(ctx, connection):
+    connection.connection.driver_connection.execute(
+        "INSERT INTO public.write_probe VALUES (%s, %s)", (ctx.store_id, uuid4())
+    )
+
+
+def insert_then_fail(ctx, connection):
+    insert_row(ctx, connection)
+    with pytest.raises(IntegrityError):
+        connection.execute(text("INSERT INTO public.write_probe SELECT * FROM write_probe"))
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        insert_row,
+        insert_in_connection_savepoint,
+        insert_and_leave_savepoint_open,
+        insert_with_driver,
+        insert_then_fail,
+        add_to_stopped_session,
+        add_invalid_to_stopped_session,
+    ],
+)
+@pytest.mark.parametrize("keyed", [True, False])
+def test_rejection_removes_changes_made_after_flush_failure(
+    case, change, world, migrator_engine, keyed, extra
+):
+    """flush가 실패하면 Session만 멈춘다. 먼저 얻은 Connection으로 쓴 행도 남으면 안 된다."""
+    _, handler, run = case
+
+    def rejected(ctx, *_):
+        connection = ctx.session.connection()
+        handler(ctx)
+        flush_duplicate(ctx)
+        extra(ctx, connection)
+        raise writes.BusinessRejected("DUPLICATE")
+
+    for _attempt in range(2):
+        outcome = run(action=rejected) if keyed else change(action=rejected)
+        assert outcome == writes.Rejection("DUPLICATE", ())
+        assert counts(migrator_engine, world) == [0, int(keyed), 0, 0]
+    assert not run().replayed
+    assert counts(migrator_engine, world) == [1, 1, 1, 1]
+
+
+@pytest.mark.filterwarnings("ignore:transaction already deassociated")
+@pytest.mark.parametrize("end", ["commit", "rollback"])
+@pytest.mark.parametrize("keyed", [True, False])
+def test_ending_the_transaction_after_flush_failure_is_not_a_rejection(
+    case, change, world, migrator_engine, keyed, end
+):
+    """되돌릴 지점이 사라졌으면 정상 거부로 답하지 않고 시스템 오류로 끝낸다."""
+    _, handler, run = case
+
+    def ended(ctx, *_):
+        connection = ctx.session.connection()
+        handler(ctx)
+        flush_duplicate(ctx)
+        insert_row(ctx, connection)
+        with suppress(DBAPIError):
+            getattr(connection, end)()
+        raise writes.BusinessRejected("DUPLICATE")
+
+    with pytest.raises(Exception):  # noqa: B017, PT011 - 끝낸 방법마다 예외 종류가 다르다.
+        run(action=ended) if keyed else change(action=ended)
+    assert counts(migrator_engine, world) == [0, 0, 0, 0]
+    assert not run().replayed
+
+
+@pytest.mark.parametrize("keyed", [True, False])
+def test_own_savepoint_can_recover_from_flush_failure(case, change, world, migrator_engine, keyed):
+    _, handler, run = case
+
+    def recovered(ctx, *_):
+        own = ctx.session.begin_nested()
+        flush_duplicate(ctx)
+        own.rollback()
+        with ctx.session.begin_nested():
+            return handler(ctx)
+
+    outcome = run(action=recovered) if keyed else change(action=recovered)
+    assert not outcome.replayed
+    assert counts(migrator_engine, world) == [1, int(keyed), 1, 1]
+
+
+@pytest.mark.parametrize("keyed", [True, False])
+def test_rejection_must_be_raised_not_returned(case, change, world, migrator_engine, keyed):
+    _, handler, run = case
+
+    def returned(ctx, *_):
+        handler(ctx)
+        return writes.Rejection("SOLD_OUT", ())
+
+    with pytest.raises(TypeError, match="WriteSuccess"):
+        run(action=returned) if keyed else change(action=returned)
+    assert counts(migrator_engine, world) == [0, 0, 0, 0]
+    assert not run().replayed
+    assert counts(migrator_engine, world) == [1, 1, 1, 1]
 
 
 # --- 키 없는 수정·삭제 -------------------------------------------------------------------------

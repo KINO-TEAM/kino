@@ -71,6 +71,180 @@ it("등록 뒤 조회만 실패하면 입력을 잠그고, 번호를 바꾸면 �
   expect(register.mock.calls[1]![0].phone).toBe("01000009999");
 });
 
+const A = "01000001234";
+const B = "01000009999";
+const FIELDS = {
+  이름: "연습 손님",
+  주소: "연습로 1",
+  "상세 주소": "101호",
+  메모: "벨 누르지 않기",
+};
+const EMPTY = { name: null, address: null, address_detail: null, memo: null };
+
+function openDialog(query = A) {
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: createMockServer().fetch,
+  });
+  const user = userEvent.setup();
+  const pick = vi.fn();
+  const view = () =>
+    render(
+      <ApiProvider value={api}>
+        <CustomerDialog initialQuery={query} onPick={pick} onClose={() => {}} />
+      </ApiProvider>,
+    );
+  return { api, user, pick, view };
+}
+
+/** 끝나는 때를 테스트가 정하는 응답. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+async function fill(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByRole("button", { name: "등록 후 주문" });
+  for (const [label, value] of Object.entries(FIELDS))
+    await user.type(screen.getByLabelText(label), value);
+}
+
+async function changePhone(user: ReturnType<typeof userEvent.setup>, phone: string) {
+  const input = screen.getByRole("textbox", { name: "손님 찾기" });
+  await user.clear(input);
+  await user.type(input, phone);
+}
+
+const submit = async (user: ReturnType<typeof userEvent.setup>) => {
+  const button = await screen.findByRole("button", { name: "등록 후 주문" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await user.click(button);
+};
+
+it("등록 뒤 조회에 실패하고 번호를 바꾸면 이전 손님 정보를 새 등록에 보내지 않는다", async () => {
+  const { api, user, pick, view } = openDialog();
+  vi.spyOn(api, "getCustomer").mockRejectedValueOnce(new Error("조회 실패"));
+  const register = vi.spyOn(api, "createCustomer");
+  view();
+  await fill(user);
+  await submit(user);
+  await screen.findByRole("button", { name: "손님 정보 다시 조회" });
+  expect(register.mock.calls[0]![0]).toEqual({
+    phone: A,
+    name: FIELDS.이름,
+    address: FIELDS.주소,
+    address_detail: FIELDS["상세 주소"],
+    memo: FIELDS.메모,
+  });
+
+  await changePhone(user, B);
+  await submit(user);
+  await waitFor(() => expect(pick).toHaveBeenCalledOnce());
+  expect(register.mock.calls[1]![0]).toEqual({ phone: B, ...EMPTY });
+  expect(register.mock.calls[1]![1]).not.toBe(register.mock.calls[0]![1]);
+  expect(pick.mock.calls[0]![0].phone).toBe(B);
+});
+
+it.each(["createCustomer", "getCustomer"] as const)(
+  "번호를 바꾼 뒤 늦게 온 %s 응답은 새 번호 화면을 바꾸지 않는다",
+  async (late) => {
+    const { api, user, pick, view } = openDialog();
+    const gate = deferred<void>();
+    const real = api[late] as (...args: unknown[]) => Promise<unknown>;
+    vi.spyOn(api, late).mockImplementationOnce((async (...args: unknown[]) => {
+      const result = await real(...args);
+      await gate.promise;
+      return result;
+    }) as never);
+    const register = vi.mocked(
+      late === "createCustomer" ? api.createCustomer : vi.spyOn(api, "createCustomer"),
+    );
+    view();
+    await fill(user);
+    await submit(user);
+    await waitFor(() => expect(vi.mocked(api[late])).toHaveBeenCalledOnce());
+
+    await changePhone(user, B);
+    await screen.findByRole("button", { name: "등록 후 주문" });
+    gate.resolve();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.queryByText(/등록했어요/)).toBeNull();
+    expect(screen.getByLabelText("이름")).toHaveValue("");
+
+    await submit(user);
+    await waitFor(() => expect(pick).toHaveBeenCalledOnce());
+    expect(register.mock.calls[1]![0]).toEqual({ phone: B, ...EMPTY });
+    expect(pick.mock.calls[0]![0].phone).toBe(B);
+  },
+);
+
+it("번호를 바꾼 뒤 늦게 온 이전 손님 상세를 보여 주지 않는다", async () => {
+  const { api, user, view } = openDialog();
+  await api.createCustomer({ phone: A, name: FIELDS.이름 }, "existing");
+  const gate = deferred<void>();
+  const real = api.getCustomer;
+  const query = vi.spyOn(api, "getCustomer").mockImplementationOnce(async (id) => {
+    const found = await real(id);
+    await gate.promise;
+    return found;
+  });
+  view();
+  await waitFor(() => expect(query).toHaveBeenCalledOnce());
+  await changePhone(user, B);
+  await screen.findByRole("button", { name: "등록 후 주문" });
+  gate.resolve();
+  await new Promise((done) => setTimeout(done, 20));
+  expect(screen.queryByText(FIELDS.이름)).toBeNull();
+  expect(screen.getByRole("button", { name: "등록 후 주문" })).toBeInTheDocument();
+});
+
+it("번호를 바꾸면 새 번호의 검색이 끝날 때까지 등록할 수 없다", async () => {
+  const { user, view } = openDialog();
+  view();
+  await screen.findByRole("button", { name: "등록 후 주문" });
+  const input = screen.getByRole("textbox", { name: "손님 찾기" });
+  // 마지막 자리만 지웠다 다시 눌러도 이전 번호의 '없음' 결과를 쓰지 않는다.
+  await user.type(input, "{Backspace}5");
+  expect(screen.queryByRole("button", { name: "등록 후 주문" })).toBeNull();
+  expect(await screen.findByRole("button", { name: "등록 후 주문" })).toBeInTheDocument();
+});
+
+it("창을 닫은 뒤 늦게 온 조회 응답으로 주문을 열지 않는다", async () => {
+  const { api, user, pick, view } = openDialog();
+  const gate = deferred<void>();
+  const real = api.getCustomer;
+  const query = vi.spyOn(api, "getCustomer").mockImplementationOnce(async (id) => {
+    const found = await real(id);
+    await gate.promise;
+    return found;
+  });
+  const dialog = view();
+  await submit(user);
+  await waitFor(() => expect(query).toHaveBeenCalledOnce());
+  dialog.unmount();
+  gate.resolve();
+  await new Promise((done) => setTimeout(done, 20));
+  expect(pick).not.toHaveBeenCalled();
+});
+
+it("등록을 보내기 전에 번호를 고치면 입력을 남기고, 응답을 잃으면 같은 키로 다시 보낸다", async () => {
+  const { api, user, pick, view } = openDialog("01000001235");
+  const register = vi.spyOn(api, "createCustomer").mockRejectedValueOnce(new Error("응답 유실"));
+  view();
+  await fill(user);
+  await changePhone(user, A);
+  await submit(user);
+  await waitFor(() => expect(register).toHaveBeenCalledOnce());
+  await submit(user);
+  await waitFor(() => expect(pick).toHaveBeenCalledOnce());
+  expect(register.mock.calls[0]![0]).toMatchObject({ phone: A, name: FIELDS.이름 });
+  expect(register.mock.calls[1]).toEqual(register.mock.calls[0]);
+});
+
 it("수정 저장 뒤 조회만 실패하면 같은 버전으로 수정을 반복하지 않는다", async () => {
   const api = createApiClient({
     baseUrl: "",

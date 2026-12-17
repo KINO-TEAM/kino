@@ -1,5 +1,5 @@
 import { ActionButton, BadgeLabel, BadgeRoot } from "@seed-design/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type {
   Order,
@@ -24,6 +24,7 @@ import {
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
+import { confirmPayment, receivePayment } from "./payment";
 
 // 상태 이름은 계약에 있는 것만 쓴다. 나머지 상태는 D02 결정 후 추가.
 const STATUS: Record<OrderStatus, string> = {
@@ -113,18 +114,11 @@ export function OrderListScreen({
 
   useEffect(load, [load, refreshKey]);
 
-  const payment = useRef<{ input: string; key: string } | null>(null);
   async function markPaid(method: PaymentMethod) {
     if (!detail) return;
     setPaying(true);
     try {
-      const input = JSON.stringify([detail.id, detail.version, method]);
-      if (payment.current?.input !== input) payment.current = { input, key: crypto.randomUUID() };
-      const paid = await api.recordPayment(
-        detail.id,
-        { payment_method: method, payment_status: "paid" },
-        payment.current.key,
-      );
+      const paid = await receivePayment(api, detail.id, method);
       setDetail((prev) =>
         prev?.id === paid.id && prev.version <= paid.version ? { ...prev, ...paid } : prev,
       );
@@ -166,7 +160,11 @@ export function OrderListScreen({
     setDetail(null);
     setDetailError(null);
     api.getOrder(selected).then(
-      (order) => current && setDetail(order),
+      (order) => {
+        if (!current) return;
+        confirmPayment(api, order);
+        setDetail(order);
+      },
       (e: unknown) => current && setDetailError(e),
     );
     return () => {

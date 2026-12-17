@@ -151,6 +151,8 @@ def create_menu_item(access, user, store_id, command, key, correlation_id, hashe
 ### 주문과 재시도
 
 - 주문 생성은 `Permission.ORDER_CREATE`와 고정된 업무명으로 호출한다. 같은 handler 안에서 현재 상태 확인과 저장을 마친다. 품절이면 `raise BusinessRejected("MENU_ITEM_SOLD_OUT", item_ids=(item_id,))`로 거부한다. 업무 변경은 되돌리고 키·해시만 커밋한다. 입력이 같으면 재입고 후 주문을 생성할 수 있다.
+- handler는 `WriteSuccess`만 반환한다. `Rejection`을 직접 반환하면 `TypeError`로 전체를 취소한다.
+- 거부하면 handler가 Session과 Connection으로 쓴 변경을 모두 되돌린다. handler를 감싼 SAVEPOINT는 끝내지 않는다. 일부만 되돌리려면 `with ctx.session.begin_nested():`로 자기 SAVEPOINT를 만들고 닫는다. `flush()`의 제약 위반을 잡았다면 `BusinessRejected`로 거부한다. 잡고 성공을 반환하면 전체를 취소한다.
 - 성공하면 `WriteSuccess(201, order_created, "order", order_id, events=(placed,))`를 반환한다. `order_created`는 [계약 3절](../../docs/contracts/menu-orders-v1-draft.md)의 `OrderCreated`, `placed`는 4절 허용 필드만 가진 이벤트다. 중첩 필드는 `total.amount`, 배열 원소는 `items.menu_item_id`처럼 등록한다. 감사 기록은 공통 코드가 대상과 행위자·입력 해시를 연결해 쓴다.
 - 응답은 블록 종료 후의 `Receipt` 또는 `Rejection`으로 만든다. `Receipt.replayed`면 저장된 status와 body를 그대로 쓰고 HTTP에서 `Idempotent-Replayed: true`를 붙인다. 오류 변환은 [계약 5절](../../docs/contracts/menu-orders-v1-draft.md)을 따르며 예외의 `code`가 그 이름이다. `Rejection`은 업무별 오류로 변환한다.
 - 타임아웃만으로 재실행하지 않는다. 커밋 확인이 끊기면 새 권한 확인과 잠금 뒤 원본 DB를 다시 읽는다. 성공이면 재생한다. 확인되지 않으면 진행 중으로 둔다. 원래 DB 오류는 `__cause__`에 있고 로그에는 업무명·추적 ID·오류 종류만 남는다. `WriteRolledBack`은 이전 처리 종료와 미성공을 확인한 경우로, 호출자는 같은 키·입력으로 재시도할 수 있다. `ExpiredKey`면 업무 결과를 대사한다.
