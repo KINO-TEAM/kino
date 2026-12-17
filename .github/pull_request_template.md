@@ -1,7 +1,9 @@
 ## AI 역할
 
 - 구현 도구 (Codex / Claude Code / 미사용) —
-- 리뷰 도구 (Codex / Claude Code / 미사용) —
+- 리뷰 도구 —
+
+<!-- 위 줄 끝에 Claude Code, Codex, 미사용 중 하나만 입력하세요. -->
 
 ## 문제와 변경 결과
 

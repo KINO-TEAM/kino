@@ -135,11 +135,13 @@ PR 양식에 실제 조합을 기록한다. 작업 중 도구를 바꾸면 이 �
 
 ### Claude Pro 자동 리뷰
 
-[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 양식의 도구 선택은 이 조건을 변경하지 않는다. 다른 작성자의 Codex 자동 리뷰는 각자의 Codex 설정에서 관리한다.
+[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 본문에 별도 줄로 `- 리뷰 도구 — Codex` 또는 `- 리뷰 도구 — 미사용`을 적으면 Claude가 건너뛴다. 빈칸이나 다른 형식은 기본값인 Claude Code로 처리한다. 본문만 편집하면 새 실행은 시작되지 않으므로 커밋을 올리기 전에 선택한다.
+
+Codex 자동 리뷰는 [Codex 설정](https://chatgpt.com/codex/settings/code-review)에서 저장소를 연결한 뒤 Review code → Automatic review → Follow personal preferences로 설정한다. 각자 Personal preferences의 Automatic review를 켜거나 끈다. 이 설정은 PR 본문과 독립적이다. 수동 검토나 재검토는 PR 댓글에 `@codex review`를 입력한다.
 
 - 구독 소유자가 신뢰하는 로컬 터미널에서 `claude setup-token`을 실행하고 [Actions secrets](https://github.com/KINO-TEAM/kino/settings/secrets/actions)에 `CLAUDE_CODE_OAUTH_TOKEN`으로 등록한다. 토큰을 채팅·코드·로그에 넣지 않는다. 저장소에 워크플로를 추가할 수 있는 팀원을 신뢰할 수 있을 때만 개인 토큰을 등록한다.
 - 토큰이 없으면 경고를 남기고 검토를 건너뛴다. 등록한 뒤 해당 PR의 Claude review 작업을 다시 실행한다. 성공 여부는 최신 SHA에 게시된 GitHub Actions 봇의 리뷰로 확인한다.
-- Claude Code CLI는 PR diff와 관련 파일을 Anthropic으로 전송하며 개인 구독 사용량을 소모한다. 읽기 도구만 허용하고, GitHub Actions가 결과를 COMMENT로 게시한다. 자동 승인은 하지 않는다.
+- Claude Code CLI는 PR diff와 관련 파일을 Anthropic으로 전송하며 개인 구독 사용량을 소모한다. Git에서 추출한 지침·변경 내역과 관련 참조 일부를 입력한다. Claude의 내장 도구와 MCP를 끄며 전체 호출부를 검토하지 못할 수 있다. 민감정보 패턴과 응답 크기를 검사한 뒤 별도 작업에서 최신 커밋에만 COMMENT로 게시한다. 자동 승인은 하지 않는다.
 - 중지하려면 해당 secret을 삭제한다. 자세한 인증 절차는 [Claude Code 문서](https://code.claude.com/docs/en/github-actions)를 참고한다.
 
 ### AI agents
