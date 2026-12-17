@@ -12,7 +12,7 @@ kino/
 │   ├── core-api/                  🔧 FastAPI 서버. REST와 MCP 입구 (PR 22)
 │   ├── core-worker/               ⏳ 백그라운드: Outbox 전달·정기 작업·배달앱 주문 가져오기
 │   ├── agent-runtime/             ⏳ AI 직원. LLM 호출, DB 연결 없음, Core에는 MCP로만
-│   └── web/                       ⏳ POS·KDS·사장님 폰 화면. 반응형 앱 하나
+│   └── web/                       ✅ POS·KDS·사장님 폰 화면. 반응형 앱 하나 (지금은 POS 주문 MVP + Mock)
 ├── packages/
 │   ├── business-core/             ✅ 업무 규칙과 데이터(Python, restaurant 패키지)
 │   ├── contracts/                 ⏳ API·이벤트·MCP 계약 정본 (D08 결정 후)
@@ -36,12 +36,12 @@ apps/core-api/src/core_api/
 └── mcp/                                  ⏳ AI용 MCP Tool. 예: mcp/orders.py
 apps/core-worker/src/core_worker/         ⏳ outbox/, schedules/, adapters 폴링 실행
 apps/agent-runtime/src/agent_runtime/     ⏳ AI 직원 동작. restaurant·DB 드라이버 import 금지
-apps/web/src/                             ⏳ pos/, kds/, owner/(사장님 폰), shared/
+apps/web/src/                             ✅ pos/, shared/(api·mock·styles) / ⏳ kds/, owner/(사장님 폰)
 ```
 
 - REST 라우터와 MCP Tool은 같은 Application Service(`<module>/public.py`)를 부른다. 입력 변환과 권한 문맥만 다르다.
 - `agent-runtime`은 `restaurant`, SQLAlchemy, DB 드라이버를 import하지 못한다(`agent_forbidden`). 실행은 Core API의 MCP로만, 승인 범위는 [D04](../decisions/open-questions.md) 전까지 사람 확인.
-- `web` 안쪽 기술(UI 라이브러리·라우팅)은 [D12](../decisions/open-questions.md)에서 정한다. 위 `pos/`·`kds/`·`owner/`는 화면 묶음 후보다. 기기 역할은 [제품 기획](../product.md).
+- `web`은 React + TypeScript + Vite로 시작했다(2026-12-17, POS 화면 MVP). UI 부품은 SEED, 글꼴은 Pretendard([ADR-007](../decisions/ADR-007-ui-library-font.md)). 라우팅은 화면이 늘 때, 브랜드 색은 [D12](../decisions/open-questions.md)에서 정한다. 위 `pos/`·`kds/`·`owner/`는 화면 묶음 후보다. 기기 역할은 [제품 기획](../product.md).
 - 실시간 알림 방식(WebSocket·Realtime)은 [D07](../decisions/open-questions.md) 뒤에 자리를 정한다.
 
 ## 3. Business Core (`packages/business-core/src/restaurant/`)

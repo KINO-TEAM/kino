@@ -1,0 +1,15 @@
+import { createContext, useContext } from "react";
+
+/** 연습 모드(가짜 백엔드)에서만 있는 도구. 실제 서버에서는 null이다. */
+export interface Practice {
+  loadDemoOrders: () => number;
+  clearOrders: () => void;
+  /** 전화가 온 것처럼 가짜 번호 하나를 준다(CID 연동 전 연습용). */
+  demoIncomingCall: () => string;
+}
+
+export const PracticeContext = createContext<Practice | null>(null);
+
+export function usePractice(): Practice | null {
+  return useContext(PracticeContext);
+}

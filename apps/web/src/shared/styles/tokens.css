@@ -1,0 +1,117 @@
+/*
+ * KINO 화면 토큰. 기본은 SEED 변수(ADR-007)이고, KINO가 바꾸는 값만 여기서 덮어쓴다.
+ * 화면 코드는 hex나 임의 px를 쓰지 않고 SEED 변수나 이 파일의 변수만 쓴다(kino-ui-style).
+ * 브랜드 색은 로고 시안(2026-12-17) 임시값이다. 확정은 D12.
+ */
+:root,
+:root[data-seed-color-mode="light-only"] {
+  --seed-font-family:
+    "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR",
+    "Malgun Gothic", sans-serif;
+
+  /* 브랜드: 로고 주황 #C74520. 흰 글자 대비 4.9:1 */
+  --seed-color-bg-brand-solid: #c74520;
+  --seed-color-bg-brand-solid-pressed: #9e3418;
+  --seed-color-bg-brand-weak: #fcebe4;
+  --seed-color-bg-brand-weak-pressed: #f7d6c9;
+  --seed-color-fg-brand: #b03c1b;
+  --seed-color-stroke-brand-solid: #c74520;
+  --seed-color-stroke-brand-weak: #f0b8a4;
+
+  /* 로고 글자색 */
+  --kino-ink: #222921;
+  --kino-ink-pressed: #353d33;
+  --kino-on-ink: #faf7ef;
+  --kino-on-ink-muted: #b9bdb5;
+  --kino-brand-on-ink: #ff9469;
+
+  /* 글자 크기. SEED 배수(--seed-font-size-multiplier)를 따라 함께 커진다 */
+  --text-sm: var(--seed-font-size-t4); /* 14 */
+  --text-md: var(--seed-font-size-t5); /* 16 */
+  --text-lg: var(--seed-font-size-t6); /* 18 */
+  --text-xl: var(--seed-font-size-t8); /* 22 */
+  --text-total: calc(2rem * var(--seed-font-size-multiplier, 1)); /* 32 */
+
+  /* 간격: SEED x단위(4px 배수) */
+  --space-1: var(--seed-dimension-x1);
+  --space-2: var(--seed-dimension-x2);
+  --space-3: var(--seed-dimension-x3);
+  --space-4: var(--seed-dimension-x4);
+  --space-6: var(--seed-dimension-x6);
+
+  /* 터치·배치 */
+  --touch-min: 48px;
+  --topbar-h: 56px;
+  --order-panel-w: 400px;
+  --detail-panel-w: 420px;
+  /* 업무용 단말기처럼 각지게: 모서리 2px, SEED 부품(버튼·뱃지·창)도 같은 값으로 덮는다. */
+  --radius: 2px;
+  --radius-dialog: 2px;
+  --seed-radius-r0_5: 2px;
+  --seed-radius-r1: 2px;
+  --seed-radius-r1_5: 2px;
+  --seed-radius-r2: 2px;
+  --seed-radius-r2_5: 2px;
+  --seed-radius-r3: 2px;
+  --seed-radius-r3_5: 2px;
+  --seed-radius-r4: 2px;
+  --seed-radius-r5: 2px;
+  --seed-radius-r6: 2px;
+  --seed-radius-full: 2px;
+  --line: var(--seed-color-stroke-neutral-muted);
+
+  /* 상품 타일 격자 기본값(설정 창에서 바꾼다) */
+  --tile-cols: 5;
+  --tile-rows: 6;
+}
+
+/* 글자 크기(오케이포스식 사용자 설정). 타일 열·줄 수는 설정 창이 --tile-cols·--tile-rows로 정한다 */
+:root[data-kino-text="large"] {
+  --seed-font-size-multiplier: 1.15;
+  --order-panel-w: 430px;
+}
+
+:root[data-kino-text="xlarge"] {
+  --seed-font-size-multiplier: 1.3;
+  --order-panel-w: 460px;
+}
+
+/* 어둡게: SEED 어두운 색 위에 브랜드·바탕만 맞춘다 */
+:root[data-seed-color-mode="dark-only"] {
+  /* 어두운 단말기형(2026-12-17 시안 A): 검은 바탕, 진회색 칸, 주황 강조 하나 */
+  --seed-color-bg-layer-basement: #0b0d10;
+  --seed-color-bg-layer-default: #14181c;
+  --seed-color-bg-layer-floating: #1c2227;
+  --seed-color-bg-neutral-weak: #1c2227;
+  --seed-color-bg-disabled: #1a1f24;
+  --seed-color-stroke-neutral-muted: #2c343b;
+  --seed-color-stroke-neutral-subtle: #22282e;
+  --seed-color-fg-neutral: #e9edf1;
+  --seed-color-fg-neutral-muted: #8b96a1;
+  --seed-color-fg-neutral-subtle: #6b7680;
+  --seed-color-fg-disabled: #4a535c;
+  --seed-color-bg-brand-solid: #ff7a45;
+  --seed-color-bg-brand-solid-pressed: #e8652f;
+  --seed-color-fg-on-brand-solid: #111;
+  --seed-color-bg-brand-weak: #3a2219;
+  --seed-color-bg-brand-weak-pressed: #4a2b1f;
+  --seed-color-fg-brand: #ff9469;
+  --seed-color-stroke-brand-solid: #ff7a45;
+  --seed-color-stroke-brand-weak: #6b3a27;
+  --kino-ink: #000;
+  --kino-key: #0f1215;
+}
+
+/* 채널 칸 색(콜신저처럼 칸 전체를 칠한다). 색 + 글자로 구분하고 색만으로 구분하지 않는다 */
+:root {
+  --channel-pos-bg: var(--seed-color-palette-gray-200);
+  --channel-pos-fg: var(--seed-color-palette-gray-900);
+  --channel-baemin-bg: var(--seed-color-palette-green-100);
+  --channel-baemin-fg: var(--seed-color-palette-green-800);
+  --channel-coupang-bg: var(--seed-color-palette-blue-100);
+  --channel-coupang-fg: var(--seed-color-palette-blue-800);
+  --channel-yogiyo-bg: var(--seed-color-palette-red-100);
+  --channel-yogiyo-fg: var(--seed-color-palette-red-800);
+  --channel-ddangyo-bg: var(--seed-color-palette-yellow-100);
+  --channel-ddangyo-fg: var(--seed-color-palette-yellow-900);
+}

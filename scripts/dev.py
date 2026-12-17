@@ -526,6 +526,8 @@ def main() -> None:
     ):
         run([*uv(), "run", "--locked", *command])
     run([*pnpm(), "run", "format:check"])
+    # 웹 화면(apps/web): 타입 검사 + 화면·Mock API 테스트
+    run([*pnpm(), "--filter", "@kino/web", "run", "check"])
     print("PASS: static checks and tests without a DB. PostgreSQL tests: ./kino db test.")
     print("NOT tested here: DB integration, RLS, recovery.")
 

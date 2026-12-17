@@ -75,6 +75,18 @@
       "networkAccess": "mcp.supabase.com, *.supabase.co",
       "secretEnvironmentNames": ["SUPABASE_ACCESS_TOKEN (only if not using OAuth)"],
       "verificationCommand": "list_tables on the dev project; confirm apply_migration/execute_sql writes are refused"
+    },
+    {
+      "name": "seed-docs",
+      "status": "opt-in",
+      "owner": "5bottle",
+      "purpose": "Look up SEED Design (@seed-design/react) component props and usage while building POS/KDS screens (ADR-007)",
+      "source": "https://github.com/daangn/seed-design/tree/dev/docs/mcp",
+      "pinnedVersion": "@seed-design/docs-mcp@0.7.1",
+      "scopes": "read-only documentation lookup; no project data sent",
+      "networkAccess": "seed-design.io",
+      "secretEnvironmentNames": [],
+      "verificationCommand": "claude mcp add seed-docs -- npx -y @seed-design/docs-mcp@0.7.1, then ask for ActionButton props"
     }
   ],
   "futureMcpApprovalFields": [
@@ -154,6 +166,19 @@
       "license": "MIT",
       "use": "Find root cause before fixing a bug or failing test; vendored unmodified with MIT LICENSE, see SOURCE.md",
       "vendoredPath": "harness/skills/vendor/superpowers/systematic-debugging"
+    },
+    {
+      "name": "seed-design",
+      "source": "https://github.com/daangn/seed-design/tree/2b8da9f74a9e915274fb15905e2d72b989b598b1/skills/seed-design",
+      "license": "Apache-2.0",
+      "use": "SEED component/token usage; personal install (npx skills add https://github.com/daangn/seed-design --skill seed-design). kino-pos-screen and kino-ui-style win"
+    },
+    {
+      "name": "frontend-design-deslop",
+      "source": "https://github.com/samber/cc-skills/tree/e5d716ee487337a59875121469094e8fa0e84fbe/skills/frontend-design-deslop",
+      "license": "MIT",
+      "use": "Remove the generic AI look; run references/slop-checklist.md before presenting a screen. Vendored unmodified with MIT LICENSE, see SOURCE.md. kino-pos-screen and kino-ui-style win",
+      "vendoredPath": "harness/skills/vendor/samber/frontend-design-deslop"
     }
   ]
 }

@@ -1,0 +1,70 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { shortGroupName } from "./board";
+import seed from "../../../../fixtures/seed/pizzanews-menu.json";
+import { describe, expect, it } from "vitest";
+import { App } from "../App";
+import { createApiClient } from "../shared/api/client";
+import { ApiProvider } from "../shared/api/context";
+import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
+import { OrderListScreen } from "./OrderListScreen";
+
+function client(latencyMs = 0) {
+  return createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: createMockServer({ latencyMs }).fetch,
+  });
+}
+
+const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
+
+describe("PR 24 리뷰 반영", () => {
+  it("주문 접수 중에는 메뉴 담기·수량·요청사항을 바꿀 수 없다", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApiProvider value={client(50)}>
+        <App />
+      </ApiProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "새 주문" }));
+    const group = seed.menu_groups.find((g) => g.id === simple.menu_group_id)!;
+    await user.click(await screen.findByRole("button", { name: shortGroupName(group.name) }));
+    const card = await screen.findByRole("button", { name: new RegExp(`^${simple.name}`) });
+    await user.click(card);
+    const cart = screen.getByRole("complementary", { name: "현재 주문" });
+    const submit = screen.getByRole("button", { name: /주문 접수/ });
+    await within(cart).findByText(/원$/, { selector: ".line__total" });
+    await user.click(submit);
+
+    expect(screen.getByRole("button", { name: /^접수 중…/ })).toBeDisabled();
+    expect(card).toBeDisabled();
+    expect(within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
+    expect(within(cart).getByRole("radio", { name: "배달" })).toBeDisabled();
+    expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
+    // 접수한 주문서는 닫힌다.
+    expect(card).not.toBeInTheDocument();
+  });
+
+  it("한 영업일 주문이 100건을 넘으면 '더 보기'로 나머지를 받는다", async () => {
+    const user = userEvent.setup();
+    const api = client();
+    for (let i = 0; i < 101; i++) {
+      await api.createOrder({ items: [{ menu_item_id: simple.id, quantity: 1 }] }, `key-${i}`);
+    }
+    render(
+      <ApiProvider value={api}>
+        <OrderListScreen />
+      </ApiProvider>,
+    );
+    expect(await screen.findByText(/100건 표시 중/)).toBeInTheDocument();
+    const list = screen.getByRole("region", { name: "주문 목록" });
+    expect(within(list).getAllByRole("row")).toHaveLength(2 + 100); // 머리글 + 합계 + 주문 100
+    await user.click(screen.getByRole("button", { name: "이전 주문 더 보기" }));
+    await waitFor(() => expect(within(list).getAllByRole("row")).toHaveLength(2 + 101));
+    expect(screen.queryByText(/표시 중/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "이전 주문 더 보기" })).not.toBeInTheDocument();
+  });
+});
