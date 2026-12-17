@@ -20,5 +20,6 @@
 | 불확실한 정책          | [미결정 목록](decisions/open-questions.md)               |
 | 설치·PR·검증           | [개발 가이드](development.md)                            |
 | 현재 검사 증거         | [검증 보고](verification.md)                             |
+| 최근 작업·인계         | [작업 기록 2026-12-16](worklog/2026-12-16.md)            |
 
 제품 사실은 product, 현재 설계는 architecture, 선택 근거는 ADR, 실제 계약은 향후 contracts 패키지가 정본이다. OpenAPI/TS 생성물을 수동으로 중복 관리하지 않는다. 도메인 문서가 커지면 해당 코드 옆으로 옮기고 이 지도에서 링크한다.
