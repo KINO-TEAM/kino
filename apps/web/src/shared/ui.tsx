@@ -40,6 +40,7 @@ export function Stepper({
   max = 99,
   label,
   size = "md",
+  disabled = false,
 }: {
   value: number;
   onChange: (value: number) => void;
@@ -47,6 +48,7 @@ export function Stepper({
   max?: number;
   label: string;
   size?: "sm" | "md";
+  disabled?: boolean;
 }) {
   return (
     <div className={`stepper stepper--${size}`} role="group" aria-label={`${label} 수량`}>
@@ -54,7 +56,7 @@ export function Stepper({
         type="button"
         className="stepper__btn"
         aria-label={`${label} 하나 빼기`}
-        disabled={value <= min}
+        disabled={disabled || value <= min}
         onClick={() => onChange(value - 1)}
       >
         <Icon name="minus" />
@@ -66,7 +68,7 @@ export function Stepper({
         type="button"
         className="stepper__btn"
         aria-label={`${label} 하나 더하기`}
-        disabled={value >= max}
+        disabled={disabled || value >= max}
         onClick={() => onChange(value + 1)}
       >
         <Icon name="plus" />

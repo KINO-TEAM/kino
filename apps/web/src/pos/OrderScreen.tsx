@@ -54,8 +54,11 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
   );
   const ungrouped = menu?.items.some((m) => m.menu_group_id === null) ?? false;
 
+  // 접수 중에는 장바구니를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 장바구니를 비우므로).
+  const locked = submit.status === "sending";
+
   function pick(item: MenuItem) {
-    if (item.sale_status === "sold_out") return;
+    if (locked || item.sale_status === "sold_out") return;
     if (item.option_group_ids.length > 0) setOptionFor(item);
     else add(item, [], 1);
   }
@@ -140,7 +143,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
                     key={item.id}
                     type="button"
                     className={`menu-card ${soldOut ? "menu-card--off" : ""}`}
-                    disabled={soldOut}
+                    disabled={soldOut || locked}
                     onClick={() => pick(item)}
                   >
                     <span className="menu-card__name">{item.name}</span>
@@ -169,6 +172,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
             <button
               type="button"
               className="btn btn--ghost"
+              disabled={locked}
               onClick={() => {
                 setCart([]);
                 setSubmit({ status: "idle" });
@@ -215,6 +219,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
                         size="sm"
                         label={name}
                         value={line.quantity}
+                        disabled={locked}
                         onChange={(q) => {
                           setCart((prev) => changeQuantity(prev, line.key, q));
                           setSubmit({ status: "idle" });
@@ -235,6 +240,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
               className="memo__input"
               value={memo}
               maxLength={200}
+              disabled={locked}
               placeholder="예: 덜 맵게, 문 앞에 두기"
               onChange={(event) => setMemo(event.target.value)}
             />

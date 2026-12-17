@@ -30,6 +30,7 @@ export function OrderListScreen() {
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [selected, setSelected] = useState<Uuid | null>(null);
   const [detail, setDetail] = useState<Order | null>(null);
@@ -54,6 +55,23 @@ export function OrderListScreen() {
 
   useEffect(load, [load]);
 
+  // 한 영업일 주문이 한 페이지(100건)를 넘으면 다음 커서로 이어 받는다.
+  function loadMore() {
+    if (!page?.next_cursor) return;
+    setLoadingMore(true);
+    api.listOrders({ business_date: page.business_date, cursor: page.next_cursor }).then(
+      (next) => {
+        setPage((prev) => (prev ? { ...next, items: [...prev.items, ...next.items] } : next));
+        setError(null);
+        setLoadingMore(false);
+      },
+      (e: unknown) => {
+        setError(e);
+        setLoadingMore(false);
+      },
+    );
+  }
+
   useEffect(() => {
     if (!selected) return;
     let current = true;
@@ -74,7 +92,11 @@ export function OrderListScreen() {
         <header className="orders__header">
           <h2 className="orders__title">
             {page ? `${formatBusinessDate(page.business_date)} 영업일 주문` : "주문 목록"}
-            {page && <span className="orders__count">{page.items.length}건</span>}
+            {page && (
+              <span className="orders__count">
+                {page.next_cursor ? `${page.items.length}건 표시 중` : `${page.items.length}건`}
+              </span>
+            )}
           </h2>
           <button type="button" className="btn" onClick={load} disabled={loading}>
             <Icon name="refresh" /> {loading ? "불러오는 중" : "새로고침"}
@@ -113,6 +135,18 @@ export function OrderListScreen() {
                 </button>
               </li>
             ))}
+            {page.next_cursor && (
+              <li>
+                <button
+                  type="button"
+                  className="btn order-rows__more"
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? "불러오는 중…" : "이전 주문 더 보기"}
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </section>

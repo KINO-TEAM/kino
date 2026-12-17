@@ -727,6 +727,10 @@ button:disabled {
   overflow-y: auto;
 }
 
+.order-rows__more {
+  width: 100%;
+}
+
 .order-row {
   display: grid;
   grid-template-columns: auto 1fr auto;
