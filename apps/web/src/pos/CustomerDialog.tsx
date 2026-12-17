@@ -9,7 +9,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "@seed-design/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { Customer, CustomerDetail, Order, OrderSummary } from "../shared/api/types";
 import { formatDay, formatPhone, formatWon, FULFILLMENT_LABEL } from "../shared/format";
@@ -105,23 +105,30 @@ export function CustomerDialog({
     }
   }
 
+  // 응답을 잃으면 같은 키로 재시도한다. 등록 뒤 조회만 실패했다면 조회만 다시 한다.
+  const registration = useRef<{ input: string; key: string } | null>(null);
+  const [registered, setRegistered] = useState<{ phone: string; id: string } | null>(null);
+  const savedId = registered?.phone === digits ? registered.id : null;
   async function register() {
     setBusy(true);
     setActionError(null);
     try {
-      const created = await api.createCustomer(
-        {
-          phone: digits,
-          name: draft.name || null,
-          address: draft.address || null,
-          address_detail: draft.address_detail || null,
-          memo: draft.memo || null,
-        },
-        crypto.randomUUID(),
-      );
-      onPick(created);
+      const body = {
+        phone: digits,
+        name: draft.name || null,
+        address: draft.address || null,
+        address_detail: draft.address_detail || null,
+        memo: draft.memo || null,
+      };
+      const input = JSON.stringify(body);
+      if (registration.current?.input !== input)
+        registration.current = { input, key: crypto.randomUUID() };
+      const id = savedId ?? (await api.createCustomer(body, registration.current.key)).id;
+      setRegistered({ phone: digits, id });
+      onPick(await api.getCustomer(id));
     } catch (e) {
       setActionError(e);
+    } finally {
       setBusy(false);
     }
   }
@@ -268,6 +275,7 @@ export function CustomerDialog({
                       <span className="cnew__label">{label}</span>
                       <input
                         className="cnew__input"
+                        disabled={busy || savedId !== null}
                         value={draft[key]}
                         placeholder={hint}
                         maxLength={key === "memo" ? 200 : 100}
@@ -275,8 +283,9 @@ export function CustomerDialog({
                       />
                     </label>
                   ))}
+                  {savedId && !busy && <p className="muted">등록했어요. 정보를 불러와 주세요.</p>}
                   <ActionButton type="submit" variant="brandSolid" size="large" disabled={busy}>
-                    등록 후 주문
+                    {savedId ? "손님 정보 다시 조회" : "등록 후 주문"}
                   </ActionButton>
                 </form>
               ) : (

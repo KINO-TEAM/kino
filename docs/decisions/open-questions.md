@@ -10,7 +10,7 @@
 | D06 | Supabase·인증·리전·백업·비용              | 인프라 도입 전       | Supabase 우선 검증. 로컬 개발 DB만 [ADR-003](ADR-003-local-dev-database.md)으로 결정                                                                           |
 | D07 | WebSocket 또는 Realtime                   | KDS 구현 전          | 재연결·권한·누락 복구 비교                                                                                                                                     |
 | D08 | 계약 코드 생성 방식                       | 첫 API 전            | Python 계약 정본 우선 검증                                                                                                                                     |
-| D09 | RPO/RTO·보존·개인정보·장애 대체 운영      | 실매장 도입 전       | 아직 수치 없음                                                                                                                                                 |
+| D09 | RPO/RTO·보존·개인정보·장애 대체 운영      | 실매장 도입 전       | 멱등 키만 달력 기준 3개월([ADR-010](ADR-010-shared-writes.md)). 고객 정보·감사·Outbox 보존과 복구 목표는 미정                                                  |
 | D10 | GitHub 팀원/리뷰어·브랜치 보호            | 결정됨               | [ADR-002](ADR-002-team-workflow.md). 사람 승인 필수 전환은 제품 코드 시작 시 재검토                                                                            |
 | D11 | 영수증 이력 소유권·외부 결제 확인         | 영수증 구현 전       | 주문/결제 책임 구분                                                                                                                                            |
 | D12 | 브랜드 색 확정                            | 실매장 화면 전       | 부품 라이브러리(SEED)·글꼴(Pretendard)은 [ADR-007](ADR-007-ui-library-font.md). 로고 시안 색 임시 사용                                                         |

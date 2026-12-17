@@ -256,6 +256,14 @@ export interface Customer {
   updated_at: Timestamp;
 }
 
+/** 계약 3-3절. 상세 개인정보는 조회 응답으로만 받는다. */
+export type CustomerCreated = Pick<Customer, "id" | "version" | "created_at">;
+export type CustomerUpdated = Pick<Customer, "id" | "version" | "updated_at">;
+export type PaymentRecorded = Pick<
+  Order,
+  "id" | "payment_method" | "payment_status" | "paid_at" | "version"
+>;
+
 export interface CustomerDetail extends Customer {
   recent_orders: OrderSummary[];
   /** 많이 시킨 메뉴 5개(제안, 계약 3-4절). */

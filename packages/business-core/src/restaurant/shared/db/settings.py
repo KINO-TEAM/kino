@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+from restaurant.shared.db.engine import IDLE_IN_TRANSACTION_SECONDS
 
 
 class SettingsError(ValueError):
@@ -54,6 +56,8 @@ class DatabaseSettings(ConnectionSettings):
 
     app_user: str = "kino_app"
     app_password: SecretStr
+    # 실측값이 아닌 초기값이다. 0(제한 없음)은 받지 않는다(ADR-010).
+    idle_in_transaction_seconds: int = Field(IDLE_IN_TRANSACTION_SECONDS, ge=5, le=300)
 
     @property
     def url(self) -> URL:

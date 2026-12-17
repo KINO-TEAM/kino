@@ -58,36 +58,151 @@ class MenuItemRow(Base):
 Application Service가 트랜잭션을 연다. 라우터와 MCP Tool은 같은 Service를 부른다.
 
 ```python
-def create_menu_item(uow: UnitOfWork, clock: Clock, command: CreateMenuItem) -> MenuItem:
-    with uow() as session:  # 끝나면 커밋, 예외가 나면 모두 취소
+def read_probe(uow: UnitOfWork):
+    with uow() as session:  # 매장 외부의 기반 동작을 설명하는 예시
         ...
 ```
 
 - 블록 안에서 `commit()`·`rollback()`을 부르지 않는다. `uow()`를 다시 부르면 별개의 트랜잭션이 되므로 `session`을 넘긴다.
 - 외부 API·LLM 호출과 화면 전송은 블록 밖에서 한다.
 - 라우터는 일반 `def`로 쓴다. `async def`에서 DB를 부르면 서버 전체가 멈춘다.
+- 트랜잭션을 연 채 SQL 사이에서 30초 넘게 쉬면 DB가 연결을 끝내고 모두 취소한다. SQL이 도는 시간은 세지 않는다. `KINO_DB_IDLE_IN_TRANSACTION_SECONDS`로 5~300초 사이에서 바꾼다([ADR-010](../../docs/decisions/ADR-010-shared-writes.md)).
 
 ## 매장 업무
 
-매장 데이터를 다루는 Service는 `UnitOfWork` 대신 `StoreAccess`를 받는다. 소속과 권한을 확인한 뒤에만 블록이 실행되고, 블록 안에서는 그 매장의 행만 보인다.
+조회와 미리 계산은 `with access.open(user, store_id, Permission.MENU_READ) as store:`처럼 해당 업무 권한으로 연다. 주문 미리 계산은 POST여도 쓰기 기록을 만들지 않는다. 변경은 Application Service에서 [공통 쓰기 함수](src/restaurant/access/service/writes.py) 하나를 한 번 호출한다. 함수가 직접 StoreAccess를 열므로 호출자가 미리 열지 않는다.
+
+| 업무                    | 함수                            | 중복을 막는 방법                      |
+| ----------------------- | ------------------------------- | ------------------------------------- |
+| 등록·기록(POST)         | `run_write` + `WriteContract`   | 멱등 키. 성공 응답을 저장하고 재생    |
+| 수정·삭제(PATCH·DELETE) | `run_change` + `ChangeContract` | `If-Match` 버전. 응답을 저장하지 않음 |
+
+업무명 끝말이 종류를 정한다. `.update`·`.delete`로 끝나면 `ChangeContract`만, 나머지는 `WriteContract`만 만들 수 있다. 계약에 멱등 키가 필요한 업무의 이름을 `.update`로 바꿔 키를 피하지 않는다. 이 이름은 감사 기록에도 남는다.
+
+### 메뉴 등록 예시
+
+아래는 연동 예시다. `insert_menu`는 catalog가 제공할 함수다. 검증된 `command`는 JSON 객체로 전달하고, 응답과 이벤트에는 UUID·시각을 계약에 맞는 문자열로 변환한다. 실제 메뉴 응답을 연결할 때 계약에 있는 나머지 필드도 명시한다.
 
 ```python
-def create_menu_item(
-    access: StoreAccess,
-    clock: Clock,
-    user: AuthenticatedUser,
-    store_id: UUID,
-    command: CreateMenuItem,
-) -> MenuItem:
-    with access.open(user, store_id, Permission.MENU_WRITE) as store:
-        store.session.add(...)  # store.store_id, store.role도 쓸 수 있다
+from restaurant.access.public import Permission, run_write
+from restaurant.shared.idempotency import (
+    OutboxEvent,
+    WriteContract,
+    WriteRequest,
+    WriteSuccess,
+)
+
+MENU = WriteContract(
+    "catalog.menu_item.create",
+    {
+        1: frozenset(  # 응답 버전 1. 바뀌면 2를 더하고 1은 남긴다.
+            {
+                "id",
+                "name",
+                "price.amount",
+                "price.currency",
+                "sale_status",
+                "sort_order",
+                "menu_group_id",
+                "option_group_ids",
+                "version",
+                "created_at",
+                "updated_at",
+            }
+        )
+    },
+    {
+        ("catalog.menu_item.created", 1): frozenset(
+            {"menu_item_id", "name", "price.amount", "price.currency", "sale_status"}
+        )
+    },
+)
+
+
+def create_menu_item(access, user, store_id, command, key, correlation_id, hasher):
+    def save(store):
+        menu = insert_menu(store.session, store.store_id, command)
+        result = menu.created_response()
+        event = OutboxEvent(
+            "catalog.menu_item.created",
+            1,
+            menu.id,
+            menu.version,
+            {
+                "menu_item_id": str(menu.id),
+                "name": result["name"],
+                "price": result["price"],
+                "sale_status": result["sale_status"],
+            },
+        )
+        return WriteSuccess(201, result, "menu_item", menu.id, events=(event,))
+
+    return run_write(
+        access,
+        user,
+        store_id,
+        Permission.MENU_WRITE,
+        WriteRequest(MENU, key, command, correlation_id),
+        save,
+        hasher=hasher,
+    )
 ```
 
+### 주문과 재시도
+
+- 주문 생성은 `Permission.ORDER_CREATE`와 고정된 업무명으로 호출한다. 같은 handler 안에서 현재 상태 확인과 저장을 마친다. 품절이면 `raise BusinessRejected("MENU_ITEM_SOLD_OUT", item_ids=(item_id,))`로 거부한다. 업무 변경은 되돌리고 키·해시만 커밋한다. 입력이 같으면 재입고 후 주문을 생성할 수 있다.
+- 성공하면 `WriteSuccess(201, order_created, "order", order_id, events=(placed,))`를 반환한다. `order_created`는 [계약 3절](../../docs/contracts/menu-orders-v1-draft.md)의 `OrderCreated`, `placed`는 4절 허용 필드만 가진 이벤트다. 중첩 필드는 `total.amount`, 배열 원소는 `items.menu_item_id`처럼 등록한다. 감사 기록은 공통 코드가 대상과 행위자·입력 해시를 연결해 쓴다.
+- 응답은 블록 종료 후의 `Receipt` 또는 `Rejection`으로 만든다. `Receipt.replayed`면 저장된 status와 body를 그대로 쓰고 HTTP에서 `Idempotent-Replayed: true`를 붙인다. 오류 변환은 [계약 5절](../../docs/contracts/menu-orders-v1-draft.md)을 따르며 예외의 `code`가 그 이름이다. `Rejection`은 업무별 오류로 변환한다.
+- 타임아웃만으로 재실행하지 않는다. 커밋 확인이 끊기면 새 권한 확인과 잠금 뒤 원본 DB를 다시 읽는다. 성공이면 재생한다. 확인되지 않으면 진행 중으로 둔다. 원래 DB 오류는 `__cause__`에 있고 로그에는 업무명·추적 ID·오류 종류만 남는다. `WriteRolledBack`은 이전 처리 종료와 미성공을 확인한 경우로, 호출자는 같은 키·입력으로 재시도할 수 있다. `ExpiredKey`면 업무 결과를 대사한다.
+- 매장·사용자는 검증된 문맥에서만 가져온다. 대상 ID와 업무 의미가 있는 옵션은 정규화 입력에 포함한다. 요청별 추적 ID나 서버가 계산한 현재 가격은 제외한다. 나중에 더한 선택 필드는 보내지 않았으면 기본값으로 채우지 말고 빼 둔다. 채우면 배포 전 요청의 재시도가 다른 입력으로 거부된다. 배열 순서와 중복 줄을 유지한다. 모듈 내부의 검증된 입력과 handler가 참조하는 값을 일치시킨다.
+- 조립 계층에서 `InputHasher(active=2, keys={1: old_key, 2: active_key})`처럼 독립된 32바이트 이상 키를 주입한다. 모든 인스턴스가 같은 버전표를 사용하며 기존 키는 해당 기록이 만료될 때까지 유지한다. 원문과 키는 로그에 남기지 않는다. [보안 지침](../../docs/architecture/security-reliability.md)을 따른다.
+
+### 수정·삭제 예시
+
 ```python
-@router.post("/v1/stores/{store_id}/menu-items")
-def post_menu_item(store_id: UUID, user: CurrentUserDep, access: StoreAccessDep, body: ...):
-    return create_menu_item(access, utc_now, user, store_id, ...)
+RENAME = ChangeContract("orders.customer.update", frozenset({"id", "version", "updated_at"}))
+
+
+def rename_customer(access, user, store_id, customer_id, version, name, correlation_id, hasher):
+    def save(store, expected_version):
+        row = update_customer(store, customer_id, expected_version, name)  # WHERE version = 기대값
+        if row is None:
+            raise BusinessRejected("VERSION_CONFLICT")
+        return WriteSuccess(200, row.updated_response(), "customer", customer_id)
+
+    command = {"customer_id": str(customer_id), "name": name}
+    request = ChangeRequest(RENAME, version, command, correlation_id)
+    return run_change(access, user, store_id, Permission.ORDER_CREATE, request, save, hasher=hasher)
 ```
+
+권한은 예시다. 손님 수정 권한은 업무 PR에서 정한다.
+
+- 버전 비교는 handler가 UPDATE·DELETE 조건으로 한다. 공통 코드는 버전이 빠진 요청만 거부한다. 먼저 읽고 비교한 뒤 따로 고치면 그 사이 바뀐 값을 덮어쓴다.
+- 계약에 `If-Match`가 없는 업무(옵션 품절)만 `versioned=False`로 선언한다. 같은 요청이 두 번 오면 감사 기록과 이벤트도 두 번 남는다.
+- 커밋 확인이 끊기면 `ChangeUnconfirmed`다. 저장한 응답이 없어 성공인지 알 수 없으므로 다시 조회해 판단한다.
+
+### 응답 버전 바꾸기
+
+1. `results`에 새 버전을 더해 모든 서버에 배포한다. `result_version`은 그대로 둔다.
+2. `result_version`을 올려 배포한다. 이전 기록은 저장 당시 버전으로 계속 재생된다.
+3. 이전 버전으로 마지막에 저장한 기록이 만료된 뒤 그 버전을 지운다.
+
+개인정보 정책이 바뀌어 어떤 필드를 더는 주면 안 되면 이전 버전의 허용 목록에서 빼거나 공통 금지 목록에 더한다. 그 필드가 든 기록은 일부만 가려서 주지 않고 `ResultUnavailable`로 중단하며, 업무를 다시 실행하지도 않는다. 저장된 값은 그대로 남으므로 지워야 하면 별도 migration으로 처리한다.
+
+### handler가 지킬 것
+
+- 받은 `store.session`만 쓴다. 외부 호출을 하지 않는다.
+- 기록이 끝나기 전의 COMMIT은 DB가 거부하고 업무 변경까지 모두 취소한다. `session.commit()`, 드라이버의 `commit()`, SQL `COMMIT`에 똑같이 적용된다. 공통 쓰기가 `shared.write_guards`에 표시를 넣고, 지연 트리거가 COMMIT 때 기록이 끝났는지 확인한다.
+- 같은 스레드에서 `uow()`나 `access.open()`을 다시 열면 실행 전에 거부한다. 다른 모듈의 업무를 함께 실행하려면 `session`을 넘기는 공개 함수를 부른다.
+- 막지 못하는 것: handler가 새 스레드나 직접 만든 엔진으로 여는 연결, 공통 쓰기를 쓰지 않고 `access.open()`에서 바로 저장하는 코드. 리뷰에서 확인한다.
+
+### 보존과 복구
+
+`shared.idempotency_records`는 실패 최초 기록 또는 성공 시각에서 한국 달력 3개월 뒤 만료된다. [prune_expired](src/restaurant/shared/db/cleanup.py)는 별도 정리 트랜잭션에서 매장별로 최대 1,000건을 정리한다. 처리 중인 행은 건너뛰므로 빈 배치가 영구적인 완료를 뜻하지 않는다. 실제 주기와 제한된 Worker 계정은 배포 전에 연결한다. 그 계정에 필요한 권한은 [보안 지침](../../docs/architecture/security-reliability.md)에 있다.
+
+`fcc0ab9b9982`는 shared 세 테이블 중 하나라도 비어 있지 않으면 downgrade를 거부한다. 장애 시 앱을 먼저 되돌리고 기록을 보존한다. 테이블을 제거해야 한다면 백업·복원과 업무 데이터 대사를 먼저 검증한다. 삭제 후 과거 키의 중복 방지는 보장되지 않는다.
+
+### 매장 접근 규칙
 
 - 401·403·404 응답은 공통 처리가 만든다. 라우터에서 잡지 않는다.
 - RLS가 있어도 쿼리에는 `store_id` 조건을 쓴다. RLS는 빠뜨렸을 때의 안전장치다.
@@ -139,4 +254,4 @@ def test_saved_menu_item_can_be_read(unit_of_work):
 
 ## 아직 없는 것
 
-멱등 키·감사 기록·Outbox는 기반 PR 3, 나머지 오류 형식(`correlation_id` 포함)과 계약 생성은 PR 4 몫이다. 실제 로그인, 매장 등록, 직원 초대 기능도 아직 없다.
+공통 HTTP 오류 형식과 추적 ID 생성, 계약 생성은 PR 4 몫이다. Outbox 전달 및 멱등 기록 정리 스케줄은 아직 없다. 실제 로그인, 매장 등록, 직원 초대 기능도 아직 없다.

@@ -59,6 +59,19 @@ Existing Anaconda 3.12.2 crashed inside readline during pytest. Product-independ
 - Unrelated rows in `access.*` survived the store access and API integration tests.
 - Not tested: macOS, load, production roles, a real login provider, MCP access, and catalog/orders tables (they do not exist yet).
 
+## Shared writes and contract consumers (2026-12-17, WSL2 Ubuntu)
+
+Working tree based on `ee459349`, after an independent review and its fixes. Synthetic data only; a separate copy, Compose project and port, so the development DB was not touched.
+
+- `./kino check` passed: 333 Python cases without a DB, 39 web cases, static checks, secret scan, formatting and web type checking. `./kino db test` passed 175 cases on PostgreSQL 17.12.
+- Keyed writes: parallel requests with one key, replay, different input, refusal and retry, expired keys, cleanup races, cross-store and cross-actor writes, permission revocation, immutable success, replay of older result versions, refusal of withdrawn fields or versions, and downgrade refusal on nonempty tables.
+- Keyless changes: audit and Outbox commit with the change, rejection leaves nothing, missing version is refused, and an unconfirmed commit is reported as unconfirmed.
+- Early commit inside a handler was tried through the Session, the Connection, the driver and SQL (`COMMIT`, `END`, `COMMIT AND CHAIN`, after clearing the store context), with the error raised or swallowed. The database rejected each one and no business row remained.
+- Connection loss is tested with a TCP relay that drops the app side when COMMIT is sent. Separately, disconnecting the DB container's network once during COMMIT: the app returned in-progress after 29.5 s and the database released the key after 29.9 s, with no record stored.
+- Thirteen safeguards were removed one at a time (locks, guard trigger, RLS actor policy, timeouts, version lookup and others). At least one test failed each time.
+- A cleanup role with only the documented grants and policy deleted an expired record and kept an active one. This was a manual check; no such role exists in migrations.
+- Not exercised: failover or replication lag, OS other than Linux for `tcp_user_timeout`, production secrets and roles, scheduled cleanup, Outbox delivery, real business endpoints, HTTP mapping of the new errors, GitHub CI. The 30-second limit is an initial value, not a measured one.
+
 ## Remote verification
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).

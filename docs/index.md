@@ -16,6 +16,7 @@
 | 백엔드 스택·1차 담당      | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md)   |
 | 화면 부품 라이브러리·글꼴 | [ADR-007](decisions/ADR-007-ui-library-font.md)            |
 | 매장 권한·격리            | [ADR-008](decisions/ADR-008-access-and-store-isolation.md) |
+| 공통 쓰기·멱등 기록       | [ADR-010](decisions/ADR-010-shared-writes.md)              |
 | 공통 기반 사용법          | [Business Core 안내](../packages/business-core/README.md)  |
 | 메뉴·주문 API 초안        | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
 | 메뉴·주문 DB 설계 초안    | [테이블 설계](architecture/menu-orders-schema-draft.md)    |

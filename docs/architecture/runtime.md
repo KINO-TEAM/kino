@@ -2,9 +2,17 @@
 
 ## Proposed order flow
 
-권한/입력/멱등성 검사 → 메뉴 확인 → 트랜잭션 시작 → 주문 저장 → 재고 처리 → 주방 티켓 → 감사 로그/Outbox → 커밋 → Worker 알림 → KDS 최신 조회.
+StoreAccess 트랜잭션 시작 → 매장·권한 확인 → 멱등 잠금과 기록 확인 → SAVEPOINT 안에서 메뉴 확인과 주문 저장 → 재고 처리 → 주방 티켓 → 감사 로그/Outbox → 커밋 → Worker 알림 → KDS 최신 조회.
 
 재고 예약 여부와 접수 시점은 미결정이다. 위 흐름을 확정 업무 정책으로 구현하지 않는다. 함께 성공해야 하는 내부 변경만 원자화한다. 외부 API·LLM·화면 전송을 DB 트랜잭션에 넣지 않는다.
+
+## 공통 쓰기
+
+현재 [run_write](../../packages/business-core/src/restaurant/access/service/writes.py)는 권한을 확인한 후 같은 트랜잭션에서 키를 잠근다. 다른 입력은 거부하고 성공 기록은 재생한다. 신규 요청과 업무 거부 뒤의 재시도만 handler에 들어간다. 업무 거부는 SAVEPOINT를 되돌리고 키와 입력 해시를 커밋한다. 성공 시 업무 변경·결과·감사 기록·필요한 Outbox를 모두 커밋한다.
+
+`If-Match`로 중복을 막는 수정·삭제는 같은 파일의 `run_change`를 쓴다. 멱등 키와 저장된 응답이 없을 뿐 권한 확인, SAVEPOINT, 감사 기록, Outbox는 같은 코드를 지난다. 커밋 결과를 모르면 재실행하지 않고 다시 조회하게 한다.
+
+커밋 확인 중 연결이 끊기면 새 문맥에서 권한, 동일 키 잠금, 최신 기록 순으로 확인한다. 결과가 불명확하면 진행 중으로 둔다. [ADR-010](../decisions/ADR-010-shared-writes.md)과 [사용법](../../packages/business-core/README.md)을 따른다. 이벤트 전달과 정기 실행은 후속 작업이다.
 
 ## Cancellation
 

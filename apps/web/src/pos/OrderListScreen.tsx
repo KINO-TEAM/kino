@@ -1,5 +1,5 @@
 import { ActionButton, BadgeLabel, BadgeRoot } from "@seed-design/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type {
   Order,
@@ -113,12 +113,20 @@ export function OrderListScreen({
 
   useEffect(load, [load, refreshKey]);
 
+  const payment = useRef<{ input: string; key: string } | null>(null);
   async function markPaid(method: PaymentMethod) {
     if (!detail) return;
     setPaying(true);
     try {
-      setDetail(
-        await api.recordPayment(detail.id, { payment_method: method, payment_status: "paid" }),
+      const input = JSON.stringify([detail.id, detail.version, method]);
+      if (payment.current?.input !== input) payment.current = { input, key: crypto.randomUUID() };
+      const paid = await api.recordPayment(
+        detail.id,
+        { payment_method: method, payment_status: "paid" },
+        payment.current.key,
+      );
+      setDetail((prev) =>
+        prev?.id === paid.id && prev.version <= paid.version ? { ...prev, ...paid } : prev,
       );
       load();
       onChanged?.();
