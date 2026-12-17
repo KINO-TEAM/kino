@@ -125,7 +125,7 @@ D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.
 PR 양식에 실제 조합을 기록한다. 작업 중 도구를 바꾸면 이 항목도 갱신한다. 양쪽 모두 [공통 지침](../AGENTS.md)과 [공유 스킬](../harness/skills/README.md)을 사용한다. 예를 들어 주문 저장을 바꾸면 양쪽이 계약 변경, DB 변경, 매장 격리, 멱등성·감사 기록, 테스트 작성 지침을 함께 확인한다.
 
 1. 구현 담당은 변경 목적·영향 범위·실제 검사 결과·미검증 항목을 PR에 남기고, 인계할 때 PR 링크와 최신 커밋 SHA를 알려 준다.
-2. 지정한 리뷰 도구에서 아래처럼 요청한다. PR 본문은 자동 실행 설정이 아니다. 이미 지정한 도구가 같은 SHA를 자동 리뷰했다면 결과를 먼저 확인한다.
+2. 같은 SHA의 자동 리뷰가 있으면 먼저 확인한다. 이전 지적의 처리 여부는 별도로 대조한다. 수동 검토가 필요하면 지정한 리뷰 도구에서 아래처럼 요청한다.
 
    > PR #번호를 리뷰해 줘. 대상 브랜치와 최신 커밋 SHA를 확인하고 AGENTS.md와 변경 영역의 공유 스킬을 적용해 줘. 파일 수정 없이 문제와 검증 결과를 한국어로 정리해 줘.
 
@@ -135,7 +135,7 @@ PR 양식에 실제 조합을 기록한다. 작업 중 도구를 바꾸면 이 �
 
 ### Claude Pro 자동 리뷰
 
-[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 본문에 별도 줄로 `- 리뷰 도구 — Codex` 또는 `- 리뷰 도구 — 미사용`을 적으면 Claude가 건너뛴다. 빈칸이나 다른 형식은 기본값인 Claude Code로 처리한다. 본문만 편집하면 새 실행은 시작되지 않으므로 커밋을 올리기 전에 선택한다.
+[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 본문에 별도 줄로 `- 리뷰 도구 — Codex` 또는 `- 리뷰 도구 — 미사용`을 적으면 Claude가 건너뛴다. 빈칸이나 다른 형식은 기본값인 Claude Code로 처리한다. 본문만 편집하면 새 실행은 시작되지 않으므로 커밋을 올리기 전에 선택한다. 재실행 시 현재 PR 본문을 확인하며 이전 SHA는 건너뛴다.
 
 Codex 자동 리뷰는 [Codex 설정](https://chatgpt.com/codex/settings/code-review)에서 저장소를 연결한 뒤 Review code → Automatic review → Follow personal preferences로 설정한다. 각자 Personal preferences의 Automatic review를 켜거나 끈다. 이 설정은 PR 본문과 독립적이다. 수동 검토나 재검토는 PR 댓글에 `@codex review`를 입력한다.
 

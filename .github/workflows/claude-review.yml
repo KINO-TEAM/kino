@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
@@ -24,8 +25,18 @@ jobs:
     steps:
       - name: Respect the PR review selection
         id: choice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if jq -e '.pull_request.body // "" | split("\n") | any(test("^- 리뷰 도구 — (Codex|미사용)\\s*$"; "i"))' "$GITHUB_EVENT_PATH" >/dev/null; then
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/current.json"
+          current=$(jq -r 'select(.state == "open" and .draft == false) | .head.sha' "$RUNNER_TEMP/current.json")
+          if [[ "$current" != "$SHA" ]]; then
+            echo "Skipped stale, closed or draft PR." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if jq -e '.body // "" | split("\n") | any(test("^- 리뷰 도구 —\\s*(Codex|미사용)"; "i"))' "$RUNNER_TEMP/current.json" >/dev/null; then
             echo "Claude review disabled by PR author." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -53,11 +64,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Only read Git objects. Do not execute or follow files from the PR.
+          # Build input from Git objects. The later scan step runs repository Python without OAuth.
           set -eo pipefail
           {
             git show HEAD:AGENTS.md
-            git grep -nI . HEAD -- '*/AGENTS.md' harness/skills/README.md 'harness/skills/*/SKILL.md'
+            git grep -nI . HEAD -- '*/AGENTS.md' harness/skills/README.md ':(glob)harness/skills/*/SKILL.md'
             echo "=== PR diff ==="
             git diff --no-ext-diff --no-textconv -U10 "$BASE...HEAD"
           } > "$RUNNER_TEMP/pr.diff"
@@ -129,7 +140,7 @@ jobs:
         run: |
           endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
           gh api "$endpoint" > "$RUNNER_TEMP/current.json"
-          if jq -e '.body // "" | split("\n") | any(test("^- 리뷰 도구 — (Codex|미사용)\\s*$"; "i"))' "$RUNNER_TEMP/current.json" >/dev/null; then
+          if jq -e '.body // "" | split("\n") | any(test("^- 리뷰 도구 —\\s*(Codex|미사용)"; "i"))' "$RUNNER_TEMP/current.json" >/dev/null; then
             exit 0
           fi
           current=$(jq -r 'select(.state == "open" and .draft == false) | .head.sha' "$RUNNER_TEMP/current.json")
