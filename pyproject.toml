@@ -1,7 +1,7 @@
 [project]
 name = "kino-harness"
 version = "0.1.0"
-description = "Development harness only; no restaurant product implementation"
+description = "KINO workspace root: harness, migrations and development tools"
 requires-python = ">=3.12,<3.13"
 dependencies = []
 
@@ -9,8 +9,28 @@ dependencies = []
 package = false
 python-preference = "only-managed"
 
+[tool.uv.workspace]
+members = ["apps/core-api", "packages/business-core"]
+
+[tool.uv.sources]
+kino-business-core = { workspace = true }
+kino-core-api = { workspace = true }
+
 [dependency-groups]
-dev = ["pytest==9.2.0", "ruff==0.17.7"]
+dev = [
+  "alembic==1.20.1",
+  "httpx2==2.18.1",
+  "kino-business-core",
+  "kino-core-api",
+  "pytest==9.2.0",
+  "ruff==0.17.7",
+]
+
+# Migrations run with the migrator role only (docs/development.md#local-database-docker).
+[tool.alembic]
+script_location = "%(here)s/migrations"
+file_template = "%%(year)d%%(month).2d%%(day).2d_%%(rev)s_%%(slug)s"
+timezone = "UTC"
 
 [tool.ruff]
 target-version = "py312"
@@ -20,6 +40,8 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/business-core/tests"]
-pythonpath = [".", "packages/business-core/src"]
-addopts = "-ra"
+testpaths = ["tests", "packages/business-core/tests", "apps/core-api/tests"]
+pythonpath = ["."]
+# integration tests need PostgreSQL and run with ./kino db test, not ./kino check.
+addopts = "-ra --import-mode=importlib --strict-markers"
+markers = ["integration: needs the local PostgreSQL test database (./kino db test)"]

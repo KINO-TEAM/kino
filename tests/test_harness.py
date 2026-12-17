@@ -61,6 +61,25 @@ def test_domain_rejects_infrastructure(tmp_path, dependency):
     assert any("domain forbidden" in e for e in architecture_errors(tmp_path, RULES)[0])
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from restaurant.shared.db import Base",
+        "from restaurant.shared import db",
+        "from ...shared.db.base import Base",
+    ],
+)
+def test_domain_rejects_shared_database_foundation(tmp_path, source):
+    core(tmp_path, "orders/domain/model.py", source)
+    assert "domain cannot import shared.db" in architecture_errors(tmp_path, RULES)[0][0]
+
+
+def test_domain_allows_pure_shared_and_repository_uses_shared_db(tmp_path):
+    core(tmp_path, "orders/domain/model.py", "from restaurant.shared.money import Money")
+    core(tmp_path, "orders/repository.py", "from restaurant.shared.db import Base")
+    assert architecture_errors(tmp_path, RULES)[0] == []
+
+
 def test_domain_cannot_use_other_domain_even_public(tmp_path):
     core(tmp_path, "orders/domain/model.py", "from restaurant.inventory.public import Stock")
     assert any("another module" in e for e in architecture_errors(tmp_path, RULES)[0])
@@ -297,12 +316,142 @@ def test_ensure_env_fills_password_once_and_never_overwrites(tmp_path):
     assert dev.read_env(tmp_path / ".env")["KINO_DB_PASSWORD"] == "mine"
 
 
+def test_ensure_env_adds_only_missing_passwords_to_existing_file(tmp_path):
+    from scripts import dev
+
+    write(
+        tmp_path,
+        ".env.example",
+        "KINO_DB_PORT=54329\nKINO_DB_PASSWORD=\nKINO_DB_APP_PASSWORD=\nKINO_DB_MIGRATOR_PASSWORD=\n",
+    )
+    original = "# my notes\nOTHER=1\nKINO_DB_PASSWORD=mine\nKINO_DB_APP_PASSWORD=\n"
+    write(tmp_path, ".env", original.rstrip("\n"))
+    assert dev.ensure_env(tmp_path, token=lambda n: "generated") == [
+        "KINO_DB_APP_PASSWORD",
+        "KINO_DB_MIGRATOR_PASSWORD",
+    ]
+    assert (tmp_path / ".env").read_text().startswith(original.rstrip("\n"))
+    assert dev.read_env(tmp_path / ".env") == {
+        "OTHER": "1",
+        "KINO_DB_PASSWORD": "mine",
+        "KINO_DB_APP_PASSWORD": "generated",
+        "KINO_DB_MIGRATOR_PASSWORD": "generated",
+    }
+    assert dev.ensure_env(tmp_path, token=lambda n: "again") == []
+
+
 def test_env_example_has_names_but_no_password():
     from scripts import dev
 
     example = dev.read_env(ROOT / ".env.example")
-    assert example["KINO_DB_PASSWORD"] == ""
+    passwords = {name for name in example if name.endswith("_PASSWORD")}
+    assert passwords == {"KINO_DB_PASSWORD", *dev.ROLE_PASSWORDS}
+    assert not any(example[name] for name in passwords)
     assert set(dev.DB_DEFAULTS) <= set(example)
+
+
+def test_dev_auth_secret_is_generated_like_passwords(tmp_path):
+    from scripts import dev
+
+    assert dev.read_env(ROOT / ".env.example")["KINO_DEV_AUTH_SECRET"] == ""
+    assert "KINO_ENV" not in dev.read_env(ROOT / ".env.example")
+    write(tmp_path, ".env.example", "KINO_DEV_AUTH_SECRET=\n")
+    assert dev.ensure_env(tmp_path) == ["KINO_DEV_AUTH_SECRET"]
+    assert len(dev.read_env(tmp_path / ".env")["KINO_DEV_AUTH_SECRET"]) >= 32
+
+
+def test_only_api_and_token_commands_declare_development(tmp_path, monkeypatch):
+    """DB 명령은 개발용 인증을 켜지 않는다. 자식 환경은 test_child_environment.py가 본다."""
+    from scripts import dev
+
+    write(tmp_path, ".env", "KINO_DEV_AUTH_SECRET=mine\nKINO_DB_APP_PASSWORD=app\n")
+    monkeypatch.setattr(dev, "ROOT", tmp_path)
+    for name in ("KINO_ENV", "KINO_DEV_AUTH_SECRET"):
+        monkeypatch.setenv(name, "from-shell")
+    assert not {"KINO_ENV", "KINO_DEV_AUTH_SECRET"} & set(dev.local_environment())
+    for environ in (dev.api_environment(), dev.token_environment()):
+        assert (environ["KINO_ENV"], environ["KINO_DEV_AUTH_SECRET"]) == ("development", "mine")
+    assert dev.api_environment()["KINO_DB_HOST"] == "127.0.0.1"
+    assert dev.api_environment()["KINO_DB_APP_PASSWORD"] == "app"
+    assert not [name for name in dev.token_environment() if name.startswith("KINO_DB_")]
+
+
+def test_database_commands_never_print_role_passwords(tmp_path, monkeypatch, capsys):
+    from scripts import dev
+
+    write(
+        tmp_path,
+        ".env",
+        "KINO_DB_PASSWORD=a-hidden\nKINO_DB_APP_PASSWORD=b-hidden\nKINO_DB_MIGRATOR_PASSWORD=c-hidden\n",
+    )
+    write(tmp_path, "scripts/db_roles.sql", "select 1;")
+    calls = []
+    monkeypatch.setattr(dev, "ROOT", tmp_path)
+    monkeypatch.setattr(dev.subprocess, "run", lambda args, **kw: calls.append((args, kw)))
+    dev.apply_roles("kino_dev")
+    (args, kwargs) = calls[0]
+    assert "hidden" not in " ".join(args) + capsys.readouterr().out
+    assert kwargs["env"]["KINO_DB_APP_PASSWORD"] == "b-hidden"
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ('A="abc def"', "abc def"),
+        ("A='abc'", "abc"),
+        ("A=abc", "abc"),
+        ('A="abc', '"abc'),
+        ('A=""', ""),
+    ],
+)
+def test_read_env_strips_matching_quotes(tmp_path, line, expected):
+    from scripts import dev
+
+    write(tmp_path, ".env", line + "\n")
+    assert dev.read_env(tmp_path / ".env") == {"A": expected}
+
+
+def test_local_environment_ignores_shell_and_env_file_redirects(tmp_path, monkeypatch):
+    """DB 이름·포트·비밀번호는 .env만, 주소와 계정은 항상 로컬 값이다."""
+    from scripts import dev
+
+    write(
+        tmp_path,
+        ".env",
+        "KINO_DB_PORT=6000\nKINO_DB_HOST=db.example.com\nKINO_DB_APP_PASSWORD=mine\nOTHER=1\n",
+    )
+    monkeypatch.setattr(dev, "ROOT", tmp_path)
+    for name in ("KINO_DB_HOST", "KINO_DB_PORT", "KINO_DB_APP_USER", "PGHOSTADDR", "PGSERVICE"):
+        monkeypatch.setenv(name, "203.0.113.9")
+    environ = dev.local_environment("KINO_DB_APP_PASSWORD", database="kino_test")
+    assert not [name for name in environ if name.startswith("PG")]
+    assert "OTHER" not in environ or environ["OTHER"] == dev.os.environ.get("OTHER")
+    assert {k: v for k, v in environ.items() if k.startswith("KINO_DB_")} == {
+        "KINO_DB_HOST": "127.0.0.1",
+        "KINO_DB_PORT": "6000",
+        "KINO_DB_NAME": "kino_test",
+        "KINO_DB_USER": "kino",
+        "KINO_DB_APP_USER": "kino_app",
+        "KINO_DB_MIGRATOR_USER": "kino_migrator",
+        "KINO_DB_APP_PASSWORD": "mine",
+    }
+
+
+@pytest.mark.parametrize("published", ["", "0.0.0.0:6000", "127.0.0.1:6001"])
+def test_port_not_served_by_the_local_container_is_rejected(published):
+    from scripts import dev
+
+    with pytest.raises(RuntimeError, match="local DB container"):
+        dev.require_local_container({"KINO_DB_PORT": "6000"}, published)
+    dev.require_local_container({"KINO_DB_PORT": "6000"}, "127.0.0.1:6000\n")
+
+
+def test_test_database_must_differ_from_dev_database(tmp_path):
+    from scripts import dev
+
+    write(tmp_path, ".env", f"KINO_DB_NAME={dev.TEST_DB}\n")
+    with pytest.raises(RuntimeError):
+        dev.require_separate_test_db(dev.db_settings(tmp_path))
 
 
 def test_db_url_is_masked(tmp_path):
