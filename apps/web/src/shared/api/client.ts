@@ -47,6 +47,13 @@ export interface ApiClientOptions {
 
 export interface ApiClient {
   listMenuGroups(): Promise<MenuGroup[]>;
+  createMenuGroup(name: string, idempotencyKey: string): Promise<MenuGroup>;
+  updateMenuGroup(
+    id: Uuid,
+    version: number,
+    body: { name?: string; sort_order?: number },
+  ): Promise<MenuGroup>;
+  deleteMenuGroup(id: Uuid, version: number): Promise<void>;
   listMenuItems(): Promise<MenuItem[]>;
   getMenuItem(id: Uuid): Promise<MenuItemDetail>;
   createMenuItem(
@@ -91,6 +98,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     } catch (error) {
       throw new NetworkError(error);
     }
+    if (response.status === 204) return undefined as T;
     const body: unknown = await response.json();
     if (!response.ok) throw new ApiError(body as Problem);
     return body as T;
@@ -111,6 +119,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   return {
     listMenuGroups: () => listAll<MenuGroup>("/menu-groups"),
+    createMenuGroup: (name, idempotencyKey) =>
+      request<MenuGroup>("/menu-groups", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+        headers: { "Idempotency-Key": idempotencyKey },
+      }),
+    updateMenuGroup: (id, version, body) =>
+      request<MenuGroup>(`/menu-groups/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+        headers: { "If-Match": String(version) },
+      }),
+    deleteMenuGroup: (id, version) =>
+      request<void>(`/menu-groups/${id}`, {
+        method: "DELETE",
+        headers: { "If-Match": String(version) },
+      }),
     listMenuItems: () => listAll<MenuItem>("/menu-items"),
     getMenuItem: (id) => request<MenuItemDetail>(`/menu-items/${id}`),
     createMenuItem: (body, idempotencyKey) =>

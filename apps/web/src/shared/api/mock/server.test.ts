@@ -449,4 +449,31 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
     expect(detail.unpaid_total).toEqual(first.total);
     expect(detail.top_items[0]).toEqual({ name: "버팔로윙(8조각) 추가", quantity: 6 });
   });
+
+  it("3-4 제안: 메뉴 분류를 만들고 이름·순서를 바꾸고, 빈 분류만 지운다", async () => {
+    const { api } = setup();
+    const before = await api.listMenuGroups();
+    const made = await api.createMenuGroup("점심 세트", "group-1");
+    expect(made.sort_order).toBeGreaterThan(before.at(-1)!.sort_order);
+    expect((await problemOf(api.createMenuGroup("점심 세트", "group-2"))).code).toBe(
+      "VALIDATION_FAILED",
+    );
+
+    const renamed = await api.updateMenuGroup(made.id, made.version, { name: "점심셋트" });
+    expect(renamed).toMatchObject({ name: "점심셋트", version: 2 });
+    expect((await problemOf(api.updateMenuGroup(made.id, 1, { name: "x" }))).code).toBe(
+      "VERSION_CONFLICT",
+    );
+
+    const first = before[0]!;
+    await api.updateMenuGroup(made.id, renamed.version, { sort_order: first.sort_order - 1 });
+    expect((await api.listMenuGroups())[0]!.name).toBe("점심셋트");
+
+    expect((await problemOf(api.deleteMenuGroup(first.id, first.version))).code).toBe(
+      "MENU_GROUP_NOT_EMPTY",
+    );
+    const now = (await api.listMenuGroups())[0]!;
+    await api.deleteMenuGroup(now.id, now.version);
+    expect((await api.listMenuGroups()).map((g) => g.name)).not.toContain("점심셋트");
+  });
 });

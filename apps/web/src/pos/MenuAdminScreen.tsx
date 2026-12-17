@@ -12,7 +12,8 @@ function adminGroupName(name: string): string {
   return sized ? `${sized[1]} ${sized[2]}`.trim() : shortGroupName(name);
 }
 
-type Filter = { kind: "group"; id: string } | { kind: "all" } | { kind: "sold_out" };
+type Filter =
+  { kind: "group"; id: string } | { kind: "all" } | { kind: "sold_out" } | { kind: "new_group" };
 type Draft = { name: string; price: string; groupId: string };
 const NEW = "new";
 
@@ -32,6 +33,8 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   const [draft, setDraft] = useState<Draft>({ name: "", price: "", groupId: "" });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [groupName, setGroupName] = useState("");
+  const [groupNote, setGroupNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
     Promise.all([api.listMenuGroups(), api.listMenuItems()]).then(
@@ -81,6 +84,55 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
     [items, filter, query],
   );
   const soldOutCount = items?.filter((m) => m.sale_status === "sold_out").length ?? 0;
+  const group = filter.kind === "group" ? groups.find((g) => g.id === filter.id) : undefined;
+  const groupIndex = group ? groups.indexOf(group) : -1;
+  const groupCount = group ? (items ?? []).filter((m) => m.menu_group_id === group.id).length : 0;
+
+  useEffect(() => {
+    setGroupNote(null);
+    setGroupName(group?.name ?? "");
+    // 분류를 바꿀 때만 입력칸을 다시 채운다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
+
+  async function groupAction(run: () => Promise<Filter>) {
+    setBusy(true);
+    setGroupNote(null);
+    try {
+      const next = await run();
+      setGroups(await api.listMenuGroups());
+      setFilter(next);
+      onChanged?.();
+    } catch (e) {
+      setGroupNote(errorMessage(e));
+      load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const createGroup = () =>
+    groupAction(async () => {
+      const created = await api.createMenuGroup(groupName.trim(), crypto.randomUUID());
+      return { kind: "group", id: created.id };
+    });
+  const renameGroup = () =>
+    groupAction(async () => {
+      await api.updateMenuGroup(group!.id, group!.version, { name: groupName.trim() });
+      return filter;
+    });
+  const moveGroup = (step: -1 | 1) =>
+    groupAction(async () => {
+      const other = groups[groupIndex + step]!;
+      await api.updateMenuGroup(group!.id, group!.version, { sort_order: other.sort_order });
+      await api.updateMenuGroup(other.id, other.version, { sort_order: group!.sort_order });
+      return filter;
+    });
+  const deleteGroup = () =>
+    groupAction(async () => {
+      await api.deleteMenuGroup(group!.id, group!.version);
+      return { kind: "all" };
+    });
 
   function replace(next: MenuItem) {
     setItems((prev) => prev?.map((m) => (m.id === next.id ? next : m)) ?? prev);
@@ -187,6 +239,14 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
         >
           품절 <span className="num">{soldOutCount}</span>
         </button>
+        <button
+          type="button"
+          className="rail__btn rail__btn--add"
+          aria-pressed={filter.kind === "new_group"}
+          onClick={() => setFilter({ kind: "new_group" })}
+        >
+          + 분류
+        </button>
         {groups.map((g) => (
           <button
             key={g.id}
@@ -219,6 +279,64 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
             메뉴 추가
           </ActionButton>
         </header>
+        {(filter.kind === "new_group" || group) && (
+          <form
+            className="gbar"
+            aria-label={group ? "분류 고치기" : "분류 만들기"}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void (group ? renameGroup() : createGroup());
+            }}
+          >
+            <span className="gbar__label">{group ? "분류" : "새 분류"}</span>
+            <input
+              className="cust__input gbar__input"
+              value={groupName}
+              maxLength={40}
+              placeholder="예: 알뜰셋트"
+              aria-label="분류 이름"
+              autoFocus={!group}
+              onChange={(e) => setGroupName(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="gbar__btn gbar__btn--main"
+              disabled={busy || !groupName.trim() || groupName.trim() === group?.name}
+            >
+              {group ? "이름 저장" : "만들기"}
+            </button>
+            {group && (
+              <>
+                <button
+                  type="button"
+                  className="gbar__btn"
+                  disabled={busy || groupIndex <= 0}
+                  onClick={() => void moveGroup(-1)}
+                >
+                  ▲ 위로
+                </button>
+                <button
+                  type="button"
+                  className="gbar__btn"
+                  disabled={busy || groupIndex >= groups.length - 1}
+                  onClick={() => void moveGroup(1)}
+                >
+                  ▼ 아래로
+                </button>
+                <button
+                  type="button"
+                  className="gbar__btn gbar__btn--danger"
+                  disabled={busy || groupCount > 0}
+                  title={groupCount > 0 ? "메뉴를 옮긴 뒤 지울 수 있어요" : undefined}
+                  onClick={() => void deleteGroup()}
+                >
+                  분류 지우기
+                </button>
+              </>
+            )}
+            {groupNote && <span className="gbar__note">{groupNote}</span>}
+          </form>
+        )}
         {error ? (
           <div className="pad-sm">
             <Notice tone="error">{errorMessage(error)}</Notice>

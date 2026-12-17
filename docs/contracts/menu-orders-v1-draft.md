@@ -350,8 +350,12 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | --------------------------------------------------------------- | ---------------------------------------------------- | ----------------- | ----------------------------------------------- |
 | `PATCH /v1/stores/{store_id}/menu-items/{id}`                   | 이름·가격·판매 상태·그룹 고치기(`If-Match: version`) | `200` MenuItem    | `412 VERSION_CONFLICT`, `422 VALIDATION_FAILED` |
 | `PATCH /v1/stores/{store_id}/option-groups/{gid}/options/{oid}` | 옵션 판매 상태(품절) 바꾸기                          | `200` OptionGroup | `404 OPTION_NOT_FOUND`                          |
+| `POST /v1/stores/{store_id}/menu-groups`                        | 메뉴 분류 만들기(`Idempotency-Key`), 순서는 맨 뒤    | `201` MenuGroup   | `422 VALIDATION_FAILED`                         |
+| `PATCH /v1/stores/{store_id}/menu-groups/{id}`                  | 분류 이름·순서(`sort_order`) 바꾸기(`If-Match`)      | `200` MenuGroup   | `412 VERSION_CONFLICT`, `422`                   |
+| `DELETE /v1/stores/{store_id}/menu-groups/{id}`                 | 빈 분류 지우기(`If-Match`)                           | `204`             | `409 MENU_GROUP_NOT_EMPTY`                      |
 
 - 메뉴 PATCH 본문: `name?`(1~40자), `price?`(0 이상 정수 원), `sale_status?`, `menu_group_id?`. 모르는 필드는 `422`. 성공하면 `version`이 1 오른다. 지난 주문 스냅샷은 바뀌지 않는다(3절).
+- 분류 이름은 1~40자, 같은 매장 안에서 겹치지 않는다. 메뉴가 남은 분류는 지울 수 없다(메뉴를 먼저 옮기거나 지운다). 숨기기(화면에서만 감추기)는 이번에 두지 않는다 ⚠️.
 - 옵션 PATCH 본문: `{ "sale_status": "sold_out" }`만 받는다. 옵션 이름·가격 고치기는 이번에 두지 않는다.
 - 품절 바꾸기는 감사 기록 대상이다(누가 언제). 메뉴 등록(`POST menu-items`)은 2절 그대로 쓴다.
 - 손님 상세(3-3절 `CustomerDetail`)에 서버가 세는 `unpaid_total`(미수 주문 합계)과 `top_items`(`[{ name, quantity }]`, 많이 시킨 메뉴 5개, 사이즈 표기 그대로)를 더한다. 목록 `Customer`에도 `unpaid_total`을 준다.
@@ -380,6 +384,7 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | `IDEMPOTENCY_IN_PROGRESS`  | 409     | 같은 키 요청이 아직 처리 중                 |
 | `MENU_ITEM_NOT_FOUND`      | 404/422 | 단건 조회는 404, 주문 항목에 있으면 422     |
 | `MENU_ITEM_SOLD_OUT`       | 409     | 주문 항목에 품절 메뉴                       |
+| `MENU_GROUP_NOT_EMPTY`     | 409     | 메뉴가 남은 분류를 지우려 함(3-4절 제안)    |
 | `ORDER_NOT_FOUND`          | 404     | 주문이 없거나 다른 매장 주문                |
 | `OPTION_GROUP_NOT_FOUND`   | 404     | 옵션 그룹이 없거나 다른 매장 것             |
 | `OPTION_SELECTION_INVALID` | 422     | 주문 항목의 옵션 선택이 규칙에 어긋남       |
@@ -399,7 +404,7 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | 멱등 키 보존 기간                                               | 지우지 않음                        | 0단계 논의안 질문 7       |
 | 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock만 구현           | 이 계약 리뷰              |
 | 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock만 구현           | 이 계약 리뷰, D09         |
-| 메뉴 고치기·품절, 손님 미수금·많이 시킨 메뉴                    | 제안(3-4절), Mock만 구현           | 이 계약 리뷰              |
+| 메뉴·분류 고치기·품절, 손님 미수금·많이 시킨 메뉴               | 제안(3-4절), Mock만 구현           | 이 계약 리뷰              |
 | 에이전트(MCP) 조회 Tool                                         | 같은 조회 서비스를 감싸는 걸 전제  | 🤖 작은 에이전트 단계     |
 
 ## 7. 완료 조건이 될 테스트 (구현 PR에서)

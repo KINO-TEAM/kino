@@ -560,6 +560,90 @@ export function createMockServer(options: MockServerOptions = {}) {
       return [200, detail];
     }
 
+    const groupMatch = path!.match(/^\/menu-groups\/([^/]+)$/);
+    const groupName = (value: unknown) => {
+      const name = typeof value === "string" ? value.trim() : "";
+      if (name.length < 1 || name.length > 40) throw validation("분류 이름은 1~40자예요.");
+      if (menuGroups.some((g) => g.name === name)) throw validation("같은 이름의 분류가 있어요.");
+      return name;
+    };
+    if (method === "POST" && path === "/menu-groups") {
+      const key = headers.get("Idempotency-Key");
+      if (!key) {
+        throw new MockProblem(
+          400,
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "멱등 키가 필요해요",
+          "Idempotency-Key 헤더를 보내 주세요.",
+        );
+      }
+      const previous = replies.get(key);
+      if (previous) return [previous.status, previous.body, true];
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      const extra = Object.keys(body).filter((k) => !["name", "description"].includes(k));
+      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const at = now().toISOString();
+      const created: MenuGroup = {
+        id: crypto.randomUUID(),
+        name: groupName(body.name),
+        description: typeof body.description === "string" ? body.description : null,
+        sort_order: menuGroups.reduce((max, g) => Math.max(max, g.sort_order), 0) + 1,
+        version: 1,
+        created_at: at,
+        updated_at: at,
+      };
+      menuGroups.push(created);
+      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
+      return [201, created];
+    }
+    if ((method === "PATCH" || method === "DELETE") && groupMatch) {
+      const current = menuGroups.find((g) => g.id === groupMatch[1]);
+      if (!current) {
+        throw new MockProblem(
+          404,
+          "MENU_GROUP_NOT_FOUND",
+          "분류가 없어요",
+          "분류를 찾을 수 없어요.",
+        );
+      }
+      if (headers.get("If-Match") !== String(current.version)) {
+        throw new MockProblem(
+          412,
+          "VERSION_CONFLICT",
+          "다른 곳에서 먼저 고쳤어요",
+          "메뉴를 다시 불러와 주세요.",
+        );
+      }
+      if (method === "DELETE") {
+        const count = menuItems.filter((m) => m.menu_group_id === current.id).length;
+        if (count > 0) {
+          throw new MockProblem(
+            409,
+            "MENU_GROUP_NOT_EMPTY",
+            "메뉴가 남아 있어요",
+            `이 분류에 메뉴 ${count}개가 있어요. 메뉴를 옮기거나 지운 뒤 지워 주세요.`,
+          );
+        }
+        menuGroups.splice(menuGroups.indexOf(current), 1);
+        return [204, null];
+      }
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      const extra = Object.keys(body).filter((k) => !["name", "sort_order"].includes(k));
+      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const next: MenuGroup = { ...current };
+      if ("name" in body && body.name !== current.name) next.name = groupName(body.name);
+      if ("sort_order" in body) {
+        if (typeof body.sort_order !== "number" || !Number.isInteger(body.sort_order)) {
+          throw validation("순서는 정수예요.");
+        }
+        next.sort_order = body.sort_order;
+      }
+      next.version = current.version + 1;
+      next.updated_at = now().toISOString();
+      menuGroups[menuGroups.indexOf(current)] = next;
+      menuGroups.sort((a, b) => a.sort_order - b.sort_order);
+      return [200, next];
+    }
     if (method === "POST" && path === "/menu-items") {
       const key = headers.get("Idempotency-Key");
       if (!key) {
@@ -890,7 +974,10 @@ export function createMockServer(options: MockServerOptions = {}) {
       "Content-Type": status >= 400 ? "application/problem+json" : "application/json",
     });
     if (replayed) responseHeaders.set("Idempotent-Replayed", "true");
-    return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+    return new Response(status === 204 ? null : JSON.stringify(body), {
+      status,
+      headers: responseHeaders,
+    });
   }
 
   /**
