@@ -14,11 +14,12 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   textSize: "normal",
   tileCols: 5,
-  theme: "light",
+  theme: "dark",
   hideSoldOut: false,
 };
 
-const KEY = "kino.pos.settings";
+// v2: 기본 화면을 어두운 단말기형으로 바꾸면서 저장 키를 새로 둔다.
+const KEY = "kino.pos.settings.v2";
 
 function read(): Settings {
   try {

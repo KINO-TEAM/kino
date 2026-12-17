@@ -22,6 +22,7 @@ import {
   PAYMENT_LABEL,
 } from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
+import { buildBoard } from "./board";
 import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
 import { CustomerDialog } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
@@ -34,8 +35,6 @@ type Submit =
   | { status: "sending" }
   | { status: "done"; order: Order }
   | { status: "error"; error: unknown };
-
-const NO_GROUP = "none";
 
 const TEXT_SCALE = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
 const TABLES = ["홀 1", "홀 2", "홀 3", "홀 4", "홀 5", "홀 6", "홀 7", "홀 8"];
@@ -61,14 +60,15 @@ export function OrderScreen({
   const [settings] = useSettings();
   const scale = TEXT_SCALE[settings.textSize];
   const tilesRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const fit = useGridFit(tilesRef, {
     maxCols: settings.tileCols,
-    minTileWidth: Math.round(156 * scale),
-    tileHeight: Math.round(88 * scale),
-    gap: 8,
+    minTileWidth: Math.round(170 * scale),
+    tileHeight: Math.round(104 * scale),
+    gap: 6,
+    ready: menu !== null,
   });
   const pageSize = fit.cols * fit.rows;
-  const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [groupId, setGroupId] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export function OrderScreen({
       ([groups, items]) => {
         if (!current) return;
         setMenu({ groups, items });
-        setGroupId((prev) => prev ?? groups[0]?.id ?? NO_GROUP);
+        setGroupId((prev) => prev ?? groups[0]?.id ?? null);
       },
       (error: unknown) => current && setMenuError(error),
     );
@@ -148,19 +148,21 @@ export function OrderScreen({
     [request, adjustments],
   );
   const quote = useQuote(quoteBody);
-  const groupItems = useMemo(
+  const board = useMemo(
     () =>
-      menu?.items.filter(
-        (m) =>
-          (m.menu_group_id ?? NO_GROUP) === groupId &&
-          !(settings.hideSoldOut && m.sale_status === "sold_out"),
-      ) ?? [],
-    [menu, groupId, settings.hideSoldOut],
+      menu
+        ? buildBoard(
+            menu.groups,
+            menu.items.filter((m) => !(settings.hideSoldOut && m.sale_status === "sold_out")),
+          )
+        : [],
+    [menu, settings.hideSoldOut],
   );
-  const pageCount = Math.max(1, Math.ceil(groupItems.length / pageSize));
+  const category = board.find((c) => c.id === groupId) ?? board[0];
+  const categoryTiles = category?.tiles ?? [];
+  const pageCount = Math.max(1, Math.ceil(categoryTiles.length / pageSize));
   const page = Math.min(pageIndex, pageCount - 1);
-  const tiles = groupItems.slice(page * pageSize, (page + 1) * pageSize);
-  const ungrouped = menu?.items.some((m) => m.menu_group_id === null) ?? false;
+  const tiles = categoryTiles.slice(page * pageSize, (page + 1) * pageSize);
 
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const locked = submit.status === "sending";
@@ -269,8 +271,101 @@ export function OrderScreen({
     .join(" · ");
   const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
+  const shortPrice = (amount: number) => amount.toLocaleString("ko-KR");
+  const submitLabel =
+    submit.status === "sending"
+      ? "접수 중…"
+      : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
+  const fkeys: {
+    key: string;
+    label: string;
+    sub: string;
+    on?: boolean;
+    warn?: boolean;
+    run: () => void;
+  }[] = [
+    {
+      key: "F1",
+      label: "손님",
+      sub: customer ? (customer.name ?? formatPhone(customer.phone).slice(-4)) : "",
+      on: Boolean(customer),
+      run: () => setDialog("customer"),
+    },
+    {
+      key: "F2",
+      label: "요청",
+      sub: requestText,
+      on: Boolean(requestText),
+      run: () => setDialog("requests"),
+    },
+    {
+      key: "F3",
+      label: "할인",
+      sub: extrasText,
+      on: Boolean(extrasText),
+      run: () => setDialog("extras"),
+    },
+    ...POS_PAYMENTS.map((m, i) => ({
+      key: `F${4 + i}`,
+      label: PAYMENT_LABEL[m],
+      sub: "",
+      on: payment.method === m,
+      run: () => setPayment((p) => ({ ...p, method: p.method === m ? null : m })),
+    })),
+    {
+      key: "F7",
+      label: "미수",
+      sub: payment.paid ? "받음" : "나중 수금",
+      on: !payment.paid,
+      warn: !payment.paid,
+      run: () => setPayment((p) => ({ ...p, paid: !p.paid })),
+    },
+    {
+      key: "F8",
+      label: "비우기",
+      sub: "",
+      run: () => {
+        setCart([]);
+        resetInfo();
+        setSubmit({ status: "idle" });
+      },
+    },
+  ];
+
+  // 전용 단말기처럼 F1~F8로도 누른다. 창이 떠 있거나 입력 중이면 쓰지 않는다.
+  const fkeysRef = useRef(fkeys);
+  fkeysRef.current = fkeys;
+  const keyBlocked = Boolean(dialog || optionFor || locked);
+  useEffect(() => {
+    if (keyBlocked) return;
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const hit = fkeysRef.current.find((k) => k.key === event.key);
+      if (!hit) return;
+      event.preventDefault();
+      hit.run();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keyBlocked]);
+
   return (
     <div className="pos">
+      <nav className="rail" aria-label="메뉴 분류">
+        {board.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className="rail__btn"
+            aria-pressed={c.id === category?.id}
+            onClick={() => selectGroup(c.id)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </nav>
+
       <section className="board" aria-label="메뉴">
         {menuError ? (
           <div className="pad">
@@ -290,63 +385,75 @@ export function OrderScreen({
             </Notice>
           </div>
         ) : !menu ? (
-          <p className="muted pad">메뉴를 불러오고 있어요…</p>
+          <p className="muted pad">불러오는 중…</p>
         ) : (
           <>
-            <nav className="cats" aria-label="메뉴 그룹">
-              {menu.groups.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className="cat"
-                  aria-pressed={g.id === groupId}
-                  onClick={() => selectGroup(g.id)}
-                >
-                  {g.name}
-                </button>
-              ))}
-              {ungrouped && (
-                <button
-                  type="button"
-                  className="cat"
-                  aria-pressed={groupId === NO_GROUP}
-                  onClick={() => selectGroup(NO_GROUP)}
-                >
-                  기타
-                </button>
-              )}
-            </nav>
             <div
               className="tiles"
               ref={tilesRef}
               style={{
                 gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`,
-                gridAutoRows: `${Math.round(88 * scale)}px`,
+                gridAutoRows: `${Math.round(104 * scale)}px`,
               }}
             >
               {tiles.length === 0 && <p className="muted pad">메뉴 없음</p>}
-              {tiles.map((item) => {
-                const soldOut = item.sale_status === "sold_out";
+              {tiles.map((tile) => {
+                const single = tile.variants.length === 1 && tile.variants[0]!.size === null;
+                const allOut = tile.variants.every((v) => v.item.sale_status === "sold_out");
+                if (single) {
+                  const item = tile.variants[0]!.item;
+                  return (
+                    <button
+                      key={tile.key}
+                      type="button"
+                      className="tile"
+                      data-sold-out={allOut || undefined}
+                      disabled={allOut || locked}
+                      onClick={() => pick(item)}
+                    >
+                      <span className="tile__name">{item.name}</span>
+                      <span className="tile__foot">
+                        {allOut && <span className="tile__mark">품절</span>}
+                        <span className="tile__price num">{shortPrice(item.price.amount)}</span>
+                      </span>
+                    </button>
+                  );
+                }
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="tile"
-                    data-sold-out={soldOut || undefined}
-                    disabled={soldOut || locked}
-                    onClick={() => pick(item)}
+                  <div
+                    key={tile.key}
+                    className="tile tile--sizes"
+                    data-sold-out={allOut || undefined}
                   >
-                    <span className="tile__name">{item.name}</span>
-                    <span className="tile__foot">
-                      {soldOut && <span className="tile__mark">품절</span>}
-                      <span className="tile__price">{formatWon(item.price)}</span>
+                    <span className="tile__name">{tile.name}</span>
+                    <span className="sizes">
+                      {tile.variants.map(({ size, item }) => {
+                        const out = item.sale_status === "sold_out";
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="size"
+                            aria-label={`${item.name} ${formatWon(item.price)}${out ? " 품절" : ""}`}
+                            disabled={out || locked}
+                            onClick={() => pick(item)}
+                          >
+                            <span className="size__k">{size}</span>
+                            <span className="size__p num">
+                              {out ? "품절" : shortPrice(item.price.amount)}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
             <footer className="pager">
-              <span className="pager__info">{groupItems.length}개 메뉴</span>
+              <span className="pager__info">
+                {category?.label} {categoryTiles.length}
+              </span>
               <span className="pager__ctl">
                 <button
                   type="button"
@@ -544,66 +651,12 @@ export function OrderScreen({
         </div>
 
         <footer className="ticket__foot">
-          <div className="extras">
-            <button
-              type="button"
-              className="extras__btn"
-              disabled={locked}
-              onClick={() => setDialog("requests")}
-            >
-              <span className="extras__label">요청</span>
-              <span className="extras__value">{requestText || "없음"}</span>
-            </button>
-            <button
-              type="button"
-              className="extras__btn"
-              disabled={locked}
-              onClick={() => setDialog("extras")}
-            >
-              <span className="extras__label">할인·배달비</span>
-              <span className="extras__value num">{extrasText || "없음"}</span>
-            </button>
-          </div>
-          <div className="pay" role="group" aria-label="결제">
-            <span className="pay__label">결제</span>
-            {POS_PAYMENTS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                className="pay__btn"
-                aria-pressed={payment.method === m}
-                disabled={locked}
-                onClick={() => setPayment((p) => ({ ...p, method: p.method === m ? null : m }))}
-              >
-                {PAYMENT_LABEL[m]}
-              </button>
-            ))}
-            <span className="pay__sep" />
-            <button
-              type="button"
-              className="pay__btn"
-              aria-pressed={payment.paid}
-              disabled={locked}
-              onClick={() => setPayment((p) => ({ ...p, paid: true }))}
-            >
-              받음
-            </button>
-            <button
-              type="button"
-              className="pay__btn pay__btn--unpaid"
-              aria-pressed={!payment.paid}
-              disabled={locked}
-              onClick={() => setPayment((p) => ({ ...p, paid: false }))}
-            >
-              미수
-            </button>
-          </div>
           {quote.status === "error" && <Notice tone="error">{errorMessage(quote.error)}</Notice>}
           {submit.status === "error" &&
             (submit.error instanceof NetworkError ? (
               <Notice tone="warn">
-                연결이 끊겨 주문이 저장됐는지 확인하지 못했어요. 그대로 다시 누르면 같은 주문으로
-                확인해요(두 번 저장되지 않아요).
+                연결이 끊겨 저장 여부를 확인하지 못했어요. 다시 누르면 같은 주문으로 확인해요(두 번
+                저장되지 않아요).
               </Notice>
             ) : (
               <Notice tone="error">{errorMessage(submit.error)}</Notice>
@@ -626,25 +679,40 @@ export function OrderScreen({
             </dl>
           )}
           <div className="ticket__sum">
-            <span>합계</span>
+            <span>
+              합계
+              <span className="ticket__pay" data-unpaid={!payment.paid || undefined}>
+                {payment.method ? PAYMENT_LABEL[payment.method] : "결제 미선택"} ·{" "}
+                {payment.paid ? "받음" : "미수"}
+              </span>
+            </span>
             <span className="ticket__sum-value num" aria-live="polite">
               {shownQuote ? formatWon(shownQuote.total) : "0원"}
             </span>
           </div>
           {blocker && cart.length > 0 && <p className="ticket__hint">{blocker}</p>}
-          <ActionButton
-            variant="brandSolid"
-            size="large"
-            className="ticket__submit"
-            disabled={!canSubmit}
-            onClick={placeOrder}
-          >
-            {submit.status === "sending"
-              ? "접수하는 중…"
-              : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`}
-          </ActionButton>
         </footer>
       </aside>
+
+      <div className="fkeys" role="toolbar" aria-label="주문 기능">
+        {fkeys.map((k) => (
+          <button
+            key={k.key}
+            type="button"
+            className="fkey"
+            aria-pressed={k.on ?? undefined}
+            data-warn={k.warn || undefined}
+            disabled={locked}
+            onClick={k.run}
+          >
+            <span className="fkey__label">{k.label}</span>
+            <span className="fkey__sub">{k.sub || k.key}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" className="go" disabled={!canSubmit} onClick={placeOrder}>
+        {submitLabel}
+      </button>
 
       {dialog === "customer" && (
         <CustomerDialog

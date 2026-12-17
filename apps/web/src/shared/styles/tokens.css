@@ -78,14 +78,28 @@
 
 /* 어둡게: SEED 어두운 색 위에 브랜드·바탕만 맞춘다 */
 :root[data-seed-color-mode="dark-only"] {
-  --seed-color-bg-brand-solid: #d9542c;
-  --seed-color-bg-brand-solid-pressed: #b3441f;
+  /* 어두운 단말기형(2026-12-17 시안 A): 검은 바탕, 진회색 칸, 주황 강조 하나 */
+  --seed-color-bg-layer-basement: #0b0d10;
+  --seed-color-bg-layer-default: #14181c;
+  --seed-color-bg-layer-floating: #1c2227;
+  --seed-color-bg-neutral-weak: #1c2227;
+  --seed-color-bg-disabled: #1a1f24;
+  --seed-color-stroke-neutral-muted: #2c343b;
+  --seed-color-stroke-neutral-subtle: #22282e;
+  --seed-color-fg-neutral: #e9edf1;
+  --seed-color-fg-neutral-muted: #8b96a1;
+  --seed-color-fg-neutral-subtle: #6b7680;
+  --seed-color-fg-disabled: #4a535c;
+  --seed-color-bg-brand-solid: #ff7a45;
+  --seed-color-bg-brand-solid-pressed: #e8652f;
+  --seed-color-fg-on-brand-solid: #111;
   --seed-color-bg-brand-weak: #3a2219;
   --seed-color-bg-brand-weak-pressed: #4a2b1f;
   --seed-color-fg-brand: #ff9469;
-  --seed-color-stroke-brand-solid: #ff9469;
+  --seed-color-stroke-brand-solid: #ff7a45;
   --seed-color-stroke-brand-weak: #6b3a27;
-  --kino-ink: #111511;
+  --kino-ink: #000;
+  --kino-key: #0f1215;
 }
 
 /* 채널 칸 색(콜신저처럼 칸 전체를 칠한다). 색 + 글자로 구분하고 색만으로 구분하지 않는다 */

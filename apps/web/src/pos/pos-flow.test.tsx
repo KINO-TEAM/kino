@@ -25,7 +25,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(await screen.findByRole("button", { name: /^반반피자\(내맘대로/ }));
+    await user.click(await screen.findByRole("button", { name: "반반피자" }));
     await user.click(await screen.findByRole("button", { name: /^반반피자\(R\)/ }));
 
     const sheet = await screen.findByRole("dialog");
@@ -52,7 +52,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
     await user.click(within(cart).getByRole("button", { name: "반반피자(R) 하나 더하기" }));
     expect(await within(cart).findAllByText("41,800원")).not.toHaveLength(0);
 
-    await user.click(within(cart).getByRole("button", { name: /주문 접수$/ }));
+    await user.click(screen.getByRole("button", { name: /주문 접수$/ }));
     expect(await within(cart).findByText(/접수 완료 · .* · 41,800원/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /주문 현황/ }));

@@ -11,7 +11,15 @@ export function useGridFit(
     minTileWidth,
     tileHeight,
     gap,
-  }: { maxCols: number; minTileWidth: number; tileHeight: number; gap: number },
+    ready = true,
+  }: {
+    maxCols: number;
+    minTileWidth: number;
+    tileHeight: number;
+    gap: number;
+    /** 격자가 화면에 그려진 뒤 다시 재도록(메뉴를 불러오기 전엔 상자가 없다). */
+    ready?: boolean;
+  },
 ): { cols: number; rows: number } {
   const [fit, setFit] = useState({ cols: maxCols, rows: 6 });
   useEffect(() => {
@@ -30,6 +38,6 @@ export function useGridFit(
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref, maxCols, minTileWidth, tileHeight, gap]);
+  }, [ref, maxCols, minTileWidth, tileHeight, gap, ready]);
   return fit;
 }

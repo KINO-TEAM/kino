@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { shortGroupName } from "./board";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { describe, expect, it } from "vitest";
 import { App } from "../App";
@@ -28,18 +29,18 @@ describe("PR 24 리뷰 반영", () => {
       </ApiProvider>,
     );
     const group = seed.menu_groups.find((g) => g.id === simple.menu_group_id)!;
-    await user.click(await screen.findByRole("button", { name: group.name }));
+    await user.click(await screen.findByRole("button", { name: shortGroupName(group.name) }));
     const card = await screen.findByRole("button", { name: new RegExp(`^${simple.name}`) });
     await user.click(card);
     const cart = screen.getByRole("complementary", { name: "현재 주문" });
-    const submit = within(cart).getByRole("button", { name: /주문 접수$/ });
+    const submit = screen.getByRole("button", { name: /주문 접수$/ });
     await within(cart).findByText(/원$/, { selector: ".line__total" });
     await user.click(submit);
 
-    expect(within(cart).getByRole("button", { name: "접수하는 중…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "접수 중…" })).toBeDisabled();
     expect(card).toBeDisabled();
     expect(within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` })).toBeDisabled();
-    expect(within(cart).getByRole("button", { name: /^요청/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
     expect(within(cart).getByRole("radio", { name: "배달" })).toBeDisabled();
     expect(await within(cart).findByText(/접수 완료/)).toBeInTheDocument();
     expect(card).toBeEnabled();
