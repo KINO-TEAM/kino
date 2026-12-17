@@ -79,4 +79,4 @@ GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for ini
 ## Pending
 
 Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
-Team policy decided in ADR-002 (PR + CI required, Codex review, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
+Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementation and review tools, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
