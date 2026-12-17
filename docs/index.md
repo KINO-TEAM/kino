@@ -10,6 +10,7 @@
 | 권한·장애·데이터 격리     | [보안과 복구](architecture/security-reliability.md)        |
 | 결정 배경                 | [기본 ADR](decisions/ADR-001-baseline.md)                  |
 | 팀 작업 규칙              | [ADR-002](decisions/ADR-002-team-workflow.md)              |
+| Codex 구현·Claude 리뷰    | [ADR-009](decisions/ADR-009-ai-roles.md)                   |
 | 로컬 개발 DB              | [ADR-003](decisions/ADR-003-local-dev-database.md)         |
 | 목표 우선순위             | [ADR-004](decisions/ADR-004-goal-priority.md)              |
 | ID·금액·시간 규칙         | [ADR-005](decisions/ADR-005-id-money-time.md)              |

@@ -31,11 +31,18 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 - 하위 AGENTS.md는 지역 규칙만 추가한다. 이 문서를 복제하지 않는다.
 - 저장소에 CLAUDE.md를 만들지 않는다(Claude Code는 이 문서를 읽는다). 커밋 직전 비밀값 훅을 `--no-verify`로 우회하지 않는다.
 - AI는 PR까지 한다. 합치기는 사람이 결정하고, 사람이 그 PR을 합치라고 명시적으로 요청할 때만 AI가 대신 합친다. 브랜치·커밋·PR 규칙은 [Git 작업 흐름](harness/skills/git-workflow/SKILL.md).
-- 역할: PR 리뷰는 Codex가 한다(아래 Code Review Rules). PR이 main에 합쳐진 뒤 Claude가 바뀐 내용을 노션 KINO의 해당 페이지와 개발 태스크 DB에 반영한다. 정본은 저장소이고 노션은 요약이다. 미결정 항목은 노션에서도 확정으로 쓰지 않는다.
+
+## 역할 분담
+
+[ADR-009](docs/decisions/ADR-009-ai-roles.md)에 따라 아래 역할을 기본으로 한다. 두 도구 모두 작업 대상의 하위 AGENTS.md와 [공유 스킬 목록](harness/skills/README.md)에서 변경 범위에 해당하는 지침을 읽는다. 구현과 리뷰에 같은 계약·테스트 기준을 적용한다.
+
+- **Codex**는 요청 범위를 확인하고 코드·테스트·문서를 작성한다. 검증 결과와 남은 제한을 PR에 정리하고 Claude의 지적을 재현해 수정한다.
+- **Claude Code**는 PR의 대상 브랜치와 최신 커밋을 확인해 독립적으로 리뷰한다. 리뷰 중에는 파일을 수정하거나 커밋하지 않는다. 수정 후에는 새 커밋에서 기존 지적과 회귀 여부를 다시 확인한다.
+- **사람**이 병합을 결정한다. 병합 후 노션 갱신은 기존대로 Claude 담당이다. [진행 순서와 요청 예시](docs/development.md#collaboration)를 따른다.
 
 ## Code Review Rules
 
-PR 리뷰(Codex 자동 리뷰와 사람 리뷰)의 공통 기준이다. 서식·import 순서 같은 기계 검사는 `./kino check`와 CI에 맡기고 리뷰에서 지적하지 않는다. 리뷰 코멘트는 한국어로 쓴다. 모듈별 기준은 해당 폴더의 하위 AGENTS.md에 같은 제목으로 추가한다.
+Claude와 사람 리뷰어는 아래 기준을 적용한다. 서식·import 순서 같은 기계 검사는 `./kino check`와 CI에 맡기고 리뷰에서 지적하지 않는다. 리뷰 코멘트는 한국어로 쓴다. 모듈별 기준은 해당 폴더의 하위 AGENTS.md에 같은 제목으로 추가한다.
 
 아래는 P1 이상으로 지적하고, 안전한 길을 함께 제안한다.
 

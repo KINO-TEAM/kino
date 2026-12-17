@@ -115,9 +115,18 @@ D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.
 - 합치기는 squash만 쓴다. PR 제목이 main의 최종 커밋 제목이 되고, 합친 뒤 브랜치는 자동 삭제된다.
 - 합치기 조건은 PR과 CI(Verify의 `harness`) 통과다. 사람 리뷰는 권장이며 필수가 아니다. 제품 코드가 들어오기 시작하면 상대 개발자 승인 1명 필수로 올릴지 다시 정한다.
 
-### Review (Codex)
+### 구현과 PR 리뷰
 
-PR 리뷰는 Codex 자동 리뷰로 한다. 저장소 관리자가 ChatGPT의 Codex 설정에서 이 저장소를 연결하고 Review code > Automatic review를 켜면, PR마다 Codex가 [AGENTS.md의 Code Review Rules](../AGENTS.md#code-review-rules) 기준으로 P0/P1 문제만 코멘트한다. 다시 받으려면 PR에 `@codex review`를 코멘트한다. Codex 리뷰는 GitHub 승인으로 집계되지 않는다. Codex의 P0/P1 지적은 고치거나 PR에 남기는 이유를 적는다. Codex는 리뷰만 하고 코드·노션을 고치지 않는다.
+[ADR-009](decisions/ADR-009-ai-roles.md)에 따라 Codex가 작성하고 Claude Code가 리뷰한다. 양쪽 모두 [공통 지침](../AGENTS.md)과 [공유 스킬](../harness/skills/README.md)을 사용한다. 예를 들어 주문 저장을 바꾸면 양쪽이 계약 변경, DB 변경, 매장 격리, 멱등성·감사 기록, 테스트 작성 지침을 함께 확인한다.
+
+1. Codex는 변경 목적·영향 범위·실제 검사 결과·미검증 항목을 PR에 남기고, 인계할 때 PR 링크와 최신 커밋 SHA를 알려 준다.
+2. Claude Code에서 아래처럼 요청한다. 저장소의 역할 지침만으로 GitHub 자동 리뷰가 실행되지는 않는다.
+
+   > PR #번호를 리뷰해 줘. 대상 브랜치와 최신 커밋 SHA를 확인하고 AGENTS.md와 변경 영역의 공유 스킬을 적용해 줘. 파일 수정 없이 문제와 검증 결과를 한국어로 정리해 줘.
+
+3. Claude는 실제 PR 대상 브랜치와의 차이, 호출부, 계약, 테스트를 대조한다. 검토한 SHA와 함께 심각도 순으로 파일·줄, 발생 조건, 영향, 수정 방향을 적는다. 지적이 없으면 그 사실과 검증하지 못한 범위를 적는다. GitHub 게시가 필요한 경우 명시적으로 요청한다.
+4. Codex는 지적을 확인하고 버그는 재현 테스트부터 추가한다. P0/P1은 수정하거나 반영하지 않은 근거를 PR에 남긴다. 수정 커밋을 올린 뒤 Claude에게 새 SHA로 재검토를 요청한다.
+5. 최신 커밋의 리뷰 결과와 CI를 확인하고 사람이 병합을 결정한다. AI 리뷰 결과는 GitHub 승인으로 집계하지 않는다.
 
 ### AI agents
 
