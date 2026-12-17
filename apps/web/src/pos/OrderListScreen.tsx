@@ -24,6 +24,7 @@ import {
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
+import { confirmPayment, receivePayment } from "./payment";
 
 // 상태 이름은 계약에 있는 것만 쓴다. 나머지 상태는 D02 결정 후 추가.
 const STATUS: Record<OrderStatus, string> = {
@@ -117,8 +118,9 @@ export function OrderListScreen({
     if (!detail) return;
     setPaying(true);
     try {
-      setDetail(
-        await api.recordPayment(detail.id, { payment_method: method, payment_status: "paid" }),
+      const paid = await receivePayment(api, detail.id, method);
+      setDetail((prev) =>
+        prev?.id === paid.id && prev.version <= paid.version ? { ...prev, ...paid } : prev,
       );
       load();
       onChanged?.();
@@ -158,7 +160,11 @@ export function OrderListScreen({
     setDetail(null);
     setDetailError(null);
     api.getOrder(selected).then(
-      (order) => current && setDetail(order),
+      (order) => {
+        if (!current) return;
+        confirmPayment(api, order);
+        setDetail(order);
+      },
       (e: unknown) => current && setDetailError(e),
     );
     return () => {

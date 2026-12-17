@@ -80,7 +80,7 @@ Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db te
 
 ### Schema and seed
 
-migration은 [migrations/](../migrations/env.py)에 있다. 지금은 매장·사용자·소속을 담는 `access` 스키마가 있다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)을 따른다. 가짜 매장 2개는 [dev-access.sql](../fixtures/seed/dev-access.sql)에 있다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
+migration은 [migrations/](../migrations/env.py)에 있다. 매장·사용자·소속은 `access`, 멱등 기록·감사·Outbox는 `shared` 스키마에 있다. 공통 쓰기 기록이 남아 있으면 해당 downgrade가 중단된다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)을 따른다. 가짜 매장 2개는 [dev-access.sql](../fixtures/seed/dev-access.sql)에 있다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
 
 ### 개발용 인증
 

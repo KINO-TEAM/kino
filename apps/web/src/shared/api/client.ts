@@ -1,5 +1,8 @@
 import type {
   Customer,
+  CustomerCreated,
+  CustomerUpdated,
+  PaymentRecorded,
   CustomerDetail,
   CustomerInput,
   MenuGroup,
@@ -74,11 +77,16 @@ export interface ApiClient {
   recordPayment(
     id: Uuid,
     body: { payment_method: PaymentMethod | null; payment_status: PaymentStatus },
-  ): Promise<Order>;
+    idempotencyKey: string,
+  ): Promise<PaymentRecorded>;
   searchCustomers(q: string): Promise<Customer[]>;
   getCustomer(id: Uuid): Promise<CustomerDetail>;
-  createCustomer(body: CustomerInput, idempotencyKey: string): Promise<Customer>;
-  updateCustomer(id: Uuid, version: number, body: Omit<CustomerInput, "phone">): Promise<Customer>;
+  createCustomer(body: CustomerInput, idempotencyKey: string): Promise<CustomerCreated>;
+  updateCustomer(
+    id: Uuid,
+    version: number,
+    body: Omit<CustomerInput, "phone">,
+  ): Promise<CustomerUpdated>;
 }
 
 /**
@@ -169,21 +177,25 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       return request<OrderPage>(`/orders?${params}`);
     },
     getOrder: (id) => request<Order>(`/orders/${id}`),
-    recordPayment: (id, body) =>
-      request<Order>(`/orders/${id}/payment`, { method: "POST", body: JSON.stringify(body) }),
+    recordPayment: (id, body, idempotencyKey) =>
+      request<PaymentRecorded>(`/orders/${id}/payment`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      }),
     searchCustomers: async (q) => {
       const params = new URLSearchParams({ q, limit: "20" });
       return (await request<Page<Customer>>(`/customers?${params}`)).items;
     },
     getCustomer: (id) => request<CustomerDetail>(`/customers/${id}`),
     createCustomer: (body, idempotencyKey) =>
-      request<Customer>("/customers", {
+      request<CustomerCreated>("/customers", {
         method: "POST",
         body: JSON.stringify(body),
         headers: { "Idempotency-Key": idempotencyKey },
       }),
     updateCustomer: (id, version, body) =>
-      request<Customer>(`/customers/${id}`, {
+      request<CustomerUpdated>(`/customers/${id}`, {
         method: "PATCH",
         body: JSON.stringify(body),
         headers: { "If-Match": String(version) },

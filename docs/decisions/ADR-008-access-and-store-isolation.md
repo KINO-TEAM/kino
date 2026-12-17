@@ -1,6 +1,6 @@
 # ADR-008: Store access, roles and row-level security
 
-Status: accepted, 2026-12-17. 박성근의 구현 단계 선택이며 **오현석 리뷰 필요**. 팀 합의가 아니다.
+Status: accepted, 2026-12-17. 모듈별 스키마 분리는 팀 합의([ADR-010](ADR-010-shared-writes.md)). 역할·영업일 등 나머지는 박성근의 구현 단계 선택으로 **오현석 리뷰 필요**.
 
 ## Context
 
@@ -59,7 +59,7 @@ Status: accepted, 2026-12-17. 박성근의 구현 단계 선택이며 **오현�
 
 ## Not decided
 
-실제 로그인 제공자·운영 배포(D06), 매장·직원 관리 기능, 마감 시각 변경 API, 감사 기록(기반 PR 3), 공통 오류 형식과 `correlation_id`(기반 PR 4).
+실제 로그인 제공자·운영 배포(D06), 매장·직원 관리 기능, 마감 시각 변경 API, 공통 오류 형식과 `correlation_id`(기반 PR 4).
 
 ## Alternatives
 

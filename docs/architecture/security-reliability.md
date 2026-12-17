@@ -16,4 +16,15 @@ RLS는 매장 조건을 빠뜨린 쿼리를 막는 장치다. 앱 계정으로 �
 
 후속 안건(공통 오류 형식을 정하는 PR): DB 오류에서 SQLAlchemy의 파라미터는 숨겼지만, PostgreSQL 원문의 `DETAIL`에는 저장하려던 값이 남을 수 있다(예: 중복 키의 값). 공통 오류 처리는 DB 오류 원문을 응답이나 로그에 그대로 쓰지 않고 오류 종류와 SQLSTATE만 남겨야 한다. 그 전까지 `IntegrityError` 등을 `logger.exception`으로 남기지 않는다.
 
+## 공통 쓰기 보안
+
+- 매장과 사용자 문맥은 매 요청마다 새로 확인한다. `kino_app`은 자기 매장·자기 사용자 키만 읽고 실패를 성공으로 한 번 전환할 수 있다. 감사·Outbox는 INSERT만 가능하다.
+- 입력은 HMAC-SHA-256으로 비교한다. 조립 계층에서 버전별 독립 비밀키를 주입하고 이전 버전의 마지막 기록 만료까지 유지한다. JWT 키를 재사용하지 않는다. 키가 없으면 기존 요청을 진행하지 않는다. 서비스 환경의 비밀키 배포는 업무 API 연결 시 준비한다.
+- 멱등 키는 개인정보 없는 임의 식별자로 생성한다. 업무명과 대상 종류는 서버 상수만 사용한다. 응답과 이벤트는 허용한 경로만 저장한다. 필드 검사로 문자열의 의미까지 구분할 수 없으므로 업무 DTO 리뷰가 필요하다. 요청 원문·DB 오류 원문을 로그에 남기지 않는다.
+- 성공 응답은 저장 당시 버전의 허용 필드로 다시 검사해 재생한다. 지원을 끝낸 버전이나 나중에 금지한 필드가 있으면 내용 없이 중단하고 업무를 재실행하지 않는다.
+- 업무 변경만 남는 일을 막기 위해 공통 쓰기가 기록을 끝내기 전의 COMMIT은 DB 트리거가 거부한다([ADR-010](../decisions/ADR-010-shared-writes.md)).
+- [만료 정리](../../packages/business-core/src/restaurant/shared/db/cleanup.py)는 매장 단위다. 운영 정리 역할과 정기 실행은 미구현이다. 앱에 DELETE나 소유자 권한을 주지 않는다. 정리 역할을 만들 때는 아래를 함께 준비한다. policy가 빠지면 PostgreSQL이 오류 없이 0행을 주므로 정리 함수가 먼저 확인하고 중단한다.
+  - `shared` 스키마 USAGE, `shared.idempotency_records`의 SELECT·DELETE와 `UPDATE (expires_at)`(행 잠금에 필요), `BYPASSRLS` 없음
+  - 그 역할에만 적용되는 policy. `USING (expires_at <= now())`처럼 만료된 행으로 좁힌다
+
 참고: [PostgreSQL RLS](https://www.postgresql.org/docs/current/ddl-rowsecurity.html), [MCP security](https://modelcontextprotocol.io/docs/2025-11-25/tutorials/security/security_best_practices).

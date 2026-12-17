@@ -48,8 +48,8 @@ apps/web/src/                             ✅ pos/, shared/(api·mock·styles) /
 
 ```text
 restaurant/
-├── shared/          ✅🔧 금액·ID·시각, db/(Base·UnitOfWork), 멱등 키·감사 기록·Outbox 공통 장치
-├── access/          🔧 매장·사용자·소속·역할·권한·개발용 인증
+├── shared/          ✅ 금액·ID·시각, idempotency.py(쓰기 계약), db/(Base·UnitOfWork·쓰기·만료 정리)
+├── access/          ✅ 매장·사용자·소속·역할·권한·개발용 인증·run_write·run_change
 ├── catalog/         ✅ 메뉴·옵션·가격·판매 상태
 ├── orders/          ✅ 주문·항목 스냅샷·주문 이력
 ├── kitchen/         ⏳ 주방 티켓·조리 상태
