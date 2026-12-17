@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
+import { ApiError, createApiClient } from "../client";
+import { createMockServer, MOCK_STORE_ID } from "./server";
+
+function setup(now = () => new Date("2026-12-17T03:30:00Z")) {
+  const server = createMockServer({ now });
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: server.fetch,
+  });
+  return { server, api };
+}
+
+const menu = (name: string) => seed.menu_items.find((m) => m.name === name)!;
+const group = (name: string) => seed.option_groups.find((g) => g.name === name)!;
+const option = (groupName: string, name: string) =>
+  group(groupName).options.find((o) => o.name === name)!;
+
+const halfHalf = menu("반반피자(R)");
+const coke = option("음료 변경", "코카콜라500ml 변경");
+const dough = group("R도우&엣지 선택").options[0]!;
+
+async function problemOf(promise: Promise<unknown>) {
+  const error = await promise.catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  return (error as ApiError).problem;
+}
+
+describe("Mock 메뉴 조회", () => {
+  it("시드의 메뉴 그룹과 메뉴를 모두 준다(커서 페이지 이어 받기)", async () => {
+    const { api } = setup();
+    expect(await api.listMenuGroups()).toHaveLength(seed.menu_groups.length);
+    const items = await api.listMenuItems();
+    expect(items).toHaveLength(seed.menu_items.length);
+    expect(items[0]).not.toHaveProperty("option_groups");
+  });
+
+  it("단건 조회는 옵션 그룹을 연결 순서대로 펼친다", async () => {
+    const { api } = setup();
+    const detail = await api.getMenuItem(halfHalf.id);
+    expect(detail.option_groups.map((g) => g.id)).toEqual(halfHalf.option_group_ids);
+  });
+
+  it("다른 매장 경로는 404 STORE_NOT_FOUND", async () => {
+    const server = createMockServer();
+    const other = createApiClient({
+      baseUrl: "",
+      storeId: "00000000-0000-4000-8000-000000000999",
+      token: "dev",
+      fetch: server.fetch,
+    });
+    expect((await problemOf(other.listMenuGroups())).code).toBe("STORE_NOT_FOUND");
+  });
+});
+
+describe("Mock 주문 금액(계약 2-1절)", () => {
+  const halfHalfBody = (flavors: string[]) => ({
+    items: [
+      {
+        menu_item_id: halfHalf.id,
+        quantity: 1,
+        options: [
+          { option_id: coke.id },
+          { option_id: dough.id },
+          ...flavors.map((n) => ({ option_id: option("반반피자메뉴 선택", n).id })),
+        ],
+      },
+    ],
+  });
+
+  it("반반피자는 두 맛 중 비싼 쪽 추가 금액 하나만 더한다(price_rule max)", async () => {
+    const { api } = setup();
+    const expensive = group("반반피자메뉴 선택").options.reduce((a, b) =>
+      b.price_delta.amount > a.price_delta.amount ? b : a,
+    );
+    const quote = await api.quoteOrder(halfHalfBody(["불고기", expensive.name]));
+    const line = quote.items[0]!;
+    expect(line.unit_price.amount).toBe(
+      halfHalf.price.amount +
+        coke.price_delta.amount +
+        dough.price_delta.amount +
+        expensive.price_delta.amount,
+    );
+    expect(line.selected_options.map((o) => o.option_group_name)).toContain("반반피자메뉴 선택");
+  });
+
+  it("sum 그룹은 price_delta × 수량을 더하고 줄 합계는 단가 × 수량", async () => {
+    const { api } = setup();
+    const sauce = option("소스 추가", "피클 추가");
+    const body = halfHalfBody(["불고기", "콤비네이션"]);
+    body.items[0]!.quantity = 3;
+    body.items[0]!.options.push({ option_id: sauce.id });
+    const quote = await api.quoteOrder(body);
+    const unit = halfHalf.price.amount + coke.price_delta.amount + sauce.price_delta.amount;
+    expect(quote.items[0]!.unit_price.amount).toBe(unit);
+    expect(quote.total.amount).toBe(unit * 3);
+  });
+
+  it("필수 그룹을 안 고르면 422 OPTION_SELECTION_INVALID", async () => {
+    const { api } = setup();
+    const problem = await problemOf(api.quoteOrder(halfHalfBody(["불고기"])));
+    expect(problem.code).toBe("OPTION_SELECTION_INVALID");
+    expect(problem.errors?.[0]?.option_group_id).toBe(group("반반피자메뉴 선택").id);
+  });
+
+  it("가격·이름 같은 모르는 필드는 422 VALIDATION_FAILED", async () => {
+    const { server } = setup();
+    const response = await server.fetch(`/v1/stores/${MOCK_STORE_ID}/orders/quote`, {
+      method: "POST",
+      body: JSON.stringify({ items: [{ menu_item_id: halfHalf.id, quantity: 1, price: 1 }] }),
+    });
+    expect(response.status).toBe(422);
+    expect((await response.json()).code).toBe("VALIDATION_FAILED");
+  });
+});
+
+describe("Mock 주문 저장", () => {
+  const simple = () => {
+    const item = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
+    return { item, body: { items: [{ menu_item_id: item.id, quantity: 2 }], memo: " 덜 맵게 " } };
+  };
+
+  it("같은 멱등 키 + 같은 본문은 주문을 하나만 만들고 같은 응답을 돌려준다", async () => {
+    const { api, server } = setup();
+    const { body } = simple();
+    const first = await api.createOrder(body, "key-1");
+    const second = await server.fetch(`/v1/stores/${MOCK_STORE_ID}/orders`, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Idempotency-Key": "key-1" },
+    });
+    expect(second.headers.get("Idempotent-Replayed")).toBe("true");
+    expect((await second.json()).id).toBe(first.id);
+    expect((await api.listOrders()).items).toHaveLength(1);
+  });
+
+  it("같은 키 + 다른 본문은 422 IDEMPOTENCY_KEY_REUSED, 키 없으면 400", async () => {
+    const { api, server } = setup();
+    const { body } = simple();
+    await api.createOrder(body, "key-1");
+    const reused = await problemOf(api.createOrder({ ...body, memo: "다른 주문" }, "key-1"));
+    expect(reused.code).toBe("IDEMPOTENCY_KEY_REUSED");
+    const response = await server.fetch(`/v1/stores/${MOCK_STORE_ID}/orders`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("서버가 금액·영업일·상태를 정하고 목록은 최근 주문부터 요약을 준다", async () => {
+    // 한국 시간 12월 17일 01:30 → 마감 05:00 기준 12월 16일 영업일
+    const { api } = setup(() => new Date("2026-12-16T16:30:00Z"));
+    const { item, body } = simple();
+    const order = await api.createOrder(body, "key-1");
+    expect(order).toMatchObject({
+      status: "accepted",
+      channel: "pos",
+      business_date: "2026-12-16",
+      memo: "덜 맵게",
+      total: { amount: item.price.amount * 2, currency: "KRW" },
+    });
+    const list = await api.listOrders();
+    expect(list.business_date).toBe("2026-12-16");
+    expect(list.items[0]).toMatchObject({ id: order.id, item_count: 2 });
+    expect(await api.getOrder(order.id)).toEqual(order);
+    expect((await api.listOrders({ business_date: "2026-12-17" })).items).toHaveLength(0);
+  });
+});

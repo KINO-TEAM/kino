@@ -1,0 +1,65 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { App } from "../App";
+import { createApiClient } from "../shared/api/client";
+import { ApiProvider } from "../shared/api/context";
+import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
+
+function renderApp() {
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: createMockServer().fetch,
+  });
+  render(
+    <ApiProvider value={api}>
+      <App />
+    </ApiProvider>,
+  );
+}
+
+describe("POS 주문 흐름 (Mock API)", () => {
+  it("반반피자: 옵션을 다 고르기 전엔 담기가 막히고, 고르면 서버 금액으로 담겨 주문 목록에 나온다", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: /^반반피자\(내맘대로/ }));
+    await user.click(await screen.findByRole("button", { name: /^반반피자\(R\)/ }));
+
+    const sheet = await screen.findByRole("dialog");
+    expect(await within(sheet).findByText(/골라 주세요/)).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: /담기$/ })).toBeDisabled();
+
+    const pick = (group: string, option: RegExp) =>
+      user.click(
+        within(within(sheet).getByRole("region", { name: group })).getByRole("button", {
+          name: option,
+        }),
+      );
+    await pick("음료 변경", /^코카콜라500ml 변경/);
+    await pick("R도우&엣지 선택", /^팬/);
+    await pick("반반피자메뉴 선택", /^불고기/);
+    await pick("반반피자메뉴 선택", /^콤비네이션/);
+
+    const addButton = await within(sheet).findByRole("button", { name: "20,900원 담기" });
+    await user.click(addButton);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const cart = screen.getByRole("complementary", { name: "현재 주문" });
+    expect(await within(cart).findByText("불고기")).toBeInTheDocument();
+    await user.click(within(cart).getByRole("button", { name: "반반피자(R) 하나 더하기" }));
+    expect(await within(cart).findAllByText("41,800원")).not.toHaveLength(0);
+
+    await user.click(within(cart).getByRole("button", { name: "주문 접수" }));
+    expect(await within(cart).findByText(/주문을 접수했어요 · 41,800원/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /주문 목록/ }));
+    const list = await screen.findByRole("region", { name: "주문 목록" });
+    expect(await within(list).findByText("41,800원")).toBeInTheDocument();
+    const detail = screen.getByRole("region", { name: "주문 상세" });
+    expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
+    expect(within(detail).getByText("개당 20,900원")).toBeInTheDocument();
+  });
+});

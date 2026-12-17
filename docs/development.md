@@ -2,7 +2,7 @@
 
 ## Environment
 
-실행용 Python 3.10 이상, Node 24와 npm, Git을 먼저 설치한다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. `./kino bootstrap`은 로컬 도구·의존성을 설치한다. `./kino doctor`는 버전·lockfile·Git 상태를 진단한다. `./kino check`는 동결 설치 확인, Ruff, 하네스 pytest, 문서/의존 검사, Prettier를 실행한다. `./kino format`은 포맷만 수정한다.
+실행용 Python 3.10 이상, Node 24와 npm, Git을 먼저 설치한다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. `./kino bootstrap`은 로컬 도구·의존성을 설치한다. `./kino doctor`는 버전·lockfile·Git 상태를 진단한다. `./kino check`는 동결 설치 확인, Ruff, 하네스 pytest, 문서/의존 검사, Prettier, 웹 화면 타입 검사·테스트(`apps/web`)를 실행한다. `./kino format`은 포맷만 수정한다.
 
 버전 정본: Python은 .python-version, Node는 .node-version, uv/pnpm은 harness/toolchain.json 및 package.json 일치 검사. 잠금 파일 uv.lock/pnpm-lock.yaml은 커밋한다. 버전 업데이트는 설정·잠금·CI 검증을 같은 PR에서 변경한다.
 
@@ -53,6 +53,14 @@
 ### Supabase로 바꿀 때
 
 D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.com/docs/guides/local-development)의 `supabase start`(역시 Docker 사용, PostgreSQL 17)로 바꾸는 것을 검토한다. 그때 `compose.yaml` 대신 `supabase/config.toml`을 두고, `./kino db` 명령 이름은 그대로 두어 팀원 사용법이 바뀌지 않게 한다. 버전을 17로 맞춘 것도 이 전환을 쉽게 하기 위해서다. 운영 DB 구성은 이 절의 범위가 아니다.
+
+## Web (POS 화면)
+
+`apps/web`은 POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다(React + TypeScript + Vite, pnpm 워크스페이스 `@kino/web`). 지금은 POS 주문 화면 MVP만 있고, 실제 Core API 대신 계약 경로를 흉내 내는 가짜 백엔드(Mock)로 돈다.
+
+- 실행: `./kino bootstrap` 뒤 `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev` → http://127.0.0.1:5173
+- 검사: `./kino check`가 `@kino/web`의 `check`(타입 검사 + Vitest)를 함께 돈다.
+- 화면은 가격·옵션 규칙을 계산하지 않고 서버(지금은 Mock) 응답만 보여 준다. 자세한 규칙은 [apps/web/README.md](../apps/web/README.md).
 
 ## Collaboration
 

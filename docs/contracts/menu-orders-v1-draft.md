@@ -281,6 +281,23 @@ Content-Type: application/json
 - 우리 메뉴와 연결: 연결 규칙이 정해지기 전에는 외부 주문의 `menu_item_id`·`option_id`를 `null`로 저장한다. 같은 매장 안 메뉴 이름 중복이 허용되므로 이름 일치는 연결 후보 제안일 뿐 자동 연결 근거가 아니다(예: 후보 제안 후 사장님 확인). ⚠️ 연결 방법과 시점은 재고([D03](../decisions/open-questions.md))·통계 기능 때 정한다.
 - 플랫폼 옵션은 금액이 항상 합이므로 외부 주문의 `price_rule`은 `sum`으로 적는다.
 
+## 3-2. 주문 미리 계산·목록 영업일 (제안, 2026-12-17)
+
+POS 화면 MVP(`apps/web`)에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다.
+
+**왜**: 금액 계산은 서버만 한다(ADR-005). 그런데 POS는 주문을 접수하기 전에 담는 중인 장바구니의 줄 금액·합계와 "옵션을 덜 골랐어요" 같은 안내를 보여 줘야 한다. 화면이 가격 규칙(`sum`·`max`, 수량)을 따로 계산하면 서버·MCP와 규칙이 두 벌이 된다.
+
+| 메서드·경로                               | 설명                          | 성공             | 주요 오류                       |
+| ----------------------------------------- | ----------------------------- | ---------------- | ------------------------------- |
+| `POST /v1/stores/{store_id}/orders/quote` | 주문 미리 계산(저장하지 않음) | `200` OrderQuote | 주문 생성과 같은 검사·오류 코드 |
+
+- 요청 본문은 주문 생성과 같은 `items`(옵션 포함)이다. `memo`는 받되 계산에 쓰지 않는다. 모르는 필드는 `422 VALIDATION_FAILED`.
+- 응답 `OrderQuote`: `{ "items": [{ menu_item_id, name, selected_options, unit_price, quantity, line_total }], "total" }`. 항목 순서는 요청 순서. 값은 주문 생성이 만들 스냅샷과 같다.
+- 저장하지 않으므로 `Idempotency-Key`·감사 기록·Outbox가 없다. 같은 Application Service의 계산 함수를 주문 생성과 함께 쓴다(REST·MCP 공통).
+- 미리 계산한 금액은 약속이 아니다. 그 사이 가격·품절이 바뀌면 주문 생성 결과가 정본이다.
+
+**주문 목록 응답의 `business_date`**: `GET .../orders`가 `?business_date`를 생략하면 서버가 "지금 진행 중인 영업일"을 고른다. 화면이 그 날짜를 제목("12월 17일 영업일 주문")에 쓰도록 목록 응답에 `business_date`(실제로 조회한 영업일)를 더한다. 화면이 마감 시각으로 영업일을 직접 계산하지 않게 하기 위해서다.
+
 ## 4. 이벤트 (Outbox에 기록만, 전달은 다음 단계)
 
 봉투는 [런타임](../architecture/runtime.md) 후보를 따른다: `event_id`, `type`, `schema_version`, `store_id`, `aggregate_id`, `aggregate_version`, `occurred_at`, `correlation_id`, `causation_id`, `payload`.
@@ -322,6 +339,7 @@ Content-Type: application/json
 | 영업일 마감 시각 기본값·설정 API, 주문 번호        | 임시 05:00, 번호는 테이블 설계 6절 | access 모듈 PR, 다음 버전 |
 | 수량 상한, 이름 길이, 메모 길이                    | 1~99, 1~40자, 0~200자 (결정)       | 필요 시 늘림              |
 | 멱등 키 보존 기간                                  | 지우지 않음                        | 0단계 논의안 질문 7       |
+| 주문 미리 계산 API, 목록 응답 `business_date`      | 제안(3-2절), Mock만 구현           | 이 계약 리뷰              |
 | 에이전트(MCP) 조회 Tool                            | 같은 조회 서비스를 감싸는 걸 전제  | 🤖 작은 에이전트 단계     |
 
 ## 7. 완료 조건이 될 테스트 (구현 PR에서)

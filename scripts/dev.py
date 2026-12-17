@@ -330,6 +330,8 @@ def main() -> None:
     ):
         run([*uv(), "run", "--locked", *command])
     run([*pnpm(), "run", "format:check"])
+    # 웹 화면(apps/web): 타입 검사 + 화면·Mock API 테스트
+    run([*pnpm(), "--filter", "@kino/web", "run", "check"])
     print("PASS: harness checks only; product, RLS and recovery are NOT tested.")
 
 

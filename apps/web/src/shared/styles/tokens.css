@@ -1,0 +1,74 @@
+/*
+ * 디자인 토큰. 화면 코드는 hex나 임의 px를 쓰지 않고 이 변수만 쓴다(kino-ui-style).
+ * 색·글꼴은 D12(UI 라이브러리·브랜드 색·글꼴) 결정 전 임시값이다.
+ */
+:root {
+  /* 글꼴: 한글 가독성 좋은 산세리프 한 패밀리(기기에 있는 것) */
+  --font-sans:
+    "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", "Malgun Gothic",
+    system-ui, sans-serif;
+
+  /* 글자 크기 단계. POS 본문 16px 이상 */
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 36px;
+
+  /* 간격: 4px 배수 단계만 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* 터치 크기 */
+  --touch-min: 48px;
+  --touch-main: 64px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* 색: KINO 로고 시안(2026-12-17)의 색에 맞춘 임시값. 확정은 D12 */
+  --color-bg: #faf7ef;
+  --color-surface: #ffffff;
+  --color-surface-muted: #efebe1;
+  --color-border: #dcd6c8;
+  --color-text: #222921;
+  --color-text-muted: #575c55;
+  --color-text-on-accent: #ffffff;
+  --color-accent: #c74520;
+  --color-accent-strong: #9e3418;
+  --color-accent-soft: #fbe8e0;
+  --color-focus: #1f5fbf;
+  /* 어두운 바탕 위 로고 */
+  --color-brand-mark-on-dark: #ff9469;
+  --color-brand-text-on-dark: #faf7ef;
+
+  /* 상태 색: 의미마다 하나 (kino-ui-style 11). 색 + 아이콘 + 글자를 함께 쓴다 */
+  --color-status-new: #1f5fbf;
+  --color-status-new-soft: #e6eefb;
+  --color-status-done: #1d7a46;
+  --color-status-done-soft: #e3f3ea;
+  --color-status-warn: #8a5a00;
+  --color-status-warn-soft: #fbf0d9;
+  --color-status-error: #b3261e;
+  --color-status-error-soft: #fbe5e3;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-sheet: 0 12px 32px rgb(0 0 0 / 0.24);
+  --backdrop: rgb(20 18 15 / 0.48);
+
+  --motion-fast: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+  }
+}
