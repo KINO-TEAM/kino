@@ -33,7 +33,7 @@ src/
 
 - 화면은 가격·합계·옵션 검사를 하지 않는다. 장바구니는 "무엇을 몇 개"만 들고, 금액은 서버의 주문 미리 계산(`POST .../orders/quote`, [계약 3-2절](../../docs/contracts/menu-orders-v1-draft.md))이 준 값을 그대로 쓴다. 규칙이 서버(그리고 MCP)와 한 곳에 있어야 하기 때문이다.
 - 옵션 화면이 "최대 N개를 넘게 누르지 못하게" 막는 것은 누르기 편하게 하는 표시일 뿐이다. 옳고 그름은 서버가 정하고, 서버 오류 문장을 그대로 보여 준다.
-- 주문 접수는 `Idempotency-Key`를 보낸다. 연결이 끊긴 뒤 같은 장바구니로 다시 누르면 같은 키를 다시 써서 두 번 저장되지 않는다.
+- 주문 접수는 `Idempotency-Key`를 보낸다. 연결이 끊긴 뒤 같은 장바구니로 다시 누르면 같은 키를 다시 써서 두 번 저장되지 않는다. 품절 등으로 실패한 뒤 장바구니·주문 정보를 고치면 요청 본문이 달라지므로 새 키를 만든다(같은 키에 다른 본문은 서버가 거부한다, [계약 1절](../../docs/contracts/menu-orders-v1-draft.md)).
 - Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
 - 실제 Core API로 바꾸기: `main.tsx`에서 `fetch`를 `window.fetch`로, `baseUrl`·`storeId`·`token`을 실제 값으로 바꾼다. 인증·매장 문맥은 access 모듈과 [D06](../../docs/decisions/open-questions.md) 뒤에 정한다.
 - 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
