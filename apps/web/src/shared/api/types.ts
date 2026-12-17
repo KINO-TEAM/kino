@@ -129,13 +129,28 @@ export interface OrderSummary {
   channel: OrderChannel;
   total: Money;
   item_count: number;
+  /** 표시용 메뉴·옵션 이름과 수량. 금액 없음(제안, 계약 3-2절). */
+  item_lines: OrderItemLine[];
   ordered_at: Timestamp;
   business_date: BusinessDate;
+}
+
+export interface OrderItemLine {
+  name: string;
+  quantity: number;
+  option_names: string[];
+}
+
+/** 영업일 전체 건수·합계. 서버가 계산한다(제안, 계약 3-2절). */
+export interface OrderDaySummary {
+  order_count: number;
+  total: Money;
 }
 
 /** 주문 목록 응답. business_date는 실제로 조회한 영업일(제안, 계약 3-2절). */
 export interface OrderPage extends Page<OrderSummary> {
   business_date: BusinessDate;
+  summary: OrderDaySummary;
 }
 
 /** 주문 미리 계산 결과(제안, 계약 3-2절). 저장하지 않는다. */

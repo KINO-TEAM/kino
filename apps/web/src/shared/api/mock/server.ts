@@ -234,18 +234,31 @@ export function createMockServer(options: MockServerOptions = {}) {
     if (method === "GET" && path === "/orders") {
       const date = url.searchParams.get("business_date") ?? businessDate(now());
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw validation("business_date는 YYYY-MM-DD예요.");
-      const list: OrderSummary[] = orders
-        .filter((o) => o.business_date === date)
-        .map((o) => ({
-          id: o.id,
-          status: o.status,
-          channel: o.channel,
-          total: o.total,
-          item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
-          ordered_at: o.ordered_at,
-          business_date: o.business_date,
-        }));
-      return [200, { ...page(list, url), business_date: date }];
+      const ofDay = orders.filter((o) => o.business_date === date);
+      const list: OrderSummary[] = ofDay.map((o) => ({
+        id: o.id,
+        status: o.status,
+        channel: o.channel,
+        total: o.total,
+        item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
+        item_lines: o.items.map((i) => ({
+          name: i.name,
+          quantity: i.quantity,
+          option_names: i.selected_options.map((s) =>
+            s.quantity > 1 ? `${s.name} ×${s.quantity}` : s.name,
+          ),
+        })),
+        ordered_at: o.ordered_at,
+        business_date: o.business_date,
+      }));
+      const summary = {
+        order_count: ofDay.length,
+        total: {
+          amount: ofDay.reduce((sum, o) => sum + o.total.amount, 0),
+          currency: "KRW" as const,
+        },
+      };
+      return [200, { ...page(list, url), business_date: date, summary }];
     }
     const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
     if (method === "GET" && orderMatch) {

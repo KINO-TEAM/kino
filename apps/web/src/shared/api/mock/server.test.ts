@@ -168,4 +168,44 @@ describe("Mock 주문 저장", () => {
     expect(await api.getOrder(order.id)).toEqual(order);
     expect((await api.listOrders({ business_date: "2026-12-17" })).items).toHaveLength(0);
   });
+
+  it("목록 항목은 메뉴·옵션 이름을 주고, 응답 summary는 영업일 전체 건수·합계다", async () => {
+    const { api } = setup();
+    const first = await api.createOrder(
+      {
+        items: [
+          {
+            menu_item_id: halfHalf.id,
+            quantity: 1,
+            options: [
+              { option_id: dough.id },
+              { option_id: coke.id },
+              { option_id: option("반반피자메뉴 선택", "불고기").id },
+              { option_id: option("반반피자메뉴 선택", "페페로니").id },
+            ],
+          },
+        ],
+      },
+      "key-a",
+    );
+    const { body } = simple();
+    const second = await api.createOrder(body, "key-b");
+    const list = await api.listOrders();
+    expect(list.summary).toEqual({
+      order_count: 2,
+      total: { amount: first.total.amount + second.total.amount, currency: "KRW" },
+    });
+    const summary = list.items.find((o) => o.id === first.id)!;
+    expect(summary.item_lines).toEqual([
+      {
+        name: halfHalf.name,
+        quantity: 1,
+        option_names: first.items[0]!.selected_options.map((o) => o.name),
+      },
+    ]);
+    expect(summary.item_lines[0]!.option_names).toEqual(
+      expect.arrayContaining([dough.name, coke.name, "불고기", "페페로니"]),
+    );
+    expect(summary).not.toHaveProperty("item_lines.0.line_total");
+  });
 });

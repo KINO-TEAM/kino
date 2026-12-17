@@ -1,24 +1,25 @@
 # Knowledge map
 
-| 작업                   | 먼저 읽을 정본                                           |
-| ---------------------- | -------------------------------------------------------- |
-| 제품 기능·범위 확인    | [제품 기획](product.md)                                  |
-| 실행 환경·의존 방향    | [아키텍처](architecture/overview.md)                     |
-| 모듈 책임·소유 데이터  | [도메인](architecture/domains.md)                        |
-| 폴더 자리·모듈 계층    | [레포 폴더 구조](architecture/repo-layout.md)            |
-| 주문·취소·상태 전이    | [런타임](architecture/runtime.md)                        |
-| 권한·장애·데이터 격리  | [보안과 복구](architecture/security-reliability.md)      |
-| 결정 배경              | [기본 ADR](decisions/ADR-001-baseline.md)                |
-| 팀 작업 규칙           | [ADR-002](decisions/ADR-002-team-workflow.md)            |
-| 로컬 개발 DB           | [ADR-003](decisions/ADR-003-local-dev-database.md)       |
-| 목표 우선순위          | [ADR-004](decisions/ADR-004-goal-priority.md)            |
-| ID·금액·시간 규칙      | [ADR-005](decisions/ADR-005-id-money-time.md)            |
-| 백엔드 스택·1차 담당   | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md) |
-| 메뉴·주문 API 초안     | [계약 초안 v1](contracts/menu-orders-v1-draft.md)        |
-| 메뉴·주문 DB 설계 초안 | [테이블 설계](architecture/menu-orders-schema-draft.md)  |
-| 개발용 메뉴 시드       | [fixtures/seed](../fixtures/seed/README.md)              |
-| 불확실한 정책          | [미결정 목록](decisions/open-questions.md)               |
-| 설치·PR·검증           | [개발 가이드](development.md)                            |
-| 현재 검사 증거         | [검증 보고](verification.md)                             |
+| 작업                      | 먼저 읽을 정본                                           |
+| ------------------------- | -------------------------------------------------------- |
+| 제품 기능·범위 확인       | [제품 기획](product.md)                                  |
+| 실행 환경·의존 방향       | [아키텍처](architecture/overview.md)                     |
+| 모듈 책임·소유 데이터     | [도메인](architecture/domains.md)                        |
+| 폴더 자리·모듈 계층       | [레포 폴더 구조](architecture/repo-layout.md)            |
+| 주문·취소·상태 전이       | [런타임](architecture/runtime.md)                        |
+| 권한·장애·데이터 격리     | [보안과 복구](architecture/security-reliability.md)      |
+| 결정 배경                 | [기본 ADR](decisions/ADR-001-baseline.md)                |
+| 팀 작업 규칙              | [ADR-002](decisions/ADR-002-team-workflow.md)            |
+| 로컬 개발 DB              | [ADR-003](decisions/ADR-003-local-dev-database.md)       |
+| 목표 우선순위             | [ADR-004](decisions/ADR-004-goal-priority.md)            |
+| ID·금액·시간 규칙         | [ADR-005](decisions/ADR-005-id-money-time.md)            |
+| 백엔드 스택·1차 담당      | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md) |
+| 화면 부품 라이브러리·글꼴 | [ADR-007](decisions/ADR-007-ui-library-font.md)          |
+| 메뉴·주문 API 초안        | [계약 초안 v1](contracts/menu-orders-v1-draft.md)        |
+| 메뉴·주문 DB 설계 초안    | [테이블 설계](architecture/menu-orders-schema-draft.md)  |
+| 개발용 메뉴 시드          | [fixtures/seed](../fixtures/seed/README.md)              |
+| 불확실한 정책             | [미결정 목록](decisions/open-questions.md)               |
+| 설치·PR·검증              | [개발 가이드](development.md)                            |
+| 현재 검사 증거            | [검증 보고](verification.md)                             |
 
 제품 사실은 product, 현재 설계는 architecture, 선택 근거는 ADR, 실제 계약은 향후 contracts 패키지가 정본이다. OpenAPI/TS 생성물을 수동으로 중복 관리하지 않는다. 도메인 문서가 커지면 해당 코드 옆으로 옮기고 이 지도에서 링크한다.

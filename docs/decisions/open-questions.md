@@ -13,7 +13,7 @@
 | D09 | RPO/RTO·보존·개인정보·장애 대체 운영      | 실매장 도입 전       | 아직 수치 없음                                                                                                                            |
 | D10 | GitHub 팀원/리뷰어·브랜치 보호            | 결정됨               | [ADR-002](ADR-002-team-workflow.md). 사람 승인 필수 전환은 제품 코드 시작 시 재검토                                                       |
 | D11 | 영수증 이력 소유권·외부 결제 확인         | 영수증 구현 전       | 주문/결제 책임 구분                                                                                                                       |
-| D12 | UI 부품 라이브러리·브랜드 색·글꼴         | 첫 화면 구현 전      | shadcn/ui+Tailwind 등 후보 비교. 화면 기준은 [kino-ui-style](../../harness/skills/ui-style/SKILL.md)                                      |
+| D12 | 브랜드 색 확정                            | 실매장 화면 전       | 부품 라이브러리(SEED)·글꼴(Pretendard)은 [ADR-007](ADR-007-ui-library-font.md). 로고 시안 색 임시 사용                                    |
 | D13 | 모듈 간 트랜잭션 범위                     | 첫 교차 모듈 기능 전 | 내부 핵심 불변식만 한 DB 트랜잭션 후보. 외부 API·LLM·화면 전송 제외                                                                       |
 | D14 | 첫 구현 기능·개발 순서·팀원별 담당        | 제품 구현 시작 전    | 1차 담당·백엔드 스택은 [ADR-006](ADR-006-backend-stack-and-owners.md). 첫 기능·순서는 함께 정함(기준 [ADR-004](ADR-004-goal-priority.md)) |
 | D15 | 발주의 MVP 포함 여부·구현 시점            | 재고 구현 후 검토    | 전체 범위엔 포함, 시점 미정                                                                                                               |
