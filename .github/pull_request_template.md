@@ -1,3 +1,8 @@
+## AI 역할
+
+- 구현 도구 (Codex / Claude Code / 미사용) —
+- 리뷰 도구 (Codex / Claude Code / 미사용) —
+
 ## 문제와 변경 결과
 
 ## 영향을 받는 모듈·계약·정본

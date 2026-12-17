@@ -8,7 +8,7 @@ Status: accepted, 2026-12-17. 오현석 결정. ADR-002의 Q1·Q6 중 AI 구현�
 
 ## Decision
 
-Codex가 구현·테스트·PR 준비와 리뷰 지적 수정을 맡는다. Claude Code가 PR을 독립적으로 검토하고 수정 결과를 확인한다. 두 도구는 [AGENTS.md](../../AGENTS.md)와 [공유 스킬](../../harness/skills/README.md)을 따른다. [개발 가이드](../development.md#collaboration)에 인계 절차를 둔다.
+개발자가 PR마다 구현과 리뷰를 맡을 도구를 정해 PR 본문에 기록한다. Codex 구현·Claude Code 리뷰와 Claude Code 구현·Codex 리뷰를 모두 지원한다. 구현 담당은 테스트·PR 준비와 리뷰 지적 수정을 맡고, 리뷰 담당은 독립적으로 검토하고 수정 결과를 확인한다. 두 도구는 [AGENTS.md](../../AGENTS.md)와 [공유 스킬](../../harness/skills/README.md)을 따른다. [개발 가이드](../development.md#collaboration)에 인계 절차를 둔다.
 
 ## Alternatives and consequences
 
@@ -16,4 +16,4 @@ Codex가 구현·테스트·PR 준비와 리뷰 지적 수정을 맡는다. Clau
 
 ## Evidence
 
-2026-12-17 오현석이 Codex로 코드를 작성하고 Claude로 PR을 리뷰하며 양쪽에 같은 개발 규칙을 적용하도록 요청했다.
+2026-12-17 오현석이 개발자마다 구현과 리뷰에 쓰는 도구가 서로 바뀔 수 있으며 공통 개발 규칙을 적용해야 한다고 설명했다.
