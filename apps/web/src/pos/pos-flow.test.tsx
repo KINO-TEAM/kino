@@ -48,16 +48,18 @@ describe("POS 주문 흐름 (Mock API)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     const cart = screen.getByRole("complementary", { name: "현재 주문" });
-    expect(await within(cart).findByText("불고기")).toBeInTheDocument();
+    expect(await within(cart).findByText(/ㄴ 불고기/)).toBeInTheDocument();
     await user.click(within(cart).getByRole("button", { name: "반반피자(R) 하나 더하기" }));
     expect(await within(cart).findAllByText("41,800원")).not.toHaveLength(0);
 
     await user.click(within(cart).getByRole("button", { name: "주문 접수" }));
     expect(await within(cart).findByText(/주문을 접수했어요 · 41,800원/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /주문 목록/ }));
+    await user.click(screen.getByRole("button", { name: /주문 현황/ }));
     const list = await screen.findByRole("region", { name: "주문 목록" });
-    expect(await within(list).findByText("41,800원")).toBeInTheDocument();
+    // 합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
+    expect(await within(list).findAllByText("41,800원")).toHaveLength(2);
+    expect(within(list).getByText(/ㄴ .*불고기/)).toBeInTheDocument();
     const detail = screen.getByRole("region", { name: "주문 상세" });
     expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
     expect(within(detail).getByText("개당 20,900원")).toBeInTheDocument();

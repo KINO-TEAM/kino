@@ -1,3 +1,4 @@
+import { ActionButton } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import { NetworkError } from "../shared/api/client";
@@ -17,17 +18,25 @@ type Submit =
 
 const NO_GROUP = "none";
 
-export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
+export function OrderScreen({
+  onOrderPlaced,
+  pageSize = 30,
+}: {
+  onOrderPlaced: () => void;
+  /** 한 페이지 타일 수(열 × 줄). 글자 크기 설정에 따라 바뀐다. */
+  pageSize?: number;
+}) {
   const api = useApi();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [groupId, setGroupId] = useState<string | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
   const [optionFor, setOptionFor] = useState<MenuItem | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [memo, setMemo] = useState("");
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
-  // 같은 장바구니를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
+  // 같은 주문서를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
   const idempotency = useRef<{ body: string; key: string } | null>(null);
 
   useEffect(() => {
@@ -48,14 +57,22 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
 
   const request = useMemo(() => (cart.length ? toRequest(cart, memo) : null), [cart, memo]);
   const quote = useQuote(request ? { items: request.items } : null);
-  const visibleItems = useMemo(
+  const groupItems = useMemo(
     () => menu?.items.filter((m) => (m.menu_group_id ?? NO_GROUP) === groupId) ?? [],
     [menu, groupId],
   );
+  const pageCount = Math.max(1, Math.ceil(groupItems.length / pageSize));
+  const page = Math.min(pageIndex, pageCount - 1);
+  const tiles = groupItems.slice(page * pageSize, (page + 1) * pageSize);
   const ungrouped = menu?.items.some((m) => m.menu_group_id === null) ?? false;
 
-  // 접수 중에는 장바구니를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 장바구니를 비우므로).
+  // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const locked = submit.status === "sending";
+
+  function selectGroup(id: string) {
+    setGroupId(id);
+    setPageIndex(0);
+  }
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
@@ -90,33 +107,40 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
   const quoted = quote.status === "ok" ? quote.quote : null;
   const shownQuote = quoted ?? (quote.status === "loading" ? quote.previous : null);
   const canSubmit = Boolean(request && quoted && submit.status !== "sending");
+  const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
   return (
     <div className="pos">
-      <section className="menu-board" aria-label="메뉴">
+      <section className="board" aria-label="메뉴">
         {menuError ? (
-          <Notice
-            tone="error"
-            action={
-              <button type="button" className="btn" onClick={() => setReload((n) => n + 1)}>
-                <Icon name="refresh" /> 다시 불러오기
-              </button>
-            }
-          >
-            메뉴를 불러오지 못했어요. {errorMessage(menuError)}
-          </Notice>
+          <div className="pad">
+            <Notice
+              tone="error"
+              action={
+                <ActionButton
+                  variant="neutralWeak"
+                  size="small"
+                  onClick={() => setReload((n) => n + 1)}
+                >
+                  다시 불러오기
+                </ActionButton>
+              }
+            >
+              메뉴를 불러오지 못했어요. {errorMessage(menuError)}
+            </Notice>
+          </div>
         ) : !menu ? (
           <p className="muted pad">메뉴를 불러오고 있어요…</p>
         ) : (
           <>
-            <nav className="group-tabs" aria-label="메뉴 그룹">
+            <nav className="cats" aria-label="메뉴 그룹">
               {menu.groups.map((g) => (
                 <button
                   key={g.id}
                   type="button"
-                  className={`group-tab ${g.id === groupId ? "group-tab--on" : ""}`}
+                  className="cat"
                   aria-pressed={g.id === groupId}
-                  onClick={() => setGroupId(g.id)}
+                  onClick={() => selectGroup(g.id)}
                 >
                   {g.name}
                 </button>
@@ -124,54 +148,78 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
               {ungrouped && (
                 <button
                   type="button"
-                  className={`group-tab ${groupId === NO_GROUP ? "group-tab--on" : ""}`}
+                  className="cat"
                   aria-pressed={groupId === NO_GROUP}
-                  onClick={() => setGroupId(NO_GROUP)}
+                  onClick={() => selectGroup(NO_GROUP)}
                 >
                   기타
                 </button>
               )}
             </nav>
-            <div className="menu-grid">
-              {visibleItems.length === 0 && (
-                <p className="muted pad">이 그룹에는 아직 메뉴가 없어요.</p>
-              )}
-              {visibleItems.map((item) => {
+            <div className="tiles">
+              {tiles.length === 0 && <p className="muted pad">이 그룹에는 아직 메뉴가 없어요.</p>}
+              {tiles.map((item) => {
                 const soldOut = item.sale_status === "sold_out";
+                const hasOptions = item.option_group_ids.length > 0;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className={`menu-card ${soldOut ? "menu-card--off" : ""}`}
+                    className="tile"
+                    data-sold-out={soldOut || undefined}
                     disabled={soldOut || locked}
                     onClick={() => pick(item)}
                   >
-                    <span className="menu-card__name">{item.name}</span>
-                    <span className="menu-card__foot">
-                      <span className="menu-card__price">{formatWon(item.price)}</span>
-                      {soldOut ? (
-                        <span className="tag tag--error">품절</span>
-                      ) : (
-                        item.option_group_ids.length > 0 && <span className="tag">옵션</span>
-                      )}
+                    <span className="tile__name">{item.name}</span>
+                    <span className="tile__foot">
+                      <span className="tile__mark">
+                        {soldOut ? "품절" : hasOptions ? "옵션" : ""}
+                      </span>
+                      <span className="tile__price">{formatWon(item.price)}</span>
                     </span>
                   </button>
                 );
               })}
             </div>
+            <footer className="pager">
+              <span className="pager__info">{groupItems.length}개 메뉴</span>
+              <span className="pager__ctl">
+                <button
+                  type="button"
+                  className="pager__btn"
+                  aria-label="이전 메뉴 페이지"
+                  disabled={page === 0}
+                  onClick={() => setPageIndex(page - 1)}
+                >
+                  <Icon name="left" />
+                </button>
+                <span className="pager__num" aria-live="polite">
+                  {page + 1} / {pageCount}
+                </span>
+                <button
+                  type="button"
+                  className="pager__btn"
+                  aria-label="다음 메뉴 페이지"
+                  disabled={page >= pageCount - 1}
+                  onClick={() => setPageIndex(page + 1)}
+                >
+                  <Icon name="right" />
+                </button>
+              </span>
+            </footer>
           </>
         )}
       </section>
 
-      <aside className="cart" aria-label="현재 주문">
-        <header className="cart__header">
-          <h2 className="cart__title">
-            <Icon name="cart" /> 현재 주문
+      <aside className="ticket" aria-label="현재 주문">
+        <header className="ticket__head">
+          <h2 className="ticket__title">
+            주문서{lineCount > 0 && <span className="ticket__count">{lineCount}개</span>}
           </h2>
           {cart.length > 0 && (
-            <button
-              type="button"
-              className="btn btn--ghost"
+            <ActionButton
+              variant="ghost"
+              size="small"
               disabled={locked}
               onClick={() => {
                 setCart([]);
@@ -179,16 +227,18 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
               }}
             >
               모두 비우기
-            </button>
+            </ActionButton>
           )}
         </header>
 
-        <div className="cart__lines">
+        <div className="ticket__lines">
           {submit.status === "done" && cart.length === 0 && (
-            <Notice tone="done">주문을 접수했어요 · {formatWon(submit.order.total)}</Notice>
+            <div className="pad-sm">
+              <Notice tone="done">주문을 접수했어요 · {formatWon(submit.order.total)}</Notice>
+            </div>
           )}
           {cart.length === 0 ? (
-            <p className="muted pad">왼쪽에서 메뉴를 눌러 주문을 담아 주세요.</p>
+            <p className="muted pad">메뉴를 누르면 여기에 담겨요.</p>
           ) : (
             <ul className="lines">
               {cart.map((line, index) => {
@@ -197,35 +247,33 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
                   priced?.name ?? menu?.items.find((m) => m.id === line.menu_item_id)?.name ?? "";
                 return (
                   <li key={line.key} className="line">
-                    <div className="line__main">
-                      <span className="line__name">{name}</span>
-                      {priced && priced.selected_options.length > 0 && (
-                        <ul className="line__opts">
-                          {priced.selected_options.map((o) => (
-                            <li key={`${o.option_group_id}-${o.option_id}`}>
-                              {o.name}
-                              {o.quantity > 1 && ` ×${o.quantity}`}{" "}
-                              <span className="muted">{formatDelta(o.price_delta)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <div className="line__side">
-                      <span className="line__total">
-                        {priced ? formatWon(priced.line_total) : "—"}
-                      </span>
-                      <Stepper
-                        size="sm"
-                        label={name}
-                        value={line.quantity}
-                        disabled={locked}
-                        onChange={(q) => {
-                          setCart((prev) => changeQuantity(prev, line.key, q));
-                          setSubmit({ status: "idle" });
-                        }}
-                      />
-                    </div>
+                    <span className="line__name">{name}</span>
+                    <Stepper
+                      size="sm"
+                      label={name}
+                      value={line.quantity}
+                      disabled={locked}
+                      onChange={(q) => {
+                        setCart((prev) => changeQuantity(prev, line.key, q));
+                        setSubmit({ status: "idle" });
+                      }}
+                    />
+                    <span className="line__total num">
+                      {priced ? formatWon(priced.line_total) : "—"}
+                    </span>
+                    {priced && priced.selected_options.length > 0 && (
+                      <ul className="line__opts">
+                        {priced.selected_options.map((o) => (
+                          <li key={`${o.option_group_id}-${o.option_id}`}>
+                            <span>
+                              ㄴ {o.name}
+                              {o.quantity > 1 && ` ×${o.quantity}`}
+                            </span>
+                            <span className="num">{formatDelta(o.price_delta)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 );
               })}
@@ -233,7 +281,7 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
           )}
         </div>
 
-        <footer className="cart__footer">
+        <footer className="ticket__foot">
           <label className="memo">
             <span className="memo__label">요청사항</span>
             <input
@@ -255,21 +303,21 @@ export function OrderScreen({ onOrderPlaced }: { onOrderPlaced: () => void }) {
             ) : (
               <Notice tone="error">{errorMessage(submit.error)}</Notice>
             ))}
-          <div className="cart__sum">
+          <div className="ticket__sum">
             <span>합계</span>
-            <span className="cart__sum-value" aria-live="polite">
+            <span className="ticket__sum-value num" aria-live="polite">
               {shownQuote ? formatWon(shownQuote.total) : "0원"}
-              {quote.status === "loading" && <span className="muted"> 계산 중</span>}
             </span>
           </div>
-          <button
-            type="button"
-            className="btn btn--primary btn--xl"
+          <ActionButton
+            variant="brandSolid"
+            size="large"
+            className="ticket__submit"
             disabled={!canSubmit}
             onClick={placeOrder}
           >
             {submit.status === "sending" ? "접수하는 중…" : "주문 접수"}
-          </button>
+          </ActionButton>
         </footer>
       </aside>
 

@@ -25,7 +25,7 @@ src/
     ├── api/types.ts      계약 초안 타입(임시 수기, D08 뒤 생성물로 교체)
     ├── api/client.ts     계약 경로를 부르는 HTTP 클라이언트. fetch만 바꾸면 실제 서버로
     ├── api/mock/         가짜 백엔드(Mock). 실제 API가 붙으면 지운다
-    ├── styles/tokens.css 디자인 토큰(색·글꼴·간격·터치 크기)
+    ├── styles/tokens.css SEED 위에 덮어쓰는 KINO 토큰(브랜드 색·밀도·글자 크기)
     └── Logo.tsx          KINO 로고 시안
 ```
 
@@ -36,4 +36,5 @@ src/
 - 주문 접수는 `Idempotency-Key`를 보낸다. 연결이 끊긴 뒤 같은 장바구니로 다시 누르면 같은 키를 다시 써서 두 번 저장되지 않는다.
 - Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
 - 실제 Core API로 바꾸기: `main.tsx`에서 `fetch`를 `window.fetch`로, `baseUrl`·`storeId`·`token`을 실제 값으로 바꾼다. 인증·매장 문맥은 access 모듈과 [D06](../../docs/decisions/open-questions.md) 뒤에 정한다.
-- 색·글꼴·간격은 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 색은 KINO 로고 시안(2026-12-17)에 맞춘 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
+- 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
+- 글자 크기(보통·크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`로 전체가 커지고 상품 타일은 5×6에서 4×5로 줄어든다.

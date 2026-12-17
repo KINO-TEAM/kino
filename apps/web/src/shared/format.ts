@@ -27,3 +27,13 @@ export function formatBusinessDate(date: string): string {
   const [, month, day] = date.split("-");
   return `${Number(month)}월 ${Number(day)}일`;
 }
+
+/** 주문 후 지난 시간 "방금", "12분 전", "1시간 5분 전". 보여 주기만 하고 기록에 쓰지 않는다. */
+export function formatElapsed(timestamp: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(timestamp).getTime()) / 60000));
+  if (minutes < 1) return "방금";
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}시간 ${rest}분 전` : `${hours}시간 전`;
+}

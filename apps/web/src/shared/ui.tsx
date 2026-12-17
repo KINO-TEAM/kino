@@ -1,3 +1,4 @@
+import { CalloutContent, CalloutDescription, CalloutRoot } from "@seed-design/react";
 import type { ReactNode } from "react";
 import { ApiError, NetworkError } from "./api/client";
 
@@ -11,6 +12,8 @@ const ICONS = {
   refresh: "M20 11a8 8 0 10-2.3 5.7M20 5v6h-6",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
   cart: "M3 4h2l2.4 11.2a1 1 0 001 .8h9.2a1 1 0 001-.8L20 8H6.2M9 20h.01M17 20h.01",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -23,7 +26,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.2}
+      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -85,6 +88,7 @@ export function errorMessage(error: unknown): string {
   return "알 수 없는 오류가 났어요. 다시 시도해 주세요.";
 }
 
+/** 안내·오류 한 줄. SEED Callout 위에 글자를 얹는다. 색만으로 구분하지 않게 아이콘을 함께 쓴다. */
 export function Notice({
   tone,
   children,
@@ -95,11 +99,14 @@ export function Notice({
   action?: ReactNode;
 }) {
   const icon: IconName = tone === "done" ? "check" : "alert";
+  const seedTone = tone === "done" ? "positive" : tone === "warn" ? "warning" : "critical";
   return (
-    <div className={`notice notice--${tone}`} role={tone === "done" ? "status" : "alert"}>
-      <Icon name={icon} />
-      <div className="notice__body">{children}</div>
+    <CalloutRoot tone={seedTone} className="notice" role={tone === "done" ? "status" : "alert"}>
+      <Icon name={icon} size={18} />
+      <CalloutContent>
+        <CalloutDescription>{children}</CalloutDescription>
+      </CalloutContent>
       {action}
-    </div>
+    </CalloutRoot>
   );
 }

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { describe, expect, it } from "vitest";
@@ -55,9 +55,12 @@ describe("PR 24 리뷰 반영", () => {
         <OrderListScreen />
       </ApiProvider>,
     );
-    expect(await screen.findByText("100건 표시 중")).toBeInTheDocument();
+    expect(await screen.findByText(/100건 표시 중/)).toBeInTheDocument();
+    const list = screen.getByRole("region", { name: "주문 목록" });
+    expect(within(list).getAllByRole("row")).toHaveLength(2 + 100); // 머리글 + 합계 + 주문 100
     await user.click(screen.getByRole("button", { name: "이전 주문 더 보기" }));
-    expect(await screen.findByText("101건")).toBeInTheDocument();
+    await waitFor(() => expect(within(list).getAllByRole("row")).toHaveLength(2 + 101));
+    expect(screen.queryByText(/표시 중/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "이전 주문 더 보기" })).not.toBeInTheDocument();
   });
 });

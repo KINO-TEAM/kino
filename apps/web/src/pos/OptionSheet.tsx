@@ -1,3 +1,16 @@
+import {
+  ActionButton,
+  BadgeLabel,
+  BadgeRoot,
+  DialogBackdrop,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogPositioner,
+  DialogRoot,
+  DialogTitle,
+} from "@seed-design/react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
@@ -43,12 +56,6 @@ export function OptionSheet({
       current = false;
     };
   }, [api, menuItemId]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const options: SelectedOptionInput[] = useMemo(
     () =>
@@ -98,122 +105,124 @@ export function OptionSheet({
     quote.error.problem.code === "OPTION_SELECTION_INVALID";
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="option-sheet-title"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="sheet__header">
-          <div>
-            <h2 id="option-sheet-title" className="sheet__title">
+    <DialogRoot open onOpenChange={(open) => !open && onClose()}>
+      <DialogBackdrop />
+      <DialogPositioner>
+        <DialogContent className="sheet" aria-labelledby="option-sheet-title">
+          <DialogHeader className="sheet__header">
+            <DialogTitle id="option-sheet-title" className="sheet__title">
               {menu?.name ?? "메뉴 불러오는 중"}
-            </h2>
-            {menu && <p className="sheet__price">{formatWon(menu.price)}</p>}
-          </div>
-          <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-            <Icon name="close" size={24} />
-          </button>
-        </header>
+              {menu && <span className="sheet__price num">{formatWon(menu.price)}</span>}
+            </DialogTitle>
+            <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
+              <Icon name="close" size={24} />
+            </button>
+          </DialogHeader>
 
-        <div className="sheet__body">
-          {loadError ? (
-            <Notice tone="error">{errorMessage(loadError)}</Notice>
-          ) : !menu ? (
-            <p className="muted">옵션을 불러오고 있어요…</p>
-          ) : (
-            // 바쁜 매장에서 빠뜨리지 않게 필수 그룹을 먼저 보여 준다(서버 순서는 그대로 두고 표시만).
-            [...menu.option_groups]
-              .sort((a, b) => Number(b.min_select > 0) - Number(a.min_select > 0))
-              .map((group) => {
-                const count = groupCount(group, picks);
-                const full = count >= group.max_select;
-                return (
-                  <section key={group.id} className="opt-group" aria-label={group.name}>
-                    <div className="opt-group__head">
-                      <h3 className="opt-group__name">{group.name}</h3>
-                      {group.min_select > 0 && <span className="tag tag--required">필수</span>}
-                      <span className="opt-group__rule">
-                        {ruleText(group)}
-                        {group.price_rule === "max" && " · 비싼 쪽 가격 기준"}
-                      </span>
-                      <span className="opt-group__count">
-                        {count}/{group.max_select}
-                      </span>
-                    </div>
-                    <div className="opt-grid">
-                      {group.options.map((option) => {
-                        const picked = picks[option.id] ?? 0;
-                        const soldOut = option.sale_status === "sold_out";
-                        const multi = option.max_quantity > 1 && picked > 0;
-                        return (
-                          <div
-                            key={option.id}
-                            className={`opt ${picked ? "opt--on" : ""} ${soldOut ? "opt--off" : ""}`}
-                          >
-                            <button
-                              type="button"
-                              className="opt__btn"
-                              aria-pressed={picked > 0}
-                              disabled={soldOut || (!picked && full && group.max_select > 1)}
-                              onClick={() => tap(group, option.id)}
+          <DialogBody className="sheet__body">
+            {loadError ? (
+              <Notice tone="error">{errorMessage(loadError)}</Notice>
+            ) : !menu ? (
+              <p className="muted">옵션을 불러오고 있어요…</p>
+            ) : (
+              // 바쁜 매장에서 빠뜨리지 않게 필수 그룹을 먼저 보여 준다(서버 순서는 그대로 두고 표시만).
+              [...menu.option_groups]
+                .sort((a, b) => Number(b.min_select > 0) - Number(a.min_select > 0))
+                .map((group) => {
+                  const count = groupCount(group, picks);
+                  const full = count >= group.max_select;
+                  return (
+                    <section key={group.id} className="opt-group" aria-label={group.name}>
+                      <div className="opt-group__head">
+                        <h3 className="opt-group__name">{group.name}</h3>
+                        <BadgeRoot
+                          size="medium"
+                          variant="weak"
+                          tone={group.min_select > 0 ? "brand" : "neutral"}
+                        >
+                          <BadgeLabel>{group.min_select > 0 ? "필수" : "선택"}</BadgeLabel>
+                        </BadgeRoot>
+                        <span className="opt-group__rule">
+                          {ruleText(group)}
+                          {group.price_rule === "max" && " · 비싼 쪽 가격 기준"}
+                        </span>
+                        <span className="opt-group__count">
+                          {count}/{group.max_select}
+                        </span>
+                      </div>
+                      <div className="opt-grid">
+                        {group.options.map((option) => {
+                          const picked = picks[option.id] ?? 0;
+                          const soldOut = option.sale_status === "sold_out";
+                          const multi = option.max_quantity > 1 && picked > 0;
+                          return (
+                            <div
+                              key={option.id}
+                              className={`opt ${picked ? "opt--on" : ""} ${soldOut ? "opt--off" : ""}`}
                             >
-                              <span className="opt__check" aria-hidden="true">
-                                {picked > 0 && <Icon name="check" size={16} />}
-                              </span>
-                              <span className="opt__name">{option.name}</span>
-                              <span className="opt__delta">
-                                {soldOut ? "품절" : formatDelta(option.price_delta)}
-                              </span>
-                            </button>
-                            {multi && (
-                              <Stepper
-                                size="sm"
-                                label={option.name}
-                                value={picked}
-                                max={Math.min(
-                                  option.max_quantity,
-                                  picked + group.max_select - count,
-                                )}
-                                onChange={(v) => setOptionQuantity(option.id, v)}
-                              />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-                );
-              })
-          )}
-        </div>
+                              <button
+                                type="button"
+                                className="opt__btn"
+                                aria-pressed={picked > 0}
+                                disabled={soldOut || (!picked && full && group.max_select > 1)}
+                                onClick={() => tap(group, option.id)}
+                              >
+                                <span className="opt__check" aria-hidden="true">
+                                  {picked > 0 && <Icon name="check" size={16} />}
+                                </span>
+                                <span className="opt__name">{option.name}</span>
+                                <span className="opt__delta">
+                                  {soldOut ? "품절" : formatDelta(option.price_delta)}
+                                </span>
+                              </button>
+                              {multi && (
+                                <Stepper
+                                  size="sm"
+                                  label={option.name}
+                                  value={picked}
+                                  max={Math.min(
+                                    option.max_quantity,
+                                    picked + group.max_select - count,
+                                  )}
+                                  onChange={(v) => setOptionQuantity(option.id, v)}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })
+            )}
+          </DialogBody>
 
-        <footer className="sheet__footer">
-          <div className="sheet__status">
-            {quote.status === "error" &&
-              (hint ? (
-                <Notice tone="warn">{errorMessage(quote.error)}</Notice>
-              ) : (
-                <Notice tone="error">{errorMessage(quote.error)}</Notice>
-              ))}
-          </div>
-          <Stepper label="메뉴" min={1} value={quantity} onChange={setQuantity} />
-          <button
-            type="button"
-            className="btn btn--primary btn--lg"
-            disabled={!line}
-            onClick={() => onAdd(options, quantity)}
-          >
-            {line
-              ? `${formatWon(line.line_total)} 담기`
-              : quote.status === "loading"
-                ? "계산 중…"
-                : "담기"}
-          </button>
-        </footer>
-      </div>
-    </div>
+          <DialogFooter className="sheet__footer">
+            <div className="sheet__status">
+              {quote.status === "error" &&
+                (hint ? (
+                  <Notice tone="warn">{errorMessage(quote.error)}</Notice>
+                ) : (
+                  <Notice tone="error">{errorMessage(quote.error)}</Notice>
+                ))}
+            </div>
+            <Stepper label="메뉴" min={1} value={quantity} onChange={setQuantity} />
+            <ActionButton
+              variant="brandSolid"
+              size="large"
+              className="sheet__add"
+              disabled={!line}
+              onClick={() => onAdd(options, quantity)}
+            >
+              {line
+                ? `${formatWon(line.line_total)} 담기`
+                : quote.status === "loading"
+                  ? "계산 중…"
+                  : "담기"}
+            </ActionButton>
+          </DialogFooter>
+        </DialogContent>
+      </DialogPositioner>
+    </DialogRoot>
   );
 }

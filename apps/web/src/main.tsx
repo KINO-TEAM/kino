@@ -1,3 +1,5 @@
+import "@seed-design/css/all.css";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
