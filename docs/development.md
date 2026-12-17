@@ -115,9 +115,34 @@ D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.
 - 합치기는 squash만 쓴다. PR 제목이 main의 최종 커밋 제목이 되고, 합친 뒤 브랜치는 자동 삭제된다.
 - 합치기 조건은 PR과 CI(Verify의 `harness`) 통과다. 사람 리뷰는 권장이며 필수가 아니다. 제품 코드가 들어오기 시작하면 상대 개발자 승인 1명 필수로 올릴지 다시 정한다.
 
-### Review (Codex)
+### 구현과 PR 리뷰
 
-PR 리뷰는 Codex 자동 리뷰로 한다. 저장소 관리자가 ChatGPT의 Codex 설정에서 이 저장소를 연결하고 Review code > Automatic review를 켜면, PR마다 Codex가 [AGENTS.md의 Code Review Rules](../AGENTS.md#code-review-rules) 기준으로 P0/P1 문제만 코멘트한다. 다시 받으려면 PR에 `@codex review`를 코멘트한다. Codex 리뷰는 GitHub 승인으로 집계되지 않는다. Codex의 P0/P1 지적은 고치거나 PR에 남기는 이유를 적는다. Codex는 리뷰만 하고 코드·노션을 고치지 않는다.
+[ADR-009](decisions/ADR-009-ai-roles.md)에 따라 PR마다 구현과 리뷰를 맡을 도구를 선택한다. 개인별 기본값은 각자 KINO 작업을 시작할 때 아래 예시 중 하나로 지정한다.
+
+- `구현은 Codex, 리뷰는 Claude Code로 진행해 줘.`
+- `구현은 Claude Code, 리뷰는 Codex로 진행해 줘.`
+
+PR 양식에 실제 조합을 기록한다. 작업 중 도구를 바꾸면 이 항목도 갱신한다. 양쪽 모두 [공통 지침](../AGENTS.md)과 [공유 스킬](../harness/skills/README.md)을 사용한다. 예를 들어 주문 저장을 바꾸면 양쪽이 계약 변경, DB 변경, 매장 격리, 멱등성·감사 기록, 테스트 작성 지침을 함께 확인한다.
+
+1. 구현 담당은 변경 목적·영향 범위·실제 검사 결과·미검증 항목을 PR에 남기고, 인계할 때 PR 링크와 최신 커밋 SHA를 알려 준다.
+2. 같은 SHA의 자동 리뷰가 있으면 먼저 확인한다. 이전 지적의 처리 여부는 별도로 대조한다. 수동 검토가 필요하면 지정한 리뷰 도구에서 아래처럼 요청한다.
+
+   > PR #번호를 리뷰해 줘. 대상 브랜치와 최신 커밋 SHA를 확인하고 AGENTS.md와 변경 영역의 공유 스킬을 적용해 줘. 파일 수정 없이 문제와 검증 결과를 한국어로 정리해 줘.
+
+3. 리뷰 담당은 실제 PR 대상 브랜치와의 차이, 호출부, 계약, 테스트를 대조한다. 검토한 SHA와 함께 심각도 순으로 파일·줄, 발생 조건, 영향, 수정 방향을 적는다. 지적이 없으면 그 사실과 검증하지 못한 범위를 적는다. GitHub 게시가 필요한 경우 명시적으로 요청한다.
+4. 구현 담당은 지적을 확인하고 버그는 재현 테스트부터 추가한다. P0/P1은 수정하거나 반영하지 않은 근거를 PR에 남긴다. 수정 커밋을 올린 뒤 리뷰 담당에게 새 SHA로 재검토를 요청한다.
+5. 최신 커밋의 리뷰 결과와 CI를 확인하고 사람이 병합을 결정한다. AI 리뷰 결과는 GitHub 승인으로 집계하지 않는다.
+
+### Claude Pro 자동 리뷰
+
+[Claude review](../.github/workflows/claude-review.yml)는 KINO-TEAM/kino의 내부 브랜치에서 `5bottle`이 작성한 PR을 열거나 다시 열 때, 초안을 리뷰 가능 상태로 바꿀 때, 커밋을 추가할 때 실행된다. PR 본문에 별도 줄로 `- 리뷰 도구 — Codex` 또는 `- 리뷰 도구 — 미사용`을 적으면 Claude가 건너뛴다. 빈칸이나 다른 형식은 기본값인 Claude Code로 처리한다. 본문만 편집하면 새 실행은 시작되지 않으므로 커밋을 올리기 전에 선택한다. 재실행 시 현재 PR 본문을 확인하며 이전 SHA는 건너뛴다.
+
+Codex 자동 리뷰는 [Codex 설정](https://chatgpt.com/codex/settings/code-review)에서 저장소를 연결한 뒤 Review code → Automatic review → Follow personal preferences로 설정한다. 각자 Personal preferences의 Automatic review를 켜거나 끈다. 이 설정은 PR 본문과 독립적이다. 수동 검토나 재검토는 PR 댓글에 `@codex review`를 입력한다.
+
+- 구독 소유자가 신뢰하는 로컬 터미널에서 `claude setup-token`을 실행하고 [Actions secrets](https://github.com/KINO-TEAM/kino/settings/secrets/actions)에 `CLAUDE_CODE_OAUTH_TOKEN`으로 등록한다. 토큰을 채팅·코드·로그에 넣지 않는다. 저장소에 워크플로를 추가할 수 있는 팀원을 신뢰할 수 있을 때만 개인 토큰을 등록한다.
+- 토큰이 없으면 경고를 남기고 검토를 건너뛴다. 등록한 뒤 해당 PR의 Claude review 작업을 다시 실행한다. 성공 여부는 최신 SHA에 게시된 GitHub Actions 봇의 리뷰로 확인한다.
+- Claude Code CLI는 PR diff와 관련 파일을 Anthropic으로 전송하며 개인 구독 사용량을 소모한다. Git에서 추출한 지침·변경 내역과 관련 참조 일부를 입력한다. Claude의 내장 도구와 MCP를 끄며 전체 호출부를 검토하지 못할 수 있다. 민감정보 패턴과 응답 크기를 검사한 뒤 별도 작업에서 최신 커밋에만 COMMENT로 게시한다. 자동 승인은 하지 않는다.
+- 중지하려면 해당 secret을 삭제한다. 자세한 인증 절차는 [Claude Code 문서](https://code.claude.com/docs/en/github-actions)를 참고한다.
 
 ### AI agents
 

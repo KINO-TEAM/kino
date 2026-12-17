@@ -1,3 +1,10 @@
+## AI 역할
+
+- 구현 도구 (Codex / Claude Code / 미사용) —
+- 리뷰 도구 —
+
+<!-- 위 줄 끝에 Claude Code, Codex, 미사용 중 하나만 입력하세요. Claude 자동 리뷰는 5bottle의 내부 PR에만 적용되며 빈칸은 기본값 Claude Code입니다. -->
+
 ## 문제와 변경 결과
 
 ## 영향을 받는 모듈·계약·정본
