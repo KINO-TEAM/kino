@@ -18,7 +18,7 @@ Status: accepted (합의 범위), 2026-12-17. 박성근이 전달한 팀 합의�
 - 구현은 트랜잭션 잠금과 복합 UNIQUE를 함께 쓴다. 잠금 충돌 시 진행 중으로 처리하고 실제 조회는 원래 범위와 키로 한다. 잠금용 해시가 충돌해도 다른 업무의 결과를 반환하지 않는다.
 - 실패 응답을 고정하면 재입고 후에도 주문할 수 없다. 키를 없애면 바뀐 입력도 수락하게 된다. SAVEPOINT로 업무 변경만 취소하고 바깥 트랜잭션에 입력 연결을 남긴다.
 - 한국 시간 같은 시각에 3개월을 더하고 대상 월에 같은 날짜가 없으면 말일을 쓴다. 아직 정리되지 않은 만료 키는 `ExpiredKey`로 중단한다. 삭제 후에는 이전 키를 인식할 수 없으므로 오랜 요청은 결과를 먼저 대사한다.
-- [타임아웃 수정안 #28](https://github.com/KINO-TEAM/kino/pull/28)에 맞춰 커밋 결과를 확인할 수 없으면 재실행을 보류한다. 단일 쓰기 DB와 READ COMMITTED를 전제한다. 복제 지연이나 장애 조치 후의 대사는 별도 검증 대상이다.
+- [계약 1절](../contracts/menu-orders-v1-draft.md)의 타임아웃 규칙([#28](https://github.com/KINO-TEAM/kino/pull/28))에 따라 커밋 여부를 모르면 재실행하지 않고 진행 중으로 답한다. 롤백과 성공 결과 없음을 확인하면 `WriteRolledBack`으로 알리고, 같은 키의 다음 요청이 처음처럼 처리한다. 단일 쓰기 DB와 READ COMMITTED를 전제한다. 복제 지연이나 장애 조치 후의 대사는 별도 검증 대상이다.
 
 ### 잠금을 푸는 시점
 
@@ -46,4 +46,4 @@ Status: accepted (합의 범위), 2026-12-17. 박성근이 전달한 팀 합의�
 
 ## Evidence
 
-2026-12-17 박성근·오현석의 팀 논의 결과(모듈별 스키마 포함, 별도 GitHub 기록 없음), [계약 반영 #27](https://github.com/KINO-TEAM/kino/pull/27), [쓰기 예시와 복구 절차](../../packages/business-core/README.md), [PostgreSQL 통합 테스트](../../packages/business-core/tests/shared/db/test_shared_writes_integration.py).
+2026-12-17 박성근·오현석의 팀 논의 결과(모듈별 스키마 포함, 별도 GitHub 기록 없음), [계약 반영 #27](https://github.com/KINO-TEAM/kino/pull/27), [타임아웃 규칙 #28](https://github.com/KINO-TEAM/kino/pull/28), [쓰기 예시와 복구 절차](../../packages/business-core/README.md), [PostgreSQL 통합 테스트](../../packages/business-core/tests/shared/db/test_shared_writes_integration.py).
