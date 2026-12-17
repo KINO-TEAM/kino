@@ -324,6 +324,11 @@ export function createMockServer(options: MockServerOptions = {}) {
       ...c,
       order_count: mine.length,
       total_spent: won(mine.reduce((sum, o) => sum + o.total.amount, 0)),
+      unpaid_total: won(
+        mine
+          .filter((o) => o.payment_status === "unpaid")
+          .reduce((sum, o) => sum + o.total.amount, 0),
+      ),
       last_ordered_at: mine.reduce<string | null>(
         (last, o) => (!last || o.ordered_at > last ? o.ordered_at : last),
         null,
@@ -351,6 +356,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       memo: clean(input.memo),
       order_count: 0,
       total_spent: won(0),
+      unpaid_total: won(0),
       last_ordered_at: null,
       version: 1,
       created_at: stampAt,
@@ -554,6 +560,133 @@ export function createMockServer(options: MockServerOptions = {}) {
       return [200, detail];
     }
 
+    if (method === "POST" && path === "/menu-items") {
+      const key = headers.get("Idempotency-Key");
+      if (!key) {
+        throw new MockProblem(
+          400,
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "멱등 키가 필요해요",
+          "Idempotency-Key 헤더를 보내 주세요.",
+        );
+      }
+      const previous = replies.get(key);
+      if (previous) return [previous.status, previous.body, true];
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      const extra = Object.keys(body).filter(
+        (k) =>
+          ![
+            "name",
+            "price",
+            "sale_status",
+            "sort_order",
+            "menu_group_id",
+            "option_group_ids",
+          ].includes(k),
+      );
+      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const price = (body.price as { amount?: unknown } | undefined)?.amount;
+      if (name.length < 1 || name.length > 40) throw validation("메뉴 이름은 1~40자예요.");
+      if (typeof price !== "number" || !Number.isInteger(price) || price < 0) {
+        throw validation("가격은 0원 이상 정수예요.");
+      }
+      const groupId = (body.menu_group_id as string | null | undefined) ?? null;
+      if (groupId && !menuGroups.some((g) => g.id === groupId))
+        throw validation("없는 메뉴 그룹이에요.");
+      const optionIds = (body.option_group_ids as string[] | undefined) ?? [];
+      if (optionIds.some((id) => !optionGroups.has(id))) throw validation("없는 옵션 그룹이에요.");
+      const at = now().toISOString();
+      const created: MenuItem = {
+        id: crypto.randomUUID(),
+        name,
+        price: won(price),
+        sale_status: body.sale_status === "sold_out" ? "sold_out" : "on_sale",
+        sort_order: menuItems.reduce((max, m) => Math.max(max, m.sort_order), 0) + 1,
+        menu_group_id: groupId,
+        option_group_ids: optionIds,
+        version: 1,
+        created_at: at,
+        updated_at: at,
+      };
+      menuItems.push(created);
+      catalog.menuItems.set(created.id, created);
+      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
+      return [201, created];
+    }
+    if (method === "PATCH" && menuMatch) {
+      const current = catalog.menuItems.get(menuMatch[1]!);
+      if (!current) {
+        throw new MockProblem(
+          404,
+          "MENU_ITEM_NOT_FOUND",
+          "메뉴가 없어요",
+          "메뉴를 찾을 수 없어요.",
+        );
+      }
+      if (headers.get("If-Match") !== String(current.version)) {
+        throw new MockProblem(
+          412,
+          "VERSION_CONFLICT",
+          "다른 곳에서 먼저 고쳤어요",
+          "메뉴를 다시 불러와 주세요.",
+        );
+      }
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      const extra = Object.keys(body).filter(
+        (k) => !["name", "price", "sale_status", "menu_group_id"].includes(k),
+      );
+      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const next: MenuItem = { ...current };
+      if ("name" in body) {
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        if (name.length < 1 || name.length > 40) throw validation("메뉴 이름은 1~40자예요.");
+        next.name = name;
+      }
+      if ("price" in body) {
+        const amount = (body.price as { amount?: unknown } | undefined)?.amount;
+        if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 0) {
+          throw validation("가격은 0원 이상 정수예요.");
+        }
+        next.price = won(amount);
+      }
+      if ("sale_status" in body) {
+        if (body.sale_status !== "on_sale" && body.sale_status !== "sold_out") {
+          throw validation("판매 상태는 판매·품절 중 하나예요.");
+        }
+        next.sale_status = body.sale_status;
+      }
+      if ("menu_group_id" in body) {
+        const gid = body.menu_group_id as string | null;
+        if (gid && !menuGroups.some((g) => g.id === gid)) throw validation("없는 메뉴 그룹이에요.");
+        next.menu_group_id = gid;
+      }
+      next.version = current.version + 1;
+      next.updated_at = now().toISOString();
+      menuItems[menuItems.indexOf(current)] = next;
+      catalog.menuItems.set(next.id, next);
+      return [200, next];
+    }
+    const optionMatch = path!.match(/^\/option-groups\/([^/]+)\/options\/([^/]+)$/);
+    if (method === "PATCH" && optionMatch) {
+      const group = optionGroups.get(optionMatch[1]!);
+      const option = group?.options.find((o) => o.id === optionMatch[2]);
+      if (!group || !option) {
+        throw new MockProblem(404, "OPTION_NOT_FOUND", "옵션이 없어요", "옵션을 찾을 수 없어요.");
+      }
+      const body = (rawBody ?? {}) as Record<string, unknown>;
+      if (
+        Object.keys(body).some((k) => k !== "sale_status") ||
+        (body.sale_status !== "on_sale" && body.sale_status !== "sold_out")
+      ) {
+        throw validation("옵션은 판매 상태만 바꿀 수 있어요.");
+      }
+      option.sale_status = body.sale_status;
+      group.version += 1;
+      group.updated_at = now().toISOString();
+      return [200, group];
+    }
+
     if (method === "POST" && path === "/orders/quote") {
       return [200, quote(checkOrderBody(rawBody))];
     }
@@ -670,8 +803,17 @@ export function createMockServer(options: MockServerOptions = {}) {
     const customerMatch = path!.match(/^\/customers\/([^/]+)$/);
     if (method === "GET" && customerMatch) {
       const c = customerStats(findCustomer(customerMatch[1]!));
+      const counts = new Map<string, number>();
+      for (const o of orders) {
+        if (o.customer_id !== c.id) continue;
+        for (const i of o.items) counts.set(i.name, (counts.get(i.name) ?? 0) + i.quantity);
+      }
       const detail: CustomerDetail = {
         ...c,
+        top_items: [...counts.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .slice(0, 5)
+          .map(([name, quantity]) => ({ name, quantity })),
         recent_orders: orders
           .filter((o) => o.customer_id === c.id)
           .sort((a, b) => b.ordered_at.localeCompare(a.ordered_at))

@@ -10,6 +10,7 @@ import {
   PAYMENT_LABEL,
 } from "../shared/format";
 import { errorMessage, Icon, Notice } from "../shared/ui";
+import { CustomerDialog } from "./CustomerDialog";
 
 type Draft = { name: string; address: string; address_detail: string; memo: string };
 
@@ -39,6 +40,7 @@ export function CustomerScreen({
   const [detail, setDetail] = useState<CustomerDetail | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(() => {
@@ -117,6 +119,9 @@ export function CustomerScreen({
             />
           </label>
           <span className="orders__updated muted">{list && `${list.length}명`}</span>
+          <ActionButton variant="brandSolid" size="small" onClick={() => setAdding(true)}>
+            손님 등록
+          </ActionButton>
         </header>
         {error ? (
           <div className="pad-sm">
@@ -136,6 +141,7 @@ export function CustomerScreen({
                   <th>주소</th>
                   <th className="num">주문</th>
                   <th className="num">누적</th>
+                  <th className="num">미수</th>
                   <th>최근</th>
                   <th>메모</th>
                 </tr>
@@ -162,6 +168,9 @@ export function CustomerScreen({
                     </td>
                     <td className="num">{c.order_count}회</td>
                     <td className="num">{formatWon(c.total_spent)}</td>
+                    <td className="num" data-unpaid={c.unpaid_total.amount > 0 || undefined}>
+                      {c.unpaid_total.amount > 0 ? formatWon(c.unpaid_total) : ""}
+                    </td>
                     <td className="num">
                       {c.last_ordered_at ? formatDay(c.last_ordered_at) : "—"}
                     </td>
@@ -182,6 +191,7 @@ export function CustomerScreen({
               <span className="receipt__when num">{formatPhone(detail.phone)}</span>
               <span className="receipt__when muted">
                 {detail.order_count}회 · {formatWon(detail.total_spent)}
+                {detail.unpaid_total.amount > 0 && ` · 미수 ${formatWon(detail.unpaid_total)}`}
                 {detail.last_ordered_at && ` · 최근 ${formatDay(detail.last_ordered_at)}`}
               </span>
             </header>
@@ -237,6 +247,14 @@ export function CustomerScreen({
                 </ActionButton>
               </div>
             </form>
+            {detail.top_items.length > 0 && (
+              <>
+                <h3 className="cinfo__sub">많이 시킨 메뉴</h3>
+                <p className="muted">
+                  {detail.top_items.map((t) => `${t.name} ×${t.quantity}`).join(" · ")}
+                </p>
+              </>
+            )}
             <h3 className="cinfo__sub">최근 주문</h3>
             {detail.recent_orders.length === 0 ? (
               <p className="muted">없음</p>
@@ -268,6 +286,16 @@ export function CustomerScreen({
           </article>
         )}
       </section>
+      {adding && (
+        <CustomerDialog
+          onClose={() => setAdding(false)}
+          onPick={(c) => {
+            setAdding(false);
+            setSelected(c.id);
+            load();
+          }}
+        />
+      )}
     </div>
   );
 }

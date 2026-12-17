@@ -248,6 +248,8 @@ export interface Customer {
   memo: string | null;
   order_count: number;
   total_spent: Money;
+  /** 미수 주문 합계(제안, 계약 3-4절). */
+  unpaid_total: Money;
   last_ordered_at: Timestamp | null;
   version: number;
   created_at: Timestamp;
@@ -256,6 +258,15 @@ export interface Customer {
 
 export interface CustomerDetail extends Customer {
   recent_orders: OrderSummary[];
+  /** 많이 시킨 메뉴 5개(제안, 계약 3-4절). */
+  top_items: { name: string; quantity: number }[];
+}
+
+export interface MenuItemPatch {
+  name?: string;
+  price?: Money;
+  sale_status?: SaleStatus;
+  menu_group_id?: Uuid | null;
 }
 
 export interface CustomerInput {

@@ -387,3 +387,66 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
     expect(all.some((c) => c.order_count > 0)).toBe(true);
   });
 });
+
+describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
+  it("메뉴 가격·품절을 고치면 버전이 오르고, 지난 주문 스냅샷은 그대로다", async () => {
+    const { api } = setup();
+    const wing = menu("버팔로윙(8조각) 추가");
+    const order = await api.createOrder({ items: [{ menu_item_id: wing.id, quantity: 1 }] }, "m-1");
+    const before = await api.getMenuItem(wing.id);
+    const updated = await api.updateMenuItem(wing.id, before.version, {
+      price: { amount: before.price.amount + 1000, currency: "KRW" },
+      sale_status: "sold_out",
+    });
+    expect(updated).toMatchObject({ version: before.version + 1, sale_status: "sold_out" });
+    expect((await api.getOrder(order.id)).total).toEqual(order.total);
+    expect((await problemOf(api.updateMenuItem(wing.id, before.version, { name: "x" }))).code).toBe(
+      "VERSION_CONFLICT",
+    );
+    expect(
+      (await problemOf(api.createOrder({ items: [{ menu_item_id: wing.id, quantity: 1 }] }, "m-2")))
+        .code,
+    ).toBe("MENU_ITEM_SOLD_OUT");
+  });
+
+  it("옵션을 품절로 바꾸면 그 옵션을 고른 주문이 막힌다", async () => {
+    const { api } = setup();
+    await api.setOptionSaleStatus(group("음료 변경").id, coke.id, "sold_out");
+    const detail = await api.getMenuItem(halfHalf.id);
+    const changed = detail.option_groups.find((g) => g.name === "음료 변경")!;
+    expect(changed.options.find((o) => o.id === coke.id)!.sale_status).toBe("sold_out");
+  });
+
+  it("메뉴 등록은 이름·가격을 검사하고 목록에 더해진다", async () => {
+    const { api } = setup();
+    const created = await api.createMenuItem(
+      { name: "예시 감자튀김", price: { amount: 3000, currency: "KRW" } },
+      "new-1",
+    );
+    expect((await api.listMenuItems()).some((m) => m.id === created.id)).toBe(true);
+    expect(
+      (
+        await problemOf(
+          api.createMenuItem({ name: "", price: { amount: 1, currency: "KRW" } }, "new-2"),
+        )
+      ).code,
+    ).toBe("VALIDATION_FAILED");
+  });
+
+  it("손님 상세에 미수 합계와 많이 시킨 메뉴가 온다", async () => {
+    const { api } = setup();
+    const wing = { menu_item_id: menu("버팔로윙(8조각) 추가").id, quantity: 3 };
+    const contact = { phone: "01000007777", address: "예시동 1" };
+    const first = await api.createOrder(
+      { items: [wing], fulfillment_type: "delivery", contact, payment_method: "cash" },
+      "t-1",
+    );
+    await api.createOrder(
+      { items: [wing], fulfillment_type: "delivery", contact, payment_status: "paid" },
+      "t-2",
+    );
+    const detail = await api.getCustomer(first.customer_id!);
+    expect(detail.unpaid_total).toEqual(first.total);
+    expect(detail.top_items[0]).toEqual({ name: "버팔로윙(8조각) 추가", quantity: 6 });
+  });
+});

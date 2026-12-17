@@ -7,12 +7,12 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@seed-design/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useApi } from "./shared/api/context";
 import { MOCK_STORE_NAME } from "./shared/api/mock/server";
 import type { OrderPage } from "./shared/api/types";
 import { ChannelBars, HourColumns } from "./shared/charts";
-import { formatBusinessDate, formatTime, formatWon } from "./shared/format";
+import { formatBusinessDate, formatTime, formatWon, FULFILLMENT_LABEL } from "./shared/format";
 import { Logo } from "./shared/Logo";
 import { usePractice } from "./shared/practice";
 import { type Settings, useSettings } from "./shared/settings";
@@ -20,10 +20,11 @@ import { Icon } from "./shared/ui";
 import { useNow } from "./shared/useNow";
 import { CustomerDialog } from "./pos/CustomerDialog";
 import { CustomerScreen } from "./pos/CustomerScreen";
+import { MenuAdminScreen } from "./pos/MenuAdminScreen";
 import { OrderListScreen } from "./pos/OrderListScreen";
 import { type Intake, OrderScreen } from "./pos/OrderScreen";
 
-type Screen = "order" | "list" | "customers";
+type Screen = "list" | "customers" | "menus";
 
 /** 위 막대의 메뉴 하나. 누르면 그 아래에 작은 창이 뜬다(SEED Popover). */
 function MenuWindow({
@@ -242,19 +243,46 @@ function PracticeWindow({
   );
 }
 
+type Sheet = { id: number; intake: Intake | null; label: string };
+
 export function App() {
   const api = useApi();
-  const [screen, setScreen] = useState<Screen>("order");
+  const [screen, setScreen] = useState<Screen>("list");
   const [dataVersion, setDataVersion] = useState(0);
+  const [menuVersion, setMenuVersion] = useState(0);
   const [today, setToday] = useState<OrderPage | null>(null);
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
-  const [intake, setIntake] = useState<Intake | null>(null);
   const [ringing, setRinging] = useState<string | null>(null);
-  const startOrder = (customer: Intake["customer"], reorder?: Intake["reorder"]) => {
-    setIntake((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, customer, reorder }));
-    setScreen("order");
-  };
+  // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [active, setActive] = useState<number | null>(null);
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const nextId = useRef(1);
+
+  function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
+    const id = nextId.current++;
+    const intake = customer ? { nonce: id, customer, reorder } : null;
+    setSheets((prev) => [...prev, { id, intake, label: customer?.name ?? `주문서 ${id}` }]);
+    setActive(id);
+    setWindowOpen(true);
+  }
+
+  function closeSheet(id: number) {
+    setSheets((prev) => {
+      const rest = prev.filter((s) => s.id !== id);
+      if (active === id) setActive(rest.at(-1)?.id ?? null);
+      if (rest.length === 0) setWindowOpen(false);
+      return rest;
+    });
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   // 위 막대의 "오늘" 숫자와 오늘 매출 창. 서버 summary만 쓴다.
   useEffect(() => {
@@ -268,6 +296,12 @@ export function App() {
     };
   }, [api, dataVersion]);
 
+  const nav: { id: Screen; label: string }[] = [
+    { id: "list", label: "주문 현황" },
+    { id: "customers", label: "손님 관리" },
+    { id: "menus", label: "메뉴 관리" },
+  ];
+
   return (
     <div className="app">
       <header className="topbar">
@@ -275,34 +309,31 @@ export function App() {
           <Logo height={18} />
           <span className="topbar__store">{MOCK_STORE_NAME}</span>
         </span>
+        <button
+          type="button"
+          className="topbar__new"
+          onClick={() => (sheets.length && !windowOpen ? setWindowOpen(true) : openSheet())}
+        >
+          {sheets.length && !windowOpen ? `주문서 ${sheets.length}장 열기` : "새 주문"}
+        </button>
         <nav className="topbar__nav" aria-label="화면">
-          <button
-            type="button"
-            className="topnav"
-            aria-current={screen === "order" ? "page" : undefined}
-            onClick={() => setScreen("order")}
-          >
-            주문 받기
-          </button>
-          <button
-            type="button"
-            className="topnav"
-            aria-current={screen === "list" ? "page" : undefined}
-            onClick={() => setScreen("list")}
-          >
-            주문 현황
-            {today && today.summary.order_count > 0 && (
-              <span className="topnav__count">{today.summary.order_count}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            className="topnav"
-            aria-current={screen === "customers" ? "page" : undefined}
-            onClick={() => setScreen("customers")}
-          >
-            손님
-          </button>
+          {nav.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              className="topnav"
+              aria-current={screen === n.id && !windowOpen ? "page" : undefined}
+              onClick={() => {
+                setScreen(n.id);
+                setWindowOpen(false);
+              }}
+            >
+              {n.label}
+              {n.id === "list" && today && today.summary.order_count > 0 && (
+                <span className="topnav__count">{today.summary.order_count}</span>
+              )}
+            </button>
+          ))}
         </nav>
         <span className="topbar__right">
           <TodayWindow page={today} />
@@ -314,10 +345,6 @@ export function App() {
         </span>
       </header>
       <main className="screen">
-        {/* 주문 받기 화면은 현황을 보고 와도 주문서가 남도록 숨기기만 한다. */}
-        <div hidden={screen !== "order"} className="screen__pane">
-          <OrderScreen onOrderPlaced={bump} intake={intake} />
-        </div>
         {screen === "list" && (
           <div className="screen__pane">
             <OrderListScreen refreshKey={dataVersion} onChanged={bump} />
@@ -325,8 +352,98 @@ export function App() {
         )}
         {screen === "customers" && (
           <div className="screen__pane">
-            <CustomerScreen refreshKey={dataVersion} onStartOrder={(c) => startOrder(c)} />
+            <CustomerScreen refreshKey={dataVersion} onStartOrder={(c) => openSheet(c)} />
           </div>
+        )}
+        {screen === "menus" && (
+          <div className="screen__pane">
+            <MenuAdminScreen onChanged={() => setMenuVersion((n) => n + 1)} />
+          </div>
+        )}
+
+        {/* 주문서 창. 숨겨도(현황 보기) 쓰던 주문서는 그대로 남는다. */}
+        {sheets.length > 0 && (
+          <section className="owin" hidden={!windowOpen} aria-label="주문서 창">
+            <header className="owin__bar">
+              <span className="owin__title">주문서</span>
+              <div className="owin__tabs" role="tablist" aria-label="열린 주문서">
+                {sheets.map((sh) => (
+                  <span
+                    key={sh.id}
+                    className="owin__tab"
+                    data-active={sh.id === active || undefined}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={sh.id === active}
+                      className="owin__tabbtn"
+                      onClick={() => setActive(sh.id)}
+                    >
+                      {sh.label}
+                    </button>
+                    <button
+                      type="button"
+                      className="owin__x"
+                      aria-label={`${sh.label} 닫기`}
+                      onClick={() => closeSheet(sh.id)}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  className="owin__add"
+                  aria-label="주문서 하나 더 열기"
+                  onClick={() => openSheet()}
+                >
+                  <Icon name="plus" size={16} />
+                </button>
+              </div>
+              <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
+                현황 보기
+              </button>
+              <button
+                type="button"
+                className="owin__btn"
+                onClick={() => active !== null && closeSheet(active)}
+              >
+                닫기 F12
+              </button>
+            </header>
+            <div className="owin__body">
+              {sheets.map((sh) => (
+                <div key={sh.id} className="owin__sheet" hidden={sh.id !== active}>
+                  <OrderScreen
+                    intake={sh.intake}
+                    menuVersion={menuVersion}
+                    active={windowOpen && sh.id === active}
+                    onLabel={(label) =>
+                      setSheets((prev) =>
+                        prev.map((x) =>
+                          x.id === sh.id ? { ...x, label: label ?? `주문서 ${sh.id}` } : x,
+                        ),
+                      )
+                    }
+                    onClose={() => closeSheet(sh.id)}
+                    onOrderPlaced={(order) => {
+                      bump();
+                      setToast(
+                        `접수 완료 · ${order.order_no}번 ${FULFILLMENT_LABEL[order.fulfillment_type]} · ${formatWon(order.total)}`,
+                      );
+                      closeSheet(sh.id);
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+        {toast && (
+          <p className="toast" role="status">
+            {toast}
+          </p>
         )}
       </main>
       {ringing && (
@@ -338,7 +455,7 @@ export function App() {
           onPick={(c, reorder) => {
             setRinging(null);
             bump();
-            startOrder(c, reorder);
+            openSheet(c, reorder);
           }}
         />
       )}

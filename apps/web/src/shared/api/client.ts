@@ -5,6 +5,9 @@ import type {
   MenuGroup,
   MenuItem,
   MenuItemDetail,
+  MenuItemPatch,
+  OptionGroup,
+  SaleStatus,
   Order,
   OrderCreateRequest,
   OrderListQuery,
@@ -46,6 +49,17 @@ export interface ApiClient {
   listMenuGroups(): Promise<MenuGroup[]>;
   listMenuItems(): Promise<MenuItem[]>;
   getMenuItem(id: Uuid): Promise<MenuItemDetail>;
+  createMenuItem(
+    body: {
+      name: string;
+      price: { amount: number; currency: "KRW" };
+      menu_group_id?: Uuid | null;
+      option_group_ids?: Uuid[];
+    },
+    idempotencyKey: string,
+  ): Promise<MenuItem>;
+  updateMenuItem(id: Uuid, version: number, body: MenuItemPatch): Promise<MenuItem>;
+  setOptionSaleStatus(groupId: Uuid, optionId: Uuid, status: SaleStatus): Promise<OptionGroup>;
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
   createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<Order>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
@@ -99,6 +113,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     listMenuGroups: () => listAll<MenuGroup>("/menu-groups"),
     listMenuItems: () => listAll<MenuItem>("/menu-items"),
     getMenuItem: (id) => request<MenuItemDetail>(`/menu-items/${id}`),
+    createMenuItem: (body, idempotencyKey) =>
+      request<MenuItem>("/menu-items", {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "Idempotency-Key": idempotencyKey },
+      }),
+    updateMenuItem: (id, version, body) =>
+      request<MenuItem>(`/menu-items/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+        headers: { "If-Match": String(version) },
+      }),
+    setOptionSaleStatus: (groupId, optionId, status) =>
+      request<OptionGroup>(`/option-groups/${groupId}/options/${optionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sale_status: status }),
+      }),
     quoteOrder: (body) =>
       request<OrderQuote>("/orders/quote", { method: "POST", body: JSON.stringify(body) }),
     createOrder: (body, idempotencyKey) =>

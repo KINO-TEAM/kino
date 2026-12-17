@@ -6,6 +6,7 @@ import { useGridFit } from "../shared/useFit";
 import { NetworkError } from "../shared/api/client";
 import type {
   Customer,
+  CustomerDetail,
   FulfillmentType,
   MenuGroup,
   MenuItem,
@@ -15,6 +16,7 @@ import type {
   SelectedOptionInput,
 } from "../shared/api/types";
 import {
+  formatDay,
   formatDelta,
   formatPhone,
   formatWon,
@@ -52,9 +54,20 @@ export interface Intake {
 export function OrderScreen({
   onOrderPlaced,
   intake = null,
+  menuVersion = 0,
+  active = true,
+  onLabel,
+  onClose,
 }: {
-  onOrderPlaced: () => void;
+  onOrderPlaced: (order: Order) => void;
   intake?: Intake | null;
+  /** 메뉴 관리에서 고치면 올라간다. 메뉴판을 다시 불러온다. */
+  menuVersion?: number;
+  /** 보이는 주문서만 F키를 받는다. */
+  active?: boolean;
+  /** 창 탭 이름(손님 이름). */
+  onLabel?: (label: string | null) => void;
+  onClose?: () => void;
 }) {
   const api = useApi();
   const [settings] = useSettings();
@@ -85,6 +98,7 @@ export function OrderScreen({
     method: null,
     paid: false,
   });
+  const [custInfo, setCustInfo] = useState<CustomerDetail | null>(null);
   const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | null>(null);
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
   // 같은 주문서를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
@@ -104,7 +118,7 @@ export function OrderScreen({
     return () => {
       current = false;
     };
-  }, [api, reload]);
+  }, [api, reload, menuVersion]);
 
   const adjustments = useMemo(
     () => [
@@ -185,8 +199,32 @@ export function OrderScreen({
 
   function chooseCustomer(c: Customer | null) {
     setCustomer(c);
+    onLabel?.(c ? (c.name ?? formatPhone(c.phone)) : null);
     setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
     setSubmit({ status: "idle" });
+  }
+
+  // 콜신저 "구매정보": 고른 손님의 주문 횟수·누적·미수·자주 시킨 메뉴·최근 주문.
+  const customerId = customer?.id;
+  useEffect(() => {
+    setCustInfo(null);
+    if (!customerId) return;
+    let current = true;
+    api.getCustomer(customerId).then(
+      (d) => current && setCustInfo(d),
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, customerId]);
+
+  async function reorderById(id: string) {
+    try {
+      reorderFrom(await api.getOrder(id));
+    } catch (e) {
+      setSubmit({ status: "error", error: e });
+    }
   }
 
   // 다른 화면에서 손님을 골라 넘겨주면 그 손님으로 주문서를 연다. 주소가 있으면 배달로.
@@ -244,7 +282,7 @@ export function OrderScreen({
       setCart([]);
       resetInfo();
       setSubmit({ status: "done", order });
-      onOrderPlaced();
+      onOrderPlaced(order);
     } catch (error) {
       setSubmit({ status: "error", error });
     }
@@ -335,12 +373,24 @@ export function OrderScreen({
   // 전용 단말기처럼 F1~F8로도 누른다. 창이 떠 있거나 입력 중이면 쓰지 않는다.
   const fkeysRef = useRef(fkeys);
   fkeysRef.current = fkeys;
-  const keyBlocked = Boolean(dialog || optionFor || locked);
+  const keyBlocked = Boolean(dialog || optionFor || locked || !active);
+  const submitRef = useRef<() => void>(() => {});
+  submitRef.current = () => {
+    if (canSubmit) void placeOrder();
+  };
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (keyBlocked) return;
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      if (event.key === "F11" || event.key === "F12") {
+        event.preventDefault();
+        if (event.key === "F11") submitRef.current();
+        else closeRef.current?.();
+        return;
+      }
       const hit = fkeysRef.current.find((k) => k.key === event.key);
       if (!hit) return;
       event.preventDefault();
@@ -566,6 +616,44 @@ export function OrderScreen({
                 </div>
               )}
               {customer.memo && <p className="who__memo">{customer.memo}</p>}
+              {custInfo && (
+                <div className="buy" aria-label="구매정보">
+                  <p className="buy__line">
+                    주문 {custInfo.order_count}회 · 누적 {formatWon(custInfo.total_spent)}
+                    {custInfo.unpaid_total.amount > 0 && (
+                      <span className="buy__unpaid">
+                        {" "}
+                        · 미수 {formatWon(custInfo.unpaid_total)}
+                      </span>
+                    )}
+                  </p>
+                  {custInfo.top_items.length > 0 && (
+                    <p className="buy__line buy__top">
+                      자주{" "}
+                      {custInfo.top_items
+                        .slice(0, 3)
+                        .map((t) => `${t.name} ×${t.quantity}`)
+                        .join(", ")}
+                    </p>
+                  )}
+                  {custInfo.recent_orders.slice(0, 2).map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className="buy__recent"
+                      disabled={locked}
+                      onClick={() => void reorderById(o.id)}
+                    >
+                      <span className="num">{formatDay(o.ordered_at)}</span>
+                      <span className="buy__menu">
+                        {o.item_lines.map((l) => l.name).join(", ")}
+                      </span>
+                      <span className="num">{formatWon(o.total)}</span>
+                      <span className="buy__again">다시</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <button
@@ -712,6 +800,7 @@ export function OrderScreen({
       </div>
       <button type="button" className="go" disabled={!canSubmit} onClick={placeOrder}>
         {submitLabel}
+        <span className="go__key">F11</span>
       </button>
 
       {dialog === "customer" && (

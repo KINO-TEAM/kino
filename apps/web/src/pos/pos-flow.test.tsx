@@ -25,6 +25,14 @@ describe("POS 주문 흐름 (Mock API)", () => {
     const user = userEvent.setup();
     renderApp();
 
+    // 주문은 현황 위에 뜨는 주문서 창에서 받는다.
+    await user.click(screen.getByRole("button", { name: "새 주문" }));
+    const win = screen.getByRole("region", { name: "주문서 창" });
+    expect(win).toBeVisible();
+    expect(within(win).getByRole("tab", { name: "주문서 1" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await user.click(await screen.findByRole("button", { name: "반반피자" }));
     await user.click(await screen.findByRole("button", { name: /^반반피자\(R\)/ }));
 
@@ -52,10 +60,10 @@ describe("POS 주문 흐름 (Mock API)", () => {
     await user.click(within(cart).getByRole("button", { name: "반반피자(R) 하나 더하기" }));
     expect(await within(cart).findAllByText("41,800원")).not.toHaveLength(0);
 
-    await user.click(screen.getByRole("button", { name: /주문 접수$/ }));
-    expect(await within(cart).findByText(/접수 완료 · .* · 41,800원/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /주문 현황/ }));
+    await user.click(screen.getByRole("button", { name: /주문 접수/ }));
+    // 접수하면 주문서는 닫히고 현황에 알림이 뜬다.
+    expect(await screen.findByText(/접수 완료 · .* · 41,800원/)).toBeInTheDocument();
+    expect(within(win).queryByRole("tab")).not.toBeInTheDocument();
     const list = await screen.findByRole("region", { name: "주문 목록" });
     // 요약 줄·합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
     expect(await within(list).findAllByText("41,800원")).toHaveLength(3);

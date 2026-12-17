@@ -342,6 +342,20 @@ POS 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 
 - ⚠️ 보존 기간·가리기·누가 전체 번호를 보는지·자동 등록 동의는 [D09](../decisions/open-questions.md). 정해지기 전에는 개발·Mock에 가짜 번호만 쓴다. 전화 수신(CID) 연동 방식은 정하지 않았고, 화면은 번호를 받으면 `GET customers?q=`로 찾는다.
 - 결제 기록은 기록만 한다. 카드 결제 연동은 MVP 밖이다.
 
+## 3-4. 메뉴 고치기·품절, 손님 요약 (제안, 2026-12-17)
+
+POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다. 2-1절에서 "다음 버전"으로 미뤄 둔 메뉴 수정·옵션 품절을 앞당긴다.
+
+| 메서드·경로                                                     | 설명                                                 | 성공              | 주요 오류                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------- | ----------------- | ----------------------------------------------- |
+| `PATCH /v1/stores/{store_id}/menu-items/{id}`                   | 이름·가격·판매 상태·그룹 고치기(`If-Match: version`) | `200` MenuItem    | `412 VERSION_CONFLICT`, `422 VALIDATION_FAILED` |
+| `PATCH /v1/stores/{store_id}/option-groups/{gid}/options/{oid}` | 옵션 판매 상태(품절) 바꾸기                          | `200` OptionGroup | `404 OPTION_NOT_FOUND`                          |
+
+- 메뉴 PATCH 본문: `name?`(1~40자), `price?`(0 이상 정수 원), `sale_status?`, `menu_group_id?`. 모르는 필드는 `422`. 성공하면 `version`이 1 오른다. 지난 주문 스냅샷은 바뀌지 않는다(3절).
+- 옵션 PATCH 본문: `{ "sale_status": "sold_out" }`만 받는다. 옵션 이름·가격 고치기는 이번에 두지 않는다.
+- 품절 바꾸기는 감사 기록 대상이다(누가 언제). 메뉴 등록(`POST menu-items`)은 2절 그대로 쓴다.
+- 손님 상세(3-3절 `CustomerDetail`)에 서버가 세는 `unpaid_total`(미수 주문 합계)과 `top_items`(`[{ name, quantity }]`, 많이 시킨 메뉴 5개, 사이즈 표기 그대로)를 더한다. 목록 `Customer`에도 `unpaid_total`을 준다.
+
 ## 4. 이벤트 (Outbox에 기록만, 전달은 다음 단계)
 
 봉투는 [런타임](../architecture/runtime.md) 후보를 따른다: `event_id`, `type`, `schema_version`, `store_id`, `aggregate_id`, `aggregate_version`, `occurred_at`, `correlation_id`, `causation_id`, `payload`.
@@ -385,6 +399,7 @@ POS 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 
 | 멱등 키 보존 기간                                               | 지우지 않음                        | 0단계 논의안 질문 7       |
 | 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock만 구현           | 이 계약 리뷰              |
 | 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock만 구현           | 이 계약 리뷰, D09         |
+| 메뉴 고치기·품절, 손님 미수금·많이 시킨 메뉴                    | 제안(3-4절), Mock만 구현           | 이 계약 리뷰              |
 | 에이전트(MCP) 조회 Tool                                         | 같은 조회 서비스를 감싸는 걸 전제  | 🤖 작은 에이전트 단계     |
 
 ## 7. 완료 조건이 될 테스트 (구현 PR에서)
