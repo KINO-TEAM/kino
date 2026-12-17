@@ -41,7 +41,9 @@
 
   /* 터치·배치 */
   --touch-min: 48px;
-  --topbar-h: 56px;
+  --topbar-h: 60px;
+  --row-h: 64px;
+  --kino-key-line: #35403c;
   --order-panel-w: 400px;
   --detail-panel-w: 420px;
   /* 업무용 단말기처럼 각지게: 모서리 2px, SEED 부품(버튼·뱃지·창)도 같은 값으로 덮는다. */
@@ -87,7 +89,7 @@
   --seed-color-stroke-neutral-muted: #2c343b;
   --seed-color-stroke-neutral-subtle: #22282e;
   --seed-color-fg-neutral: #e9edf1;
-  --seed-color-fg-neutral-muted: #8b96a1;
+  --seed-color-fg-neutral-muted: #a4afbb;
   --seed-color-fg-neutral-subtle: #6b7680;
   --seed-color-fg-disabled: #4a535c;
   --seed-color-bg-brand-solid: #ff7a45;
@@ -98,7 +100,8 @@
   --seed-color-fg-brand: #ff9469;
   --seed-color-stroke-brand-solid: #ff7a45;
   --seed-color-stroke-brand-weak: #6b3a27;
-  --kino-ink: #000;
+  --kino-ink: #0a0e12;
+  --kino-key-line: #283039;
   --kino-key: #0f1215;
 }
 

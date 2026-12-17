@@ -36,7 +36,12 @@ const NEW_MS = 3 * 60_000;
 function StatusBadge({ status }: { status: OrderStatus }) {
   return (
     <BadgeRoot size="medium" variant="weak" tone="informative">
-      <BadgeLabel>{STATUS[status]}</BadgeLabel>
+      <BadgeLabel>
+        <span className="order-status">
+          <Icon name="check" size={14} />
+          {STATUS[status]}
+        </span>
+      </BadgeLabel>
     </BadgeRoot>
   );
 }
@@ -72,6 +77,27 @@ function kindText(o: Pick<OrderSummary, "fulfillment_type" | "table_label">) {
   return o.fulfillment_type === "dine_in" && o.table_label
     ? o.table_label
     : FULFILLMENT_LABEL[o.fulfillment_type];
+}
+
+function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
+  const [first, ...rest] = lines;
+  if (!first) return <>—</>;
+  return (
+    <div className="mline">
+      <div className="mline__main">
+        <span className="mline__name">{first.name}</span>
+        {first.quantity > 1 && <span className="num">×{first.quantity}</span>}
+        {rest.length > 0 && (
+          <span className="mline__more">
+            외 {rest.reduce((sum, line) => sum + line.quantity, 0)}개
+          </span>
+        )}
+      </div>
+      {first.option_names.length > 0 && (
+        <div className="mline__opts">ㄴ {first.option_names.join(", ")}</div>
+      )}
+    </div>
+  );
 }
 
 export function OrderListScreen({
@@ -212,14 +238,6 @@ export function OrderListScreen({
 
         {page && page.summary.order_count > 0 && (
           <div className="kpis" aria-label="오늘 요약">
-            <span className="kpi">
-              <span className="kpi__label">주문</span>
-              <span className="kpi__value num">{page.summary.order_count}건</span>
-            </span>
-            <span className="kpi">
-              <span className="kpi__label">합계</span>
-              <span className="kpi__value num">{formatWon(page.summary.total)}</span>
-            </span>
             {page.summary.unpaid.order_count > 0 && (
               <span className="kpi kpi--warn">
                 <span className="kpi__label">미수</span>
@@ -255,37 +273,13 @@ export function OrderListScreen({
               <thead>
                 <tr>
                   <th className="otable__turn">번호</th>
-                  <th>시각</th>
-                  <th>채널</th>
-                  <th>방식</th>
+                  <th className="num">시각</th>
+                  <th>채널 · 방식</th>
                   <th>손님</th>
                   <th className="otable__menu">메뉴</th>
                   <th className="num">금액</th>
                   <th>결제</th>
                   <th>상태</th>
-                </tr>
-                <tr className="otable__sum">
-                  <td colSpan={6}>
-                    {filter === "all" ? "합계" : "이 목록"}{" "}
-                    <span className="num">
-                      {filter === "all" ? page.summary.order_count : countOf(filter)}
-                    </span>
-                    건
-                    {page.next_cursor && (
-                      <span className="muted"> · {page.items.length}건 표시 중</span>
-                    )}
-                  </td>
-                  <td className="num">
-                    {filter === "all"
-                      ? formatWon(page.summary.total)
-                      : filter === "unpaid"
-                        ? formatWon(page.summary.unpaid.total)
-                        : formatWon(
-                            page.summary.by_fulfillment.find((b) => b.fulfillment_type === filter)
-                              ?.total ?? { amount: 0, currency: "KRW" },
-                          )}
-                  </td>
-                  <td colSpan={2} />
                 </tr>
               </thead>
               <tbody>
@@ -311,11 +305,9 @@ export function OrderListScreen({
                       {formatTime(o.ordered_at)}
                       <div className="otable__elapsed">{formatElapsed(o.ordered_at, now)}</div>
                     </td>
-                    <td className="otable__channel" data-channel={o.channel}>
-                      {CHANNEL[o.channel]}
-                    </td>
-                    <td className="otable__kind" data-kind={o.fulfillment_type}>
-                      {kindText(o)}
+                    <td className="otable__source">
+                      <ChannelCell channel={o.channel} />
+                      <div className="otable__kind">{kindText(o)}</div>
                     </td>
                     <td className="otable__who">
                       {o.contact_masked ? (
@@ -335,17 +327,7 @@ export function OrderListScreen({
                       )}
                     </td>
                     <td className="otable__menu">
-                      {o.item_lines.map((l, i) => (
-                        <div key={i} className="mline">
-                          <span className="mline__name">
-                            {l.name}
-                            {l.quantity > 1 && <span className="num"> ×{l.quantity}</span>}
-                          </span>
-                          {l.option_names.length > 0 && (
-                            <span className="mline__opts">ㄴ {l.option_names.join(", ")}</span>
-                          )}
-                        </div>
-                      ))}
+                      <MenuSummary lines={o.item_lines} />
                     </td>
                     <td className="num otable__amount">{formatWon(o.total)}</td>
                     <td>
@@ -357,6 +339,31 @@ export function OrderListScreen({
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="otable__sum">
+                  <td colSpan={5}>
+                    {filter === "all" ? "합계" : "이 목록"}{" "}
+                    <span className="num">
+                      {filter === "all" ? page.summary.order_count : countOf(filter)}
+                    </span>
+                    건
+                    {page.next_cursor && (
+                      <span className="muted"> · {page.items.length}건 표시 중</span>
+                    )}
+                  </td>
+                  <td className="num">
+                    {filter === "all"
+                      ? formatWon(page.summary.total)
+                      : filter === "unpaid"
+                        ? formatWon(page.summary.unpaid.total)
+                        : formatWon(
+                            page.summary.by_fulfillment.find((b) => b.fulfillment_type === filter)
+                              ?.total ?? { amount: 0, currency: "KRW" },
+                          )}
+                  </td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
             </table>
             {page.next_cursor && (
               <div className="pad-sm">
@@ -403,14 +410,20 @@ export function OrderListScreen({
                 {detail.items.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      <div className="rtable__name">{item.name}</div>
+                      <div className="rtable__item">
+                        <span className="rtable__name">{item.name}</span>
+                        <span className="num rtable__qty">×{item.quantity}</span>
+                        <span className="num rtable__amount">{formatWon(item.line_total)}</span>
+                      </div>
                       {item.selected_options.map((o) => (
                         <div
                           key={`${o.option_group_id}-${o.option_id}-${o.name}`}
                           className="rtable__opt"
                         >
-                          ㄴ {o.name}
-                          {o.quantity > 1 && ` ×${o.quantity}`}{" "}
+                          <span>
+                            {o.name}
+                            {o.quantity > 1 && ` ×${o.quantity}`}
+                          </span>
                           <span className="num">{formatDelta(o.price_delta)}</span>
                         </div>
                       ))}
@@ -418,8 +431,6 @@ export function OrderListScreen({
                         <div className="rtable__opt">개당 {formatWon(item.unit_price)}</div>
                       )}
                     </td>
-                    <td className="num rtable__qty">{item.quantity}</td>
-                    <td className="num rtable__amount">{formatWon(item.line_total)}</td>
                   </tr>
                 ))}
               </tbody>

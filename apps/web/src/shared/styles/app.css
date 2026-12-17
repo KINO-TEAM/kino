@@ -91,16 +91,21 @@ button:disabled {
   min-width: 0;
   overflow: hidden;
   align-items: stretch;
-  gap: var(--space-4);
   padding: 0 var(--space-4);
   background: var(--kino-ink);
   color: var(--kino-on-ink);
+  gap: var(--space-3);
+}
+
+.topbar__brand .logo {
+  flex: none;
 }
 
 .topbar__brand {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .logo__mark {
@@ -121,11 +126,13 @@ button:disabled {
   white-space: nowrap;
   color: var(--kino-on-ink-muted);
   font-size: var(--text-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar__nav {
   display: flex;
-  margin-left: var(--space-4);
 }
 
 .topnav {
@@ -133,13 +140,13 @@ button:disabled {
   white-space: nowrap;
   align-items: center;
   gap: var(--space-2);
-  padding: 0 var(--space-4);
   border: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--kino-on-ink-muted);
   font-size: var(--text-lg);
   font-weight: 700;
+  padding: 0 var(--space-3);
 }
 
 .topnav[aria-current="page"] {
@@ -236,8 +243,8 @@ button:disabled {
 }
 
 .stepper--sm .stepper__btn {
-  width: 40px;
   height: var(--touch-min);
+  width: var(--touch-min);
 }
 
 .stepper--sm .stepper__value {
@@ -299,11 +306,11 @@ button:disabled {
   gap: 2px;
   min-width: 0;
   border: 0;
-  border-right: 1px solid #22282e;
   background: transparent;
-  color: #c8d0d7;
   font: inherit;
   font-weight: 800;
+  color: var(--kino-on-ink);
+  border-right: 1px solid var(--kino-key-line);
 }
 
 .fkey:active:not(:disabled) {
@@ -319,11 +326,11 @@ button:disabled {
   overflow: hidden;
   max-width: 100%;
   padding: 0 var(--space-1);
-  color: #5d6873;
   font-size: var(--text-xs, 12px);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--kino-on-ink-muted);
 }
 
 .fkey[aria-pressed="true"] {
@@ -379,7 +386,7 @@ button:disabled {
 .size {
   display: grid;
   min-width: 0;
-  padding: 3px 0;
+  padding: var(--space-1) 0;
   border: 1px solid var(--seed-color-stroke-neutral-muted);
   border-radius: var(--radius);
   background: var(--kino-key, var(--seed-color-bg-neutral-weak));
@@ -387,12 +394,14 @@ button:disabled {
   font: inherit;
   line-height: 1.15;
   text-align: center;
+  min-height: var(--touch-min);
+  align-content: center;
 }
 
 .size__k {
-  color: var(--seed-color-fg-neutral-muted);
   font-size: var(--text-xs, 12px);
   font-weight: 700;
+  color: var(--seed-color-fg-brand);
 }
 
 .size__p {
@@ -424,10 +433,10 @@ button:disabled {
 
 .board {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
   background: var(--kino-key, var(--seed-color-bg-layer-basement));
+  grid-template-rows: auto minmax(0, 1fr);
 }
 
 .cats {
@@ -457,13 +466,75 @@ button:disabled {
   color: #fff;
 }
 
-/* 타일은 카드가 아니라 1px 선으로 나눈 칸(장부 격자). */
+/* 메뉴 도구와 상품 격자 */
+.pager__info .num {
+  color: var(--seed-color-fg-brand);
+}
+
+.pager .menu-search {
+  flex: 0 1 42%;
+  max-width: 24rem;
+  min-width: 0;
+  min-height: var(--touch-min);
+  margin-left: auto;
+  padding-inline: var(--space-3);
+  gap: var(--space-2);
+  background: var(--seed-color-bg-layer-default);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.menu-search:focus-within {
+  border-color: var(--seed-color-stroke-brand-solid);
+}
+.menu-search input {
+  font-size: var(--text-md);
+  min-width: 0;
+}
+.menu-search button {
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+}
+.tile__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 0;
+  overflow: hidden;
+}
+.tile__heading .tile__name {
+  font-size: var(--text-md);
+  line-height: 1.15;
+}
+.tile__heading .tile__mark {
+  color: var(--seed-color-fg-neutral-muted);
+  flex: none;
+  margin-right: 0;
+}
+.board__empty {
+  grid-column: 1 / -1;
+  place-self: center;
+}
+.ticket__empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  height: 100%;
+  gap: var(--space-2);
+  color: var(--seed-color-fg-neutral-muted);
+}
+button.tile:hover:not(:disabled),
+.size:hover:not(:disabled),
+.pager__btn:hover:not(:disabled) {
+  border-color: var(--seed-color-stroke-brand-solid);
+}
+
 .tiles {
   display: grid;
   align-content: start;
-  gap: 6px;
   min-height: 0;
-  padding: 6px;
+  gap: var(--space-2);
+  padding: var(--space-2);
 }
 
 .tile {
@@ -474,13 +545,12 @@ button:disabled {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: var(--space-2) var(--space-2) var(--space-1) var(--space-3);
   border: 1px solid var(--seed-color-stroke-neutral-muted);
-  border-left: 4px solid var(--seed-color-bg-brand-solid);
-  border-radius: 0;
   color: var(--seed-color-fg-neutral);
   background: var(--seed-color-bg-layer-floating);
   text-align: left;
+  border-radius: var(--radius);
+  padding: var(--space-2);
 }
 
 .tile:active:not(:disabled) {
@@ -510,15 +580,16 @@ button:disabled {
 }
 
 .tile__mark {
-  color: var(--seed-color-fg-neutral-subtle);
+  color: var(--seed-color-fg-brand);
   font-size: var(--text-sm);
-  font-weight: 600;
+  margin-right: auto;
+  font-weight: 700;
 }
 
 .tile__price {
-  font-size: var(--text-md);
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  font-size: var(--text-lg);
+  font-weight: 700;
 }
 
 .tile[data-sold-out] {
@@ -534,15 +605,22 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--space-2) var(--space-2) var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) 0 var(--space-3);
 }
 
 .pager__info {
-  color: var(--seed-color-fg-neutral-muted);
-  font-size: var(--text-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-lg);
+  color: var(--seed-color-fg-neutral);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .pager__ctl {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -551,11 +629,11 @@ button:disabled {
 .pager__btn {
   display: grid;
   place-items: center;
-  width: 64px;
   height: var(--touch-min);
   border: 1px solid var(--seed-color-stroke-neutral-muted);
   border-radius: var(--radius);
   background: var(--seed-color-bg-layer-default);
+  width: var(--touch-min);
 }
 
 .pager__btn:disabled {
@@ -588,6 +666,11 @@ button:disabled {
   min-height: 52px;
   padding: 0 var(--space-2) 0 var(--space-4);
   border-bottom: 1px solid var(--seed-color-stroke-neutral-muted);
+}
+
+.ticket__head button,
+.orders__list .orders__head button {
+  min-height: var(--touch-min);
 }
 
 .ticket__title {
@@ -877,11 +960,11 @@ button:disabled {
 .orders__head {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  min-height: 52px;
   padding: 0 var(--space-2) 0 var(--space-4);
   background: var(--seed-color-bg-layer-default);
   border-bottom: 1px solid var(--seed-color-stroke-neutral-muted);
+  gap: var(--space-3);
+  min-height: var(--topbar-h);
 }
 
 .orders__title {
@@ -903,8 +986,8 @@ button:disabled {
 }
 
 .status-tab[aria-selected="true"] {
-  border-bottom-color: var(--kino-ink);
-  color: var(--seed-color-fg-neutral);
+  border-bottom-color: var(--seed-color-bg-brand-solid);
+  color: var(--seed-color-fg-brand);
 }
 
 .orders__updated {
@@ -944,12 +1027,12 @@ button:disabled {
 
 .otable__sum td {
   position: sticky;
-  top: 36px;
   z-index: 1;
-  padding: var(--space-2);
-  background: var(--seed-color-bg-layer-default);
-  border-bottom: 2px solid var(--seed-color-stroke-neutral-solid);
   font-weight: 800;
+  bottom: 0;
+  padding: var(--space-3) var(--space-2);
+  background: var(--seed-color-bg-neutral-weak);
+  font-size: var(--text-lg);
 }
 
 .otable td.num,
@@ -984,6 +1067,7 @@ button:disabled {
 .otable__elapsed {
   color: var(--seed-color-fg-neutral-muted);
   white-space: nowrap;
+  font-size: var(--text-sm);
 }
 
 .otable__menu {
@@ -993,40 +1077,87 @@ button:disabled {
 .otable__amount {
   font-weight: 700;
   white-space: nowrap;
+  font-size: var(--text-lg);
 }
 
-.mline + .mline {
-  margin-top: var(--space-1);
+/* 목록 행은 두 줄로 제한하고 전체 옵션은 상세에 표시한다. */
+.orders__list .otable__row {
+  scroll-margin-block: var(--topbar-h);
 }
-
-.mline__name {
-  font-weight: 600;
+.orders__list .otable__row td {
+  vertical-align: middle;
+  height: var(--row-h);
 }
-
-.mline__opts {
-  display: block;
-  color: var(--seed-color-fg-neutral-muted);
+.orders__list .otable__row:hover:not([aria-selected="true"]) {
+  background: var(--seed-color-bg-neutral-weak);
+}
+.orders__list .otable__row[aria-selected="true"] .otable__turn {
+  box-shadow: inset var(--space-1) 0 var(--seed-color-bg-brand-solid);
+}
+.orders__list .otable__turn {
+  min-width: var(--touch-min);
+  font-size: var(--text-lg);
+  text-align: center;
+  padding-inline: var(--space-2);
+}
+.orders__list th.otable__turn {
   font-size: var(--text-sm);
 }
-
-/* 채널: 콜신저처럼 칸 전체를 칠한다. 색 + 글자(색만으로 구분하지 않는다) */
-.channel,
-.otable__channel {
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.otable__source {
+  white-space: nowrap;
+}
+.otable__source .channel {
+  padding-inline: var(--space-1);
+}
+.mline {
+  contain: inline-size;
+  min-width: 5.5em;
+}
+.mline__main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mline__name,
+.mline__opts {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mline__more,
+.mline__opts {
+  color: var(--seed-color-fg-neutral-muted);
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+.orders__list .paycell {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  font-size: var(--text-sm);
+}
+.orders__list .paycell:not([data-unpaid]) .paycell__state {
+  color: var(--seed-color-fg-neutral-muted);
+  font-weight: 500;
+}
+.channel {
   background: var(--channel-pos-bg);
   color: var(--channel-pos-fg);
   font-weight: 700;
   white-space: nowrap;
-}
-
-.channel {
   display: inline-block;
   padding: 0 var(--space-2);
   border-radius: var(--radius);
   font-size: var(--text-sm);
-}
-
-.otable td.otable__channel {
-  text-align: center;
 }
 
 [data-channel="baemin"] {
@@ -1075,6 +1206,8 @@ button:disabled {
   align-items: baseline;
   gap: var(--space-2);
   white-space: nowrap;
+  order: 1;
+  margin-left: auto;
 }
 
 .kpi__label {
@@ -1091,7 +1224,6 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-left: auto;
 }
 
 .orders__more {
@@ -1117,13 +1249,14 @@ button:disabled {
   align-items: center;
   gap: var(--space-1) var(--space-3);
   padding-bottom: var(--space-3);
-  border-bottom: 2px solid var(--seed-color-stroke-neutral-solid);
+  border-bottom: 1px solid var(--line);
 }
 
 .receipt__turn {
   grid-row: span 2;
   font-size: var(--text-total);
   font-weight: 800;
+  color: var(--seed-color-fg-brand);
 }
 
 .receipt__meta {
@@ -1146,21 +1279,36 @@ button:disabled {
   vertical-align: top;
 }
 
+.rtable__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: var(--space-3);
+}
+.rtable__opt .num,
+.rtable__amount {
+  white-space: nowrap;
+}
 .rtable__name {
   font-weight: 700;
 }
 
 .rtable__opt {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line);
   color: var(--seed-color-fg-neutral-muted);
   font-size: var(--text-sm);
+  margin-top: var(--space-1);
 }
 
 .rtable__qty {
-  width: 40px;
+  color: var(--seed-color-fg-neutral-muted);
 }
 
 .rtable__amount {
-  width: 96px;
+  min-width: 5em;
   font-weight: 700;
 }
 
@@ -1175,6 +1323,8 @@ button:disabled {
   align-items: baseline;
   justify-content: space-between;
   font-weight: 700;
+  border-top: 1px dashed var(--line);
+  padding-top: var(--space-3);
 }
 
 .receipt__total .num {
@@ -2039,12 +2189,10 @@ button:disabled {
 /* 현황 표: 방식·손님·결제 칸 */
 
 .otable__kind {
+  font-size: var(--text-sm);
+  padding-left: var(--space-1);
   font-weight: 700;
   white-space: nowrap;
-}
-
-.otable__kind[data-kind="delivery"] {
-  color: var(--seed-color-fg-brand);
 }
 
 .otable__who {
@@ -2154,9 +2302,9 @@ button:disabled {
   inset: 0;
   z-index: 20;
   display: grid;
-  grid-template-rows: 40px minmax(0, 1fr);
   border-top: 2px solid var(--seed-color-bg-brand-solid);
   background: var(--seed-color-bg-layer-default);
+  grid-template-rows: var(--touch-min) minmax(0, 1fr);
 }
 
 .owin[hidden] {
@@ -2221,14 +2369,14 @@ button:disabled {
 .owin__x {
   display: grid;
   place-content: center;
-  width: 32px;
+  width: var(--touch-min);
 }
 
 .owin__add {
   display: grid;
   place-content: center;
-  width: 40px;
   color: var(--kino-on-ink-muted);
+  width: var(--touch-min);
 }
 
 .owin__btn {
@@ -2258,6 +2406,8 @@ button:disabled {
   font: inherit;
   font-weight: 900;
   white-space: nowrap;
+  min-height: var(--touch-min);
+  border-radius: var(--radius);
 }
 
 .go__key {

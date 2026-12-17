@@ -37,4 +37,6 @@ src/
 - Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
 - 실제 Core API로 바꾸기: `main.tsx`에서 `fetch`를 `window.fetch`로, `baseUrl`·`storeId`·`token`을 실제 값으로 바꾼다. 인증·매장 문맥은 access 모듈과 [D06](../../docs/decisions/open-questions.md) 뒤에 정한다.
 - 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
-- 글자 크기(보통·크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`로 전체가 커지고 상품 타일은 5×6에서 4×5로 줄어든다.
+- 글자 크기(보통·크게·아주 크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`와 실제 상품 영역의 크기에 따라 열과 행 수를 조절한다.
+- 전체 메뉴 검색은 품절 숨김 설정을 반영한 모든 분류에서 메뉴 이름을 찾는다. 검색어를 지우면 기존 분류로 돌아가며, 분류를 누르면 검색을 종료한다. 옵션 표시는 옵션 그룹이 있다는 뜻이다. 필수 여부는 옵션 창에서 확인한다.
+- 주문 목록은 첫 메뉴의 수량과 옵션 요약, 나머지 메뉴의 합산 수량을 표시한다. 전체 메뉴와 추가 금액은 상세에서 확인한다. 하단 합계는 현재 필터에 해당하는 서버 요약을 쓴다.

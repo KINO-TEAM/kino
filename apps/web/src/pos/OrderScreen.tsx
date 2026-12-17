@@ -1,4 +1,4 @@
-import { ActionButton } from "@seed-design/react";
+import { ActionButton, SearchInput } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import { useSettings } from "../shared/settings";
@@ -74,11 +74,12 @@ export function OrderScreen({
   const scale = TEXT_SCALE[settings.textSize];
   const tilesRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const tileHeight = Math.round(102 * scale);
   const fit = useGridFit(tilesRef, {
     maxCols: settings.tileCols,
-    minTileWidth: Math.round(170 * scale),
-    tileHeight: Math.round(104 * scale),
-    gap: 6,
+    minTileWidth: Math.round(184 * scale),
+    tileHeight,
+    gap: 8,
     ready: menu !== null,
   });
   const pageSize = fit.cols * fit.rows;
@@ -173,7 +174,13 @@ export function OrderScreen({
     [menu, settings.hideSoldOut],
   );
   const category = board.find((c) => c.id === groupId) ?? board[0];
-  const categoryTiles = category?.tiles ?? [];
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const categoryTiles = query
+    ? board
+        .flatMap((group) => group.tiles)
+        .filter((tile) => tile.variants.some(({ item }) => item.name.toLowerCase().includes(query)))
+    : (category?.tiles ?? []);
   const pageCount = Math.max(1, Math.ceil(categoryTiles.length / pageSize));
   const page = Math.min(pageIndex, pageCount - 1);
   const tiles = categoryTiles.slice(page * pageSize, (page + 1) * pageSize);
@@ -182,6 +189,7 @@ export function OrderScreen({
   const locked = submit.status === "sending";
 
   function selectGroup(id: string) {
+    setSearch("");
     setGroupId(id);
     setPageIndex(0);
   }
@@ -352,15 +360,15 @@ export function OrderScreen({
     })),
     {
       key: "F7",
-      label: "미수",
-      sub: payment.paid ? "받음" : "나중 수금",
+      label: "수금 상태",
+      sub: payment.paid ? "받음" : "미수",
       on: !payment.paid,
       warn: !payment.paid,
       run: () => setPayment((p) => ({ ...p, paid: !p.paid })),
     },
     {
       key: "F8",
-      label: "비우기",
+      label: "주문 초기화",
       sub: "",
       run: () => {
         setCart([]);
@@ -408,7 +416,7 @@ export function OrderScreen({
             key={c.id}
             type="button"
             className="rail__btn"
-            aria-pressed={c.id === category?.id}
+            aria-pressed={!query && c.id === category?.id}
             onClick={() => selectGroup(c.id)}
           >
             {c.label}
@@ -438,15 +446,62 @@ export function OrderScreen({
           <p className="muted pad">불러오는 중…</p>
         ) : (
           <>
+            <header className="pager">
+              <span className="pager__info" aria-live="polite">
+                {query ? "검색 결과" : category?.label}{" "}
+                <span className="num">{categoryTiles.length}</span>
+              </span>
+              {pageCount > 1 && (
+                <span className="pager__ctl">
+                  <button
+                    type="button"
+                    className="pager__btn"
+                    aria-label="이전 메뉴 페이지"
+                    disabled={page === 0}
+                    onClick={() => setPageIndex(page - 1)}
+                  >
+                    <Icon name="left" />
+                  </button>
+                  <span className="pager__num" aria-live="polite">
+                    {page + 1} / {pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    className="pager__btn"
+                    aria-label="다음 메뉴 페이지"
+                    disabled={page >= pageCount - 1}
+                    onClick={() => setPageIndex(page + 1)}
+                  >
+                    <Icon name="right" />
+                  </button>
+                </span>
+              )}
+              <SearchInput.Root
+                className="menu-search"
+                value={search}
+                onValueChange={(value) => {
+                  setSearch(value);
+                  setPageIndex(0);
+                }}
+              >
+                <Icon name="search" size={18} />
+                <SearchInput.Input aria-label="전체 메뉴 검색" placeholder="전체 메뉴 검색" />
+                <SearchInput.ClearButton aria-label="검색어 지우기">
+                  <Icon name="close" size={18} />
+                </SearchInput.ClearButton>
+              </SearchInput.Root>
+            </header>
             <div
               className="tiles"
               ref={tilesRef}
               style={{
                 gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`,
-                gridAutoRows: `${Math.round(104 * scale)}px`,
+                gridAutoRows: `${tileHeight}px`,
               }}
             >
-              {tiles.length === 0 && <p className="muted pad">메뉴 없음</p>}
+              {tiles.length === 0 && (
+                <p className="board__empty muted">{query ? "검색 결과 없음" : "메뉴 없음"}</p>
+              )}
               {tiles.map((tile) => {
                 const single = tile.variants.length === 1 && tile.variants[0]!.size === null;
                 const allOut = tile.variants.every((v) => v.item.sale_status === "sold_out");
@@ -463,7 +518,13 @@ export function OrderScreen({
                     >
                       <span className="tile__name">{item.name}</span>
                       <span className="tile__foot">
-                        {allOut && <span className="tile__mark">품절</span>}
+                        {allOut ? (
+                          <span className="tile__mark">품절</span>
+                        ) : (
+                          item.option_group_ids.length > 0 && (
+                            <span className="tile__mark">옵션</span>
+                          )
+                        )}
                         <span className="tile__price num">{shortPrice(item.price.amount)}</span>
                       </span>
                     </button>
@@ -475,7 +536,13 @@ export function OrderScreen({
                     className="tile tile--sizes"
                     data-sold-out={allOut || undefined}
                   >
-                    <span className="tile__name">{tile.name}</span>
+                    <span className="tile__heading">
+                      <span className="tile__name">{tile.name}</span>
+                      {!allOut &&
+                        tile.variants.some(({ item }) => item.option_group_ids.length > 0) && (
+                          <span className="tile__mark">옵션</span>
+                        )}
+                    </span>
                     <span className="sizes">
                       {tile.variants.map(({ size, item }) => {
                         const out = item.sale_status === "sold_out";
@@ -500,34 +567,6 @@ export function OrderScreen({
                 );
               })}
             </div>
-            <footer className="pager">
-              <span className="pager__info">
-                {category?.label} {categoryTiles.length}
-              </span>
-              <span className="pager__ctl">
-                <button
-                  type="button"
-                  className="pager__btn"
-                  aria-label="이전 메뉴 페이지"
-                  disabled={page === 0}
-                  onClick={() => setPageIndex(page - 1)}
-                >
-                  <Icon name="left" />
-                </button>
-                <span className="pager__num" aria-live="polite">
-                  {page + 1} / {pageCount}
-                </span>
-                <button
-                  type="button"
-                  className="pager__btn"
-                  aria-label="다음 메뉴 페이지"
-                  disabled={page >= pageCount - 1}
-                  onClick={() => setPageIndex(page + 1)}
-                >
-                  <Icon name="right" />
-                </button>
-              </span>
-            </footer>
           </>
         )}
       </section>
@@ -676,14 +715,14 @@ export function OrderScreen({
           {cart.length > 0 && (
             <ActionButton
               variant="ghost"
-              size="small"
+              size="medium"
               disabled={locked}
               onClick={() => {
                 setCart([]);
                 setSubmit({ status: "idle" });
               }}
             >
-              모두 비우기
+              메뉴만 비우기
             </ActionButton>
           )}
         </header>
@@ -694,6 +733,12 @@ export function OrderScreen({
               <Notice tone="done">
                 {`접수 완료 · ${submit.order.order_no}번 ${FULFILLMENT_LABEL[submit.order.fulfillment_type]} · ${formatWon(submit.order.total)}`}
               </Notice>
+            </div>
+          )}
+          {cart.length === 0 && submit.status !== "done" && (
+            <div className="ticket__empty">
+              <Icon name="receipt" size={32} />
+              담은 메뉴 없음
             </div>
           )}
           {cart.length === 0 ? null : (
@@ -794,7 +839,9 @@ export function OrderScreen({
             onClick={k.run}
           >
             <span className="fkey__label">{k.label}</span>
-            <span className="fkey__sub">{k.sub || k.key}</span>
+            <span className="fkey__sub">
+              {k.key === "F7" ? `${k.key} · ${k.sub}` : k.sub || k.key}
+            </span>
           </button>
         ))}
       </div>
