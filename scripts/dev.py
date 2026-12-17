@@ -1,4 +1,4 @@
-"""Portable, project-local tooling. No product processes or credentials."""
+"""Portable, project-local tooling for development only. No production credentials."""
 
 import argparse
 import json
@@ -68,8 +68,17 @@ def check_platform() -> list[str]:
 
 DOCKER_GUIDE = "docs/development.md#local-database-docker"
 COMPOSE = ["docker", "compose", "--project-directory", str(ROOT), "-f", str(ROOT / "compose.yaml")]
-DB_ACTIONS = ("up", "down", "reset", "status", "psql")
+DB_ACTIONS = ("up", "migrate", "test", "down", "reset", "status", "psql")
 DB_DEFAULTS = {"KINO_DB_USER": "kino", "KINO_DB_NAME": "kino_dev", "KINO_DB_PORT": "54329"}
+# Roles are created by scripts/db_roles.sql; the superuser KINO_DB_USER is for this script only.
+ROLE_PASSWORDS = ("KINO_DB_MIGRATOR_PASSWORD", "KINO_DB_APP_PASSWORD")
+LOCAL_TARGET = {
+    "KINO_DB_HOST": "127.0.0.1",
+    "KINO_DB_APP_USER": "kino_app",
+    "KINO_DB_MIGRATOR_USER": "kino_migrator",
+}
+TEST_DB = "kino_test"
+API_PORT = "8000"
 
 
 def docker_hint(platform: str, kernel_release: str) -> str:
@@ -111,23 +120,42 @@ def read_env(path: Path) -> dict[str, str]:
         for line in path.read_text().splitlines():
             key, sep, value = line.partition("=")
             if sep and not key.lstrip().startswith("#"):
-                values[key.strip()] = value.strip()
+                value = value.strip()
+                # Compose and dotenv drop matching quotes; keep the same value here.
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                values[key.strip()] = value
     return values
 
 
-def ensure_env(root: Path, token=secrets.token_urlsafe) -> bool:
-    """Create .env from .env.example with a random local DB password. Never overwrite."""
+def ensure_env(root: Path, token=secrets.token_urlsafe) -> list[str]:
+    """Fill empty *_PASSWORD names from .env.example with random local values.
+
+    Creates .env when missing. Existing lines are never changed, only appended to.
+    Returns the generated names.
+    """
     env = root / ".env"
+    example = root / ".env.example"
+    current = read_env(env)
+    missing = [
+        name for name in read_env(example) if name.endswith("_PASSWORD") and not current.get(name)
+    ]
+    if not missing:
+        return []
     if env.exists():
-        return False
-    lines = []
-    for line in (root / ".env.example").read_text().splitlines():
-        if line.startswith("KINO_DB_PASSWORD=") and not line.partition("=")[2].strip():
-            line = f"KINO_DB_PASSWORD={token(24)}"
-        lines.append(line)
-    env.write_text("\n".join(lines) + "\n")
-    env.chmod(0o600)
-    return True
+        text = env.read_text()
+        # A later line wins over an empty earlier one, for this parser, Compose and dotenv.
+        text += "" if not text or text.endswith("\n") else "\n"
+        text += "".join(f"{name}={token(24)}\n" for name in missing)
+    else:
+        lines = []
+        for line in example.read_text().splitlines():
+            name = line.partition("=")[0]
+            lines.append(f"{name}={token(24)}" if name in missing else line)
+        text = "\n".join(lines) + "\n"
+        env.touch(mode=0o600)
+    env.write_text(text)
+    return missing
 
 
 def db_settings(root: Path) -> dict[str, str]:
@@ -141,37 +169,118 @@ def masked_url(settings: dict[str, str]) -> str:
     )
 
 
+def local_environment(database: str | None = None) -> dict[str, str]:
+    """Environment for every DB command: values from .env, address and roles always local.
+
+    Exported KINO_DB_* and libpq PG* variables are dropped so they cannot redirect a command.
+    """
+    kept = {k: v for k, v in os.environ.items() if not k.startswith(("KINO_DB_", "PG"))}
+    settings = {k: v for k, v in db_settings(ROOT).items() if k.startswith("KINO_DB_")}
+    if database:
+        settings["KINO_DB_NAME"] = database
+    return {**kept, **settings, **LOCAL_TARGET}
+
+
+def require_local_container(settings: dict[str, str], published: str) -> None:
+    """The port Alembic will use must be the one published by this repository's container."""
+    if published.strip() != f"127.0.0.1:{settings['KINO_DB_PORT']}":
+        raise RuntimeError(
+            f"Port {settings['KINO_DB_PORT']} is not served by the local DB container "
+            f"(published: {published.strip() or 'none'}); run ./kino db up"
+        )
+
+
+def admin_psql(database: str, *args: str) -> list[str]:
+    """psql inside the DB container as the local superuser; never used by the app or Alembic."""
+    names = [flag for name in ROLE_PASSWORDS for flag in ("--env", name)]
+    shell = 'db="$1"; shift; exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$db" "$@"'
+    return [*COMPOSE, "exec", "-T", *names, "db", "sh", "-c", shell, "sh", database, *args]
+
+
+def apply_roles(database: str) -> None:
+    """Create or update the migrator/app roles. Safe to repeat; passwords go through env only."""
+    sql = (ROOT / "scripts/db_roles.sql").read_text()
+    run(admin_psql(database, "-f", "-"), env=local_environment(), stdin=sql)
+
+
+def migrate(database: str) -> None:
+    run([*uv(), "run", "--locked", "alembic", "upgrade", "head"], env=local_environment(database))
+    run([*uv(), "run", "--locked", "alembic", "current"], env=local_environment(database))
+
+
+def require_separate_test_db(settings: dict[str, str]) -> None:
+    if settings["KINO_DB_NAME"] == TEST_DB:
+        raise RuntimeError(f"KINO_DB_NAME must not be {TEST_DB}; db test recreates that database")
+
+
+def start_database() -> None:
+    settings = db_settings(ROOT)
+    run([*COMPOSE, "up", "--detach", "--wait", "db"], env=local_environment())
+    published = subprocess.check_output(
+        [*COMPOSE, "port", "db", "5432"], cwd=ROOT, env=local_environment(), text=True
+    )
+    require_local_container(settings, published)
+    apply_roles(settings["KINO_DB_NAME"])
+
+
 def database(action: str, confirmed: bool, platform: str, kernel_release: str) -> None:
     problem = docker_problem()
     if problem:
         raise RuntimeError(f"{problem}. {docker_hint(platform, kernel_release)}")
-    if action in {"up", "reset"} and ensure_env(ROOT):
-        print("Created .env from .env.example with a random local DB password (not committed).")
+    if action == "reset" and not confirmed:
+        raise RuntimeError("reset deletes all local DB data; rerun with --yes")
+    if action in {"migrate", "test", "reset"}:
+        ensure_tools()
+    if action in {"up", "migrate", "test", "reset"}:
+        generated = ensure_env(ROOT)
+        if generated:
+            print(f"Generated random local values in .env (not committed): {', '.join(generated)}")
     if not (ROOT / ".env").is_file():
         raise RuntimeError("Missing .env; run ./kino db up first")
+    settings = db_settings(ROOT)
     if action == "up":
-        run([*COMPOSE, "up", "--detach", "--wait", "db"])
-        print(f"DB ready: {masked_url(db_settings(ROOT))} (password in .env)")
-        print("No product schema or seed yet; tables arrive with the first DB feature.")
+        start_database()
+        print(f"DB ready: {masked_url(settings)} (password in .env)")
+        print("Apply migrations with ./kino db migrate.")
+    elif action == "migrate":
+        start_database()
+        migrate(settings["KINO_DB_NAME"])
+    elif action == "test":
+        require_separate_test_db(settings)
+        start_database()
+        for sql in (
+            f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)",
+            f"CREATE DATABASE {TEST_DB}",
+        ):
+            run(admin_psql(settings["KINO_DB_NAME"], "-c", sql), env=local_environment())
+        apply_roles(TEST_DB)
+        run(
+            [*uv(), "run", "--locked", "pytest", "-q", "-m", "integration"],
+            env=local_environment(TEST_DB),
+        )
+        print(
+            f"PASS: integration tests on {TEST_DB}. "
+            f"Data in {settings['KINO_DB_NAME']} was not changed."
+        )
     elif action == "down":
-        run([*COMPOSE, "down"])
+        run([*COMPOSE, "down"], env=local_environment())
         print("DB stopped; data volume kept. Use ./kino db reset --yes to wipe it.")
     elif action == "reset":
-        if not confirmed:
-            raise RuntimeError("reset deletes all local DB data; rerun with --yes")
-        run([*COMPOSE, "down", "--volumes"])
-        run([*COMPOSE, "up", "--detach", "--wait", "db"])
-        print(f"DB recreated empty: {masked_url(db_settings(ROOT))}")
+        run([*COMPOSE, "down", "--volumes"], env=local_environment())
+        start_database()
+        migrate(settings["KINO_DB_NAME"])
+        print(f"DB recreated and migrated: {masked_url(settings)}. No seed yet.")
     elif action == "status":
-        run([*COMPOSE, "ps", "--all", "db"])
+        run([*COMPOSE, "ps", "--all", "db"], env=local_environment())
     elif action == "psql":
         shell = 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-        run([*COMPOSE, "exec", "db", "sh", "-c", shell])
+        run([*COMPOSE, "exec", "db", "sh", "-c", shell], env=local_environment())
 
 
-def run(args: list[str]) -> None:
+def run(args: list[str], env: dict[str, str] | None = None, stdin: str | None = None) -> None:
+    """Print and run a command. Values in env/stdin are not printed."""
     print("+ " + " ".join(args), flush=True)
-    subprocess.run(args, cwd=ROOT, check=True)
+    subprocess.run(args, cwd=ROOT, check=True, env=env, input=stdin, text=True)
 
 
 def require_runtime() -> None:
@@ -268,7 +377,7 @@ def sync() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format", "db"])
+    parser.add_argument("command", choices=["bootstrap", "doctor", "check", "format", "db", "api"])
     parser.add_argument(
         "action", nargs="?", choices=DB_ACTIONS, help="db only: local development PostgreSQL"
     )
@@ -287,6 +396,13 @@ def main() -> None:
         bootstrap()
         return
     ensure_tools()
+    if args.command == "api":
+        app = ["uvicorn", "--factory", "core_api.main:create_app"]
+        address = ["--host", "127.0.0.1", "--port", API_PORT]
+        # Watching the whole repository also polls .tools and .venv and burns CPU.
+        reload = ["--reload", "--reload-dir", "apps", "--reload-dir", "packages"]
+        run([*uv(), "run", "--locked", *app, *address, *reload], env=local_environment())
+        return
     if args.command == "doctor":
         print(f"Repository: {ROOT}")
         print(f"Launcher Python: {sys.version.split()[0]}")
@@ -312,9 +428,9 @@ def main() -> None:
             run(["docker", "--version"])
             run(["docker", "compose", "version"])
         if warnings:
-            print(f"OK with {len(warnings)} warning(s) above. Product schema not configured.")
+            print(f"OK with {len(warnings)} warning(s) above. DB schema not checked.")
             return
-        print("OK: harness toolchain and Docker. Product schema not configured.")
+        print("OK: harness toolchain and Docker. DB schema not checked.")
         return
     if args.command == "format":
         run([*uv(), "run", "--locked", "ruff", "format", "."])
@@ -324,13 +440,14 @@ def main() -> None:
     for command in (
         ["ruff", "check", "."],
         ["ruff", "format", "--check", "."],
-        ["pytest", "-q"],
+        ["pytest", "-q", "-m", "not integration"],
         ["python", "harness/check.py"],
         ["python", "harness/secret_scan.py", "--all"],
     ):
         run([*uv(), "run", "--locked", *command])
     run([*pnpm(), "run", "format:check"])
-    print("PASS: harness checks only; product, RLS and recovery are NOT tested.")
+    print("PASS: static checks and tests without a DB. PostgreSQL tests: ./kino db test.")
+    print("NOT tested here: DB integration, RLS, recovery.")
 
 
 if __name__ == "__main__":

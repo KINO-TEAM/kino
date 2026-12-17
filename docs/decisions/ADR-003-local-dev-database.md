@@ -12,7 +12,7 @@ Status: accepted, 2026-12-16. 사용자(오현석) 결정: 개발 환경 규격�
 - 명령은 `./kino db up|down|reset|status|psql`. 포트는 127.0.0.1에만 연다. `reset`은 `--yes`가 있어야 데이터를 지운다.
 - 비밀번호는 저장소에 두지 않는다. `.env.example`에는 이름만 있고, `./kino db up`이 각 PC의 `.env`(커밋 금지)에 임의 값을 만든다.
 - Docker 설치: macOS는 Docker Desktop, WSL2는 Docker Desktop의 WSL 통합 또는 WSL 안 Docker Engine. `./kino doctor`는 Docker가 없으면 경고만 하고, 하네스 검사(`./kino check`)는 Docker 없이 돈다.
-- 제품 테이블·migration·seed(가짜 매장 2개)는 첫 DB 기능 PR에서 추가한다. 지금은 빈 DB다.
+- 제품 테이블·migration·seed(가짜 매장 2개)는 첫 DB 기능 PR에서 추가한다. 지금은 빈 DB다. (2026-12-16 기반 PR에서 migration과 계정 분리를 추가했다. seed는 매장 테이블 PR 몫이다. 현재 상태는 [개발 가이드](../development.md#local-database-docker).)
 - devcontainer는 이번에도 도입하지 않는다(ADR-002 Q7 재검토 결과). DB만 컨테이너로 두면 충분하고 편집기·AI 도구는 호스트에서 그대로 쓴다. D06 결정 뒤 다시 본다.
 
 세부 절차의 정본은 [개발 가이드](../development.md#local-database-docker)다.
