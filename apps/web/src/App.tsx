@@ -257,6 +257,8 @@ export function App() {
   // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [active, setActive] = useState<number | null>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [windowOpen, setWindowOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const nextId = useRef(1);
@@ -346,26 +348,60 @@ export function App() {
       </header>
       <main className="screen">
         {screen === "list" && (
-          <div className="screen__pane">
+          <div className="screen__pane" inert={windowOpen}>
             <OrderListScreen refreshKey={dataVersion} onChanged={bump} />
           </div>
         )}
         {screen === "customers" && (
-          <div className="screen__pane">
+          <div className="screen__pane" inert={windowOpen}>
             <CustomerScreen refreshKey={dataVersion} onStartOrder={(c) => openSheet(c)} />
           </div>
         )}
         {screen === "menus" && (
-          <div className="screen__pane">
+          <div className="screen__pane" inert={windowOpen}>
             <MenuAdminScreen onChanged={() => setMenuVersion((n) => n + 1)} />
           </div>
         )}
 
         {/* 주문서 창. 숨겨도(현황 보기) 쓰던 주문서는 그대로 남는다. */}
         {sheets.length > 0 && (
-          <section className="owin" hidden={!windowOpen} aria-label="주문서 창">
-            <header className="owin__bar">
-              <span className="owin__title">주문서</span>
+          <section
+            className="owin"
+            data-expanded={expanded || undefined}
+            hidden={!windowOpen}
+            aria-label="주문서 창"
+          >
+            <header
+              className="owin__bar"
+              onPointerDown={(e) => {
+                if (
+                  expanded ||
+                  e.button !== 0 ||
+                  !e.isPrimary ||
+                  (e.target as HTMLElement).closest("button")
+                )
+                  return;
+                const win = e.currentTarget.parentElement!;
+                drag.current = { x: e.clientX - win.offsetLeft, y: e.clientY - win.offsetTop };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                const win = e.currentTarget.parentElement!;
+                win.style.setProperty("--sheet-x", `${e.clientX - drag.current.x}px`);
+                win.style.setProperty("--sheet-y", `${e.clientY - drag.current.y}px`);
+              }}
+              onLostPointerCapture={() => {
+                drag.current = null;
+              }}
+              onDoubleClick={(e) => {
+                if (!(e.target as HTMLElement).closest("button")) setExpanded((v) => !v);
+              }}
+            >
+              <span className="owin__title">
+                <Icon name="receipt" size={18} />
+                주문서
+              </span>
               <div className="owin__tabs" role="tablist" aria-label="열린 주문서">
                 {sheets.map((sh) => (
                   <span
@@ -401,7 +437,12 @@ export function App() {
                   <Icon name="plus" size={16} />
                 </button>
               </div>
+              <button type="button" className="owin__btn" onClick={() => setExpanded((v) => !v)}>
+                <Icon name={expanded ? "restore" : "expand"} size={16} />
+                {expanded ? "창으로" : "최대화"}
+              </button>
               <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
+                <Icon name="minus" size={16} />
                 현황 보기
               </button>
               <button
@@ -409,6 +450,7 @@ export function App() {
                 className="owin__btn"
                 onClick={() => active !== null && closeSheet(active)}
               >
+                <Icon name="close" size={16} />
                 닫기 F12
               </button>
             </header>
@@ -418,7 +460,7 @@ export function App() {
                   <OrderScreen
                     intake={sh.intake}
                     menuVersion={menuVersion}
-                    active={windowOpen && sh.id === active}
+                    active={windowOpen && !ringing && sh.id === active}
                     onLabel={(label) =>
                       setSheets((prev) =>
                         prev.map((x) =>

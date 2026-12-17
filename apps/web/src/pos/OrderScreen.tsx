@@ -391,6 +391,8 @@ export function OrderScreen({
   useEffect(() => {
     if (keyBlocked) return;
     function onKey(event: KeyboardEvent) {
+      // 상단 팝업 뒤에서 주문 단축키가 실행되지 않게 한다.
+      if (document.querySelector('.topmenu[aria-expanded="true"]')) return;
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.key === "F11" || event.key === "F12") {

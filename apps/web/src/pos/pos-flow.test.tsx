@@ -61,8 +61,25 @@ describe("POS 주문 흐름 (Mock API)", () => {
     expect(await list.findByText("외 2개")).toBeVisible();
     expect(list.getByText("피클 추가")).toBeVisible();
     expect(list.queryByText("핫소스 추가")).toBeNull();
-    const detail = within(screen.getByRole("region", { name: "주문 상세" }));
+    await user.click(list.getByText("피클 추가"));
+    const detail = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
     expect(await detail.findByText("핫소스 추가")).toBeVisible();
+  });
+
+  it("화면 설정을 연 동안 F11을 무시하고 닫으면 다시 접수한다", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole("button", { name: "새 주문" }));
+    await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+    await user.click(screen.getByRole("button", { name: /^피클 추가/ }));
+    const submit = screen.getByRole("button", { name: /주문 접수/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "설정" }));
+    await user.keyboard("{F11}");
+    expect(submit).toBeEnabled();
+    await user.keyboard("{Escape}");
+    await user.keyboard("{F11}");
+    expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
   });
 
   it("반반피자: 옵션을 다 고르기 전엔 담기가 막히고, 고르면 서버 금액으로 담겨 주문 목록에 나온다", async () => {
@@ -112,7 +129,8 @@ describe("POS 주문 흐름 (Mock API)", () => {
     // 합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
     expect(await within(list).findAllByText("41,800원")).toHaveLength(2);
     expect(within(list).getByText(/ㄴ .*불고기/)).toBeInTheDocument();
-    const detail = screen.getByRole("region", { name: "주문 상세" });
+    await user.click(within(list).getByText("반반피자(R)"));
+    const detail = await screen.findByRole("dialog", { name: /주문 상세/ });
     expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
     expect(within(detail).getByText("개당 20,900원")).toBeInTheDocument();
   });

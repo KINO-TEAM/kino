@@ -2650,3 +2650,180 @@ button.tile:hover:not(:disabled),
     min-height: 52px;
   }
 }
+
+/* 주문 장부와 그 위에 여는 단건 조회 창 */
+.orders.ledger {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.ledger__day,
+.lookup__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.ledger__day {
+  font-weight: 700;
+}
+.ledger__day input {
+  font: inherit;
+  color: inherit;
+  min-height: var(--touch-min);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--seed-color-bg-neutral-weak);
+}
+[data-seed-color-mode="dark-only"] .ledger__day input {
+  color-scheme: dark;
+}
+.ledger .status-tab {
+  white-space: nowrap;
+}
+.ledger .otable__who,
+.ledger__address {
+  min-width: 6em;
+}
+.ledger__address {
+  white-space: nowrap;
+}
+.ledger__memo div {
+  width: var(--ledger-note-width);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ledger .otable__row td {
+  height: var(--touch-min);
+  padding-block: var(--space-1);
+}
+.ledger .otable__row td:last-child {
+  padding-right: var(--space-4);
+}
+.ledger .otable__row:hover td:last-child {
+  color: var(--seed-color-fg-brand);
+}
+.ledger .table-wrap:focus-within .otable__row:focus-visible {
+  outline-offset: -2px;
+}
+.sheet.lookup {
+  border-top-color: var(--seed-color-bg-brand-solid);
+}
+.lookup__nav button {
+  display: grid;
+  place-items: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.lookup__nav button:disabled {
+  color: var(--seed-color-fg-disabled);
+}
+.lookup__nav button:hover:enabled,
+.owin__btn:hover {
+  background: var(--seed-color-bg-brand-weak);
+  color: var(--seed-color-fg-brand);
+}
+.lookup__nav .num {
+  min-width: 5em;
+  text-align: center;
+  font-weight: 700;
+}
+.sheet.lookup .sheet__header {
+  flex: none;
+}
+.sheet.lookup .lookup__body {
+  mask-image: none;
+  -webkit-mask-image: none;
+  overflow: auto;
+  min-height: 0;
+  padding: 0;
+  background: var(--seed-color-bg-layer-default);
+}
+.lookup .receipt {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-6);
+}
+.lookup .receipt__head,
+.lookup .receipt__pay,
+.lookup .receipt__total {
+  grid-column: 1/-1;
+}
+.lookup__items,
+.lookup__info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lookup__items h3,
+.lookup__info h3 {
+  font-size: var(--text-lg);
+  margin-bottom: var(--space-3);
+}
+.lookup__info {
+  border-left: 1px solid var(--line);
+  padding-left: var(--space-6);
+}
+.lookup__info .rinfo {
+  gap: var(--space-3);
+  margin: 0;
+  padding-block: var(--space-4);
+}
+.lookup__info .rinfo dd {
+  margin: 0;
+  text-align: left;
+}
+.lookup .receipt__pay {
+  padding: var(--space-3) var(--space-4);
+  background: var(--seed-color-bg-neutral-weak);
+}
+.lookup .receipt__payact {
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.lookup .receipt__payact button {
+  min-height: var(--touch-min);
+}
+.screen:has(.owin:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: var(--workspace-shade);
+}
+.owin__title,
+.owin__btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.owin__bar {
+  user-select: none;
+  touch-action: none;
+}
+.owin:not([data-expanded]) .owin__bar {
+  cursor: move;
+}
+.owin:not([data-expanded]) {
+  --sheet-width: min(92%, var(--workspace-width));
+  --sheet-height: min(92%, var(--workspace-height));
+  inset: auto;
+  width: var(--sheet-width);
+  height: var(--sheet-height);
+  left: clamp(
+    0px,
+    var(--sheet-x, calc((100% - var(--sheet-width)) / 2)),
+    calc(100% - var(--sheet-width))
+  );
+  top: clamp(
+    0px,
+    var(--sheet-y, calc((100% - var(--sheet-height)) / 2)),
+    calc(100% - var(--sheet-height))
+  );
+  outline: 1px solid var(--line);
+  box-shadow: var(--window-shadow);
+}

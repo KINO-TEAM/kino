@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { shortGroupName } from "./board";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
@@ -46,6 +46,51 @@ describe("PR 24 리뷰 반영", () => {
     expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
     // 접수한 주문서는 닫힌다.
     expect(card).not.toBeInTheDocument();
+  });
+
+  it("주문 행에서만 상세 창이 열리고 수금은 주문번호와 금액을 확인한 뒤 기록한다", async () => {
+    const user = userEvent.setup();
+    const api = client();
+    for (let i = 1; i <= 2; i++) {
+      await api.createOrder({ items: [{ menu_item_id: simple.id, quantity: i }] }, `order-${i}`);
+    }
+    render(
+      <ApiProvider value={api}>
+        <OrderListScreen />
+      </ApiProvider>,
+    );
+    await user.click(await screen.findByRole("tab", { name: /미수 2/ }));
+    const first = await screen.findByRole("row", { name: /^2 / });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    first.focus();
+    await user.keyboard("{Enter}");
+    const panel = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
+    await user.click(await panel.findByRole("button", { name: "다음 주문" }));
+    await user.click(await panel.findByRole("button", { name: "현금 받음" }));
+    expect((await api.listOrders({ payment_status: "unpaid" })).items).toHaveLength(2);
+    await user.click(panel.getByRole("button", { name: /1번 .*원 현금 수금 확정/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByRole("tab", { name: /미수 1/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect((await api.listOrders({ payment_status: "unpaid" })).items[0]?.order_no).toBe(2);
+  });
+
+  it("과거 영업일을 조회하고 오늘로 돌아오면 목록이 복원된다", async () => {
+    const user = userEvent.setup();
+    const api = client();
+    await api.createOrder({ items: [{ menu_item_id: simple.id, quantity: 1 }] }, "business-day");
+    render(
+      <ApiProvider value={api}>
+        <OrderListScreen />
+      </ApiProvider>,
+    );
+    await screen.findByRole("row", { name: /^1 / });
+    fireEvent.change(screen.getByLabelText("영업일"), { target: { value: "2000-01-01" } });
+    expect(await screen.findByText("주문 없음")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "오늘" }));
+    expect(await screen.findByRole("row", { name: /^1 / })).toBeVisible();
   });
 
   it("한 영업일 주문이 100건을 넘으면 '더 보기'로 나머지를 받는다", async () => {

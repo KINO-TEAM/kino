@@ -118,3 +118,11 @@
   --channel-ddangyo-bg: var(--seed-color-palette-yellow-100);
   --channel-ddangyo-fg: var(--seed-color-palette-yellow-900);
 }
+
+:root {
+  --ledger-note-width: clamp(10rem, 17vw, 24rem);
+  --workspace-width: 88rem;
+  --workspace-height: 54rem;
+  --window-shadow: 0 12px 36px rgb(0 0 0 / 32%);
+  --workspace-shade: rgb(0 0 0 / 40%);
+}

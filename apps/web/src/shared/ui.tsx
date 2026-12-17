@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { ApiError, NetworkError } from "./api/client";
 
 const ICONS = {
+  expand: "M4 4h16v16H4z",
+  restore: "M4 8h12v12H4zM8 8V4h12v12h-4",
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7",
