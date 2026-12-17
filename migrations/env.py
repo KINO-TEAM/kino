@@ -1,5 +1,6 @@
 """Alembic 실행 환경. migration 계정(kino_migrator)으로만 접속한다."""
 
+import restaurant.access.repository.models  # noqa: F401
 from alembic import context
 from pydantic import SecretStr
 from restaurant.shared.db import Base
@@ -8,8 +9,7 @@ from restaurant.shared.db.settings import ConnectionSettings
 from sqlalchemy import create_engine, pool
 from sqlalchemy.types import TypeDecorator
 
-# 모듈에 ORM 모델이 생기면 여기서 import해야 autogenerate와 `alembic check`가 본다.
-# 예: import restaurant.catalog.models  # noqa: F401
+# 모듈에 ORM 모델이 생기면 위처럼 import해야 autogenerate와 `alembic check`가 본다.
 
 
 class MigrationSettings(ConnectionSettings):
