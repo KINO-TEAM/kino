@@ -6,7 +6,7 @@ Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향
 ```mermaid
 flowchart LR
   Staff[사장님·직원] --> Web[POS GUI · KDS]
-  Staff --> Agent[AI Runtime]
+  Staff --> Agent[AI Runtime · LangGraph]
   Agent --> LLM[외부 LLM]
   Agent -->|제한된 MCP| API[Core API: REST · MCP]
   Web --> API
@@ -18,6 +18,10 @@ flowchart LR
 ```
 
 Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. Runtime은 별도 실행 자원·권한을 갖고 DB에 직접 연결하지 않는다. 기존 POS·실배달 플랫폼·결제는 현재 연결되어 있지 않다.
+
+## AI 비서 실행 흐름
+
+[ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에 따라 LangGraph로 작업 단계와 사람 확인 후 재개를 관리할 예정이다. 도구 실행 시 Core가 권한·승인·최신 상태를 검사한다. [D04](../decisions/open-questions.md) 결정 전에는 사람 확인을 거친다.
 
 ## Dependency direction
 

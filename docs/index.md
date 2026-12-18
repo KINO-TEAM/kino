@@ -23,6 +23,7 @@
 | 메뉴·주문 API 초안          | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
 | 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
 | 개발용 메뉴 시드            | [fixtures/seed](../fixtures/seed/README.md)                |
+| 제품 AI 비서 프레임워크     | [ADR-012](decisions/ADR-012-langgraph-agent-runtime.md)    |
 | 불확실한 정책               | [미결정 목록](decisions/open-questions.md)                 |
 | 설치·PR·검증                | [개발 가이드](development.md)                              |
 | 현재 검사 증거              | [검증 보고](verification.md)                               |
