@@ -18,7 +18,7 @@
   --seed-color-stroke-brand-solid: #c74520;
   --seed-color-stroke-brand-weak: #f0b8a4;
 
-  /* 로고 글자색 */
+  /* 데스크톱 POS B안의 임시 남색 (ADR-011). 브랜드 색은 D12에서 결정한다. */
   --kino-ink: #182535;
   --kino-ink-pressed: #2d4054;
   --kino-on-ink: #ffffff;

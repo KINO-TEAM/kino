@@ -8,7 +8,7 @@ POS·KDS는 바쁜 매장에서 서서, 젖은 손이나 장갑을 끼고, 멀�
 ## 정한 것과 아직 안 정한 것
 
 - 부품 라이브러리는 당근 SEED(`@seed-design/react`·`@seed-design/css`), 글꼴은 Pretendard로 정했다([ADR-007](../../../docs/decisions/ADR-007-ui-library-font.md)). 버튼·탭·대화상자·입력·뱃지처럼 SEED에 있는 부품은 직접 만들지 않는다. SEED 사용법은 [tools.json](../../tools.json)의 seed-docs MCP·seed-design Skill(개인 설치)로 찾는다.
-- 브랜드 색은 로고 시안(주황 `#C74520`, 글자 `#222921`)을 임시로 쓴다. 확정은 [D12](../../../docs/decisions/open-questions.md)에 남아 있다.
+- 브랜드 색은 로고 시안(주황 `#C74520`, 글자 `#222921`)을 임시로 쓴다. 데스크톱 POS [B안](../../../docs/decisions/ADR-011-pos-preview.md)에서는 장부의 남색과 비서 기능을 구분하는 보라색을 시험한다. 확정은 [D12](../../../docs/decisions/open-questions.md)에 남아 있다.
 
 ## 디자인 토큰
 
@@ -16,7 +16,7 @@ POS·KDS는 바쁜 매장에서 서서, 젖은 손이나 장갑을 끼고, 멀�
 2. 간격은 4px 배수 단계(4, 8, 12, 16, 24, 32, 48)만 쓴다.
 3. 글꼴은 한글 가독성이 좋은 산세리프 한 패밀리를 기본으로 하고, 숫자(금액·수량·시간)는 고정폭 숫자(`font-variant-numeric: tabular-nums`)로 정렬한다.
 4. 글자 크기 단계를 정해 쓴다. POS 본문은 16px 이상, 금액·주문번호 같은 핵심 숫자는 더 크게, KDS 메뉴명은 2~3m 거리에서 읽히는 크기(대략 24px 이상)로 시작해 실제 기기에서 확인한다.
-5. 토큰은 SEED 변수(`--seed-color-*`, `--seed-dimension-*`, `--seed-font-size-*`)를 기본으로 하고, KINO 브랜드 색처럼 SEED와 다른 값만 `tokens.css`에서 덮어쓴다. 모서리는 8px 이하, 그림자는 떠 있는 층(대화상자·팝업)에만 쓴다.
+5. 토큰은 SEED 변수(`--seed-color-*`, `--seed-dimension-*`, `--seed-font-size-*`)를 기본으로 하고, KINO 브랜드 색처럼 SEED와 다른 값만 `tokens.css`에서 덮어쓴다. 모서리는 8px 이하, 그림자는 떠 있는 층(대화상자·팝업)에만 쓴다. POS B안 실험에 한해 장부 외곽과 창·비서 영역에는 최대 16px 모서리를 허용하고 장부 외곽에 약한 그림자를 쓸 수 있다.
 6. 라이트·다크 모드가 필요하면 토큰 단위로 바꾸고, KDS는 주방 조명에서 눈부심이 적은 쪽을 실기기로 비교한다.
 
 ## 터치와 배치
