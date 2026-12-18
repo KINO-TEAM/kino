@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import runpy
 from pathlib import Path
 
 import pytest
@@ -28,14 +29,7 @@ EXTERNAL = {
 
 
 def test_both_clients_use_one_source_per_skill():
-    registry = json.loads((ROOT / "harness/tools.json").read_text())
-    sources = {name: SKILLS / name for name in TEAM}
-    for item in registry["externalSkills"]:
-        if item["name"] in EXTERNAL:
-            sources[item["name"]] = ROOT / item["vendoredPath"]
-    # Use a shared entry point without the upstream Claude tool grants.
-    sources["frontend-design-deslop"] = SKILLS / "frontend-design-deslop"
-    assert sources.keys() == TEAM | EXTERNAL
+    sources = {name: SKILLS / name for name in TEAM | EXTERNAL}
     index = (SKILLS / "README.md").read_text()
     for name, source in sources.items():
         assert source.resolve().is_relative_to(SKILLS)
@@ -44,6 +38,7 @@ def test_both_clients_use_one_source_per_skill():
         header = entry.read_text().split("---", 2)[1]
         assert f"name: {name}" in header.splitlines()
         assert re.search(r"^description: \S", header, re.M)
+        assert "allowed-tools:" not in header
         for client in [".agents", ".claude"]:
             link = ROOT / client / "skills" / name
             assert link.is_symlink() and (link / "SKILL.md").samefile(entry), link
@@ -55,6 +50,8 @@ def test_bundled_skill_matches_pin(name):
     item = next(x for x in registry["externalSkills"] if x["name"] == name)
     assert re.search(r"/tree/[a-f0-9]{40}/", item["source"])
     root = ROOT / item["vendoredPath"]
+    wrapper = (SKILLS / name / "SKILL.md").read_text()
+    assert f"](../{root.relative_to(SKILLS).as_posix()}/SKILL.md)" in wrapper
     assert (root / "LICENSE.txt").is_file() or (root.parent / "LICENSE").is_file()
     digest = hashlib.sha256()
     for path in sorted(root.rglob("*")):
@@ -69,8 +66,6 @@ def test_bundled_skill_matches_pin(name):
 
 @pytest.mark.parametrize(("client", "expected"), [("OrderCreated", 0), ("Order", 1), ("", 2)])
 def test_order_contract_probe(client, expected):
-    import runpy
-
     probe = runpy.run_path(str(SKILLS / "kino-api-sync/check_order.py"))["compare"]
     contract = "| `POST /v1/stores/{store_id}/orders` | 주문 생성 | `201` OrderCreated |"
     mock = "function createOrder(body: OrderCreateRequest): OrderCreated {"
@@ -79,3 +74,10 @@ def test_order_contract_probe(client, expected):
         'request<OrderCreated>("/orders",'
     )
     assert probe(contract, source, mock) == expected
+
+
+def test_order_probe_reads_repository_files():
+    # The draft can differ from the mock. Missing inputs or parser drift must fail.
+    with pytest.raises(SystemExit) as result:
+        runpy.run_path(str(SKILLS / "kino-api-sync/check_order.py"), run_name="__main__")
+    assert result.value.code in (0, 1)

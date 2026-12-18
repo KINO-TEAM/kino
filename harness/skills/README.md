@@ -4,26 +4,31 @@
 
 ## 두 도구에서 바로 쓰는 스킬
 
-레포 루트에서 새 세션을 열면 이 브랜치의 스킬 12개를 사용할 수 있다. Codex는 `.agents/skills/`, Claude Code는 `.claude/skills/`의 상대 심볼릭 링크로 같은 원본을 읽는다. 전역 복사나 별도 플러그인 등록은 필요 없다. macOS, Linux, WSL2의 Linux 파일 시스템에서 사용한다. 자동 검색이 없는 환경은 아래 원본 경로를 직접 지정한다.
+레포 루트에서 새 세션을 열면 아래 스킬을 사용할 수 있다. Codex는 `.agents/skills/`, Claude Code는 `.claude/skills/`의 상대 심볼릭 링크로 같은 원본을 읽는다. 전역 복사나 별도 플러그인 등록은 필요 없다. macOS, Linux, WSL2의 Linux 파일 시스템에서 사용한다. 자동 검색이 없는 환경은 아래 원본 경로를 직접 지정한다.
 
-| 할 일                                 | Codex                     | Claude Code               | 원본                                                         |
-| ------------------------------------- | ------------------------- | ------------------------- | ------------------------------------------------------------ |
-| 기능 범위·PR 순서                     | `$kino-feature-plan`      | `/kino-feature-plan`      | [계획](kino-feature-plan/SKILL.md)                           |
-| 주문 생성 계약과 클라이언트·Mock 비교 | `$kino-api-sync`          | `/kino-api-sync`          | [계약 대조](kino-api-sync/SKILL.md)                          |
-| Alembic 변경과 복구 확인              | `$kino-db-migration`      | `/kino-db-migration`      | [마이그레이션](kino-db-migration/SKILL.md)                   |
-| 연습 주문과 비서 창 검증              | `$kino-pos-e2e`           | `/kino-pos-e2e`           | [브라우저 검사](kino-pos-e2e/SKILL.md)                       |
-| LangGraph 승인·재개 설계              | `$kino-agent-builder`     | `/kino-agent-builder`     | [비서](kino-agent-builder/SKILL.md)                          |
-| PR 지적 재현·수정·검증                | `$kino-review-fix`        | `/kino-review-fix`        | [리뷰 반영](kino-review-fix/SKILL.md)                        |
-| Git·노션 차이 확인과 요청 범위 동기화 | `$kino-doc-sync`          | `/kino-doc-sync`          | [문서](kino-doc-sync/SKILL.md)                               |
-| FastAPI 경로·모델                     | `$fastapi`                | `/fastapi`                | [FastAPI](vendor/fastapi/fastapi/SKILL.md)                   |
-| 로컬 Playwright 시나리오              | `$webapp-testing`         | `/webapp-testing`         | [Anthropic](vendor/anthropics/webapp-testing/SKILL.md)       |
-| MCP 도구 설계                         | `$mcp-builder`            | `/mcp-builder`            | [Anthropic](vendor/anthropics/mcp-builder/SKILL.md)          |
-| LangGraph 구현 참고                   | `$langchain-build-agent`  | `/langchain-build-agent`  | [LangChain](vendor/langchain/langchain-build-agent/SKILL.md) |
-| 화면의 반복 장식과 배치 점검          | `$frontend-design-deslop` | `/frontend-design-deslop` | [Samber 연결](frontend-design-deslop/SKILL.md)               |
+| 할 일                                 | Codex                     | Claude Code               | 원본                                           |
+| ------------------------------------- | ------------------------- | ------------------------- | ---------------------------------------------- |
+| 기능 범위·PR 순서                     | `$kino-feature-plan`      | `/kino-feature-plan`      | [계획](kino-feature-plan/SKILL.md)             |
+| 주문 생성 계약과 클라이언트·Mock 비교 | `$kino-api-sync`          | `/kino-api-sync`          | [계약 대조](kino-api-sync/SKILL.md)            |
+| Alembic 변경과 복구 확인              | `$kino-db-migration`      | `/kino-db-migration`      | [마이그레이션](kino-db-migration/SKILL.md)     |
+| 연습 주문과 비서 창 검증              | `$kino-pos-e2e`           | `/kino-pos-e2e`           | [브라우저 검사](kino-pos-e2e/SKILL.md)         |
+| LangGraph 승인·재개 설계              | `$kino-agent-builder`     | `/kino-agent-builder`     | [비서](kino-agent-builder/SKILL.md)            |
+| PR 지적 재현·수정·검증                | `$kino-review-fix`        | `/kino-review-fix`        | [리뷰 반영](kino-review-fix/SKILL.md)          |
+| Git·노션 차이 확인과 요청 범위 동기화 | `$kino-doc-sync`          | `/kino-doc-sync`          | [문서](kino-doc-sync/SKILL.md)                 |
+| FastAPI 경로·모델                     | `$fastapi`                | `/fastapi`                | [FastAPI](fastapi/SKILL.md)                    |
+| 로컬 Playwright 시나리오              | `$webapp-testing`         | `/webapp-testing`         | [Anthropic](webapp-testing/SKILL.md)           |
+| MCP 도구 설계                         | `$mcp-builder`            | `/mcp-builder`            | [Anthropic](mcp-builder/SKILL.md)              |
+| LangGraph 구현 참고                   | `$langchain-build-agent`  | `/langchain-build-agent`  | [LangChain](langchain-build-agent/SKILL.md)    |
+| 화면의 반복 장식과 배치 점검          | `$frontend-design-deslop` | `/frontend-design-deslop` | [Samber 연결](frontend-design-deslop/SKILL.md) |
 
 예시 요청은 `$kino-api-sync 주문 생성 응답 차이를 파일과 줄 번호로 정리해 줘`, `/frontend-design-deslop 주문 장부에서 고객 식별을 방해하는 장식과 잘린 글자를 점검해 줘`처럼 쓴다.
 
-Samber 원본은 ADR-007에 따라 그대로 보관한다. 공통 호출 파일이 원본과 점검표를 읽도록 안내하며 원본의 도구 권한 목록은 적용하지 않는다.
+외부 스킬은 KINO용 호출 파일을 통해 사용한다. 원본의 도구 권한은 상속하지 않는다. 원본 경로는 각 호출 파일에 있다.
+
+- FastAPI는 고정 버전과 동기 SQLAlchemy를 유지한다. Playwright는 격리한 로컬 환경에서 가짜 데이터로 실행한다.
+- MCP는 업무별로 범위를 좁히고 REST와 같은 Core 서비스를 호출한다. 외부 모델로 결과를 보내는 `evaluation.py`는 실행하지 않는다.
+- LangChain은 LangGraph 부분만 참고한다. 외부 문서 MCP나 `submit_feedback`을 호출하지 않는다.
+- Samber의 점검표는 주문 식별과 조작을 방해하는 요소를 찾는 데 쓴다.
 
 외부 스킬은 구현 참고 자료다. KINO의 [업무 경계](../../AGENTS.md), 고정된 의존성, SEED·Pretendard·POS 화면 규칙을 우선한다. 외부 예제의 서버·추적·모델 호출이나 권한 설정은 설치에 포함되지 않는다. 새 MCP 등록, 배포, 데이터 전송은 각 작업의 권한 범위에서만 수행한다. CI 리뷰는 읽기 전용이며 도구 실행과 스킬 자동 호출을 하지 않는다.
 

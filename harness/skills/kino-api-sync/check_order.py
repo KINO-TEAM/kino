@@ -33,8 +33,8 @@ if __name__ == "__main__":
     api = root / "apps/web/src/shared/api"
     raise SystemExit(
         compare(
-            (root / "docs/contracts/menu-orders-v1-draft.md").read_text(),
-            (api / "client.ts").read_text(),
-            (api / "mock/server.ts").read_text(),
+            (root / "docs/contracts/menu-orders-v1-draft.md").read_text(encoding="utf-8"),
+            (api / "client.ts").read_text(encoding="utf-8"),
+            (api / "mock/server.ts").read_text(encoding="utf-8"),
         )
     )
