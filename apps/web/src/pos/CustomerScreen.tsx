@@ -190,7 +190,7 @@ export function CustomerScreen({
                     <td className="num">
                       {c.last_ordered_at ? formatDay(c.last_ordered_at) : "—"}
                     </td>
-                    <td className="ctable__memo">{c.memo}</td>
+                    <td className="ctable__memo">{c.memo?.trim() ? "메모 있음" : "—"}</td>
                   </tr>
                 ))}
               </tbody>

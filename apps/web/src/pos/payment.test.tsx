@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
-import { type ApiClient, createApiClient, NetworkError } from "../shared/api/client";
+import { ApiError, type ApiClient, createApiClient, NetworkError } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import type { Order } from "../shared/api/types";
@@ -34,6 +34,12 @@ const show = () =>
   );
 
 async function open(order: Order) {
+  const close = screen.queryByRole("button", { name: "주문 상세 닫기" });
+  if (close) {
+    await waitFor(() => expect(close).toBeEnabled());
+    await user.click(close);
+  }
+  await screen.findByRole("row", { name: new RegExp("^" + order.order_no + " ") });
   const rows = await screen.findAllByRole("row");
   const no = String(order.order_no);
   await user.click(rows.find((r) => r.querySelector(".otable__turn")?.textContent === no)!);
@@ -44,6 +50,7 @@ async function open(order: Order) {
 async function pay(method: "카드" | "현금", spy: { mock: { calls: unknown[] } }) {
   const before = spy.mock.calls.length;
   await user.click(await screen.findByRole("button", { name: `${method} 받음` }));
+  await user.click(await screen.findByRole("button", { name: /수금 확정/ }));
   await waitFor(() => expect(spy.mock.calls.length).toBe(before + 1));
 }
 
@@ -111,12 +118,14 @@ it.each(["응답으로 성공 확인", "다시 조회해 성공 확인"])(
     show();
     await open(a);
     await pay("카드", spy);
-    if (how !== "응답으로 성공 확인") {
-      await open(b);
-      await open(a);
+    if (how === "응답으로 성공 확인") {
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } else {
+      const receipt = within(await screen.findByRole("article"));
+      await receipt.findByText("받음");
+      expect(receipt.queryByRole("button", { name: "카드 받음" })).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
     }
-    const receipt = within(screen.getByRole("article"));
-    await waitFor(() => expect(receipt.queryByRole("button", { name: "카드 받음" })).toBeNull());
 
     // 다른 단말이 미수로 되돌렸다.
     await record(a.id, { payment_method: "card", payment_status: "unpaid" }, "other-terminal");
@@ -127,3 +136,63 @@ it.each(["응답으로 성공 확인", "다시 조회해 성공 확인"])(
     expect((await api.getOrder(a.id)).payment_status).toBe("paid");
   },
 );
+
+it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만 재시도한다", async () => {
+  const spy = vi.spyOn(api, "recordPayment").mockRejectedValueOnce(lost());
+  show();
+  await open(a);
+  vi.spyOn(api, "getOrder").mockRejectedValueOnce(lost());
+  await pay("현금", spy);
+  const check = await screen.findByRole("button", { name: "수금 상태 다시 확인" });
+  expect(screen.getByText("#1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /현금 받음|수금 확정/ })).toBeNull();
+  await user.click(check);
+  await screen.findByText(/미수로 확인/);
+  expect(spy).toHaveBeenCalledTimes(1);
+  await pay("현금", spy);
+  expect(spy.mock.calls[1]).toEqual(spy.mock.calls[0]);
+});
+
+it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는다", async () => {
+  const order = await api.createOrder(
+    {
+      items: [{ menu_item_id: simple.id, quantity: 1 }],
+      fulfillment_type: "delivery",
+      contact: { phone: "01000000000", address: "예시동" },
+      memo: "비공개메모",
+      store_request: "비공개가게",
+      rider_request: "비공개배달",
+    },
+    "private",
+  );
+  const recent = (await api.getCustomer(order.customer_id!)).recent_orders;
+  expect(recent).toMatchObject([{ id: order.id, has_note: true }]);
+  expect(JSON.stringify(recent)).not.toContain("비공개");
+  expect(JSON.stringify(await api.listOrders({}))).not.toContain("비공개");
+  show();
+  await screen.findByText("메모 있음");
+  expect(screen.queryByText(/비공개/)).toBeNull();
+  await open(order);
+  await screen.findByText("비공개메모");
+});
+
+it("수금 권한 거절은 상세에 사유를 표시하고 요청을 반복하지 않는다", async () => {
+  const spy = vi.spyOn(api, "recordPayment").mockRejectedValueOnce(
+    new ApiError({
+      type: "about:blank",
+      title: "권한 없음",
+      detail: "수금 기록 권한이 없어요.",
+      status: 403,
+      code: "FORBIDDEN",
+      correlation_id: "test",
+    }),
+  );
+  show();
+  await open(a);
+  const get = vi.spyOn(api, "getOrder");
+  await pay("카드", spy);
+  await screen.findByText("수금 기록 권한이 없어요.");
+  expect(screen.getByText("#1")).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+  expect(spy).toHaveBeenCalledTimes(1);
+});

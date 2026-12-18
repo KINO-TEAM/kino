@@ -476,7 +476,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       payment_status: o.payment_status,
       customer_id: o.customer_id,
       contact_masked: maskContact(o.contact),
-      memo: o.memo ?? o.store_request,
+      has_note: [o.memo, o.store_request, o.rider_request].some((note) => !!note?.trim()),
       total: o.total,
       item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
       item_lines: o.items.map((i) => ({
