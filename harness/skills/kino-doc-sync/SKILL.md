@@ -1,6 +1,6 @@
 ---
 name: kino-doc-sync
-description: Git 변경을 기준으로 KINO 문서·노션의 불일치를 찾거나, 요청받은 팀 기록을 동기화할 때 사용한다.
+description: Git 변경을 기준으로 KINO 문서·노션의 불일치를 찾거나, 요청받은 팀 기록을 동기화할 때 사용한다. 노션 쓰기는 사용자가 요청한 범위에서만 수행한다.
 ---
 
 [지식 지도](../../../docs/index.md)에서 정본을 고르고 [결정 기록](../decision-record/SKILL.md)과 [팀 절차](../git-workflow/SKILL.md)를 확인한다.

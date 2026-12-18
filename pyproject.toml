@@ -25,6 +25,9 @@ dev = [
   "pytest==9.2.0",
   "ruff==0.17.7",
 ]
+pos-e2e = [
+    "playwright==1.56.0",
+]
 
 # Migrations run with the migrator role only (docs/development.md#local-database-docker).
 [tool.alembic]

@@ -77,7 +77,12 @@ def test_order_contract_probe(client, expected):
 
 
 def test_order_probe_reads_repository_files():
-    # The draft can differ from the mock. Missing inputs or parser drift must fail.
+    # A draft mismatch is expected. Update the parser alongside changes to the source format.
     with pytest.raises(SystemExit) as result:
         runpy.run_path(str(SKILLS / "kino-api-sync/check_order.py"), run_name="__main__")
     assert result.value.code in (0, 1)
+
+
+def test_order_probe_reports_unreadable_input(tmp_path):
+    probe = runpy.run_path(str(SKILLS / "kino-api-sync/check_order.py"))
+    assert probe["check_files"](tmp_path) == 2

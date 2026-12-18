@@ -1,6 +1,6 @@
 ---
 name: webapp-testing
-description: KINO POS와 KDS의 로컬 브라우저 동작을 Playwright로 재현하거나 테스트 시나리오를 작성할 때 사용한다.
+description: KINO POS와 KDS의 로컬 브라우저 동작을 Playwright로 재현하거나 테스트 시나리오를 작성할 때 사용한다. 브라우저 실행과 패키지 설치는 사용자가 요청한 범위에서만 수행한다.
 ---
 
 [로컬 POS 검사](../kino-pos-e2e/SKILL.md)의 실행 환경을 준비하고 [Anthropic 원본](../vendor/anthropics/webapp-testing/SKILL.md)에서 요소 탐색과 상태 대기 예제를 참고한다.

@@ -28,13 +28,18 @@ def compare(contract: str, client: str, mock: str) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[3]
+def check_files(root: Path) -> int:
     api = root / "apps/web/src/shared/api"
-    raise SystemExit(
-        compare(
+    try:
+        return compare(
             (root / "docs/contracts/menu-orders-v1-draft.md").read_text(encoding="utf-8"),
             (api / "client.ts").read_text(encoding="utf-8"),
             (api / "mock/server.ts").read_text(encoding="utf-8"),
         )
-    )
+    except (OSError, UnicodeError) as error:
+        print(f"계약 또는 웹 파일을 읽을 수 없습니다. {type(error).__name__}")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(check_files(Path(__file__).resolve().parents[3]))

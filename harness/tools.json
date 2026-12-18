@@ -2,6 +2,11 @@
   "policy": "No production credentials or secrets in the repository. mcpServers with status default-project are enabled for every member via .mcp.json (secrets come from personal environment variables); other listed servers are opt-in. agentPlugins with status default-project are enabled via .claude/settings.json.",
   "tools": [
     {
+      "name": "playwright",
+      "versionSource": "pyproject.toml#dependency-groups.pos-e2e",
+      "purpose": "Optional local POS browser smoke test with locked Python dependencies"
+    },
+    {
       "name": "uv",
       "versionSource": "harness/toolchain.json",
       "purpose": "Python environment and lockfile"
