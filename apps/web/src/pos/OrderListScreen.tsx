@@ -35,6 +35,7 @@ import {
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
+import { ApiError } from "../shared/api/client";
 import { confirmPayment, receivePayment } from "./payment";
 
 // 상태 이름은 계약에 있는 것만 쓴다. 나머지 상태는 D02 결정 후 추가.
@@ -136,7 +137,7 @@ export function OrderListScreen({
   const [paying, setPaying] = useState(false);
 
   const [paymentCheck, setPaymentCheck] = useState<
-    "checking" | "unknown" | "paid" | "unpaid" | null
+    "checking" | "unknown" | "paid" | "unpaid" | ApiError | null
   >(null);
 
   function changeView(nextFilter: Filter, nextDay: string) {
@@ -207,7 +208,14 @@ export function OrderListScreen({
     setPaymentCheck(null);
     try {
       await receivePayment(api, detail.id, method);
-    } catch {
+    } catch (error) {
+      // 명시적인 거절만 바로 표시한다. 충돌·시간 초과·서버 오류는 실제 상태를 확인한다.
+      if (error instanceof ApiError && [400, 401, 403, 404, 422].includes(error.problem.status)) {
+        setPaymentCheck(error);
+        setPendingMethod(null);
+        setPaying(false);
+        return;
+      }
       await checkPayment(detail.id);
       return;
     }
@@ -485,7 +493,7 @@ export function OrderListScreen({
                     <Icon name="left" />
                   </button>
                   <span className="num">
-                    {index + 1} / {page?.items.length}
+                    {index < 0 ? "목록 밖" : `${index + 1} / ${page?.items.length}`}
                   </span>
                   <button
                     type="button"
@@ -647,6 +655,9 @@ export function OrderListScreen({
                     </footer>
                     {paymentCheck && (
                       <div role="status">
+                        {paymentCheck instanceof ApiError && (
+                          <Notice tone="error">{errorMessage(paymentCheck)}</Notice>
+                        )}
                         {paymentCheck === "checking" && "수금 상태를 확인하고 있어요…"}
                         {paymentCheck === "unknown" && (
                           <Notice tone="error">

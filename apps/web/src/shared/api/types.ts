@@ -190,7 +190,7 @@ export interface OrderSummary {
     address_short: string | null;
   } | null;
   /** 목록에는 메모와 요청 원문을 싣지 않는다. */
-  has_note?: boolean;
+  has_note: boolean;
   total: Money;
   item_count: number;
   /** 표시용 메뉴·옵션 이름과 수량. 금액 없음(제안, 계약 3-2절). */
