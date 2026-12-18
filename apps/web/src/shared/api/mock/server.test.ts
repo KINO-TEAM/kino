@@ -509,3 +509,52 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
     expect((await api.listMenuGroups()).map((g) => g.name)).not.toContain("점심셋트");
   });
 });
+
+describe("연습 주문 수정", () => {
+  const menuId = seed.menu_items.find((m) => !m.option_group_ids.length && m.price.amount > 0)!.id;
+  const items = [{ menu_item_id: menuId, quantity: 1 }];
+  const twice = [{ menu_item_id: menuId, quantity: 2 }];
+  it("기존 주문 한 건만 변경하고 버전과 견적이 다르면 거부한다", async () => {
+    const { api } = setup();
+    const adjustments = [{ kind: "delivery_fee" as const, name: "배달비", amount: 2100 }];
+    const order = await api.createOrder({ items, adjustments }, "before");
+    const priced = await api.quoteOrder({ items: twice, adjustments });
+    const body = { items: twice, expected_total: priced.total.amount, memo: "연습 메모" };
+    expect(
+      (await problemOf(api.updateOrder(order.id, 1, { ...body, expected_total: 0 }))).code,
+    ).toBe("QUOTE_CHANGED");
+    expect(await api.updateOrder(order.id, 1, body)).toEqual({ id: order.id, version: 2 });
+    expect((await problemOf(api.updateOrder(order.id, 1, body))).status).toBe(412);
+    expect(await api.getOrder(order.id)).toMatchObject({
+      order_no: order.order_no,
+      ordered_at: order.ordered_at,
+      total: priced.total,
+      version: 2,
+      memo: body.memo,
+    });
+    const list = await api.listOrders();
+    expect(list.summary).toMatchObject({ order_count: 1, total: priced.total });
+    expect(JSON.stringify(list)).not.toContain(body.memo);
+  });
+  it("받은 금액은 보호하고 메모만 고치면 주문 당시 항목을 그대로 둔다", async () => {
+    const { api } = setup();
+    const order = await api.createOrder(
+      { items, payment_status: "paid", payment_method: "cash" },
+      "paid",
+    );
+    const priced = await api.quoteOrder({ items: twice });
+    expect(
+      (
+        await problemOf(
+          api.updateOrder(order.id, 1, { items: twice, expected_total: priced.total.amount }),
+        )
+      ).code,
+    ).toBe("PAID_TOTAL_CHANGED");
+    await api.updateOrder(order.id, 1, { store_request: "포크 제외" });
+    expect(await api.getOrder(order.id)).toEqual({
+      ...order,
+      store_request: "포크 제외",
+      version: 2,
+    });
+  });
+});

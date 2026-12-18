@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { shortGroupName } from "./board";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { createApiClient } from "../shared/api/client";
+import { createApiClient, NetworkError } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import { OrderListScreen } from "./OrderListScreen";
@@ -112,4 +112,60 @@ describe("PR 24 리뷰 반영", () => {
     expect(screen.queryByText(/표시 중/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "이전 주문 더 보기" })).not.toBeInTheDocument();
   });
+});
+
+it("주문 변경 취소는 원본을 보존하고 저장하면 같은 주문에 반영한다", async () => {
+  const user = userEvent.setup(),
+    api = client();
+  const order = await api.createOrder(
+    { items: [{ menu_item_id: simple.id, quantity: 1 }] },
+    "edit",
+  );
+  render(
+    <ApiProvider value={api}>
+      <OrderListScreen />
+    </ApiProvider>,
+  );
+  await user.click(await screen.findByRole("row", { name: /^1 / }));
+  const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+  await click("주문 수정");
+  await click(simple.name + " 하나 더하기");
+  await click("수정 취소");
+  expect(await api.getOrder(order.id)).toEqual(order);
+  await click("주문 수정");
+  await click(simple.name + " 하나 더하기");
+  await user.type(screen.getByLabelText("주문 메모"), "포크 제외");
+  await click("변경 확인");
+  await click("변경 저장");
+  expect(await screen.findByText("포크 제외")).toBeVisible();
+  expect(await api.getOrder(order.id)).toMatchObject({ items: [{ quantity: 2 }], version: 2 });
+});
+
+it("수정 응답을 잃으면 재전송 없이 최신 주문만 조회한다", async () => {
+  const user = userEvent.setup(),
+    api = client();
+  const order = await api.createOrder(
+    { items: [{ menu_item_id: simple.id, quantity: 1 }] },
+    "lost-edit",
+  );
+  const update = api.updateOrder;
+  const spy = vi.spyOn(api, "updateOrder").mockImplementationOnce(async (...args) => {
+    await update(...args);
+    throw new NetworkError(new Error("응답 유실"));
+  });
+  render(
+    <ApiProvider value={api}>
+      <OrderListScreen />
+    </ApiProvider>,
+  );
+  await user.click(await screen.findByRole("row", { name: /^1 / }));
+  const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+  await click("주문 수정");
+  await user.type(screen.getByLabelText("주문 메모"), "연습용");
+  await click("변경 확인");
+  await click("변경 저장");
+  await click("주문 다시 조회");
+  expect(await screen.findByText("연습용")).toBeVisible();
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect((await api.getOrder(order.id)).version).toBe(2);
 });

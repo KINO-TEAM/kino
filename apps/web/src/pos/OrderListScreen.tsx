@@ -35,6 +35,7 @@ import {
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
+import { OrderEditor } from "./OrderEditor";
 import { ApiError } from "../shared/api/client";
 import { confirmPayment, receivePayment } from "./payment";
 
@@ -67,7 +68,7 @@ function ChannelCell({ channel }: { channel: OrderChannel }) {
   );
 }
 
-type Filter = "all" | "delivery" | "takeout" | "dine_in" | "unpaid";
+export type Filter = "all" | "delivery" | "takeout" | "dine_in" | "unpaid";
 
 const FILTER_QUERY: Record<Filter, OrderListQuery> = {
   all: {},
@@ -114,9 +115,11 @@ function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
 }
 
 export function OrderListScreen({
+  initialFilter = "all",
   refreshKey = 0,
   onChanged,
 }: {
+  initialFilter?: Filter;
   refreshKey?: number;
   onChanged?: () => void;
 }) {
@@ -128,9 +131,29 @@ export function OrderListScreen({
   const [loadingMore, setLoadingMore] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [selected, setSelected] = useState<Uuid | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [reload, setReload] = useState(0);
   const [detail, setDetail] = useState<Order | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
+  const [search, setSearch] = useState<string | null>(null);
+  const [source, setSource] = useState<OrderChannel | null>(null);
+  function findOrders(channel: OrderChannel | null) {
+    setSource(channel);
+    setSearch("");
+  }
+  const query = search?.trim().toLowerCase() ?? "";
+  const results =
+    search === null
+      ? []
+      : (page?.items.filter(
+          (o) =>
+            (!source || source === o.channel) &&
+            (!query ||
+              String(o.order_no) === query.replace(/^#/, "") ||
+              o.contact_masked?.phone_last4 === query ||
+              o.item_lines.some((item) => item.name.toLowerCase().includes(query))),
+        ) ?? []);
   const [day, setDay] = useState("");
   const generation = useRef(0);
   const [pendingMethod, setPendingMethod] = useState<PaymentMethod | null>(null);
@@ -266,7 +289,7 @@ export function OrderListScreen({
     return () => {
       current = false;
     };
-  }, [api, selected]);
+  }, [api, selected, reload]);
 
   const index = page?.items.findIndex((o) => o.id === selected) ?? -1;
   const previous = page?.items[index - 1];
@@ -304,6 +327,7 @@ export function OrderListScreen({
                 key={f}
                 type="button"
                 role="tab"
+                data-kino-target={f}
                 aria-selected={filter === f}
                 className="status-tab"
                 data-tone={f === "unpaid" && countOf(f) > 0 ? "warn" : undefined}
@@ -317,6 +341,15 @@ export function OrderListScreen({
           <span className="orders__updated muted">
             {updatedAt && `${formatTime(updatedAt.toISOString())} 갱신`}
           </span>
+          <ActionButton
+            variant="neutralWeak"
+            size="small"
+            onClick={() => findOrders(null)}
+            aria-haspopup="dialog"
+          >
+            <Icon name="search" size={18} />
+            주문 찾기
+          </ActionButton>
           <ActionButton variant="neutralWeak" size="small" onClick={load} disabled={loading}>
             <Icon name="refresh" size={16} /> {loading ? "불러오는 중" : "새로고침"}
           </ActionButton>
@@ -334,9 +367,16 @@ export function OrderListScreen({
             )}
             <span className="kpis__channels">
               {page.summary.by_channel.map((c) => (
-                <span key={c.channel} className="channel channel--chip" data-channel={c.channel}>
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => findOrders(c.channel)}
+                  key={c.channel}
+                  className="channel channel--chip"
+                  data-channel={c.channel}
+                >
                   {CHANNEL[c.channel]} <span className="num">{c.order_count}</span>
-                </span>
+                </button>
               ))}
             </span>
           </div>
@@ -469,11 +509,71 @@ export function OrderListScreen({
         )}
       </section>
 
+      {search !== null && (
+        <DialogRoot
+          open
+          onOpenChange={(open) => {
+            if (!open) setSearch(null);
+          }}
+        >
+          <DialogBackdrop />
+          <DialogPositioner>
+            <DialogContent className="sheet finder" aria-labelledby="finder-title">
+              <DialogHeader className="sheet__header">
+                <DialogTitle id="finder-title" className="sheet__title">
+                  <Icon name="search" />
+                  {source ? CHANNEL[source] + " " : ""}주문 찾기
+                </DialogTitle>
+                <ActionButton
+                  variant="neutralWeak"
+                  size="medium"
+                  aria-label="검색 닫기"
+                  onClick={() => setSearch(null)}
+                >
+                  <Icon name="close" />
+                </ActionButton>
+              </DialogHeader>
+              <DialogBody className="finder-body">
+                <input
+                  autoFocus
+                  value={search}
+                  autoComplete="off"
+                  aria-label="주문 검색어"
+                  placeholder="주문번호, 메뉴명, 전화번호 끝 4자리"
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <div className="muted" role="status">
+                  현재 목록 {page?.items.length ?? 0}건 중 {results.length}건{" "}
+                  {page?.next_cursor && "· 불러온 주문만 검색"}
+                </div>
+                {results.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className="finder-row"
+                    onClick={() => {
+                      setSearch(null);
+                      showOrder(o.id);
+                    }}
+                  >
+                    <strong>#{o.order_no}</strong>
+                    <ChannelCell channel={o.channel} />
+                    <span>{o.item_lines[0]?.name}</span>
+                    <b className="num">{formatWon(o.total)}</b>
+                    <Icon name="right" size={16} />
+                  </button>
+                ))}
+                {!results.length && <p>일치하는 주문이 없어요.</p>}
+              </DialogBody>
+            </DialogContent>
+          </DialogPositioner>
+        </DialogRoot>
+      )}
       {selected && (
         <DialogRoot
           open
           onOpenChange={(open) => {
-            if (!open && !paying) showOrder(null);
+            if (!open && !paying && !editing) showOrder(null);
           }}
         >
           <DialogBackdrop />
@@ -481,45 +581,76 @@ export function OrderListScreen({
             <DialogContent className="sheet lookup" aria-labelledby="order-lookup-title">
               <DialogHeader className="sheet__header">
                 <DialogTitle id="order-lookup-title" className="sheet__title">
-                  <Icon name="receipt" /> 주문 상세
+                  <Icon name="receipt" /> {editing ? "주문 수정" : "주문 상세"}
                 </DialogTitle>
-                <div className="lookup__nav">
-                  <button
-                    type="button"
-                    aria-label="이전 주문"
-                    disabled={!previous || paying}
-                    onClick={() => previous && showOrder(previous.id)}
-                  >
-                    <Icon name="left" />
-                  </button>
-                  <span className="num">
-                    {index < 0 ? "목록 밖" : `${index + 1} / ${page?.items.length}`}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="다음 주문"
-                    disabled={!next || paying}
-                    onClick={() => next && showOrder(next.id)}
-                  >
-                    <Icon name="right" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="주문 상세 닫기"
+                {!editing && detail && !pendingMethod && paymentCheck !== "unknown" && (
+                  <ActionButton
+                    size="medium"
+                    variant="neutralWeak"
                     disabled={paying}
-                    onClick={() => showOrder(null)}
+                    onClick={() => {
+                      setPaymentCheck(null);
+                      setEditing(true);
+                    }}
                   >
-                    <Icon name="close" />
-                  </button>
-                </div>
+                    주문 수정
+                  </ActionButton>
+                )}
+                {!editing && (
+                  <div className="lookup__nav">
+                    <button
+                      type="button"
+                      aria-label="이전 주문"
+                      disabled={!previous || paying}
+                      onClick={() => previous && showOrder(previous.id)}
+                    >
+                      <Icon name="left" />
+                    </button>
+                    <span className="num">
+                      {index < 0 ? "목록 밖" : `${index + 1} / ${page?.items.length}`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="다음 주문"
+                      disabled={!next || paying}
+                      onClick={() => next && showOrder(next.id)}
+                    >
+                      <Icon name="right" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="주문 상세 닫기"
+                      disabled={paying}
+                      onClick={() => showOrder(null)}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                )}
               </DialogHeader>
-              <DialogBody key={selected} className="lookup__body">
+              <DialogBody key={selected + (editing ? "edit" : "view")} className="lookup__body">
                 {detailError ? (
                   <div className="pad-sm">
                     <Notice tone="error">{errorMessage(detailError)}</Notice>
                   </div>
                 ) : !detail ? (
                   <p className="muted pad">주문 내용을 불러오고 있어요…</p>
+                ) : editing ? (
+                  <OrderEditor
+                    order={detail}
+                    cancel={() => setEditing(false)}
+                    finish={(fresh) => {
+                      setEditing(false);
+                      if (fresh) {
+                        confirmPayment(api, fresh);
+                        setDetail(fresh);
+                      } else {
+                        setDetail(null);
+                        setReload((n) => n + 1);
+                      }
+                      refreshOrders();
+                    }}
+                  />
                 ) : (
                   <article className="receipt">
                     <header className="receipt__head">

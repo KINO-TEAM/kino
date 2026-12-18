@@ -33,18 +33,22 @@ function ruleText(group: OptionGroup): string {
 
 export function OptionSheet({
   menuItemId,
+  initial,
   onClose,
   onAdd,
 }: {
   menuItemId: Uuid;
+  initial?: { options?: SelectedOptionInput[]; quantity: number };
   onClose: () => void;
   onAdd: (options: SelectedOptionInput[], quantity: number) => void;
 }) {
   const api = useApi();
   const [menu, setMenu] = useState<MenuItemDetail | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [picks, setPicks] = useState<Picks>({});
-  const [quantity, setQuantity] = useState(1);
+  const [picks, setPicks] = useState<Picks>(() =>
+    Object.fromEntries((initial?.options ?? []).map((o) => [o.option_id, o.quantity ?? 1])),
+  );
+  const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
 
   useEffect(() => {
     let current = true;
@@ -215,7 +219,7 @@ export function OptionSheet({
               onClick={() => onAdd(options, quantity)}
             >
               {line
-                ? `${formatWon(line.line_total)} 담기`
+                ? `${formatWon(line.line_total)} ${initial ? "적용" : "담기"}`
                 : quote.status === "loading"
                   ? "계산 중…"
                   : "담기"}

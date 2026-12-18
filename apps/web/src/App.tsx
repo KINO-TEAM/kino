@@ -15,13 +15,14 @@ import { ChannelBars, HourColumns } from "./shared/charts";
 import { formatBusinessDate, formatTime, formatWon, FULFILLMENT_LABEL } from "./shared/format";
 import { Logo } from "./shared/Logo";
 import { usePractice } from "./shared/practice";
-import { type Settings, useSettings } from "./shared/settings";
+import { characters, type Settings, useSettings } from "./shared/settings";
 import { Icon } from "./shared/ui";
 import { useNow } from "./shared/useNow";
 import { CustomerDialog } from "./pos/CustomerDialog";
 import { CustomerScreen } from "./pos/CustomerScreen";
 import { MenuAdminScreen } from "./pos/MenuAdminScreen";
-import { OrderListScreen } from "./pos/OrderListScreen";
+import { KinoDock } from "./pos/KinoDock";
+import { OrderListScreen, type Filter } from "./pos/OrderListScreen";
 import { type Intake, OrderScreen } from "./pos/OrderScreen";
 
 type Screen = "list" | "customers" | "menus";
@@ -114,6 +115,27 @@ function SettingsWindow() {
       update({ [key]: value } as Partial<Settings>);
   return (
     <MenuWindow label="설정" icon={<Icon name="gear" size={18} />} title="화면 설정" width={380}>
+      <section className="character-settings">
+        <h3>비서 캐릭터</h3>
+        <div role="group" aria-label="캐릭터 선택" className="buddy-options">
+          {characters.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-label={c.name}
+              aria-pressed={c.id === settings.character}
+              onClick={() => {
+                update({ character: c.id });
+              }}
+            >
+              <img src={`/buddies/kino-${c.id}.png`} alt="" />
+              {c.name}
+              {c.id === "pizza" && <small>기본</small>}
+              {c.id === settings.character && <Icon name="check" size={18} />}
+            </button>
+          ))}
+        </div>
+      </section>
       <Choice
         label="글자 크기"
         value={settings.textSize}
@@ -161,7 +183,7 @@ function TodayWindow({ page }: { page: OrderPage | null }) {
   return (
     <MenuWindow
       label={
-        <span className="topmenu__today">
+        <span className="topmenu__today" data-kino-target="sales">
           오늘 <strong className="num">{s ? formatWon(s.total) : "—"}</strong>
           <span className="topmenu__sub num">{s ? `${s.order_count}건` : ""}</span>
         </span>
@@ -247,6 +269,7 @@ type Sheet = { id: number; intake: Intake | null; label: string };
 
 export function App() {
   const api = useApi();
+  const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
   const [screen, setScreen] = useState<Screen>("list");
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
@@ -314,14 +337,17 @@ export function App() {
         <button
           type="button"
           className="topbar__new"
+          data-kino-target="new"
           onClick={() => (sheets.length && !windowOpen ? setWindowOpen(true) : openSheet())}
         >
+          <Icon name="plus" size={18} />{" "}
           {sheets.length && !windowOpen ? `주문서 ${sheets.length}장 열기` : "새 주문"}
         </button>
         <nav className="topbar__nav" aria-label="화면">
           {nav.map((n) => (
             <button
               key={n.id}
+              data-kino-target={n.id}
               type="button"
               className="topnav"
               aria-current={screen === n.id && !windowOpen ? "page" : undefined}
@@ -349,7 +375,12 @@ export function App() {
       <main className="screen">
         {screen === "list" && (
           <div className="screen__pane" inert={windowOpen}>
-            <OrderListScreen refreshKey={dataVersion} onChanged={bump} />
+            <OrderListScreen
+              key={view.key}
+              initialFilter={view.filter}
+              refreshKey={dataVersion}
+              onChanged={bump}
+            />
           </div>
         )}
         {screen === "customers" && (
@@ -488,6 +519,22 @@ export function App() {
           </p>
         )}
       </main>
+      <KinoDock
+        orderOpen={windowOpen}
+        navigate={(dest) => {
+          if (dest === "new") {
+            openSheet();
+            return;
+          }
+          setWindowOpen(false);
+          if (dest === "menus" || dest === "customers") {
+            setScreen(dest);
+            return;
+          }
+          setView((prev) => ({ filter: dest, key: prev.key + 1 }));
+          setScreen("list");
+        }}
+      />
       {ringing && (
         <CustomerDialog
           key={ringing}

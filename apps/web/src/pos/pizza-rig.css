@@ -1,0 +1,160 @@
+.pizza-rig {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.buddy-intro .pizza-rig {
+  height: 8rem;
+  width: 8rem;
+  flex: none;
+}
+.pizza-torso {
+  transform-origin: 50% 83%;
+}
+.pizza-face {
+  transform-origin: 52% 37%;
+}
+.pizza-leftEye {
+  transform-origin: 42.4% 37.7%;
+}
+.pizza-rightEye {
+  transform-origin: 61.8% 34.1%;
+}
+.pizza-write {
+  transform-origin: 29% 56%;
+}
+.pizza-pencil {
+  transform-origin: 44% 53%;
+}
+.pizza-hold {
+  transform-origin: 74% 55%;
+}
+.pizza-leftFoot {
+  transform-origin: 43% 82%;
+}
+.pizza-rightFoot {
+  transform-origin: 54% 82%;
+}
+.pizza-write,
+.pizza-hold {
+  filter: drop-shadow(0 9px 8px rgb(99 43 5 / 24%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pizza-torso {
+    animation: kino-breathe 3.4s ease-in-out infinite;
+  }
+  .pizza-leftEye,
+  .pizza-rightEye {
+    animation: kino-blink 4.1s ease-in-out infinite;
+  }
+  .pizza-face {
+    animation: kino-look 6s ease-in-out infinite;
+  }
+  .pizza-write,
+  .pizza-hold {
+    transition: transform 0.22s ease-out;
+  }
+  .pizza-rig[data-writing] .pizza-face,
+  .buddy-flight[data-trip] .pizza-face {
+    transform: translateY(3%);
+    animation: none;
+  }
+  .pizza-rig[data-writing] .pizza-hold,
+  .buddy-flight[data-trip] .pizza-hold {
+    transform: translate(-2%, 1%) rotate(5deg);
+  }
+  .pizza-rig[data-writing] .pizza-write,
+  .buddy-flight[data-trip] .pizza-write {
+    transform: translateX(6%) rotate(4deg);
+  }
+  .pizza-rig[data-writing] .pizza-pencil,
+  .buddy-flight[data-trip] .pizza-pencil {
+    animation: kino-note 0.55s ease-in-out infinite;
+  }
+  .pizza-rig[data-writing] .pizza-writeArm,
+  .buddy-flight[data-trip] .pizza-writeArm {
+    animation: kino-hand 0.55s ease-in-out infinite;
+  }
+  .buddy-flight[data-trip] .pizza-leftFoot {
+    animation: kino-step 0.34s ease-in-out alternate infinite;
+  }
+  .buddy-flight[data-trip] .pizza-rightFoot {
+    animation: kino-step 0.34s ease-in-out alternate-reverse infinite;
+  }
+  .buddy-flight[data-trip] .pizza-torso {
+    animation: kino-run 0.34s ease-in-out infinite;
+  }
+  .buddy-launch:hover .buddy-flight:not([data-trip]) .pizza-write {
+    transform: rotate(-19deg);
+  }
+  @keyframes kino-blink {
+    0%,
+    46%,
+    51%,
+    94%,
+    99%,
+    100% {
+      transform: none;
+    }
+    48.5%,
+    96.5% {
+      transform: scaleY(0.08);
+    }
+  }
+  @keyframes kino-look {
+    0%,
+    32%,
+    68%,
+    100% {
+      transform: none;
+    }
+    42%,
+    58% {
+      transform: translate(-1.1%, 1%) rotate(-3deg);
+    }
+  }
+  @keyframes kino-breathe {
+    50% {
+      transform: translateY(-1.6%) rotate(1.7deg);
+    }
+  }
+  @keyframes kino-note {
+    0%,
+    100% {
+      transform: rotate(-7deg);
+    }
+    25% {
+      transform: rotate(7deg);
+    }
+    50% {
+      transform: translateX(2%) rotate(-5deg);
+    }
+    75% {
+      transform: translateX(1%) rotate(6deg);
+    }
+  }
+  @keyframes kino-hand {
+    25%,
+    75% {
+      transform: translateY(0.8%);
+    }
+    50% {
+      transform: translateX(1%);
+    }
+  }
+  @keyframes kino-step {
+    from {
+      transform: rotate(-24deg) translateY(-3%);
+    }
+    to {
+      transform: rotate(23deg);
+    }
+  }
+  @keyframes kino-run {
+    50% {
+      transform: translateY(-3%) rotate(-3deg);
+    }
+  }
+}

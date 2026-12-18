@@ -4,7 +4,14 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 export type TextSize = "normal" | "large" | "xlarge";
 export type Theme = "light" | "dark";
 
+export const characters = [
+  { id: "pizza", name: "피자 키노" },
+  { id: "poki", name: "포키" },
+  { id: "rice", name: "라이스" },
+] as const;
+
 export interface Settings {
+  character: (typeof characters)[number]["id"];
   textSize: TextSize;
   tileCols: 4 | 5 | 6;
   theme: Theme;
@@ -12,13 +19,14 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  character: "pizza",
   textSize: "normal",
   tileCols: 5,
-  theme: "dark",
+  theme: "light",
   hideSoldOut: false,
 };
 
-// v2: 기본 화면을 어두운 단말기형으로 바꾸면서 저장 키를 새로 둔다.
+// v2: 기존 단말기에서 선택한 테마는 유지한다.
 const KEY = "kino.pos.settings.v2";
 
 function read(): Settings {
