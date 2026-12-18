@@ -3,7 +3,7 @@ name: kino-frontend-change
 description: POS GUI·KDS 등 웹 화면을 추가하거나 바꿀 때 사용한다.
 ---
 
-1. 사용자 기능 요청과 [제품 범위](../../../docs/product.md)를 확인한다. React/TypeScript는 후보 스택이므로 첫 화면 작업에서 의존성·빌드·테스트 도구를 제안하고 승인받은 것만 추가한다.
+1. 사용자 기능 요청과 [제품 범위](../../../docs/product.md)를 확인한다. 기존 apps/web의 React·TypeScript, Vite, Vitest와 [ADR-007](../../../docs/decisions/ADR-007-ui-library-font.md)의 화면 부품·글꼴을 사용한다.
 2. 필요한 API 계약을 먼저 확인한다. 없으면 contract-change Skill로 계약부터 만든다. 화면용 임시 API나 샘플 데이터 API를 만들지 않는다.
 3. API 타입·클라이언트는 계약에서 생성한다(`packages/api-client` 후보). 생성 방식은 D08이 미결정이면 질문한다. 생성물을 수기 편집하거나 타입을 손으로 중복 정의하지 않는다.
 4. 색·글꼴·간격·터치 크기·상태 표시는 [ui-style](../ui-style/SKILL.md)을 따른다. 핵심 업무 화면은 AI 없이 동작해야 한다. AI 기능 장애가 주문·주방 흐름을 막지 않게 분리한다.

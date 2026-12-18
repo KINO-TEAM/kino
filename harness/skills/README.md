@@ -23,7 +23,6 @@
 
 - [테스트 먼저 쓰기](vendor/superpowers/test-driven-development/SKILL.md) ([superpowers 출처](vendor/superpowers/SOURCE.md)): 구현 전에 실패하는 테스트부터. test-writing 규칙이 우선
 - [체계적 디버깅](vendor/superpowers/systematic-debugging/SKILL.md): 버그·실패 테스트의 원인부터 찾기
-- [화면 시각 방향](vendor/anthropics/frontend-design/SKILL.md): 소개·랜딩 화면의 글꼴·색·배치 방향. ui-style 규칙이 우선 ([출처·라이선스](vendor/anthropics/SOURCE.md))
 - [AI 티 걷어내기](vendor/samber/frontend-design-deslop/SKILL.md): 화면을 내보이기 전 [slop-checklist](vendor/samber/frontend-design-deslop/references/slop-checklist.md)로 점검. pos-screen·ui-style 규칙이 우선 ([출처·라이선스](vendor/samber/SOURCE.md))
 
 ## External skills (personal install, pinned)
@@ -35,7 +34,6 @@
 | mcp-builder                      | Core API의 MCP 엔드포인트·Tool 설계    | "API 전체 노출" 권고 대신 mcp-tool-change의 업무 단위 좁은 Tool 원칙을 따름 |
 | webapp-testing                   | POS GUI·KDS를 Playwright로 확인        | 로컬 개발 서버만 대상                                                       |
 | supabase-postgres-best-practices | 스키마·인덱스·migration·매장 격리 검토 | Supabase 채택과 무관하게 PostgreSQL에 적용                                  |
-| supabase                         | Supabase Auth·Realtime·RLS 작업        | D06에서 Supabase 채택 후에만                                                |
 | seed-design                      | SEED 부품·토큰 사용법                  | pos-screen·ui-style이 우선. seed-docs MCP(opt-in)와 함께                    |
 
 설치 예: `git clone https://github.com/anthropics/skills /tmp/as && git -C /tmp/as checkout <tools.json의 커밋> && cp -r /tmp/as/skills/mcp-builder ~/.claude/skills/`.

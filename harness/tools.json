@@ -135,23 +135,10 @@
       "use": "Playwright scripts for POS/KDS verification"
     },
     {
-      "name": "frontend-design",
-      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design",
-      "license": "Apache-2.0",
-      "use": "Visual direction for screens; vendored unmodified with Apache-2.0 LICENSE.txt, see SOURCE.md. kino-ui-style and kino-frontend-change rules win on POS/KDS",
-      "vendoredPath": "harness/skills/vendor/anthropics/frontend-design"
-    },
-    {
       "name": "supabase-postgres-best-practices",
       "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices",
       "license": "MIT",
       "use": "PostgreSQL schema, index, migration, tenant isolation review; applies even without Supabase"
-    },
-    {
-      "name": "supabase",
-      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase",
-      "license": "MIT",
-      "use": "Only after D06 adopts Supabase"
     },
     {
       "name": "test-driven-development",
