@@ -6,3 +6,7 @@ pnpm-lock.yaml
 harness/skills/vendor/superpowers/test-driven-development/
 harness/skills/vendor/superpowers/systematic-debugging/
 harness/skills/vendor/samber/frontend-design-deslop/
+harness/skills/vendor/anthropics/webapp-testing/
+harness/skills/vendor/anthropics/mcp-builder/
+harness/skills/vendor/fastapi/fastapi/
+harness/skills/vendor/langchain/langchain-build-agent/

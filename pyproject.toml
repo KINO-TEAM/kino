@@ -33,6 +33,12 @@ file_template = "%%(year)d%%(month).2d%%(day).2d_%%(rev)s_%%(slug)s"
 timezone = "UTC"
 
 [tool.ruff]
+# Pinned upstream examples and helpers are checked by tests/test_shared_skills.py.
+extend-exclude = [
+  "harness/skills/vendor/anthropics/mcp-builder/scripts",
+  "harness/skills/vendor/anthropics/webapp-testing/examples",
+  "harness/skills/vendor/anthropics/webapp-testing/scripts",
+]
 target-version = "py312"
 line-length = 100
 
