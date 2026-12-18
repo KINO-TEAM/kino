@@ -7,7 +7,8 @@ from restaurant.shared.db import DatabaseSettings, SettingsError
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch, tmp_path):
-    for name in ("HOST", "PORT", "NAME", "APP_USER", "APP_PASSWORD"):
+    names = ("HOST", "PORT", "NAME", "APP_USER", "APP_PASSWORD", "IDLE_IN_TRANSACTION_SECONDS")
+    for name in names:
         monkeypatch.delenv(f"KINO_DB_{name}", raising=False)
     monkeypatch.chdir(tmp_path)
 
@@ -53,3 +54,14 @@ def test_settings_error_carries_no_value_from_env_file(tmp_path, caplog):
     visible = "".join(traceback.format_exception(error)) + repr(error.args) + caplog.text
     assert "hidden" not in visible
     assert "port: int_parsing" in str(error)
+
+
+def test_idle_in_transaction_limit_can_change_but_not_disappear(monkeypatch):
+    monkeypatch.setenv("KINO_DB_APP_PASSWORD", "x")
+    assert DatabaseSettings().idle_in_transaction_seconds == 30
+    monkeypatch.setenv("KINO_DB_IDLE_IN_TRANSACTION_SECONDS", "60")
+    assert DatabaseSettings().idle_in_transaction_seconds == 60
+    for unsafe in ("0", "-1", "301"):
+        monkeypatch.setenv("KINO_DB_IDLE_IN_TRANSACTION_SECONDS", unsafe)
+        with pytest.raises(SettingsError, match="idle_in_transaction_seconds"):
+            DatabaseSettings()

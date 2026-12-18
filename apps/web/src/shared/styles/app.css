@@ -2749,6 +2749,7 @@ button.tile:hover:not(:disabled),
   gap: var(--space-4) var(--space-6);
   padding: var(--space-6);
 }
+.lookup .receipt > [role="status"],
 .lookup .receipt__head,
 .lookup .receipt__pay,
 .lookup .receipt__total {

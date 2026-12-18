@@ -1,0 +1,174 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import seed from "../../../../fixtures/seed/pizzanews-menu.json";
+import { type ApiClient, createApiClient, NetworkError } from "../shared/api/client";
+import { ApiProvider } from "../shared/api/context";
+import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
+import type { Order } from "../shared/api/types";
+import { OrderListScreen } from "./OrderListScreen";
+
+const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
+const user = userEvent.setup();
+let api: ApiClient;
+let a: Order;
+let b: Order;
+
+beforeEach(async () => {
+  api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: createMockServer().fetch,
+  });
+  const items = [{ menu_item_id: simple.id, quantity: 1 }];
+  a = await api.createOrder({ items }, "order-a");
+  b = await api.createOrder({ items }, "order-b");
+});
+
+const show = () =>
+  render(
+    <ApiProvider value={api}>
+      <OrderListScreen />
+    </ApiProvider>,
+  );
+
+async function open(order: Order) {
+  const close = screen.queryByRole("button", { name: "주문 상세 닫기" });
+  if (close) {
+    await waitFor(() => expect(close).toBeEnabled());
+    await user.click(close);
+  }
+  await screen.findByRole("row", { name: new RegExp("^" + order.order_no + " ") });
+  const rows = await screen.findAllByRole("row");
+  const no = String(order.order_no);
+  await user.click(rows.find((r) => r.querySelector(".otable__turn")?.textContent === no)!);
+  await screen.findByText(`#${no}`);
+}
+
+/** 수금 버튼을 누르고 그 요청이 끝날 때까지 기다린다. */
+async function pay(method: "카드" | "현금", spy: { mock: { calls: unknown[] } }) {
+  const before = spy.mock.calls.length;
+  await user.click(await screen.findByRole("button", { name: `${method} 받음` }));
+  await user.click(await screen.findByRole("button", { name: /수금 확정/ }));
+  await waitFor(() => expect(spy.mock.calls.length).toBe(before + 1));
+}
+
+const lost = () => new NetworkError(new Error("응답 유실"));
+
+it("다른 주문을 수금하고 돌아와도 결과를 모르는 수금은 처음 키로 다시 보낸다", async () => {
+  const spy = vi.spyOn(api, "recordPayment");
+  spy.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost());
+  show();
+  await open(a);
+  await pay("카드", spy);
+  await open(b);
+  await pay("카드", spy);
+  await open(a);
+  await pay("카드", spy);
+  const [first, other, retry] = spy.mock.calls;
+  expect(retry).toEqual(first);
+  expect(first![0]).toBe(a.id);
+  expect(other![0]).toBe(b.id);
+  expect(other![2]).not.toBe(first![2]);
+});
+
+it("화면을 닫았다 열거나 주문 버전만 바뀌어도 같은 키를 쓴다", async () => {
+  const spy = vi.spyOn(api, "recordPayment").mockRejectedValueOnce(lost());
+  const screenA = show();
+  await open(a);
+  await pay("카드", spy);
+  screenA.unmount();
+
+  const get = api.getOrder;
+  vi.spyOn(api, "getOrder").mockImplementation(async (id) => {
+    const order = await get(id);
+    return { ...order, version: order.version + 5 };
+  });
+  show();
+  await open(a);
+  await pay("카드", spy);
+  expect(spy.mock.calls[1]).toEqual(spy.mock.calls[0]);
+});
+
+it("결제 수단을 바꾸면 새 요청이므로 새 키를 쓴다", async () => {
+  const spy = vi.spyOn(api, "recordPayment");
+  for (let i = 0; i < 3; i++) spy.mockRejectedValueOnce(lost());
+  show();
+  for (const method of ["카드", "현금", "카드"] as const) {
+    await open(a);
+    await pay(method, spy);
+    await open(b);
+  }
+  // 현금으로 바뀌었을 수 있으니 처음 카드 응답을 재생하지 않고 다시 카드로 기록한다.
+  expect(new Set(spy.mock.calls.map((call) => call[2])).size).toBe(3);
+});
+
+it.each(["응답으로 성공 확인", "다시 조회해 성공 확인"])(
+  "%s한 뒤 미수로 되돌린 주문은 새 키로 수금한다",
+  async (how) => {
+    const record = api.recordPayment;
+    const spy = vi.spyOn(api, "recordPayment");
+    if (how !== "응답으로 성공 확인") {
+      spy.mockImplementationOnce(async (...args) => {
+        await record(...args);
+        throw lost();
+      });
+    }
+    show();
+    await open(a);
+    await pay("카드", spy);
+    if (how === "응답으로 성공 확인") {
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } else {
+      const receipt = within(await screen.findByRole("article"));
+      await receipt.findByText("받음");
+      expect(receipt.queryByRole("button", { name: "카드 받음" })).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
+
+    // 다른 단말이 미수로 되돌렸다.
+    await record(a.id, { payment_method: "card", payment_status: "unpaid" }, "other-terminal");
+    await open(b);
+    await open(a);
+    await pay("카드", spy);
+    expect(spy.mock.calls[1]![2]).not.toBe(spy.mock.calls[0]![2]);
+    expect((await api.getOrder(a.id)).payment_status).toBe("paid");
+  },
+);
+
+it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만 재시도한다", async () => {
+  const spy = vi.spyOn(api, "recordPayment").mockRejectedValueOnce(lost());
+  show();
+  await open(a);
+  vi.spyOn(api, "getOrder").mockRejectedValueOnce(lost());
+  await pay("현금", spy);
+  const check = await screen.findByRole("button", { name: "수금 상태 다시 확인" });
+  expect(screen.getByText("#1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /현금 받음|수금 확정/ })).toBeNull();
+  await user.click(check);
+  await screen.findByText(/미수로 확인/);
+  expect(spy).toHaveBeenCalledTimes(1);
+  await pay("현금", spy);
+  expect(spy.mock.calls[1]).toEqual(spy.mock.calls[0]);
+});
+
+it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는다", async () => {
+  const order = await api.createOrder(
+    {
+      items: [{ menu_item_id: simple.id, quantity: 1 }],
+      fulfillment_type: "delivery",
+      contact: { phone: "01000000000", address: "예시동" },
+      memo: "비공개메모",
+      store_request: "비공개가게",
+      rider_request: "비공개배달",
+    },
+    "private",
+  );
+  expect(JSON.stringify(await api.listOrders({}))).not.toContain("비공개");
+  show();
+  await screen.findByText("메모 있음");
+  expect(screen.queryByText(/비공개/)).toBeNull();
+  await open(order);
+  await screen.findByText("비공개메모");
+});

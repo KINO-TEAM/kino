@@ -35,6 +35,7 @@ import {
 import { CHANNEL_LABEL } from "../shared/charts";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 import { useNow } from "../shared/useNow";
+import { confirmPayment, receivePayment } from "./payment";
 
 // 상태 이름은 계약에 있는 것만 쓴다. 나머지 상태는 D02 결정 후 추가.
 const STATUS: Record<OrderStatus, string> = {
@@ -134,6 +135,10 @@ export function OrderListScreen({
   const [pendingMethod, setPendingMethod] = useState<PaymentMethod | null>(null);
   const [paying, setPaying] = useState(false);
 
+  const [paymentCheck, setPaymentCheck] = useState<
+    "checking" | "unknown" | "paid" | "unpaid" | null
+  >(null);
+
   function changeView(nextFilter: Filter, nextDay: string) {
     if (nextFilter === filter && nextDay === day) return;
     setFilter(nextFilter);
@@ -169,22 +174,46 @@ export function OrderListScreen({
     setPendingMethod(null);
     setDetail(null);
     setDetailError(null);
+    setPaymentCheck(null);
     setSelected(id);
+  }
+
+  function refreshOrders() {
+    if (onChanged) onChanged();
+    else load();
+  }
+
+  // 응답이 유실됐어도 이미 기록됐을 수 있다. 확인 중에는 쓰지 않고 주문만 읽는다.
+  async function checkPayment(id: Uuid) {
+    setPaying(true);
+    setPaymentCheck("checking");
+    setPendingMethod(null);
+    try {
+      const order = await api.getOrder(id);
+      confirmPayment(api, order);
+      setDetail(order);
+      setPaymentCheck(order.payment_status);
+      refreshOrders();
+    } catch {
+      setPaymentCheck("unknown");
+    } finally {
+      setPaying(false);
+    }
   }
 
   async function markPaid(method: PaymentMethod) {
     if (!detail || detail.id !== selected || paying || method !== pendingMethod) return;
     setPaying(true);
+    setPaymentCheck(null);
     try {
-      await api.recordPayment(detail.id, { payment_method: method, payment_status: "paid" });
-      showOrder(null);
-      if (onChanged) onChanged();
-      else load();
-    } catch (e) {
-      setDetailError(e);
-    } finally {
-      setPaying(false);
+      await receivePayment(api, detail.id, method);
+    } catch {
+      await checkPayment(detail.id);
+      return;
     }
+    setPaying(false);
+    showOrder(null);
+    refreshOrders();
   }
 
   // 한 영업일 주문이 한 페이지(100건)를 넘으면 다음 커서로 이어 받는다.
@@ -219,7 +248,11 @@ export function OrderListScreen({
     setDetail(null);
     setDetailError(null);
     api.getOrder(selected).then(
-      (order) => current && setDetail(order),
+      (order) => {
+        if (!current) return;
+        confirmPayment(api, order);
+        setDetail(order);
+      },
       (e: unknown) => current && setDetailError(e),
     );
     return () => {
@@ -374,7 +407,7 @@ export function OrderListScreen({
                       <PayCell o={o} />
                     </td>
                     <td className="ledger__memo">
-                      <div>{o.memo || "—"}</div>
+                      <div>{o.has_note ? "메모 있음" : "—"}</div>
                     </td>
                     <td>
                       <StatusBadge status={o.status} />
@@ -612,9 +645,38 @@ export function OrderListScreen({
                       <span>주문 합계</span>
                       <span className="num">{formatWon(detail.total)}</span>
                     </footer>
+                    {paymentCheck && (
+                      <div role="status">
+                        {paymentCheck === "checking" && "수금 상태를 확인하고 있어요…"}
+                        {paymentCheck === "unknown" && (
+                          <Notice tone="error">
+                            수금 결과를 확인할 수 없어요. 다시 받기 전에 상태를 확인해 주세요.
+                          </Notice>
+                        )}
+                        {paymentCheck === "unpaid" && (
+                          <Notice tone="error">
+                            미수로 확인됐어요. 실제 수금 내역을 확인한 뒤 다시 기록해 주세요.
+                          </Notice>
+                        )}
+                        {paymentCheck === "paid" && "이미 수금된 주문으로 확인됐어요."}
+                      </div>
+                    )}
                     <div className="receipt__pay">
-                      <PayCell o={detail} />
-                      {detail.payment_status === "unpaid" &&
+                      {paymentCheck === "unknown" ? (
+                        <ActionButton
+                          size="medium"
+                          variant="neutralWeak"
+                          disabled={paying}
+                          onClick={() => void checkPayment(detail.id)}
+                        >
+                          수금 상태 다시 확인
+                        </ActionButton>
+                      ) : (
+                        paymentCheck !== "checking" && <PayCell o={detail} />
+                      )}
+                      {paymentCheck !== "unknown" &&
+                        paymentCheck !== "checking" &&
+                        detail.payment_status === "unpaid" &&
                         (pendingMethod ? (
                           <span className="receipt__payact">
                             <ActionButton

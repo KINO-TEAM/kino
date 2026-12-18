@@ -335,10 +335,28 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
     expect(before.items.map((o) => o.id)).toEqual([order.id]);
     expect(before.summary.unpaid).toEqual({ order_count: 1, total: order.total });
 
-    const paid = await api.recordPayment(order.id, {
-      payment_method: "cash",
-      payment_status: "paid",
-    });
+    const paid = await api.recordPayment(
+      order.id,
+      {
+        payment_method: "cash",
+        payment_status: "paid",
+      },
+      "receipt",
+    );
+    expect(Object.keys(paid).sort()).toEqual([
+      "id",
+      "paid_at",
+      "payment_method",
+      "payment_status",
+      "version",
+    ]);
+    expect(
+      await api.recordPayment(
+        order.id,
+        { payment_method: "cash", payment_status: "paid" },
+        "receipt",
+      ),
+    ).toEqual(paid);
     expect(paid.payment_status).toBe("paid");
     expect(paid.paid_at).not.toBeNull();
     expect((await api.listOrders({ payment_status: "unpaid" })).items).toHaveLength(0);
@@ -359,7 +377,8 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
       address: "새 주소 예시동",
       memo: "벨 누르지 말기",
     });
-    expect(updated).toMatchObject({
+    expect(Object.keys(updated).sort()).toEqual(["id", "updated_at", "version"]);
+    expect(await api.getCustomer(updated.id)).toMatchObject({
       address: "새 주소 예시동",
       memo: "벨 누르지 말기",
       version: 2,
@@ -368,6 +387,19 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
       "VERSION_CONFLICT",
     );
     expect((await api.getOrder(order.id)).contact?.address).toBe("옛 주소 예시동");
+  });
+
+  it("등록과 재생은 연락처를 빼고 동일한 최초 결과만 준다", async () => {
+    const { api } = setup();
+    const body = { phone: "01000004321", name: "연습", address: "예시동", memo: "가상" };
+    const customer = await api.createCustomer(body, "same");
+    expect(Object.keys(customer).sort()).toEqual(["created_at", "id", "version"]);
+    await api.updateCustomer(customer.id, customer.version, { name: "수정" });
+    expect(await api.createCustomer(body, "same")).toEqual(customer);
+    expect((await problemOf(api.createCustomer({ ...body, name: "다른 입력" }, "same"))).code).toBe(
+      "IDEMPOTENCY_KEY_REUSED",
+    );
+    expect((await api.getCustomer(customer.id)).name).toBe("수정");
   });
 
   it("같은 번호로 손님을 두 번 등록하면 409", async () => {

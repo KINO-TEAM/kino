@@ -1,5 +1,5 @@
 import { ActionButton } from "@seed-design/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { Customer, CustomerDetail, Uuid } from "../shared/api/types";
 import {
@@ -41,7 +41,10 @@ export function CustomerScreen({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string; reload?: boolean } | null>(
+    null,
+  );
+  const active = useRef<Uuid | null>(null);
 
   const load = useCallback(() => {
     const q = query.trim();
@@ -62,6 +65,7 @@ export function CustomerScreen({
   }, [load, refreshKey]);
 
   useEffect(() => {
+    active.current = selected;
     if (!selected) return;
     let current = true;
     setSaveNote(null);
@@ -79,21 +83,33 @@ export function CustomerScreen({
   }, [api, selected, refreshKey]);
 
   async function save() {
-    if (!detail || !draft) return;
+    if (!detail || !draft || saving || detail.id !== selected) return;
     setSaving(true);
     try {
-      const updated = await api.updateCustomer(detail.id, detail.version, {
-        name: draft.name || null,
-        address: draft.address || null,
-        address_detail: draft.address_detail || null,
-        memo: draft.memo || null,
-      });
-      setDetail({ ...detail, ...updated });
+      if (!saveNote?.reload)
+        await api.updateCustomer(detail.id, detail.version, {
+          name: draft.name || null,
+          address: draft.address || null,
+          address_detail: draft.address_detail || null,
+          memo: draft.memo || null,
+        });
+      const updated = await api.getCustomer(detail.id).catch(() => null);
+      if (active.current !== detail.id) return;
+      if (!updated) {
+        setSaveNote({
+          ok: false,
+          reload: true,
+          text: "저장했어요. 상세 정보를 다시 불러와 주세요.",
+        });
+        load();
+        return;
+      }
+      setDetail(updated);
       setDraft(toDraft(updated));
       setList((prev) => prev?.map((c) => (c.id === updated.id ? updated : c)) ?? prev);
       setSaveNote({ ok: true, text: "저장했어요." });
     } catch (e) {
-      setSaveNote({ ok: false, text: errorMessage(e) });
+      if (active.current === detail.id) setSaveNote({ ok: false, text: errorMessage(e) });
     } finally {
       setSaving(false);
     }
@@ -174,7 +190,7 @@ export function CustomerScreen({
                     <td className="num">
                       {c.last_ordered_at ? formatDay(c.last_ordered_at) : "—"}
                     </td>
-                    <td className="ctable__memo">{c.memo}</td>
+                    <td className="ctable__memo">{c.memo?.trim() ? "메모 있음" : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -222,6 +238,7 @@ export function CustomerScreen({
                   <span className="cnew__label">{label}</span>
                   <input
                     className="cnew__input"
+                    disabled={saving || saveNote?.reload}
                     value={draft[key]}
                     maxLength={key === "memo" ? 200 : 100}
                     onChange={(e) => {
@@ -241,9 +258,9 @@ export function CustomerScreen({
                   type="submit"
                   variant="neutralWeak"
                   size="medium"
-                  disabled={!dirty || saving}
+                  disabled={(!dirty && !saveNote?.reload) || saving || detail.id !== selected}
                 >
-                  {saving ? "저장 중" : "저장"}
+                  {saveNote?.reload ? "상세 다시 조회" : saving ? "저장 중" : "저장"}
                 </ActionButton>
               </div>
             </form>

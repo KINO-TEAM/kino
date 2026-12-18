@@ -189,7 +189,8 @@ export interface OrderSummary {
     phone_last4: string | null;
     address_short: string | null;
   } | null;
-  memo: string | null;
+  /** 목록에는 메모와 요청 원문을 싣지 않는다. */
+  has_note?: boolean;
   total: Money;
   item_count: number;
   /** 표시용 메뉴·옵션 이름과 수량. 금액 없음(제안, 계약 3-2절). */
@@ -255,6 +256,14 @@ export interface Customer {
   created_at: Timestamp;
   updated_at: Timestamp;
 }
+
+/** 계약 3-3절. 상세 개인정보는 조회 응답으로만 받는다. */
+export type CustomerCreated = Pick<Customer, "id" | "version" | "created_at">;
+export type CustomerUpdated = Pick<Customer, "id" | "version" | "updated_at">;
+export type PaymentRecorded = Pick<
+  Order,
+  "id" | "payment_method" | "payment_status" | "paid_at" | "version"
+>;
 
 export interface CustomerDetail extends Customer {
   recent_orders: OrderSummary[];

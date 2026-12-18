@@ -291,6 +291,8 @@ export function createMockServer(options: MockServerOptions = {}) {
   const orders: Order[] = [];
   const customers: Customer[] = [];
   const replies = new Map<string, StoredReply>();
+  // 다른 업무의 같은 키에서 Order 등 전체 응답이 반환되는 것을 막는다.
+  const receipts = new Map<string, StoredReply>();
 
   /** 합계 = 메뉴 합 + 더하는 조정 − 할인(계약 3-3절). 0 미만이면 거부. */
   function quote(body: OrderCreateRequest) {
@@ -474,7 +476,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       payment_status: o.payment_status,
       customer_id: o.customer_id,
       contact_masked: maskContact(o.contact),
-      memo: o.memo ?? o.store_request,
+      has_note: [o.memo, o.store_request, o.rider_request].some((note) => !!note?.trim()),
       total: o.total,
       item_count: o.items.reduce((sum, i) => sum + i.quantity, 0),
       item_lines: o.items.map((i) => ({
@@ -523,7 +525,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     return body;
   }
 
-  function route(method: string, url: URL, headers: Headers, rawBody: unknown) {
+  async function route(method: string, url: URL, headers: Headers, rawBody: unknown) {
     const match = url.pathname.match(/^\/v1\/stores\/([^/]+)(\/.*)$/);
     if (!match) throw new MockProblem(404, "NOT_FOUND", "없는 주소예요", url.pathname);
     const [, storeId, path] = match;
@@ -827,7 +829,38 @@ export function createMockServer(options: MockServerOptions = {}) {
       return [200, { ...page(list, url), business_date: date, summary }];
     }
     const paymentMatch = path!.match(/^\/orders\/([^/]+)\/payment$/);
-    if (method === "POST" && paymentMatch) {
+    if (method === "POST" && (paymentMatch || path === "/customers")) {
+      const key = headers.get("Idempotency-Key");
+      if (!key || key.length > 64)
+        throw new MockProblem(
+          400,
+          "IDEMPOTENCY_KEY_REQUIRED",
+          "멱등 키가 필요해요",
+          "Idempotency-Key 헤더를 확인해 주세요.",
+        );
+      const scoped = (paymentMatch ? "payment:" : "customer:") + key;
+      // 가짜 데이터 전용. 메모리에 손님 요청 원문을 한 번 더 보관하지 않는다.
+      const data = new TextEncoder().encode(canonical([path, rawBody]));
+      const hash = await crypto.subtle.digest("SHA-256", data);
+      const bodyHash = Array.from(new Uint8Array(hash)).join(",");
+      const previous = receipts.get(scoped);
+      if (previous) {
+        if (previous.bodyHash !== bodyHash)
+          throw new MockProblem(
+            422,
+            "IDEMPOTENCY_KEY_REUSED",
+            "같은 키로 다른 요청을 보냈어요",
+            "새 요청에는 새 키를 사용하세요.",
+          );
+        return [previous.status, previous.body, true];
+      }
+      if (!paymentMatch) {
+        const body = checkCustomerBody(rawBody, false);
+        const { id, version, created_at } = addCustomer(body as { phone: string }, now());
+        const result = { id, version, created_at };
+        receipts.set(scoped, { bodyHash, status: 201, body: result });
+        return [201, result];
+      }
       const index = orders.findIndex((o) => o.id === paymentMatch[1]);
       if (index < 0) {
         throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
@@ -849,7 +882,10 @@ export function createMockServer(options: MockServerOptions = {}) {
         version: prev.version + 1,
       };
       orders[index] = updated;
-      return [200, updated];
+      const { id, payment_method, payment_status, paid_at, version } = updated;
+      const result = { id, payment_method, payment_status, paid_at, version };
+      receipts.set(scoped, { bodyHash, status: 200, body: result });
+      return [200, result];
     }
 
     if (method === "GET" && path === "/customers") {
@@ -866,23 +902,6 @@ export function createMockServer(options: MockServerOptions = {}) {
         .map(customerStats)
         .sort((a, b) => (b.last_ordered_at ?? "").localeCompare(a.last_ordered_at ?? ""));
       return [200, page(withStats, url)];
-    }
-    if (method === "POST" && path === "/customers") {
-      const key = headers.get("Idempotency-Key");
-      if (!key) {
-        throw new MockProblem(
-          400,
-          "IDEMPOTENCY_KEY_REQUIRED",
-          "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
-        );
-      }
-      const previous = replies.get(key);
-      if (previous) return [previous.status, previous.body, true];
-      const body = checkCustomerBody(rawBody, false);
-      const created = addCustomer(body as { phone: string }, now());
-      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
-      return [201, created];
     }
     const customerMatch = path!.match(/^\/customers\/([^/]+)$/);
     if (method === "GET" && customerMatch) {
@@ -922,7 +941,8 @@ export function createMockServer(options: MockServerOptions = {}) {
       }
       current.version += 1;
       current.updated_at = now().toISOString();
-      return [200, customerStats(current)];
+      const { id, version, updated_at } = current;
+      return [200, { id, version, updated_at }];
     }
 
     const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
@@ -959,7 +979,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     let replayed = false;
     try {
       const rawBody = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
-      [status, body, replayed = false] = route(method, url, headers, rawBody) as [
+      [status, body, replayed = false] = (await route(method, url, headers, rawBody)) as [
         number,
         unknown,
         boolean?,
@@ -1174,6 +1194,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     orders.length = 0;
     customers.length = 0;
     replies.clear();
+    receipts.clear();
   }
 
   return { fetch, loadDemoOrders, clearOrders, demoIncomingCall };

@@ -27,7 +27,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        engine = create_db_engine(database.url)
+        engine = create_db_engine(
+            database.url, idle_in_transaction_seconds=database.idle_in_transaction_seconds
+        )
         app.state.unit_of_work = UnitOfWork(create_session_factory(engine))
         try:
             yield

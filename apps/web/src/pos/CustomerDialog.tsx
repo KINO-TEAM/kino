@@ -9,13 +9,22 @@ import {
   DialogRoot,
   DialogTitle,
 } from "@seed-design/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { Customer, CustomerDetail, Order, OrderSummary } from "../shared/api/types";
 import { formatDay, formatPhone, formatWon, FULFILLMENT_LABEL } from "../shared/format";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 
+const EMPTY_DRAFT = { name: "", address: "", address_detail: "", memo: "" };
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "010", "0", "back"] as const;
+
+/** 검색어. 번호는 하이픈을 빼고 비교한다. */
+function parseQuery(query: string) {
+  const text = query.trim();
+  const digits = query.replace(/\D/g, "");
+  const isNumber = text !== "" && /^[\d\s-]+$/.test(text);
+  return { digits, isNumber, term: isNumber ? digits : text };
+}
 
 function orderLine(o: OrderSummary) {
   const first = o.item_lines[0];
@@ -45,13 +54,40 @@ export function CustomerDialog({
   const [results, setResults] = useState<Customer[] | null>(null);
   const [searchError, setSearchError] = useState<unknown>(null);
   const [selected, setSelected] = useState<CustomerDetail | null>(null);
-  const [draft, setDraft] = useState({ name: "", address: "", address_detail: "", memo: "" });
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
 
-  const digits = query.replace(/\D/g, "");
-  const isNumber = query.trim() !== "" && /^[\d\s-]+$/.test(query.trim());
-  const searchable = isNumber ? digits.length >= 4 : query.trim().length >= 1;
+  // 응답을 잃으면 같은 키로 재시도한다. 등록 뒤 조회만 실패했다면 조회만 다시 한다.
+  const registration = useRef<{ input: string; key: string } | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  // 찾는 손님이 바뀌거나 창이 닫히면 올라간다. 값이 달라졌으면 늦게 온 응답이니 버린다.
+  const turn = useRef(0);
+  useEffect(
+    () => () => {
+      turn.current += 1;
+    },
+    [],
+  );
+
+  const { digits, isNumber, term } = parseQuery(query);
+  const searchable = isNumber ? digits.length >= 4 : term.length >= 1;
+
+  function changeQuery(next: string) {
+    setQuery(next);
+    if (parseQuery(next).term === term) return;
+    turn.current += 1;
+    setResults(null);
+    setSelected(null);
+    setActionError(null);
+    setBusy(false);
+    // 한 번이라도 등록을 보낸 입력은 그 손님의 것이다. 다음 번호로 넘기지 않는다.
+    if (registration.current) {
+      registration.current = null;
+      setSavedId(null);
+      setDraft(EMPTY_DRAFT);
+    }
+  }
 
   useEffect(() => {
     if (!searchable) {
@@ -60,7 +96,7 @@ export function CustomerDialog({
     }
     let current = true;
     const timer = setTimeout(() => {
-      api.searchCustomers(isNumber ? digits : query.trim()).then(
+      api.searchCustomers(term).then(
         (list) => {
           if (!current) return;
           setResults(list);
@@ -77,52 +113,61 @@ export function CustomerDialog({
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, query]);
+  }, [api, term]);
 
   async function open(customer: Customer) {
+    const mine = ++turn.current;
     setActionError(null);
     try {
-      setSelected(await api.getCustomer(customer.id));
+      const found = await api.getCustomer(customer.id);
+      if (mine === turn.current) setSelected(found);
     } catch (e) {
-      setActionError(e);
+      if (mine === turn.current) setActionError(e);
     }
   }
 
   function press(key: (typeof KEYS)[number]) {
-    setSelected(null);
-    if (key === "back") setQuery((q) => q.replace(/\D/g, "").slice(0, -1));
-    else setQuery((q) => (q.replace(/\D/g, "") + key).slice(0, 12));
+    changeQuery(key === "back" ? digits.slice(0, -1) : (digits + key).slice(0, 12));
   }
 
   async function reorder(summary: OrderSummary) {
     if (!selected) return;
+    const mine = turn.current;
     setBusy(true);
     try {
-      onPick(selected, await api.getOrder(summary.id));
+      const order = await api.getOrder(summary.id);
+      if (mine === turn.current) onPick(selected, order);
     } catch (e) {
+      if (mine !== turn.current) return;
       setActionError(e);
       setBusy(false);
     }
   }
 
   async function register() {
+    const mine = turn.current;
     setBusy(true);
     setActionError(null);
     try {
-      const created = await api.createCustomer(
-        {
-          phone: digits,
-          name: draft.name || null,
-          address: draft.address || null,
-          address_detail: draft.address_detail || null,
-          memo: draft.memo || null,
-        },
-        crypto.randomUUID(),
-      );
-      onPick(created);
+      const body = {
+        phone: digits,
+        name: draft.name || null,
+        address: draft.address || null,
+        address_detail: draft.address_detail || null,
+        memo: draft.memo || null,
+      };
+      const input = JSON.stringify(body);
+      if (registration.current?.input !== input)
+        registration.current = { input, key: crypto.randomUUID() };
+      const id = savedId ?? (await api.createCustomer(body, registration.current.key)).id;
+      if (mine !== turn.current) return;
+      setSavedId(id);
+      const customer = await api.getCustomer(id);
+      if (mine === turn.current) onPick(customer);
     } catch (e) {
-      setActionError(e);
-      setBusy(false);
+      if (mine === turn.current) setActionError(e);
+    } finally {
+      if (mine === turn.current) setBusy(false);
     }
   }
 
@@ -162,10 +207,7 @@ export function CustomerDialog({
                   value={isNumber && digits.length >= 8 ? formatPhone(digits) : query}
                   placeholder="전화번호 / 이름"
                   aria-label="손님 찾기"
-                  onChange={(e) => {
-                    setSelected(null);
-                    setQuery(e.target.value);
-                  }}
+                  onChange={(e) => changeQuery(e.target.value)}
                 />
               </label>
               <div className="keypad" role="group" aria-label="번호 누르기">
@@ -268,6 +310,7 @@ export function CustomerDialog({
                       <span className="cnew__label">{label}</span>
                       <input
                         className="cnew__input"
+                        disabled={busy || savedId !== null}
                         value={draft[key]}
                         placeholder={hint}
                         maxLength={key === "memo" ? 200 : 100}
@@ -275,8 +318,9 @@ export function CustomerDialog({
                       />
                     </label>
                   ))}
+                  {savedId && !busy && <p className="muted">등록했어요. 정보를 불러와 주세요.</p>}
                   <ActionButton type="submit" variant="brandSolid" size="large" disabled={busy}>
-                    등록 후 주문
+                    {savedId ? "손님 정보 다시 조회" : "등록 후 주문"}
                   </ActionButton>
                 </form>
               ) : (

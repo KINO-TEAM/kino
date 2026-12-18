@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 
 afterEach(() => cleanup());
 
@@ -11,4 +11,10 @@ if (!("ResizeObserver" in globalThis)) {
     unobserve() {}
     disconnect() {}
   };
+}
+
+// jsdom은 Web Crypto의 digest를 제공하지 않는다.
+if (!crypto.subtle) {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
 }
