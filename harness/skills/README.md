@@ -19,9 +19,11 @@
 | 로컬 Playwright 시나리오              | `$webapp-testing`         | `/webapp-testing`         | [Anthropic](vendor/anthropics/webapp-testing/SKILL.md)       |
 | MCP 도구 설계                         | `$mcp-builder`            | `/mcp-builder`            | [Anthropic](vendor/anthropics/mcp-builder/SKILL.md)          |
 | LangGraph 구현 참고                   | `$langchain-build-agent`  | `/langchain-build-agent`  | [LangChain](vendor/langchain/langchain-build-agent/SKILL.md) |
-| 화면의 반복 장식과 배치 점검          | `$frontend-design-deslop` | `/frontend-design-deslop` | [Samber](vendor/samber/frontend-design-deslop/SKILL.md)      |
+| 화면의 반복 장식과 배치 점검          | `$frontend-design-deslop` | `/frontend-design-deslop` | [Samber 연결](frontend-design-deslop/SKILL.md)               |
 
 예시 요청은 `$kino-api-sync 주문 생성 응답 차이를 파일과 줄 번호로 정리해 줘`, `/frontend-design-deslop 주문 장부에서 고객 식별을 방해하는 장식과 잘린 글자를 점검해 줘`처럼 쓴다.
+
+Samber 원본은 ADR-007에 따라 그대로 보관한다. 공통 호출 파일이 원본과 점검표를 읽도록 안내하며 원본의 도구 권한 목록은 적용하지 않는다.
 
 외부 스킬은 구현 참고 자료다. KINO의 [업무 경계](../../AGENTS.md), 고정된 의존성, SEED·Pretendard·POS 화면 규칙을 우선한다. 외부 예제의 서버·추적·모델 호출이나 권한 설정은 설치에 포함되지 않는다. 새 MCP 등록, 배포, 데이터 전송은 각 작업의 권한 범위에서만 수행한다. CI 리뷰는 읽기 전용이며 도구 실행과 스킬 자동 호출을 하지 않는다.
 

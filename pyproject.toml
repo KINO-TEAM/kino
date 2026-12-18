@@ -36,6 +36,8 @@ timezone = "UTC"
 # Pinned upstream examples and helpers are checked by tests/test_shared_skills.py.
 extend-exclude = [
   "harness/skills/vendor/anthropics/mcp-builder/scripts",
+  "harness/skills/vendor/anthropics/mcp-builder/reference/python_mcp_server.md",
+  "harness/skills/vendor/anthropics/webapp-testing/SKILL.md",
   "harness/skills/vendor/anthropics/webapp-testing/examples",
   "harness/skills/vendor/anthropics/webapp-testing/scripts",
 ]

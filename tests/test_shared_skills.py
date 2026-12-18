@@ -33,6 +33,8 @@ def test_both_clients_use_one_source_per_skill():
     for item in registry["externalSkills"]:
         if item["name"] in EXTERNAL:
             sources[item["name"]] = ROOT / item["vendoredPath"]
+    # Use a shared entry point without the upstream Claude tool grants.
+    sources["frontend-design-deslop"] = SKILLS / "frontend-design-deslop"
     assert sources.keys() == TEAM | EXTERNAL
     index = (SKILLS / "README.md").read_text()
     for name, source in sources.items():
