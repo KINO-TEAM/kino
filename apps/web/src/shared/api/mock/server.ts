@@ -18,6 +18,7 @@ import type {
   OrderCreateRequest,
   OrderDaySummary,
   OrderItemInput,
+  OrderPatch,
   OrderSummary,
   PaymentMethod,
   Problem,
@@ -462,6 +463,66 @@ export function createMockServer(options: MockServerOptions = {}) {
     const order = buildOrder(body, now());
     orders.unshift(order);
     return order;
+  }
+
+  // D02 검토용. 신규 주문 번호와 손님 정보를 만들지 않고 마지막에 한 번만 교체한다.
+  function editOrder(order: Order, raw: unknown): Order {
+    const allowed = [
+      "items",
+      "expected_total",
+      "memo",
+      "store_request",
+      "rider_request",
+      "utensils_needed",
+    ];
+    if (
+      !raw ||
+      typeof raw !== "object" ||
+      !Object.keys(raw).length ||
+      Object.keys(raw).some((key) => !allowed.includes(key))
+    )
+      throw validation("수정할 항목을 확인해 주세요.");
+    const { items, expected_total, ...notes } = raw as OrderPatch;
+    if ((items === undefined) !== (expected_total === undefined))
+      throw validation("메뉴와 견적을 함께 확인해 주세요.");
+    const body = checkOrderBody({
+      ...notes,
+      fulfillment_type: order.fulfillment_type,
+      customer_id: order.customer_id ?? undefined,
+      contact: order.contact
+        ? { phone: order.contact.phone ?? undefined, address: order.contact.address ?? undefined }
+        : undefined,
+      items:
+        items === undefined
+          ? order.items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity }))
+          : items,
+      adjustments: order.adjustments.map((a) => ({ ...a, amount: a.amount.amount })),
+    });
+    const next = { ...order, version: order.version + 1 };
+    if (items !== undefined) {
+      const priced = quote(body);
+      if (priced.total.amount !== expected_total)
+        throw new MockProblem(
+          409,
+          "QUOTE_CHANGED",
+          "견적 변경",
+          "금액이 달라졌어요. 다시 확인해 주세요.",
+        );
+      if (order.payment_status === "paid" && priced.total.amount !== order.total.amount)
+        throw new MockProblem(
+          409,
+          "PAID_TOTAL_CHANGED",
+          "수금 완료",
+          "수금한 주문은 합계 금액을 바꿀 수 없어요.",
+        );
+      next.items = priced.items.map((item) => ({ ...item, id: crypto.randomUUID() }));
+      next.items_total = priced.items_total;
+      next.total = priced.total;
+    }
+    for (const key of ["memo", "store_request", "rider_request"] as const)
+      if (key in notes) next[key] = clean(notes[key]);
+    if (notes.utensils_needed !== undefined) next.utensils_needed = notes.utensils_needed;
+    return next;
   }
 
   function toSummary(o: Order): OrderSummary {
@@ -946,10 +1007,22 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
 
     const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
-    if (method === "GET" && orderMatch) {
+    if ((method === "GET" || method === "PATCH") && orderMatch) {
       const order = orders.find((o) => o.id === orderMatch[1]);
       if (!order) {
         throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
+      }
+      if (method === "PATCH") {
+        if (headers.get("If-Match") !== String(order.version))
+          throw new MockProblem(
+            412,
+            "VERSION_CONFLICT",
+            "주문 변경",
+            "다른 곳에서 수정한 주문이에요. 최신 내용을 확인해 주세요.",
+          );
+        const next = editOrder(order, rawBody);
+        orders[orders.indexOf(order)] = next;
+        return [200, { id: next.id, version: next.version }];
       }
       return [200, order];
     }

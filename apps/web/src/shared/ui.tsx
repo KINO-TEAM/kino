@@ -3,6 +3,11 @@ import type { ReactNode } from "react";
 import { ApiError, NetworkError } from "./api/client";
 
 const ICONS = {
+  send: "M12 20V4m-7 7 7-7 7 7",
+  chart: "M4 20h16M6 16v-5m6 5V4m6 12V8",
+  bike: "M7 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0m16 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M4 17l5-8h8M6 6h4m-2 3 5 8h-3m10 0L15 4h-3",
+  bag: "M4 8h16l1 13H3zM9 10V6a3 3 0 0 1 6 0v4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3v.1",
   expand: "M4 4h16v16H4z",
   restore: "M4 8h12v12H4zM8 8V4h12v12h-4",
   plus: "M12 5v14M5 12h14",

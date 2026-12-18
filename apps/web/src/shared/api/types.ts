@@ -124,6 +124,15 @@ export interface OrderCreateRequest {
   payment_status?: PaymentStatus;
 }
 
+/** 연습 모드 D02 제안. 견적 확인값으로 가격을 지정할 수 없다. */
+export type OrderPatch = Pick<
+  OrderCreateRequest,
+  "memo" | "store_request" | "rider_request" | "utensils_needed"
+> & {
+  items?: OrderItemInput[];
+  expected_total?: number;
+};
+
 export interface SelectedOption {
   option_group_id: Uuid | null;
   option_group_name: string;

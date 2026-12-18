@@ -19,10 +19,10 @@
   --seed-color-stroke-brand-weak: #f0b8a4;
 
   /* 로고 글자색 */
-  --kino-ink: #222921;
-  --kino-ink-pressed: #353d33;
-  --kino-on-ink: #faf7ef;
-  --kino-on-ink-muted: #b9bdb5;
+  --kino-ink: #182535;
+  --kino-ink-pressed: #2d4054;
+  --kino-on-ink: #ffffff;
+  --kino-on-ink-muted: #c5cfde;
   --kino-brand-on-ink: #ff9469;
 
   /* 글자 크기. SEED 배수(--seed-font-size-multiplier)를 따라 함께 커진다 */
@@ -46,20 +46,25 @@
   --kino-key-line: #35403c;
   --order-panel-w: 400px;
   --detail-panel-w: 420px;
-  /* 업무용 단말기처럼 각지게: 모서리 2px, SEED 부품(버튼·뱃지·창)도 같은 값으로 덮는다. */
-  --radius: 2px;
-  --radius-dialog: 2px;
-  --seed-radius-r0_5: 2px;
-  --seed-radius-r1: 2px;
-  --seed-radius-r1_5: 2px;
-  --seed-radius-r2: 2px;
-  --seed-radius-r2_5: 2px;
-  --seed-radius-r3: 2px;
-  --seed-radius-r3_5: 2px;
-  --seed-radius-r4: 2px;
-  --seed-radius-r5: 2px;
-  --seed-radius-r6: 2px;
-  --seed-radius-full: 2px;
+  --radius: 8px;
+  --radius-dialog: 16px;
+  --seed-radius-r2: 8px;
+  --seed-radius-r3: 12px;
+  --seed-radius-r4: 16px;
+  --seed-color-bg-layer-basement: #eef2f6;
+  --seed-color-bg-neutral-weak: #f0f3f7;
+  --seed-color-fg-neutral: #19293d;
+  --seed-color-fg-neutral-muted: #57677a;
+  --seed-color-stroke-neutral-muted: #d8e0e9;
+  --seed-color-stroke-neutral-subtle: #e8edf3;
+  --ledger-selected: #233953;
+  --ledger-hover: #f6f9fc;
+  --ledger-shadow: 0 2px 6px rgb(25 41 61 / 5%);
+  --buddy-accent: #5240dd;
+  --buddy-tint: #eeeaff;
+  --buddy-panel-width: 25rem;
+  --buddy-panel-height: 29rem;
+  --buddy-size: 3.75rem;
   --line: var(--seed-color-stroke-neutral-muted);
 
   /* 상품 타일 격자 기본값(설정 창에서 바꾼다) */
@@ -82,12 +87,12 @@
 :root[data-seed-color-mode="dark-only"] {
   /* 어두운 단말기형(2026-12-17 시안 A): 검은 바탕, 진회색 칸, 주황 강조 하나 */
   --seed-color-bg-layer-basement: #0b0d10;
-  --seed-color-bg-layer-default: #14181c;
-  --seed-color-bg-layer-floating: #1c2227;
-  --seed-color-bg-neutral-weak: #1c2227;
+  --seed-color-bg-layer-default: #17212e;
+  --seed-color-bg-layer-floating: #232f3e;
+  --seed-color-bg-neutral-weak: #232f3e;
   --seed-color-bg-disabled: #1a1f24;
-  --seed-color-stroke-neutral-muted: #2c343b;
-  --seed-color-stroke-neutral-subtle: #22282e;
+  --seed-color-stroke-neutral-muted: #344456;
+  --seed-color-stroke-neutral-subtle: #293748;
   --seed-color-fg-neutral: #e9edf1;
   --seed-color-fg-neutral-muted: #a4afbb;
   --seed-color-fg-neutral-subtle: #6b7680;
@@ -100,7 +105,11 @@
   --seed-color-fg-brand: #ff9469;
   --seed-color-stroke-brand-solid: #ff7a45;
   --seed-color-stroke-brand-weak: #6b3a27;
-  --kino-ink: #0a0e12;
+  --buddy-accent: #bcb1ff;
+  --buddy-tint: #302d4e;
+  --kino-ink: #111b29;
+  --ledger-selected: #344965;
+  --ledger-hover: #202c39;
   --kino-key-line: #283039;
   --kino-key: #0f1215;
 }
@@ -120,7 +129,7 @@
 }
 
 :root {
-  --ledger-note-width: clamp(10rem, 17vw, 24rem);
+  --ledger-note-width: clamp(5rem, 7vw, 9rem);
   --workspace-width: 88rem;
   --workspace-height: 54rem;
   --window-shadow: 0 12px 36px rgb(0 0 0 / 32%);

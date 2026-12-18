@@ -1,0 +1,89 @@
+.order-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6) 0;
+}
+.order-edit h3 {
+  font-size: var(--text-lg);
+  margin: 0 0 var(--space-3);
+}
+.order-edit label {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  margin-block: var(--space-3);
+}
+.order-edit textarea,
+.order-edit input[type="search"],
+.edit-catalog button {
+  font: inherit;
+  color: inherit;
+  background: var(--seed-color-bg-neutral-weak);
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: var(--space-2);
+  min-height: var(--touch-min);
+  width: 100%;
+}
+.order-edit textarea {
+  resize: vertical;
+  font-weight: 400;
+}
+.order-edit p {
+  font-size: var(--text-sm);
+  color: var(--seed-color-fg-neutral-muted);
+  margin-block: var(--space-2);
+  line-height: 1.5;
+}
+.edit-catalog {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  max-height: 11rem;
+  overflow: auto;
+}
+.edit-catalog button {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+}
+.edit-catalog button:hover:enabled {
+  border-color: var(--seed-color-fg-brand);
+}
+.edit-catalog button:disabled {
+  opacity: 0.6;
+}
+.edit-line {
+  border-bottom: 1px solid var(--line);
+  padding-block: var(--space-2);
+}
+.order-edit .edit-utensils,
+.edit-line > div,
+.order-edit footer > div,
+.order-edit span:has(> button) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.edit-line > div,
+.order-edit footer > div {
+  justify-content: space-between;
+}
+.order-edit footer {
+  grid-column: 1/-1;
+  position: sticky;
+  bottom: 0;
+  background: var(--seed-color-bg-layer-default);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+  z-index: 1;
+}
+.order-edit footer strong {
+  font-size: var(--text-lg);
+}
+.order-edit button {
+  min-height: var(--touch-min);
+}

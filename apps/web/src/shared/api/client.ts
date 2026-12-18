@@ -15,6 +15,7 @@ import type {
   OrderCreateRequest,
   OrderListQuery,
   OrderPage,
+  OrderPatch,
   OrderQuote,
   Page,
   PaymentMethod,
@@ -73,6 +74,7 @@ export interface ApiClient {
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
   createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<Order>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
+  updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<Pick<Order, "id" | "version">>;
   getOrder(id: Uuid): Promise<Order>;
   recordPayment(
     id: Uuid,
@@ -176,6 +178,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       return request<OrderPage>(`/orders?${params}`);
     },
+    updateOrder: (id, version, body) =>
+      request<Pick<Order, "id" | "version">>(`/orders/${id}`, {
+        method: "PATCH",
+        headers: { "If-Match": String(version) },
+        body: JSON.stringify(body),
+      }),
     getOrder: (id) => request<Order>(`/orders/${id}`),
     recordPayment: (id, body, idempotencyKey) =>
       request<PaymentRecorded>(`/orders/${id}/payment`, {
