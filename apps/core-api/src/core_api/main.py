@@ -11,12 +11,17 @@ from restaurant.shared.db import (
     create_db_engine,
     create_session_factory,
 )
+from restaurant.shared.idempotency import InputHasher
 
 from core_api import access_errors, health
+from core_api.rest import catalog
 
 
 def create_app(
-    settings: DatabaseSettings | None = None, token_verifier: TokenVerifier | None = None
+    settings: DatabaseSettings | None = None,
+    token_verifier: TokenVerifier | None = None,
+    *,
+    input_hasher: InputHasher | None = None,
 ) -> FastAPI:
     """설정이 없거나 잘못되면 서버가 뜨기 전에 실패한다.
 
@@ -38,6 +43,8 @@ def create_app(
 
     app = FastAPI(title="KINO Core API", lifespan=lifespan)
     app.state.token_verifier = token_verifier
+    app.state.input_hasher = input_hasher
     access_errors.install(app)
     app.include_router(health.router)
+    app.include_router(catalog.router)
     return app

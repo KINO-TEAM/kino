@@ -32,7 +32,7 @@ kino/
 ```text
 apps/core-api/src/core_api/
 ├── main.py, dependencies.py, health.py   🔧 서버 뼈대 (PR 22)
-├── rest/                                 ⏳ 모듈별 라우터. 예: rest/catalog.py, rest/orders.py
+├── rest/                                 ✅ 메뉴 라우터 rest/catalog.py. 주문은 후속
 └── mcp/                                  ⏳ AI용 MCP Tool. 예: mcp/orders.py
 apps/core-worker/src/core_worker/         ⏳ outbox/, schedules/, adapters 폴링 실행
 apps/agent-runtime/src/agent_runtime/     ⏳ AI 직원 동작. restaurant·DB 드라이버 import 금지

@@ -11,7 +11,15 @@
 
 [Python 모델](src/kino_contracts/catalog.py)을 [메뉴·주문 초안](../../docs/contracts/menu-orders-v1-draft.md)과 POS의 [수기 타입](../../apps/web/src/shared/api/types.ts), [클라이언트](../../apps/web/src/shared/api/client.ts), [연습 서버](../../apps/web/src/shared/api/mock/server.ts)에 대조했다.
 
-[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)과 [D08 결정](../../docs/decisions/open-questions.md)에 따라 Python 모델을 계약 정본으로 관리한다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)과 [D08 결정](../../docs/decisions/open-questions.md)에 따라 Python 모델을 계약 정본으로 관리한다. 공통 생성 경로와 CI는 기반 PR 4에서 연결했다. 생성 타입으로 POS를 전환하는 작업은 별도 PR에서 한다.
+
+## Core에서 지원하는 경로
+
+CAT-02는 메뉴 분류·옵션 그룹·메뉴의 POST와 목록 GET, 옵션 그룹·메뉴의 상세 GET을 제공한다. 수정과 삭제는 후속 범위다. [공개 서비스](../business-core/src/restaurant/catalog/public.py)를 통해 확인된 매장 문맥으로 접근한다. 직원은 조회만 할 수 있다.
+
+- POST에는 Idempotency-Key 하나가 필요하다. 같은 사용자가 같은 매장과 업무에서 같은 키·입력으로 재시도하면 최초 성공 응답과 `Idempotent-Replayed: true`를 반환한다. 다른 입력은 422다. 서버에 입력 해시 설정이 없으면 503 WRITE_UNAVAILABLE로 거부한다.
+- 조회는 sort_order, created_at, id 순이다. 목록의 next_cursor는 같은 매장·필터에서 마지막으로 본 항목을 가리킨다. 잘못된 커서는 422다. 다른 매장의 분류나 옵션은 등록 시 없는 참조와 구별하지 않는다.
+- 메뉴 등록은 감사 기록과 catalog.menu_item.created 발송 예약을 함께 저장한다. 발송 예약에는 메뉴 ID, 이름, 가격, 판매 상태만 포함한다.
 
 ## 요청과 성공 응답
 

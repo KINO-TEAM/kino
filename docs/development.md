@@ -66,15 +66,15 @@ Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db te
 
 `./kino`는 실행하는 프로그램마다 필요한 값만 환경변수로 넘긴다. 셸에 있던 `KINO_*` 값(`KINO_PYTHON` 제외)과 `UV_ENV_FILE`은 넘기지 않고, Compose가 `.env`를 스스로 읽는 동작도 끈다.
 
-| 프로그램                                       | 받는 비밀값                                                |
-| ---------------------------------------------- | ---------------------------------------------------------- |
-| Docker Compose                                 | `KINO_DB_PASSWORD`                                         |
-| 계정 만들기(`db_roles.sql`)                    | 위 값, `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD` |
-| Alembic                                        | `KINO_DB_MIGRATOR_PASSWORD`                                |
-| 통합 테스트                                    | `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD`        |
-| `./kino api`                                   | `KINO_DB_APP_PASSWORD`, `KINO_DEV_AUTH_SECRET`             |
-| `./kino token`                                 | `KINO_DEV_AUTH_SECRET`                                     |
-| `check`·`format`·`doctor`·`bootstrap`의 도구들 | 없음                                                       |
+| 프로그램                                       | 받는 비밀값                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| Docker Compose                                 | `KINO_DB_PASSWORD`                                                      |
+| 계정 만들기(`db_roles.sql`)                    | 위 값, `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD`              |
+| Alembic                                        | `KINO_DB_MIGRATOR_PASSWORD`                                             |
+| 통합 테스트                                    | `KINO_DB_MIGRATOR_PASSWORD`, `KINO_DB_APP_PASSWORD`                     |
+| `./kino api`                                   | `KINO_DB_APP_PASSWORD`, `KINO_DEV_AUTH_SECRET`, `KINO_DEV_INPUT_SECRET` |
+| `./kino token`                                 | `KINO_DEV_AUTH_SECRET`                                                  |
+| `check`·`format`·`doctor`·`bootstrap`의 도구들 | 없음                                                                    |
 
 이 제한은 `./kino`로 실행할 때만 적용된다. 같은 사용자로 도는 프로그램은 `.env` 파일을 직접 읽을 수 있으므로 로컬의 계정 분리는 실수 방지용이다. VS Code의 `python.terminal.useEnvFile`을 켜면 터미널에 `.env` 값이 모두 들어가고, 그 터미널에서 직접 실행한 프로그램은 모든 비밀번호를 받는다.
 
@@ -89,6 +89,8 @@ migration은 [migrations/](../migrations/env.py)에 있다. 매장·사용자·�
 ./kino api
 curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/stores/00000000-0000-4000-8000-00000000d001/...
 ```
+
+개발 서버는 메뉴 등록 요청을 구분할 때 별도 키 `KINO_DEV_INPUT_SECRET`을 쓴다. `./kino api`가 로컬 .env에 처음 만들며 토큰 발급 명령에는 전달하지 않는다. 기존 멱등 기록이 남아 있으면 이 키를 바꾸지 않는다. 일반 서버에서는 조립 시 InputHasher를 명시적으로 주입해야 한다. 없으면 쓰기는 503으로 거부한다.
 
 토큰은 12시간 동안 쓸 수 있고 각자 `.env`의 `KINO_DEV_AUTH_SECRET`으로 서명한다. 이름이 없으면 `./kino`가 채운다. 개발용 인증은 `./kino api`가 띄우는 개발 전용 서버([scripts/dev_api.py](../scripts/dev_api.py))에서만 켜진다. 일반 서버(`core_api.main:create_app`)는 `KINO_ENV`가 `.env`나 셸에 있어도 인증이 필요한 요청을 모두 401로 거부한다.
 

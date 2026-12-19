@@ -216,7 +216,12 @@ def dev_auth() -> dict[str, str]:
 
 
 def api_environment() -> dict[str, str]:
-    return {**local_environment(APP_PASSWORD), **dev_auth()}
+    key = "KINO_DEV_INPUT_SECRET"
+    return {
+        **local_environment(APP_PASSWORD),
+        **dev_auth(),
+        key: read_env(ROOT / ".env").get(key, ""),
+    }
 
 
 def token_environment() -> dict[str, str]:
