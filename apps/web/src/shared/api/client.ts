@@ -13,6 +13,9 @@ import type {
   SaleStatus,
   Order,
   OrderCreateRequest,
+  OrderCreated,
+  OrderEditItem,
+  OrderEditQuote,
   OrderListQuery,
   OrderPage,
   OrderPatch,
@@ -72,8 +75,9 @@ export interface ApiClient {
   updateMenuItem(id: Uuid, version: number, body: MenuItemPatch): Promise<MenuItem>;
   setOptionSaleStatus(groupId: Uuid, optionId: Uuid, status: SaleStatus): Promise<OptionGroup>;
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
-  createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<Order>;
+  createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<OrderCreated>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
+  quoteOrderEdit(id: Uuid, version: number, items: OrderEditItem[]): Promise<OrderEditQuote>;
   updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<Pick<Order, "id" | "version">>;
   getOrder(id: Uuid): Promise<Order>;
   recordPayment(
@@ -168,7 +172,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     quoteOrder: (body) =>
       request<OrderQuote>("/orders/quote", { method: "POST", body: JSON.stringify(body) }),
     createOrder: (body, idempotencyKey) =>
-      request<Order>("/orders", {
+      request<OrderCreated>("/orders", {
         method: "POST",
         body: JSON.stringify(body),
         headers: { "Idempotency-Key": idempotencyKey },
@@ -178,6 +182,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       return request<OrderPage>(`/orders?${params}`);
     },
+    quoteOrderEdit: (id, version, items) =>
+      request<OrderEditQuote>(`/orders/${id}/quote`, {
+        method: "POST",
+        headers: { "If-Match": String(version) },
+        body: JSON.stringify({ items }),
+      }),
     updateOrder: (id, version, body) =>
       request<Pick<Order, "id" | "version">>(`/orders/${id}`, {
         method: "PATCH",

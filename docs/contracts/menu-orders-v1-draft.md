@@ -192,6 +192,8 @@ OrderItem에 스냅샷을 더한다.
 
 ## 3. 주문 (orders)
 
+[주문 Python 모델](../../packages/contracts/src/kino_contracts/orders.py)과 [POS 대조 결과](../../packages/contracts/orders.md)를 참고한다. 아래 예시는 3-2·3-3절의 연습 화면용 확장 필드를 포함한다. 해당 제안의 운영 정책은 아직 미정이다.
+
 ### Order
 
 | 필드            | 타입           | 규칙                                                                                                                                                                                                 |
@@ -200,7 +202,7 @@ OrderItem에 스냅샷을 더한다.
 | `status`        | 문자열         | ⚠️ 이번 범위는 `accepted`(접수됨) 하나. 완료·취소 등 나머지 상태와 전이는 [D02](../decisions/open-questions.md) 결정 후 추가                                                                         |
 | `channel`       | 문자열         | 주문이 들어온 곳. `pos`(POS 화면 입력, 전화 주문 포함) \| `baemin` \| `coupang_eats` \| `yogiyo` \| `ddangyo`. 이 API로 만드는 주문은 항상 `pos`. 배달 플랫폼 값은 3-1절의 외부 주문 저장에서만 쓴다 |
 | `items`         | OrderItem 배열 | 1개 이상                                                                                                                                                                                             |
-| `total`         | Money          | 항목 `line_total`의 합. 서버 계산                                                                                                                                                                    |
+| `total`         | Money          | 항목 `line_total`의 합에 3-3절의 비용과 할인을 적용한 서버 계산값                                                                                                                                    |
 | `memo`          | 문자열 \| null | 0~200자. 비신뢰 데이터로 다루고 실행 지시로 해석하지 않는다([보안](../architecture/security-reliability.md))                                                                                         |
 | `ordered_at`    | 시각           | 서버가 주문을 저장한 시각                                                                                                                                                                            |
 | `business_date` | 날짜           | 이 주문이 속한 영업일(한국 시간, 매장 마감 시각 기준). 서버 계산                                                                                                                                     |
@@ -223,12 +225,12 @@ OrderItem에 스냅샷을 더한다.
 | 메서드·경로                             | 설명      | 성공               | 주요 오류                                                                                 |
 | --------------------------------------- | --------- | ------------------ | ----------------------------------------------------------------------------------------- |
 | `POST /v1/stores/{store_id}/orders`     | 주문 생성 | `201` OrderCreated | `422 VALIDATION_FAILED`, `422 MENU_ITEM_NOT_FOUND`, `409 MENU_ITEM_SOLD_OUT`, 멱등성 오류 |
-| `GET /v1/stores/{store_id}/orders`      | 주문 목록 | `200` 목록         | `422 VALIDATION_FAILED`                                                                   |
+| `GET /v1/stores/{store_id}/orders`      | 주문 목록 | `200` OrderPage    | `422 VALIDATION_FAILED`                                                                   |
 | `GET /v1/stores/{store_id}/orders/{id}` | 주문 상세 | `200` Order        | `404 ORDER_NOT_FOUND`                                                                     |
 
 주문 생성 규칙:
 
-- 요청 본문은 `items: [{ menu_item_id, quantity }]`, `memo`(선택)만 받는다. 가격·이름·합계·시각·상태를 보내면 `422 VALIDATION_FAILED`로 거부한다(서버만 정한다).
+- 기본 요청은 `items: [{ menu_item_id, quantity, options? }]`와 선택 입력 `memo`다. 연습 화면의 추가 필드는 3-3절에 정리했다. 가격·이름·합계·시각·상태를 보내면 `422 VALIDATION_FAILED`로 거부한다(서버만 정한다).
 - 같은 `menu_item_id`가 여러 줄이면 그대로 여러 줄로 저장한다(2026-12-16 결정). 옵션이 생기면 같은 메뉴라도 다른 줄이 되기 때문이다. 화면은 옵션까지 같은 줄을 합쳐 보여 줄 수 있다.
 - 항목 중 하나라도 없거나 다른 매장 메뉴면 `422 MENU_ITEM_NOT_FOUND`, 품절이면 `409 MENU_ITEM_SOLD_OUT`. 둘 다 `errors`에 문제 항목의 `menu_item_id`를 담고 주문 전체를 저장하지 않는다.
 - 한 트랜잭션: 메뉴 확인 → 주문·항목 저장 → 멱등 키 결과 → 감사 기록 → Outbox(`orders.order.placed`). 커밋 전에는 외부 호출·화면 전송을 하지 않는다([런타임](../architecture/runtime.md)).
@@ -236,23 +238,23 @@ OrderItem에 스냅샷을 더한다.
 
 주문 목록:
 
-- `?business_date=2026-12-16`: 그 **영업일**의 주문(2026-12-16 결정). 생략하면 지금 진행 중인 영업일. 영업일은 매장 설정 "영업일 마감 시각"(`business_day_cutoff`, 한국 시간 `HH:MM`)으로 나눈다. 예: 마감 05:00이면 12월 17일 01:30 주문은 12월 16일 영업일이다. ⚠️ 마감 시각 기본값은 임시 05:00이고, 매장 설정 화면·API는 access 모듈 PR에서 정한다.
+- `?business_date=2026-12-16`: 그 **영업일**의 주문(2026-12-16 결정). 생략하면 지금 진행 중인 영업일. 영업일은 매장 설정 "영업일 마감 시각"(`business_day_cutoff`, 한국 시간 `HH:MM`)으로 나눈다. 예: 마감 05:00이면 12월 17일 01:30 주문은 12월 16일 영업일이다. 기본값은 [ADR-008](../decisions/ADR-008-access-and-store-isolation.md#영업일-마감)에 따라 05:00이다. 설정 변경 API는 미정이다.
 - `?status=accepted`(선택), 커서 페이지, `ordered_at` 내림차순(최근 주문 먼저).
-- 목록 항목은 화면용 요약: `id`, `status`, `channel`, `total`, `item_count`, `ordered_at`, `business_date`. 상세는 단건 조회로.
+- 목록 항목은 화면용 요약: `id`, `status`, `channel`, `total`, `item_count`, `ordered_at`, `business_date`. 연습 화면의 주문 번호·메뉴 요약·연락처 등은 3-2·3-3절을 따른다. 상세는 단건으로 조회한다.
 - 주문 생성 때 서버가 `business_date`를 계산해 저장한다. 나중에 마감 시각을 바꿔도 지난 주문의 영업일은 바뀌지 않는다.
 - 매장 안에서 부르는 영업일별 주문 번호, 배달·포장·홀 구분, 할인·배달팁, 결제 방식·수금(미수), 가게·라이더 요청사항, 손님 연락처는 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(2026-12-16, 참고 매장 콜신저 화면 비교)에 칸을 잡았다. 요청·응답 필드는 주문 구현 PR에서 이 문서에 더한다.
 
 ```http
-POST /v1/stores/0193f0c2-.../orders
+POST /v1/stores/0193f0c2-4567-7890-8234-56789abcdef0/orders
 Idempotency-Key: 9b2e...
 Content-Type: application/json
 
-{ "items": [{ "menu_item_id": "0193f0c3-...", "quantity": 2 }], "memo": "덜 맵게" }
+{ "items": [{ "menu_item_id": "0193f0c3-4567-7890-8234-56789abcdef0", "quantity": 2 }], "memo": "덜 맵게" }
 ```
 
 ```json
 {
-  "id": "0193f0d1-...",
+  "id": "0193f0d1-4567-7890-8234-56789abcdef0",
   "order_no": 12,
   "status": "accepted",
   "channel": "pos",
@@ -268,14 +270,28 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "0193f0d1-...",
+  "id": "0193f0d1-4567-7890-8234-56789abcdef0",
   "status": "accepted",
   "channel": "pos",
+  "order_no": 12,
+  "fulfillment_type": "takeout",
+  "table_label": null,
+  "customer_id": null,
+  "contact": null,
+  "store_request": null,
+  "rider_request": null,
+  "utensils_needed": false,
+  "payment_status": "unpaid",
+  "payment_method": null,
+  "paid_at": null,
+  "items_total": { "amount": 18000, "currency": "KRW" },
+  "adjustments": [],
   "items": [
     {
-      "id": "0193f0d1-...",
-      "menu_item_id": "0193f0c3-...",
+      "id": "0193f0d2-4567-7890-8234-56789abcdef0",
+      "menu_item_id": "0193f0c3-4567-7890-8234-56789abcdef0",
       "name": "김치찌개",
+      "selected_options": [],
       "unit_price": { "amount": 9000, "currency": "KRW" },
       "quantity": 2,
       "line_total": { "amount": 18000, "currency": "KRW" }
@@ -285,7 +301,7 @@ Content-Type: application/json
   "memo": "덜 맵게",
   "ordered_at": "2026-12-16T04:12:30Z",
   "business_date": "2026-12-16",
-  "created_by": { "actor_type": "user", "actor_id": "0193f0a0-..." },
+  "created_by": { "actor_type": "user", "actor_id": "0193f0a0-4567-7890-8234-56789abcdef0" },
   "version": 1
 }
 ```
@@ -314,7 +330,7 @@ Content-Type: application/json
 
 ## 3-2. 주문 미리 계산·목록 영업일 (제안, 2026-12-17)
 
-POS 화면 MVP(`apps/web`)에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다.
+POS 화면 MVP(`apps/web`)에서 나온 제안이다. 연습용 Mock과 주문 Python 모델에서 대조 중인 제안이다.
 
 **왜**: 금액 계산은 서버만 한다(ADR-005). 그런데 POS는 주문을 접수하기 전에 담는 중인 장바구니의 줄 금액·합계와 "옵션을 덜 골랐어요" 같은 안내를 보여 줘야 한다. 화면이 가격 규칙(`sum`·`max`, 수량)을 따로 계산하면 서버·MCP와 규칙이 두 벌이 된다.
 
@@ -337,27 +353,28 @@ POS 화면 MVP(`apps/web`)에서 나온 제안이다. 리뷰 전이며 Mock만 �
 
 ## 3-3. 주문 방식·손님·요청사항·결제 (제안, 2026-12-17)
 
-POS 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다. 칸은 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(콜신저 비교)에 이미 있는 것을 API로 옮긴 것이고, 손님(단골) 자원만 새로 더한다.
+POS 화면에서 나온 제안이다. 연습용 Mock과 주문 Python 모델에서 대조 중인 제안이다. 칸은 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(콜신저 비교)에 이미 있는 것을 API로 옮긴 것이고, 손님(단골) 자원만 새로 더한다.
 
 **왜**: 전화·포장·홀 주문은 메뉴만으로 받을 수 없다. 배달이면 손님 번호·주소가, 홀이면 테이블이 필요하고, 결제 방식과 받았는지(미수)를 기록해야 하루 정산이 맞는다. 전화가 오면 번호로 기존 손님과 최근 주문을 바로 찾는 것이 콜신저의 핵심 기능이다.
 
 **주문 생성·미리 계산 요청에 더하는 필드** (모두 선택, 모르는 필드는 여전히 `422`)
 
-| 필드               | 형식                                                                                                             | 기본값                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `fulfillment_type` | `delivery` · `takeout` · `dine_in`                                                                               | `takeout`                           |
-| `table_label`      | 1~10자. `dine_in`일 때만                                                                                         | 없음                                |
-| `customer_id`      | 등록된 손님 id                                                                                                   | 없음                                |
-| `contact`          | `{ customer_name?, phone?, address?, address_detail? }` 주문 당시 연락처(`order_contacts`)                       | `delivery`면 `phone`·`address` 필수 |
-| `store_request`    | 0~500자, 가게 요청                                                                                               | 없음                                |
-| `rider_request`    | 0~500자, 배달 요청. `delivery`일 때만                                                                            | 없음                                |
-| `utensils_needed`  | boolean, 수저·포크                                                                                               | `false`                             |
-| `adjustments`      | `[{ kind, name, amount }]`, `kind`는 `discount`·`delivery_fee`·`packaging_fee`·`other_fee`, `amount` 0 이상 정수 | `[]`                                |
-| `payment_method`   | ⚠️ 임시 `card`·`cash`·`transfer`·`platform_prepaid`·`other`                                                      | 없음                                |
-| `payment_status`   | `paid` · `unpaid`                                                                                                | `unpaid`                            |
+| 필드               | 형식                                                                                                             | 기본값                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `fulfillment_type` | `delivery` · `takeout` · `dine_in`                                                                               | `takeout`                                        |
+| `table_label`      | 1~10자. `dine_in`일 때만                                                                                         | 없음                                             |
+| `customer_id`      | 등록된 손님 id                                                                                                   | 없음                                             |
+| `contact`          | `{ customer_name?, phone?, address?, address_detail? }` 주문 당시 연락처(`order_contacts`)                       | `delivery`면 명부 보완 후 `phone`·`address` 필수 |
+| `store_request`    | 0~500자, 가게 요청                                                                                               | 없음                                             |
+| `rider_request`    | 0~500자, 배달 요청. `delivery`일 때만                                                                            | 없음                                             |
+| `utensils_needed`  | boolean, 수저·포크                                                                                               | `false`                                          |
+| `adjustments`      | `[{ kind, name, amount }]`, `kind`는 `discount`·`delivery_fee`·`packaging_fee`·`other_fee`, `amount` 0 이상 정수 | `[]`                                             |
+| `payment_method`   | ⚠️ 임시 `card`·`cash`·`transfer`·`platform_prepaid`·`other`                                                      | 없음                                             |
+| `payment_status`   | `paid` · `unpaid`                                                                                                | `unpaid`                                         |
 
 - 합계: `total = items_total + 더하는 조정 − 할인`. 서버만 계산한다. 합계가 0 미만이면 `422 ADJUSTMENT_INVALID`. 미리 계산(`/orders/quote`) 응답에도 `items_total`·`adjustments`·`total`이 같은 규칙으로 온다.
-- `customer_id`가 없고 `contact.phone`이 있으면 서버가 같은 번호의 손님을 찾아 연결하고, 없으면 새 손님으로 등록한다. ⚠️ 동의 없이 자동 등록해도 되는지는 D09.
+- [ADR-014](../decisions/ADR-014-order-edits-and-contacts.md)에 따라 번호로 기존 고객을 검색해 선택하면 해당 매장의 `customer_id`로 연결한다. 이번 주문에서 지정한 연락처를 우선하고 생략한 값은 명부에서 채운다. 기본 주소가 바뀌면 생략한 상세 주소는 비운다. 배달은 최종 전화번호·주소가 모두 필요하다. 주문 연락처는 사본으로 저장하고 명부에 덮어쓰지 않는다.
+- `customer_id` 없이 보낸 연락처는 이번 주문에만 기록한다. 새 고객 등록을 선택하면 별도 `POST /customers`를 호출하고, 받은 ID로 주문을 생성한다. 등록 뒤 주문을 취소해도 이미 등록한 고객은 남는다.
 - 주문 상세 `Order`에 `order_no`(영업일별 1부터), 위 필드, `items_total`, `paid_at`, `contact`가 더해진다. 주문 생성 응답 `OrderCreated`에는 이 필드들을 더하지 않는다(3절). 목록 `OrderSummary`에는 `order_no`·`fulfillment_type`·`table_label`·`payment_method`·`payment_status`·`customer_id`와 가린 연락처 `contact_masked`(`{ customer_name: "김**", phone_last4: "1234", address_short: "봉명동" }`)만 준다.
 - 목록 필터 `?fulfillment_type=`, `?payment_status=unpaid`, `?customer_id=`. `summary`에 `unpaid: { order_count, total }`과 `by_fulfillment`을 더한다. 필터와 관계없이 영업일 전체 값이다.
 
@@ -380,7 +397,7 @@ POS 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 
 - 등록과 수금 POST에는 각각 `Idempotency-Key`가 필요하다. 수금 입력 비교에는 대상 주문 ID도 포함한다. 손님 수정은 기존 `If-Match` 버전 검사를 유지한다.
 - `Customer`: `{ id, phone, name, address, address_detail, memo, order_count, total_spent, last_ordered_at, version, created_at, updated_at }`. 번호는 매장 안에서 하나(`UNIQUE (store_id, phone)`), 숫자만 저장한다. `order_count`·`total_spent`는 서버가 주문에서 센다.
 - 손님은 주문 모듈 안의 새 표 `customers` 후보다. 주문의 `order_contacts`는 주문 당시 사본이라 손님 정보를 고쳐도 지난 주문은 그대로다.
-- ⚠️ 보존 기간·가리기·누가 전체 번호를 보는지·자동 등록 동의는 [D09](../decisions/open-questions.md). 정해지기 전에는 개발·Mock에 가짜 번호만 쓴다. 전화 수신(CID) 연동 방식은 정하지 않았고, 화면은 번호를 받으면 `GET customers?q=`로 찾는다.
+- ⚠️ 보존 기간·가리기·누가 전체 번호를 보는지는 [D09](../decisions/open-questions.md). 정해지기 전에는 개발·Mock에 가짜 번호만 쓴다. 전화 수신(CID) 연동 방식은 정하지 않았고, 화면은 번호를 받으면 `GET customers?q=`로 찾는다.
 - 결제 기록은 기록만 한다. 카드 결제 연동은 MVP 밖이다.
 
 ## 3-4. 메뉴 고치기·품절, 손님 요약 (제안, 2026-12-17)
@@ -456,16 +473,16 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 
 | 항목                                                            | 지금 처리                                      | 정할 곳                   |
 | --------------------------------------------------------------- | ---------------------------------------------- | ------------------------- |
-| 메뉴·주문 계약 연결                                             | 공통 생성 경로에 Python 모델 추가 예정         | 메뉴·주문 API PR          |
+| 메뉴·주문 계약 연결                                             | Python 모델 작성, 공통 생성 경로 연결 예정     | 메뉴·주문 API PR          |
 | 인증 공급자, 매장 내 역할(사장·직원)                            | 개발용 토큰, 역할 검사 없음                    | D06, access 모듈 PR       |
 | 주문 상태·수정·취소                                             | `accepted` 하나                                | D02                       |
 | 메뉴·옵션 수정·숨김, 연결 변경, 옵션 품절 처리                  | 범위 밖                                        | 다음 계약 버전            |
 | 옵션 수량 상한, 하위 옵션, 메뉴와 같은 상품인 옵션              | 1~10(임시), 없음, 따로 둠                      | 필요 시 검토, D03         |
-| 영업일 마감 시각 기본값·설정 API, 주문 번호                     | 임시 05:00, 번호는 테이블 설계 6절             | access 모듈 PR, 다음 버전 |
+| 영업일 마감 시각 기본값·설정 API, 주문 번호                     | ADR-008 기본 05:00, 번호는 테이블 설계 6절     | access 모듈 PR, 다음 버전 |
 | 수량 상한, 이름 길이, 메모 길이                                 | 1~99, 1~40자, 0~200자 (결정)                   | 필요 시 늘림              |
 | 멱등 키 정리 작업 구현                                          | 달력 기준 3개월, 배치 함수 구현·정기 실행 대기 | 기반 PR 3, `core-worker`  |
-| 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock만 구현                       | 이 계약 리뷰              |
-| 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock만 구현                       | 이 계약 리뷰, D09         |
+| 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock·주문 모델                    | 이 계약 리뷰              |
+| 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock·주문 모델 일부               | 이 계약 리뷰, D09         |
 | 메뉴·분류 고치기·품절, 손님 미수금·많이 시킨 메뉴               | 제안(3-4절), Mock만 구현                       | 이 계약 리뷰              |
 | 에이전트(MCP) 조회 Tool                                         | 같은 조회 서비스를 감싸는 걸 전제              | 🤖 작은 에이전트 단계     |
 
@@ -482,14 +499,16 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 - 옵션: 필수 그룹 미선택·최대 초과·수량 초과·다른 메뉴의 옵션·품절 옵션이면 주문이 저장되지 않고, `unit_price`가 메뉴 가격 + 그룹별 금액(`sum`은 수량 곱의 합, `max`는 가장 비싼 옵션 하나)과 같다. 주문 뒤 옵션 가격이 바뀌어도 스냅샷은 그대로다.
 - 영업일 목록: 마감 시각 직전·직후 주문이 올바른 영업일에 들어가고, 마감 시각을 바꿔도 지난 주문의 영업일은 그대로다.
 
-## 부록 · 연습 모드의 주문 수정 제안 (D02 미결정)
+## 부록 · 주문 수정 계약 (D02 일부 결정)
 
 - 매장 주문 상세에서 사용자가 변경 내용을 확인하고 저장하면 `PATCH /v1/stores/{store_id}/orders/{id}`에 `If-Match: version`을 보낸다. 성공은 200과 `{id, version}`만 반환한다. 버전 불일치는 412 `VERSION_CONFLICT`다. 응답 유실 시 상세 조회로 확인하고 자동 재전송하지 않는다.
-- 선택 필드는 `memo`, `store_request`, 배달 전용 `rider_request`, `utensils_needed`다. 메뉴를 변경할 때만 전체 `items`와 견적 확인용 `expected_total`(원)을 함께 보낸다. 서버가 기존 할인·비용을 유지하고 현재 메뉴로 다시 계산한다. 견적 합계가 달라지면 409 `QUOTE_CHANGED`, 수금 완료 주문의 합계 변경은 409 `PAID_TOTAL_CHANGED`다. 요청만 고치면 기존 금액과 항목을 보존한다.
+- 메모·요청만 변경할 때는 `memo`, `store_request`, 배달 전용 `rider_request`, `utensils_needed` 중 변경 필드만 보낸다. 주문 ID, 주문 번호, 접수 시각, 영업일은 유지한다. `version`은 성공 시 1 증가한다.
+- 메뉴 수정은 `POST /v1/stores/{store_id}/orders/{id}/quote`에 `If-Match`와 `{items}`를 보내 미리 계산한다. 주문을 저장하지 않는다. 각 기존 줄에 상세의 `items[].id`를 `order_item_id`로 보낸다. 새 줄에는 생략한다. 다른 주문의 항목 ID 또는 중복 참조는 422다. 수정 견적은 요청 줄 순서대로 이름·선택 옵션·줄 합계와 주문 총액을 반환한다.
+- 저장할 때는 동일한 전체 `items`와 `expected_total`(정수 원)을 함께 PATCH한다. 구성과 수량을 서버가 대조해 기존 수량에는 주문 당시 가격을, 늘어난 수량과 추가·교체분에는 현재 가격을 적용한다. 기존 할인과 비용은 유지한다. 견적과 합계가 달라지면 409 `QUOTE_CHANGED`, 수금 완료 주문의 합계 변경은 409 `PAID_TOTAL_CHANGED`다.
 - 연습 데이터만 바뀐다. 실매장 수정 권한, 외부 채널 동기화, 조리 이후 정책, 환불·차액 수금, 감사·이벤트 처리는 운영 도입 전 별도 결정한다.
 
 ### 운영 전 검수 항목
 
-- 연습 모드에서는 메뉴를 수정할 때 변경하지 않은 줄도 현재 가격·판매 가능 여부로 검증한다. 가격 변경과 품절·삭제가 있는 주문을 각각 시험하고, 기존 줄의 스냅샷 유지 범위는 D02에서 결정한다. 외부 채널 표시가 있는 예시도 로컬 데이터만 바뀐다.
+- 기존 항목이 품절·삭제되거나 단가가 바뀌어도 유지하는 수량은 다시 가격을 조회하지 않는다. 추가 수량은 현재 판매 가능 여부를 확인한다. 외부 채널 표시가 있는 예시도 로컬 데이터만 바뀐다.
 - 운영 경로는 매장과 역할별 수정 권한·승인 조건을 정한 뒤 연다. 다른 매장의 주문 수정은 404로 거부하고 변경이 없는지 검사한다. 외부 채널의 동기화와 수금 결과 불명 상태의 처리도 검증한다.
 - `If-Match`는 동시 수정 방지에만 쓴다. 운영 쓰기는 [ADR-010](../decisions/ADR-010-shared-writes.md)의 멱등 키와 결과 재사용 규칙을 검증한다. 응답 유실 시 주문을 먼저 조회한다. 변경과 감사 기록, 발행할 이벤트의 Outbox 저장이 같은 트랜잭션에서 함께 성공하거나 롤백되는지 검사한다.

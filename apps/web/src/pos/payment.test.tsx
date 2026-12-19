@@ -22,8 +22,8 @@ beforeEach(async () => {
     fetch: createMockServer().fetch,
   });
   const items = [{ menu_item_id: simple.id, quantity: 1 }];
-  a = await api.createOrder({ items }, "order-a");
-  b = await api.createOrder({ items }, "order-b");
+  a = await api.getOrder((await api.createOrder({ items }, "order-a")).id);
+  b = await api.getOrder((await api.createOrder({ items }, "order-b")).id);
 });
 
 const show = () =>
@@ -154,8 +154,10 @@ it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만
 });
 
 it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는다", async () => {
-  const order = await api.createOrder(
+  const customer = await api.createCustomer({ phone: "01000000000", address: "예시동" }, "save");
+  const created = await api.createOrder(
     {
+      customer_id: customer.id,
       items: [{ menu_item_id: simple.id, quantity: 1 }],
       fulfillment_type: "delivery",
       contact: { phone: "01000000000", address: "예시동" },
@@ -165,6 +167,7 @@ it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는�
     },
     "private",
   );
+  const order = await api.getOrder(created.id);
   const recent = (await api.getCustomer(order.customer_id!)).recent_orders;
   expect(recent).toMatchObject([{ id: order.id, has_note: true }]);
   expect(JSON.stringify(recent)).not.toContain("비공개");

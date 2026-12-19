@@ -16,7 +16,10 @@ import type {
   Order,
   OrderChannel,
   OrderCreateRequest,
+  OrderCreated,
   OrderDaySummary,
+  OrderItem,
+  OrderEditItem,
   OrderItemInput,
   OrderPatch,
   OrderSummary,
@@ -139,6 +142,7 @@ const ORDER_FIELDS = new Set([
 const CONTACT_FIELDS = new Set(["customer_name", "phone", "address", "address_detail"]);
 const CUSTOMER_FIELDS = new Set(["phone", "name", "address", "address_detail", "memo"]);
 const ITEM_FIELDS = new Set(["menu_item_id", "quantity", "options"]);
+const EDIT_FIELDS = new Set([...ITEM_FIELDS, "order_item_id"]);
 const OPTION_FIELDS = new Set(["option_id", "quantity"]);
 
 function validation(detail: string): MockProblem {
@@ -163,7 +167,7 @@ function page<T>(all: T[], url: URL) {
   return { items, next_cursor: next };
 }
 
-function checkOrderBody(raw: unknown): OrderCreateRequest {
+function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
   if (typeof raw !== "object" || raw === null) throw validation("본문이 비어 있어요.");
   const body = raw as Record<string, unknown>;
   const unknownKeys = (obj: object, allowed: Set<string>) =>
@@ -174,13 +178,26 @@ function checkOrderBody(raw: unknown): OrderCreateRequest {
     throw validation("메뉴를 하나 이상 담아 주세요.");
   }
   for (const item of body.items as Record<string, unknown>[]) {
-    const itemExtra = unknownKeys(item, ITEM_FIELDS);
+    if (
+      !item ||
+      typeof item !== "object" ||
+      (item.options !== undefined && !Array.isArray(item.options))
+    )
+      throw validation("메뉴와 옵션을 확인해 주세요.");
+    const itemExtra = unknownKeys(item, editing ? EDIT_FIELDS : ITEM_FIELDS);
     if (itemExtra.length) throw validation(`받지 않는 필드가 있어요: ${itemExtra.join(", ")}`);
     const q = item.quantity;
     if (typeof q !== "number" || !Number.isInteger(q) || q < 1 || q > 99) {
       throw validation("수량은 1~99개예요.");
     }
     for (const option of (item.options as Record<string, unknown>[] | undefined) ?? []) {
+      if (
+        !option ||
+        typeof option.option_id !== "string" ||
+        (option.quantity !== undefined &&
+          (!Number.isInteger(option.quantity) || Number(option.quantity) < 1))
+      )
+        throw validation("옵션을 확인해 주세요.");
       const optExtra = unknownKeys(option, OPTION_FIELDS);
       if (optExtra.length) throw validation(`받지 않는 필드가 있어요: ${optExtra.join(", ")}`);
     }
@@ -214,12 +231,21 @@ function checkOrderBody(raw: unknown): OrderCreateRequest {
     if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
   }
   const contact = (body.contact ?? {}) as Record<string, unknown>;
-  if (fulfillment === "delivery" && !body.customer_id && (!contact.phone || !contact.address)) {
+  if (
+    fulfillment === "delivery" &&
+    ["phone", "address"].some(
+      (key) =>
+        !(body.customer_id && contact[key] === undefined) && !String(contact[key] ?? "").trim(),
+    )
+  ) {
     throw validation("배달 주문은 손님 번호와 주소가 필요해요.");
   }
-  if (contact.phone !== undefined) {
+  if (Object.values(contact).some((v) => v != null && typeof v !== "string"))
+    throw validation("연락처 형식을 확인해 주세요.");
+  if (contact.phone != null) {
     const digits = phoneDigits(String(contact.phone));
-    if (digits.length < 8 || digits.length > 12) throw validation("전화번호를 확인해 주세요.");
+    if (!/^[0-9 -]+$/.test(String(contact.phone)) || digits.length < 8 || digits.length > 12)
+      throw validation("전화번호를 확인해 주세요.");
   }
   if (body.utensils_needed !== undefined && typeof body.utensils_needed !== "boolean") {
     throw validation("수저 여부는 예/아니오예요.");
@@ -262,6 +288,13 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+// 연습용 요청 원문을 재시도 기록에 복사하지 않는다.
+async function requestDigest(path: string, body: unknown): Promise<string> {
+  const data = new TextEncoder().encode(canonical([path, body]));
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hash)).join(",");
+}
+
 export function createMockServer(options: MockServerOptions = {}) {
   const latency = options.latencyMs ?? 0;
   const now = options.now ?? (() => new Date());
@@ -292,18 +325,24 @@ export function createMockServer(options: MockServerOptions = {}) {
   const orders: Order[] = [];
   const customers: Customer[] = [];
   const replies = new Map<string, StoredReply>();
-  // 다른 업무의 같은 키에서 Order 등 전체 응답이 반환되는 것을 막는다.
+  // 단일 연습 매장·사용자. 주문은 다른 업무와 키를 공유하지 않는다.
+  const orderReceipts = new Map<string, { bodyHash: string; result?: OrderCreated }>();
   const receipts = new Map<string, StoredReply>();
 
   /** 합계 = 메뉴 합 + 더하는 조정 − 할인(계약 3-3절). 0 미만이면 거부. */
   function quote(body: OrderCreateRequest) {
     const items = body.items.map((item) => priceLine(catalog, item));
-    const itemsTotal = items.reduce((sum, i) => sum + i.line_total.amount, 0);
+
     const adjustments: Adjustment[] = (body.adjustments ?? []).map((a) => ({
       kind: a.kind,
       name: a.name,
       amount: won(a.amount),
     }));
+    return { items, adjustments, ...totals(items, adjustments) };
+  }
+
+  function totals(items: { line_total: OrderItem["line_total"] }[], adjustments: Adjustment[]) {
+    const itemsTotal = items.reduce((sum, i) => sum + i.line_total.amount, 0);
     const total = adjustments.reduce(
       (sum, a) => sum + (a.kind === "discount" ? -a.amount.amount : a.amount.amount),
       itemsTotal,
@@ -316,7 +355,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         "할인이 주문 금액보다 클 수 없어요.",
       );
     }
-    return { items, items_total: won(itemsTotal), adjustments, total: won(total) };
+    return { items_total: won(itemsTotal), total: won(total) };
   }
 
   const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -369,34 +408,44 @@ export function createMockServer(options: MockServerOptions = {}) {
     return customer;
   }
 
-  /** customer_id가 없으면 번호로 찾고, 없으면 새로 등록한다(⚠️ 자동 등록 동의는 D09). */
-  function resolveCustomer(body: OrderCreateRequest, at: Date): Customer | null {
-    if (body.customer_id) {
-      const found = customers.find((c) => c.id === body.customer_id);
-      if (!found) {
-        throw new MockProblem(
-          422,
-          "CUSTOMER_NOT_FOUND",
-          "손님을 찾을 수 없어요",
-          "손님을 다시 골라 주세요.",
-        );
-      }
-      return found;
-    }
-    const phone = body.contact?.phone ? phoneDigits(body.contact.phone) : null;
-    if (!phone) return null;
-    return (
-      customers.find((c) => c.phone === phone) ??
-      addCustomer(
-        {
-          phone,
-          name: body.contact?.customer_name,
-          address: body.contact?.address,
-          address_detail: body.contact?.address_detail,
-        },
-        at,
-      )
-    );
+  // 고객 등록은 POST /customers에서만 한다. 주문은 명부를 변경하지 않는다.
+  function resolveCustomer(body: OrderCreateRequest): Customer | null {
+    if (!body.customer_id) return null;
+    const found = customers.find((c) => c.id === body.customer_id);
+    if (!found)
+      throw new MockProblem(
+        422,
+        "CUSTOMER_NOT_FOUND",
+        "손님을 찾을 수 없어요",
+        "손님을 다시 골라 주세요.",
+      );
+    return found;
+  }
+
+  function contactSnapshot(body: OrderCreateRequest, customer: Customer | null) {
+    const given = body.contact ?? {};
+    const address =
+      given.address === undefined ? (customer?.address ?? null) : clean(given.address);
+    // 주소가 달라졌을 때 이전 건물의 동·호수가 따라오지 않게 한다.
+    const detail =
+      given.address_detail !== undefined
+        ? clean(given.address_detail)
+        : address === customer?.address
+          ? customer.address_detail
+          : null;
+    const phone =
+      given.phone === undefined
+        ? (customer?.phone ?? null)
+        : given.phone
+          ? phoneDigits(given.phone)
+          : null;
+    if (body.fulfillment_type === "delivery" && (!address || !phone))
+      throw validation("배달 주문은 손님 번호와 주소가 필요해요.");
+    const customer_name =
+      given.customer_name === undefined ? (customer?.name ?? null) : clean(given.customer_name);
+    return customer_name || phone || address || detail
+      ? { customer_name, phone, address, address_detail: detail }
+      : null;
   }
 
   function nextOrderNo(date: string) {
@@ -414,18 +463,9 @@ export function createMockServer(options: MockServerOptions = {}) {
       customer?: Customer | null;
     } = {},
   ): Order {
+    const customer = extra.customer !== undefined ? extra.customer : resolveCustomer(body);
+    const contact = contactSnapshot(body, customer);
     const priced = quote(body);
-    const customer = extra.customer !== undefined ? extra.customer : resolveCustomer(body, at);
-    const given = body.contact ?? {};
-    const contact =
-      customer || Object.values(given).some((v) => clean(v))
-        ? {
-            customer_name: clean(given.customer_name) ?? customer?.name ?? null,
-            phone: given.phone ? phoneDigits(given.phone) : (customer?.phone ?? null),
-            address: clean(given.address) ?? customer?.address ?? null,
-            address_detail: clean(given.address_detail) ?? customer?.address_detail ?? null,
-          }
-        : null;
     const date = businessDate(at);
     const fulfillment = body.fulfillment_type ?? "takeout";
     const paid = body.payment_status === "paid";
@@ -459,13 +499,72 @@ export function createMockServer(options: MockServerOptions = {}) {
     };
   }
 
-  function createOrder(body: OrderCreateRequest): Order {
+  function createOrder(body: OrderCreateRequest): OrderCreated {
     const order = buildOrder(body, now());
     orders.unshift(order);
-    return order;
+    const { id, order_no, status, total, ordered_at, business_date, version } = order;
+    return {
+      id,
+      order_no,
+      status,
+      channel: "pos",
+      total: { ...total },
+      ordered_at,
+      business_date,
+      version,
+    };
   }
 
-  // D02 검토용. 신규 주문 번호와 손님 정보를 만들지 않고 마지막에 한 번만 교체한다.
+  // 원 주문의 줄 ID와 메뉴·옵션 구성을 모두 확인한다. 가격과 품절 여부는 추가분만 조회한다.
+  function priceEdit(order: Order, inputs: OrderEditItem[]) {
+    const remaining = new Map(order.items.map((i) => [i.id, i]));
+    const stored: OrderItem[] = [];
+    const preview = inputs.map((input) => {
+      const previous =
+        input.order_item_id === undefined ? undefined : remaining.get(input.order_item_id);
+      if (input.order_item_id !== undefined && !previous)
+        throw validation("기존 주문 항목을 확인해 주세요.");
+      if (previous) remaining.delete(previous.id);
+      const optionKey = (opts: { option_id: string | null; quantity?: number }[]) =>
+        canonical(opts.map((o) => [o.option_id, o.quantity ?? 1]).sort());
+      const same =
+        previous &&
+        previous.menu_item_id === input.menu_item_id &&
+        optionKey(previous.selected_options) === optionKey(input.options ?? []);
+      const kept = same ? Math.min(previous.quantity, input.quantity) : 0;
+      const parts: OrderItem[] = [];
+      if (previous && kept)
+        parts.push({
+          ...previous,
+          quantity: kept,
+          line_total: won(previous.unit_price.amount * kept),
+        });
+      if (input.quantity > kept) {
+        const current = priceLine(catalog, { ...input, quantity: input.quantity - kept });
+        const first = parts[0];
+        if (
+          first &&
+          first.name === current.name &&
+          first.unit_price.amount === current.unit_price.amount &&
+          canonical(first.selected_options) === canonical(current.selected_options)
+        ) {
+          first.quantity = input.quantity;
+          first.line_total = won(first.unit_price.amount * first.quantity);
+        } else {
+          parts.push({ id: crypto.randomUUID(), ...current });
+        }
+      }
+      stored.push(...parts);
+      const { name, selected_options } = parts[0]!;
+      return {
+        name,
+        selected_options,
+        line_total: won(parts.reduce((n, i) => n + i.line_total.amount, 0)),
+      };
+    });
+    return { stored, preview, ...totals(stored, order.adjustments) };
+  }
+
   function editOrder(order: Order, raw: unknown): Order {
     const allowed = [
       "items",
@@ -485,22 +584,28 @@ export function createMockServer(options: MockServerOptions = {}) {
     const { items, expected_total, ...notes } = raw as OrderPatch;
     if ((items === undefined) !== (expected_total === undefined))
       throw validation("메뉴와 견적을 함께 확인해 주세요.");
-    const body = checkOrderBody({
-      ...notes,
-      fulfillment_type: order.fulfillment_type,
-      customer_id: order.customer_id ?? undefined,
-      contact: order.contact
-        ? { phone: order.contact.phone ?? undefined, address: order.contact.address ?? undefined }
-        : undefined,
-      items:
-        items === undefined
-          ? order.items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity }))
-          : items,
-      adjustments: order.adjustments.map((a) => ({ ...a, amount: a.amount.amount })),
-    });
+    checkOrderBody(
+      {
+        ...notes,
+        fulfillment_type: order.fulfillment_type,
+        customer_id: order.customer_id ?? undefined,
+        contact: order.contact ?? undefined,
+        items:
+          items === undefined
+            ? order.items.map((i) => ({ menu_item_id: i.menu_item_id, quantity: i.quantity }))
+            : items,
+      },
+      true,
+    );
     const next = { ...order, version: order.version + 1 };
     if (items !== undefined) {
-      const priced = quote(body);
+      if (
+        typeof expected_total !== "number" ||
+        !Number.isInteger(expected_total) ||
+        expected_total < 0
+      )
+        throw validation("견적 금액을 확인해 주세요.");
+      const priced = priceEdit(order, items);
       if (priced.total.amount !== expected_total)
         throw new MockProblem(
           409,
@@ -515,7 +620,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           "수금 완료",
           "수금한 주문은 합계 금액을 바꿀 수 없어요.",
         );
-      next.items = priced.items.map((item) => ({ ...item, id: crypto.randomUUID() }));
+      next.items = priced.stored;
       next.items_total = priced.items_total;
       next.total = priced.total;
     }
@@ -848,29 +953,23 @@ export function createMockServer(options: MockServerOptions = {}) {
           "Idempotency-Key 헤더를 보내 주세요.",
         );
       }
-      const bodyHash = canonical(rawBody);
-      const previous = replies.get(key);
-      if (previous) {
-        if (previous.bodyHash !== bodyHash) {
-          throw new MockProblem(
-            422,
-            "IDEMPOTENCY_KEY_REUSED",
-            "같은 키로 다른 주문을 보냈어요",
-            "새 주문은 새 키로 보내 주세요.",
-          );
-        }
-        return [previous.status, previous.body, true];
+      const bodyHash = await requestDigest(path, rawBody);
+      const previous = orderReceipts.get(key);
+      if (previous && previous.bodyHash !== bodyHash) {
+        throw new MockProblem(
+          422,
+          "IDEMPOTENCY_KEY_REUSED",
+          "같은 키로 다른 주문을 보냈어요",
+          "새 주문은 새 키로 보내 주세요.",
+        );
       }
-      try {
-        const order = createOrder(checkOrderBody(rawBody));
-        replies.set(key, { bodyHash, status: 201, body: order });
-        return [201, order];
-      } catch (error) {
-        if (error instanceof MockProblem) {
-          replies.set(key, { bodyHash, status: error.status, body: toProblem(error) });
-        }
-        throw error;
-      }
+      if (previous?.result) return [201, previous.result, true];
+
+      // 해시 조회 이후부터 저장까지는 동기 실행. 실패 시 같은 입력으로 다시 검증한다.
+      orderReceipts.set(key, { bodyHash });
+      const result = createOrder(checkOrderBody(rawBody));
+      orderReceipts.set(key, { bodyHash, result });
+      return [201, result];
     }
 
     if (method === "GET" && path === "/orders") {
@@ -889,7 +988,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       const summary = summarize(ofDay);
       return [200, { ...page(list, url), business_date: date, summary }];
     }
-    const paymentMatch = path!.match(/^\/orders\/([^/]+)\/payment$/);
+    const paymentMatch = path?.match(/^\/orders\/([^/]+)\/payment$/);
     if (method === "POST" && (paymentMatch || path === "/customers")) {
       const key = headers.get("Idempotency-Key");
       if (!key || key.length > 64)
@@ -900,10 +999,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           "Idempotency-Key 헤더를 확인해 주세요.",
         );
       const scoped = (paymentMatch ? "payment:" : "customer:") + key;
-      // 가짜 데이터 전용. 메모리에 손님 요청 원문을 한 번 더 보관하지 않는다.
-      const data = new TextEncoder().encode(canonical([path, rawBody]));
-      const hash = await crypto.subtle.digest("SHA-256", data);
-      const bodyHash = Array.from(new Uint8Array(hash)).join(",");
+      const bodyHash = await requestDigest(path!, rawBody);
       const previous = receipts.get(scoped);
       if (previous) {
         if (previous.bodyHash !== bodyHash)
@@ -1006,13 +1102,16 @@ export function createMockServer(options: MockServerOptions = {}) {
       return [200, { id, version, updated_at }];
     }
 
-    const orderMatch = path!.match(/^\/orders\/([^/]+)$/);
-    if ((method === "GET" || method === "PATCH") && orderMatch) {
+    const orderMatch = path!.match(/^\/orders\/([^/]+)(\/quote)?$/);
+    if (
+      orderMatch &&
+      (orderMatch[2] ? method === "POST" : method === "GET" || method === "PATCH")
+    ) {
       const order = orders.find((o) => o.id === orderMatch[1]);
       if (!order) {
         throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
       }
-      if (method === "PATCH") {
+      if (method !== "GET") {
         if (headers.get("If-Match") !== String(order.version))
           throw new MockProblem(
             412,
@@ -1020,6 +1119,17 @@ export function createMockServer(options: MockServerOptions = {}) {
             "주문 변경",
             "다른 곳에서 수정한 주문이에요. 최신 내용을 확인해 주세요.",
           );
+        if (orderMatch[2]) {
+          if (
+            !rawBody ||
+            typeof rawBody !== "object" ||
+            Object.keys(rawBody).some((k) => k !== "items")
+          )
+            throw validation("수정할 메뉴만 보내 주세요.");
+          const body = checkOrderBody(rawBody, true);
+          const { preview, total } = priceEdit(order, body.items);
+          return [200, { items: preview, total }];
+        }
         const next = editOrder(order, rawBody);
         orders[orders.indexOf(order)] = next;
         return [200, { id: next.id, version: next.version }];
@@ -1268,6 +1378,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     customers.length = 0;
     replies.clear();
     receipts.clear();
+    orderReceipts.clear();
   }
 
   return { fetch, loadDemoOrders, clearOrders, demoIncomingCall };
