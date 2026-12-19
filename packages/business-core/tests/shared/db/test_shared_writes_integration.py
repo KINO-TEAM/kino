@@ -628,10 +628,9 @@ def test_parallel_requests_with_one_key_execute_once(case, world, migrator_engin
 
 @pytest.fixture
 def transaction_end(case, migrator_engine):
-    """Hold a test-only advisory lock until the actual transaction finishes.
+    """업무 트랜잭션에 묶인 잠금이 풀릴 때까지 다른 연결에서 기다린다.
 
-    The observer uses a different DB connection, so it only passes after COMMIT,
-    rollback or PostgreSQL's idle timeout. The bound is a failure limit, not a delay.
+    커밋·롤백·유휴 종료 중 하나가 일어나야 잠금이 풀린다. 대기 상한 초과는 검사 실패다.
     """
     _, handler, _ = case
     key = uuid4().int & ((1 << 63) - 1)
@@ -646,9 +645,13 @@ def transaction_end(case, migrator_engine):
 
     def wait():
         assert started, "handler never entered the transaction"
-        with migrator_engine.begin() as observer:
-            observer.execute(text("SET LOCAL lock_timeout='10s'"))
-            observer.execute(lock, {"key": key})
+        try:
+            with migrator_engine.begin() as observer:
+                observer.execute(text("SET LOCAL lock_timeout='10s'"))
+                observer.execute(lock, {"key": key})
+        except DBAPIError as error:
+            # 관찰 연결의 실패가 앱 연결의 유휴 종료로 오인되면 안 된다.
+            raise AssertionError("업무 트랜잭션 종료를 확인하지 못했습니다.") from error
 
     return marked, wait
 
