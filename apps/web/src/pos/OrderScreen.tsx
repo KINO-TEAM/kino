@@ -155,14 +155,7 @@ export function OrderScreen({
   );
   const quote = useQuote(quoteBody);
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
-  const unresolved =
-    !!api.local &&
-    submit.status === "error" &&
-    (submit.error instanceof NetworkError ||
-      (submit.error instanceof ApiError &&
-        (submit.error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
-          (submit.error.problem.status >= 500 &&
-            !["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"].includes(submit.error.problem.code)))));
+  const [unresolved, setUnresolved] = useState(false);
   const locked = submit.status === "sending" || unresolved;
   const posting = useRef(false);
   useEffect(() => {
@@ -278,12 +271,24 @@ export function OrderScreen({
         ...created,
         fulfillment_type: request.fulfillment_type ?? "takeout",
       };
+      setUnresolved(false);
       idempotency.current = null;
       setCart([]);
       resetInfo();
       setSubmit({ status: "done", order });
       onOrderPlaced(order);
     } catch (error) {
+      // 거절은 이번 요청의 결과만 설명한다. 앞선 접수 결과가 불명확하면 잠금을 유지한다.
+      if (
+        api.local &&
+        (error instanceof NetworkError ||
+          (error instanceof ApiError &&
+            (error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
+              (error.problem.status >= 500 &&
+                !["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"].includes(error.problem.code)))))
+      ) {
+        setUnresolved(true);
+      }
       setSubmit({ status: "error", error });
     } finally {
       posting.current = false;
@@ -684,6 +689,11 @@ export function OrderScreen({
 
         <footer className="ticket__foot">
           {quote.status === "error" && <Notice tone="error">{errorMessage(quote.error)}</Notice>}
+          {unresolved && submit.status === "error" && !(submit.error instanceof NetworkError) && (
+            <Notice tone="warn">
+              첫 접수 결과를 확인하지 못했어요. 장부에서 확인하거나 같은 주문서로 다시 시도하세요.
+            </Notice>
+          )}
           {submit.status === "error" &&
             (submit.error instanceof NetworkError ? (
               <Notice tone="warn">

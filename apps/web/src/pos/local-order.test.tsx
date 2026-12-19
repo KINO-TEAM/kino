@@ -19,6 +19,11 @@ it.each(["응답 유실", "JSON 잘림"])(
       const path = input.replace("/__kino_core", "");
       if (init?.method !== "POST" || !path.endsWith("/orders")) return mock.fetch(path, init);
       sent.push({ key: new Headers(init.headers).get("Idempotency-Key"), body: init.body });
+      if (sent.length === 2)
+        return Response.json(
+          { status: 503, code: "WRITE_UNAVAILABLE", detail: "재확인 중단" },
+          { status: 503 },
+        );
       const saved = await mock.fetch(path, init);
       if (sent.length > 1) return saved;
       await wait;
@@ -59,9 +64,12 @@ it.each(["응답 유실", "JSON 잘림"])(
       confirm.mockRestore();
     }
     await user.click(submit);
+    await screen.findByText("재확인 중단");
+    expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeDisabled();
+    await user.click(submit);
     await waitFor(() => expect(screen.queryByRole("region", { name: "주문서 창" })).toBeNull());
     expect(sent[0]?.key).toBeTruthy();
-    expect(sent).toEqual([sent[0], sent[0]]);
+    expect(sent).toEqual([sent[0], sent[0], sent[0]]);
     expect((await api.listOrders()).items).toHaveLength(1);
     const after = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(after);
@@ -69,13 +77,14 @@ it.each(["응답 유실", "JSON 잘림"])(
   },
 );
 
-it.each(["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"])(
-  "%s는 저장되지 않아 장바구니를 수정할 수 있다",
+it.each(["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED", "INTERNAL_ERROR"])(
+  "%s의 접수 확정 여부에 따라 주문서 잠금을 구분한다",
   async (code) => {
     const mock = createMockServer();
     const api = localApi("A", "dev", async (input, init) => {
       if (init?.method === "POST" && input.endsWith("/orders")) {
-        return Response.json({ status: 503, code, detail: "저장되지 않았어요." }, { status: 503 });
+        const status = code === "INTERNAL_ERROR" ? 500 : 503;
+        return Response.json({ status, code, detail: "접수 확인 필요" }, { status });
       }
       return mock.fetch(input.replace("/__kino_core", ""), init);
     });
@@ -91,7 +100,11 @@ it.each(["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"])(
     const submit = screen.getByRole("button", { name: /주문 접수/ });
     await waitFor(() => expect(submit).toBeEnabled());
     await user.click(submit);
-    await screen.findByText("저장되지 않았어요.");
+    await screen.findByText("접수 확인 필요");
+    if (code === "INTERNAL_ERROR") {
+      expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeDisabled();
+      return;
+    }
     expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeEnabled();
   },
 );

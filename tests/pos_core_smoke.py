@@ -55,7 +55,12 @@ def run(browser):
             stderr=subprocess.DEVNULL,
             timeout=20,
         ).strip()
-        page.get_by_label("개발용 토큰").fill(secret)
+        try:
+            page.get_by_label("개발용 토큰").fill(secret)
+        except Exception:
+            raise RuntimeError("개발용 토큰 입력 실패") from None
+        finally:
+            del secret
         expected = PREFIX + ("1" if store == "A" else "2") + "/orders?limit=100"
         with page.expect_response(
             lambda r: r.url == expected and r.request.method == "GET"

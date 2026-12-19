@@ -95,4 +95,6 @@ def test_first_order_without_agent(catalog, migrator_engine, migrated_database, 
         other = f"/v1/stores/{members['other']}/orders"
         assert second.get(other + "/" + saved["id"]).status_code == 404
         assert second.get(other, params=day).json()["items"] == []
-        assert second.post(other, json=body, headers=key).json()["code"] == "MENU_ITEM_NOT_FOUND"
+        denied = second.post(other, json=body, headers=key)
+        assert (denied.status_code, denied.json()["code"]) == (422, "MENU_ITEM_NOT_FOUND")
+        assert second.get(other, params=day).json()["items"] == []
