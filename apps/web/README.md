@@ -15,6 +15,10 @@ node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev   # http://127.0.0.1
 
 `./kino check`가 이 앱의 타입 검사와 테스트(`pnpm --filter @kino/web run check`)를 함께 돈다.
 
+## API 타입 전환
+
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 계약 모델에서 OpenAPI를 거쳐 TypeScript 타입을 생성한다. 박성근이 기반 PR 4에서 공통 생성 경로와 CI 검증을 추가한다. 해당 PR 병합 후 메뉴·주문 타입이 준비되면 오현석이 별도 PR에서 POS와 연습 API를 `packages/api-client`의 생성 타입으로 전환하고 중복 정의를 제거한다. 그전까지 기존 수기 타입을 사용한다.
+
 ## 폴더
 
 ```text
@@ -22,7 +26,7 @@ src/
 ├── App.tsx               상단 바·화면 전환
 ├── pos/                  POS 주문 화면 (OrderScreen, OptionSheet, OrderListScreen, cart)
 └── shared/
-    ├── api/types.ts      계약 초안 타입(임시 수기, D08 뒤 생성물로 교체)
+    ├── api/types.ts      계약 초안의 임시 수기 타입 (ADR-013)
     ├── api/client.ts     계약 경로를 부르는 HTTP 클라이언트. fetch만 바꾸면 실제 서버로
     ├── api/mock/         가짜 백엔드(Mock). 실제 API가 붙으면 지운다
     ├── styles/tokens.css SEED 위에 덮어쓰는 KINO 토큰(브랜드 색·밀도·글자 크기)
