@@ -17,7 +17,7 @@ node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev   # http://127.0.0.1
 
 ## API 타입 전환
 
-[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 계약 모델에서 OpenAPI를 거쳐 TypeScript 타입을 생성한다. 박성근이 기반 PR 4에서 공통 생성 경로와 CI 검증을 추가한다. 해당 PR 병합 후 메뉴·주문 타입이 준비되면 오현석이 별도 PR에서 POS와 연습 API를 `packages/api-client`의 생성 타입으로 전환하고 중복 정의를 제거한다. 그전까지 기존 수기 타입을 사용한다.
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 계약 모델에서 OpenAPI를 거쳐 TypeScript 타입을 생성한다. POS와 연습 API는 [생성한 타입](../../packages/api-client/schema.ts)을 [공통 모듈](src/shared/api/types.ts)에서 가져온다. 생성 전에 임의로 계약 타입을 수정하지 않는다. 고객 명부와 수금 등 아직 Python 계약이 없는 연습용 타입만 남겨 둔다. [컴파일 검사](src/shared/api/wire.check.ts)로 생성 응답과 주문 수정 견적 등이 어긋나는지 확인한다.
 
 ## 폴더
 
