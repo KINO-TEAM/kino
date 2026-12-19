@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import { MenuBoard } from "./MenuBoard";
 
-import { NetworkError } from "../shared/api/client";
+import { ApiError, NetworkError } from "../shared/api/client";
 import type {
   Customer,
   CustomerDetail,
@@ -60,6 +60,7 @@ export function OrderScreen({
   active = true,
   onLabel,
   onClose,
+  onPending,
 }: {
   onOrderPlaced: (order: PlacedOrder) => void;
   intake?: Intake | null;
@@ -70,6 +71,7 @@ export function OrderScreen({
   /** 창 탭 이름(손님 이름). */
   onLabel?: (label: string | null) => void;
   onClose?: () => void;
+  onPending?: (pending: boolean) => void;
 }) {
   const api = useApi();
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -153,7 +155,28 @@ export function OrderScreen({
   );
   const quote = useQuote(quoteBody);
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
-  const locked = submit.status === "sending";
+  const unresolved =
+    !!api.local &&
+    submit.status === "error" &&
+    (submit.error instanceof NetworkError ||
+      (submit.error instanceof ApiError &&
+        (submit.error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
+          submit.error.problem.status >= 500)));
+  const locked = submit.status === "sending" || unresolved;
+  const posting = useRef(false);
+  useEffect(() => {
+    if (!api.local || !locked) return;
+    onPending?.(true);
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      onPending?.(false);
+    };
+  }, [api.local, locked, onPending]);
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
@@ -240,11 +263,12 @@ export function OrderScreen({
   }
 
   async function placeOrder() {
-    if (!request) return;
+    if (!request || posting.current) return;
     const body = JSON.stringify(request);
     if (idempotency.current?.body !== body) {
       idempotency.current = { body, key: crypto.randomUUID() };
     }
+    posting.current = true;
     setSubmit({ status: "sending" });
     try {
       const created = await api.createOrder(request, idempotency.current.key);
@@ -260,6 +284,8 @@ export function OrderScreen({
       onOrderPlaced(order);
     } catch (error) {
       setSubmit({ status: "error", error });
+    } finally {
+      posting.current = false;
     }
   }
 
@@ -346,7 +372,7 @@ export function OrderScreen({
 
   // 전용 단말기처럼 F1~F8로도 누른다. 창이 떠 있거나 입력 중이면 쓰지 않는다.
   const fkeysRef = useRef(fkeys);
-  fkeysRef.current = fkeys;
+  fkeysRef.current = api.local ? fkeys.filter((k) => k.key === "F8") : fkeys;
   const keyBlocked = Boolean(dialog || optionFor || locked || !active);
   const submitRef = useRef<() => void>(() => {});
   submitRef.current = () => {
@@ -410,7 +436,7 @@ export function OrderScreen({
               role="radio"
               className="kind__btn"
               aria-checked={kind === k}
-              disabled={locked}
+              disabled={locked || (api.local && k !== "takeout")}
               onClick={() => {
                 setKind(k);
                 setSubmit({ status: "idle" });
@@ -554,12 +580,16 @@ export function OrderScreen({
             <button
               type="button"
               className="who__find"
-              disabled={locked}
+              disabled={locked || api.local}
               data-need={kind === "delivery" || undefined}
               onClick={() => setDialog("customer")}
             >
               <Icon name="phone" size={18} />
-              {kind === "delivery" ? "손님 번호 (배달 필수)" : "손님 번호"}
+              {api.local
+                ? "로컬 테스트 · 포장 및 미수만 가능"
+                : kind === "delivery"
+                  ? "손님 번호 (배달 필수)"
+                  : "손님 번호"}
             </button>
           )}
         </section>
@@ -703,7 +733,7 @@ export function OrderScreen({
             className="fkey"
             aria-pressed={k.on ?? undefined}
             data-warn={k.warn || undefined}
-            disabled={locked}
+            disabled={locked || (api.local && k.key !== "F8")}
             onClick={k.run}
           >
             <span className="fkey__label">{k.label}</span>
