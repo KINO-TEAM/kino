@@ -209,3 +209,63 @@ it("세트로 전환한 뒤 피자 맛을 다시 고르면 이전 맛을 교체�
   expect(await cart.findByText(/ㄴ 포테이토베이컨피자/)).toBeVisible();
   expect(cart.queryByText(/ㄴ 콤비네이션피자/)).toBeNull();
 });
+
+it("L 메뉴판에서 검색하면 모든 크기와 정확한 건수를 보여주고 지우면 L로 돌아간다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  await user.keyboard("{F2}");
+  const input = await screen.findByRole("searchbox", { name: "전체 메뉴 검색" });
+  await user.type(input, "반반피자");
+  for (const size of ["R", "L", "F"]) {
+    const button = screen.getByRole("button", { name: new RegExp("^반반피자[(]" + size + "[)]") });
+    expect(button).toHaveTextContent(size);
+  }
+  expect(screen.getByText("검색 결과 3개")).toBeVisible();
+  await user.type(input, "(R)");
+  expect(screen.getByText("검색 결과 1개")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^반반피자[(]R[)]/ })).toBeEnabled();
+  await user.clear(input);
+  expect(screen.getByRole("button", { name: /L 라지/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByRole("button", { name: /^반반피자[(]R[)]/ })).toBeNull();
+});
+
+it("한 판의 옵션을 바꾸면 원래 단품을 남기지 않고 세트 한 개만 접수한다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+  await user.keyboard("{F2}");
+  await click(/^불고기피자[(]L[)]/);
+  await click(/^23,900원 담기/);
+  await click(/^옵션 변경/);
+  await click(/^4인셋트/);
+  await click(/^29,900원 적용/);
+  const cart = within(screen.getByRole("complementary", { name: "현재 주문" }));
+  expect(await cart.findByRole("button", { name: "4인셋트 하나 더하기" })).toBeEnabled();
+  expect(cart.queryByRole("button", { name: /불고기피자.*하나 더하기/ })).toBeNull();
+  await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
+  await click(/주문 접수/);
+  expect(await screen.findByText(/접수 완료 .*29,900원/)).toBeVisible();
+});
+
+it.each([1, 2])(
+  "등록한 %i판의 옵션 순서만 달라지면 줄을 나누거나 변경으로 처리하지 않는다",
+  async (count) => {
+    const user = userEvent.setup();
+    renderApp();
+    const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+    await user.keyboard("{F2}");
+    await click(/^불고기피자[(]L[)]/);
+    await click(/^23,900원 담기/);
+    if (count === 2) await click(/불고기피자[(]L[)] 하나 더하기/);
+    await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
+    await click(/주문 접수/);
+    await user.dblClick(await screen.findByRole("row", { name: /^1 / }));
+    await click(/^옵션 변경/);
+    // 처음에는 음료, 도우 순이다. 같은 음료를 다시 선택해 순서만 바꾼다.
+    await click(/^코카콜라500ml 변경/);
+    await click(/^23,900원 적용/);
+    await screen.findByText(count === 1 ? "기존 23,900원 → 23,900원" : "기존 47,800원 → 47,800원");
+    expect(screen.getByRole("button", { name: "변경 확인" })).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "옵션 변경" })).toHaveLength(1);
+  },
+);

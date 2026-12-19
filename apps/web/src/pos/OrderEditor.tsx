@@ -276,12 +276,12 @@ export function OrderEditor({
                 ? [...lines, next]
                 : lines.flatMap((v, i): OrderItemInput[] => {
                     if (i !== options.index) return [v];
-                    if (v.quantity === 1) return [next];
                     if (
                       lineKey(v.menu_item_id, v.options ?? []) ===
                       lineKey(next.menu_item_id, next.options)
                     )
                       return [v];
+                    if (v.quantity === 1) return [next];
                     return [{ ...v, quantity: v.quantity - 1 }, next];
                   }),
             );

@@ -55,18 +55,17 @@ export function MenuBoard({
   }, [groups, items]);
   const active = categories.find((c) => c.id === group) ?? categories[0];
   const term = search.toLowerCase().replace(/\s/g, "");
-  const tiles = term
-    ? categories
-        .flatMap((c) => c.tiles)
-        .filter((t) => t.variants.some((v) => matches(v.item.name, term)))
-    : (active?.tiles ?? []);
-  const sized = tiles.some((t) => t.variants.some((v) => v.size));
-  const shown = tiles.flatMap((t) => {
-    const variant = t.variants.find((v) => v.size === size || v.size === null);
-    if (!variant || (settings.hideSoldOut && variant.item.sale_status === "sold_out")) return [];
-    return [{ tile: t, item: variant.item }];
-  });
-  const perPage = fit.cols * fit.rows;
+  const tiles = term ? categories.flatMap((c) => c.tiles) : (active?.tiles ?? []);
+  const sized = !term && tiles.some((t) => t.variants.some((v) => v.size));
+  const shown = tiles.flatMap((tile) =>
+    tile.variants
+      .filter(({ size: variantSize, item }) => {
+        if (settings.hideSoldOut && item.sale_status === "sold_out") return false;
+        return term ? matches(item.name, term) : variantSize === null || variantSize === size;
+      })
+      .map(({ item, size }) => ({ tile, item, size })),
+  );
+  const perPage = Math.max(1, fit.cols * fit.rows);
   const pages = Math.max(1, Math.ceil(shown.length / perPage));
   const page = Math.min(index, pages - 1);
   return (
@@ -165,7 +164,7 @@ export function MenuBoard({
         {!shown.length && (
           <p className="board__empty muted">{term ? "검색 결과 없음" : "메뉴 없음"}</p>
         )}
-        {shown.slice(page * perPage, (page + 1) * perPage).map(({ tile, item }) => {
+        {shown.slice(page * perPage, (page + 1) * perPage).map(({ tile, item, size }) => {
           const sold = item.sale_status === "sold_out";
           return (
             <button
@@ -177,13 +176,12 @@ export function MenuBoard({
               aria-label={item.name + " " + (sold ? "품절" : formatWon(item.price))}
               onClick={() => pick(item)}
             >
-              <b>{tile.name.replace(/ 추가$/, "")}</b>
+              <b>
+                {tile.name.replace(/ 추가$/, "")}
+                {term && size ? " (" + size + ")" : ""}
+              </b>
               <span>
-                {sold
-                  ? "품절"
-                  : item.option_group_ids.length && !tile.variants[0]?.size
-                    ? "옵션"
-                    : ""}
+                {sold ? "품절" : item.option_group_ids.length && !size ? "옵션" : ""}
                 <strong className="num">{item.price.amount.toLocaleString("ko-KR")}</strong>
               </span>
             </button>

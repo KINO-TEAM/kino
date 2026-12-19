@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
@@ -146,6 +146,11 @@ it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만
   const check = await screen.findByRole("button", { name: "수금 상태 다시 확인" });
   expect(screen.getByText("#1")).toBeVisible();
   expect(screen.queryByRole("button", { name: /현금 받음|수금 확정/ })).toBeNull();
+  const row = screen.getByRole("row", { name: /^1 / });
+  row.focus();
+  await user.keyboard("{Enter}");
+  await user.dblClick(row);
+  expect(screen.queryByRole("dialog", { name: /주문 수정/ })).toBeNull();
   await user.click(check);
   await screen.findByText(/미수로 확인/);
   expect(spy).toHaveBeenCalledTimes(1);
@@ -204,4 +209,53 @@ it("수금 권한 거절은 상세에 사유를 표시하고 요청을 반복하
   expect(screen.getByText("#1")).toBeVisible();
   expect(get).not.toHaveBeenCalled();
   expect(spy).toHaveBeenCalledTimes(1);
+});
+
+function deferOrder() {
+  let resolve!: (order: Order) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Order>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+it.each(["Enter", "더블클릭"])(
+  "수금 확인 중 다른 주문에 %s 이벤트가 와도 확인 대상을 유지한다",
+  async (key) => {
+    const spy = vi.spyOn(api, "recordPayment").mockRejectedValueOnce(lost());
+    show();
+    await open(a);
+    const pending = deferOrder();
+    vi.spyOn(api, "getOrder").mockReturnValueOnce(pending.promise);
+    await pay("현금", spy);
+    await screen.findByText(/수금 상태를 확인하고/);
+    const row = screen.getByRole("row", { name: /^2 / });
+    // 목록의 inert와 별개로 이벤트가 도착해도 수금 대상이 바뀌지 않아야 한다.
+    if (key === "Enter") fireEvent.keyDown(row, { key });
+    else fireEvent.doubleClick(row);
+    pending.reject(lost());
+    await screen.findByRole("button", { name: "수금 상태 다시 확인" });
+    expect(screen.getByText("#1")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: /주문 수정/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "주문 수정" })).toBeDisabled();
+  },
+);
+
+it("상세 조회가 끝나야 Enter로 수정하고, 수금 확인 대기 중에는 수정하지 않는다", async () => {
+  show();
+  const row = await screen.findByRole("row", { name: /^1 / });
+  const pending = deferOrder();
+  vi.spyOn(api, "getOrder").mockReturnValueOnce(pending.promise);
+  row.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.queryByRole("dialog", { name: /주문 수정/ })).toBeNull();
+  pending.resolve(a);
+  await screen.findByRole("dialog", { name: "#1 주문 수정" });
+  await user.click(screen.getByRole("button", { name: "수정 취소" }));
+  await user.click(await screen.findByRole("button", { name: "현금 받음" }));
+  await user.dblClick(row);
+  expect(screen.queryByRole("dialog", { name: /주문 수정/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /수금 확정/ })).toBeEnabled();
 });

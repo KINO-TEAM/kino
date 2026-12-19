@@ -139,7 +139,7 @@ export function OrderListScreen({
   const [reveal, setReveal] = useState(false);
   const [contactVisible, setContactVisible] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editRequested, setEditRequested] = useState(false);
   const [reload, setReload] = useState(0);
   const [detail, setDetail] = useState<Order | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
@@ -207,7 +207,14 @@ export function OrderListScreen({
 
   useEffect(load, [load, refreshKey]);
 
+  // Enter와 더블클릭은 상세 조회보다 먼저 올 수 있다. 조회로 수금을 확인한 주문만 연다.
+  const editBlocked =
+    paying || !!pendingMethod || paymentCheck === "checking" || paymentCheck === "unknown";
+  const canEdit = !!detail && detail.id === selected && !editBlocked;
+  const editing = editRequested && canEdit;
+
   function showOrder(id: Uuid | null, edit = false) {
+    if (paying) return;
     setReveal(false);
     setContactVisible(false);
     setPreview(false);
@@ -216,10 +223,13 @@ export function OrderListScreen({
         setReload((n) => n + 1);
         return;
       }
-      if (edit && !pendingMethod && paymentCheck !== "unknown") setEditing(true);
+      if (edit && !editBlocked) {
+        setPaymentCheck(null);
+        setEditRequested(true);
+      }
       return;
     }
-    setEditing(edit);
+    setEditRequested(edit);
 
     setPendingMethod(null);
     setDetail(null);
@@ -312,7 +322,7 @@ export function OrderListScreen({
       },
       (e: unknown) => {
         if (current) {
-          setEditing(false);
+          setEditRequested(false);
           setDetailError(e);
         }
       },
@@ -956,13 +966,8 @@ export function OrderListScreen({
                   <ActionButton
                     size="medium"
                     variant="brandSolid"
-                    disabled={paying || !!pendingMethod || paymentCheck === "unknown"}
-                    onClick={() => {
-                      setReveal(false);
-                      setContactVisible(false);
-                      setPaymentCheck(null);
-                      setEditing(true);
-                    }}
+                    disabled={!canEdit}
+                    onClick={() => showOrder(detail.id, true)}
                   >
                     주문 수정
                   </ActionButton>
@@ -986,9 +991,9 @@ export function OrderListScreen({
                         {" "}
                         <OrderEditor
                           order={detail}
-                          cancel={() => setEditing(false)}
+                          cancel={() => setEditRequested(false)}
                           finish={(fresh) => {
-                            setEditing(false);
+                            setEditRequested(false);
                             if (fresh) {
                               confirmPayment(api, fresh);
                               setDetail(fresh);
