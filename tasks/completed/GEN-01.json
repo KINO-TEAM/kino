@@ -1,0 +1,9 @@
+{
+  "id": "GEN-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "공통 생성기에 메뉴·옵션·주문 모델을 등록하고 POS 제안 범위를 표시했다.",
+  "checks": "등록·참조와 제안 경계 회귀 검사 추가. 생성 전 2건 실패 후 통과. ./kino contracts 연속 실행 SHA-256 일치, tsc 누락·가격 주입·연락처 접근 거부. ./kino check Python 545건·웹 101건 통과.",
+  "remaining": "DB·서버 동작 변경 없음. POS 수기 타입은 POS-01에서 전환한다. 복구 시 등록과 소비 검사를 되돌리고 재생성한다."
+}
