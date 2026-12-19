@@ -27,7 +27,7 @@ import {
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 import { buildBoard } from "./board";
 import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
-import { CustomerDialog } from "./CustomerDialog";
+import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
 import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
 import { useQuote } from "./useQuote";
@@ -50,7 +50,7 @@ const NO_EXTRAS: Extras = { deliveryFee: 0, discount: 0 };
 /** 다른 화면(전화 수신 창, 손님 관리)에서 "이 손님 주문 받기"를 누르면 들어오는 값. */
 export interface Intake {
   nonce: number;
-  customer: Customer;
+  customer: Customer | GuestContact;
   reorder?: Order;
 }
 
@@ -94,7 +94,7 @@ export function OrderScreen({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [kind, setKind] = useState<FulfillmentType>("takeout");
   const [table, setTable] = useState("");
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<Intake["customer"] | null>(null);
   const [address, setAddress] = useState({ address: "", detail: "" });
   const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
@@ -139,16 +139,18 @@ export function OrderScreen({
     if (!cart.length) return null;
     const delivery = kind === "delivery";
     return {
-      ...toRequest(cart, ""),
+      ...toRequest(cart, customer?.id === null ? (customer.memo ?? "") : ""),
       fulfillment_type: kind,
       ...(kind === "dine_in" && table ? { table_label: table } : {}),
-      ...(customer ? { customer_id: customer.id } : {}),
-      ...(delivery && customer
+      ...(customer?.id ? { customer_id: customer.id } : {}),
+      ...(customer && (delivery || !customer.id)
         ? {
             contact: {
               phone: customer.phone,
-              address: address.address.trim(),
-              address_detail: address.detail.trim(),
+              ...(customer.id === null ? { customer_name: customer.name } : {}),
+              ...(delivery
+                ? { address: address.address.trim(), address_detail: address.detail.trim() }
+                : { address: customer.address, address_detail: customer.address_detail }),
             },
           }
         : {}),
@@ -208,7 +210,7 @@ export function OrderScreen({
     setSubmit({ status: "idle" });
   }
 
-  function chooseCustomer(c: Customer | null) {
+  function chooseCustomer(c: Intake["customer"] | null) {
     setCustomer(c);
     onLabel?.(c ? (c.name ?? formatPhone(c.phone)) : null);
     setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
@@ -625,7 +627,11 @@ export function OrderScreen({
                 <strong className="who__name">{customer.name ?? "이름 없음"}</strong>
                 <span className="who__phone num">{formatPhone(customer.phone)}</span>
                 <span className="who__tag">
-                  {customer.order_count > 0 ? `${customer.order_count}회` : "신규"}
+                  {customer.id === null
+                    ? "이번 주문만"
+                    : customer.order_count > 0
+                      ? `${customer.order_count}회`
+                      : "신규"}
                 </span>
                 <button
                   type="button"
@@ -651,9 +657,9 @@ export function OrderScreen({
                   <input
                     className="who__input"
                     aria-label="배달 주소"
-                    placeholder="배달 주소"
+                    placeholder="이번 주문 배달 주소"
                     value={address.address}
-                    onChange={(e) => setAddress((v) => ({ ...v, address: e.target.value }))}
+                    onChange={(e) => setAddress({ address: e.target.value, detail: "" })}
                   />
                   <input
                     className="who__input who__input--detail"
@@ -665,7 +671,7 @@ export function OrderScreen({
                 </div>
               )}
               {customer.memo && <p className="who__memo">{customer.memo}</p>}
-              {custInfo && (
+              {custInfo && custInfo.id === customer.id && (
                 <div className="buy" aria-label="구매정보">
                   <p className="buy__line">
                     주문 {custInfo.order_count}회 · 누적 {formatWon(custInfo.total_spent)}
@@ -862,6 +868,11 @@ export function OrderScreen({
 
       {dialog === "customer" && (
         <CustomerDialog
+          onGuest={(guest) => {
+            chooseCustomer(guest);
+            if (guest.address && kind === "takeout" && !cart.length) setKind("delivery");
+            setDialog(null);
+          }}
           onClose={() => setDialog(null)}
           onPick={(c, reorder) => {
             chooseCustomer(c);

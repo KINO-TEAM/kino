@@ -124,12 +124,19 @@ export interface OrderCreateRequest {
   payment_status?: PaymentStatus;
 }
 
-/** 연습 모드 D02 제안. 견적 확인값으로 가격을 지정할 수 없다. */
+/** 수정 시 원 주문의 항목만 참조할 수 있다. 새 항목에는 ID를 보내지 않는다. */
+export type OrderEditItem = OrderItemInput & { order_item_id?: Uuid };
+export interface OrderEditQuote {
+  items: Pick<OrderQuoteItem, "name" | "selected_options" | "line_total">[];
+  total: Money;
+}
+
+/** 견적 확인값으로 가격을 지정할 수 없다. */
 export type OrderPatch = Pick<
   OrderCreateRequest,
   "memo" | "store_request" | "rider_request" | "utensils_needed"
 > & {
-  items?: OrderItemInput[];
+  items?: OrderEditItem[];
   expected_total?: number;
 };
 

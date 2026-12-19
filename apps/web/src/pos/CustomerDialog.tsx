@@ -15,6 +15,11 @@ import type { Customer, CustomerDetail, Order, OrderSummary } from "../shared/ap
 import { formatDay, formatPhone, formatWon, FULFILLMENT_LABEL } from "../shared/format";
 import { errorMessage, Icon, Notice } from "../shared/ui";
 
+export type GuestContact = Pick<
+  Customer,
+  "phone" | "name" | "address" | "address_detail" | "memo"
+> & { id: null };
+
 const EMPTY_DRAFT = { name: "", address: "", address_detail: "", memo: "" };
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "010", "0", "back"] as const;
 
@@ -43,11 +48,13 @@ export function CustomerDialog({
   incoming = false,
   onClose,
   onPick,
+  onGuest,
 }: {
   initialQuery?: string;
   incoming?: boolean;
   onClose: () => void;
   onPick: (customer: Customer, reorder?: Order) => void;
+  onGuest?: (guest: GuestContact) => void;
 }) {
   const api = useApi();
   const [query, setQuery] = useState(initialQuery);
@@ -81,8 +88,8 @@ export function CustomerDialog({
     setSelected(null);
     setActionError(null);
     setBusy(false);
-    // 한 번이라도 등록을 보낸 입력은 그 손님의 것이다. 다음 번호로 넘기지 않는다.
-    if (registration.current) {
+    // 주문 전용 입력도 다른 번호에 넘기지 않는다.
+    if (registration.current || onGuest) {
       registration.current = null;
       setSavedId(null);
       setDraft(EMPTY_DRAFT);
@@ -103,7 +110,7 @@ export function CustomerDialog({
           setSearchError(null);
           // 전체 번호가 정확히 맞으면 바로 그 손님을 연다(전화 수신과 같은 흐름).
           const exact = list.find((c) => c.phone === digits);
-          if (exact && digits.length >= 10) void open(exact);
+          if (exact && digits.length >= 8) void open(exact);
         },
         (e: unknown) => current && setSearchError(e),
       );
@@ -144,6 +151,18 @@ export function CustomerDialog({
     }
   }
 
+  function pickGuest() {
+    if (!onGuest || busy || savedId || !canRegister) return;
+    onGuest({
+      id: null,
+      phone: digits,
+      name: draft.name.trim() || null,
+      address: draft.address.trim() || null,
+      address_detail: draft.address_detail.trim() || null,
+      memo: draft.memo.trim() || null,
+    });
+  }
+
   async function register() {
     const mine = turn.current;
     setBusy(true);
@@ -172,7 +191,7 @@ export function CustomerDialog({
   }
 
   const noMatch = results !== null && results.length === 0;
-  const canRegister = isNumber && digits.length >= 10 && noMatch;
+  const canRegister = isNumber && digits.length >= 8 && digits.length <= 12 && noMatch;
 
   return (
     <DialogRoot open onOpenChange={(open) => !open && onClose()}>
@@ -292,7 +311,8 @@ export function CustomerDialog({
                   className="cnew"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void register();
+                    if (onGuest && !savedId) pickGuest();
+                    else void register();
                   }}
                 >
                   <p className="cnew__title">
@@ -319,9 +339,25 @@ export function CustomerDialog({
                     </label>
                   ))}
                   {savedId && !busy && <p className="muted">등록했어요. 정보를 불러와 주세요.</p>}
-                  <ActionButton type="submit" variant="brandSolid" size="large" disabled={busy}>
-                    {savedId ? "손님 정보 다시 조회" : "등록 후 주문"}
-                  </ActionButton>
+                  <div className="cnew__actions">
+                    {onGuest && !savedId && (
+                      <ActionButton type="submit" variant="brandSolid" size="large" disabled={busy}>
+                        이번 주문만
+                      </ActionButton>
+                    )}
+                    <ActionButton
+                      type="button"
+                      variant={onGuest && !savedId ? "neutralWeak" : "brandSolid"}
+                      size="large"
+                      disabled={busy}
+                      onClick={() => void register()}
+                    >
+                      {savedId ? "손님 정보 다시 조회" : "등록 후 주문"}
+                    </ActionButton>
+                  </div>
+                  {onGuest && !savedId && (
+                    <p className="muted">‘등록 후 주문’을 선택하면 손님 명부에도 저장돼요.</p>
+                  )}
                 </form>
               ) : (
                 <p className="muted cust__hint">{noMatch ? "없음" : "끝 4자리"}</p>

@@ -154,8 +154,10 @@ it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만
 });
 
 it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는다", async () => {
+  const customer = await api.createCustomer({ phone: "01000000000", address: "예시동" }, "save");
   const created = await api.createOrder(
     {
+      customer_id: customer.id,
       items: [{ menu_item_id: simple.id, quantity: 1 }],
       fulfillment_type: "delivery",
       contact: { phone: "01000000000", address: "예시동" },

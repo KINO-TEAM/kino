@@ -230,3 +230,49 @@ def test_pos_quote_requires_option_links_and_summary_only_accepts_last_four():
         OrderSummary.model_validate(
             SUMMARY | {"contact_masked": contact | {"phone_last4": "01000001234"}}
         )
+
+
+def test_edit_quote_and_save_reference_original_line_not_order_or_price():
+    from kino_contracts.orders import OrderEditQuoteRequest, OrderPatch, OrderUpdated
+
+    row = ITEM | {"order_item_id": ID}
+    edit = {"items": [row, ITEM]}
+    assert (
+        OrderEditQuoteRequest.model_validate(edit).model_dump(mode="json", exclude_unset=True)
+        == edit
+    )
+    body = edit | {"expected_total": 0, "memo": "변경"}
+    assert OrderPatch.model_validate(body).model_dump(mode="json", exclude_unset=True) == body
+    assert OrderPatch(memo="").model_dump() == {"memo": ""}
+    result = {"id": ID, "version": 2}
+    assert OrderUpdated.model_validate(result).model_dump(mode="json") == result
+    for invalid in [
+        {},
+        edit,
+        {"expected_total": 100},
+        body | {"items": []},
+        body | {"id": ID},
+        body | {"order_no": 3},
+        body | {"version": 1},
+        body | {"expected_total": True},
+        body | {"items": [row, row]},
+        body | {"items": [row | {"unit_price": MONEY}]},
+        body | {"items": [row | {"order_item_id": None}]},
+    ]:
+        with pytest.raises(ValidationError):
+            OrderPatch.model_validate(invalid)
+    with pytest.raises(ValidationError):
+        OrderCreateRequest.model_validate(edit)
+    with pytest.raises(ValidationError):
+        OrderEditQuoteRequest.model_validate({"items": [row, row]})
+
+
+def test_existing_customer_delivery_uses_saved_or_explicit_order_contact():
+    body = {"customer_id": ID, "items": [ITEM], "fulfillment_type": "delivery"}
+    OrderCreateRequest.model_validate(body)
+    OrderCreateRequest.model_validate(
+        body | {"contact": {"address": "예시동", "address_detail": ""}}
+    )
+    for bad in [{"phone": "010AB00000000"}, {"address": " "}, {"address": None}, {"phone": None}]:
+        with pytest.raises(ValidationError):
+            OrderCreateRequest.model_validate(body | {"contact": bad})

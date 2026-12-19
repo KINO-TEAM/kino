@@ -71,6 +71,48 @@ describe("Mock 주문 금액(계약 2-1절)", () => {
     ],
   });
 
+  it("옵션 순서만 달라도 기존 가격을 지키고 맛을 바꾸면 새 견적을 검증한다", async () => {
+    const { api } = setup();
+    const original = halfHalfBody(["불고기", "페페로니"]);
+    const created = await api.createOrder(original, "half");
+    const snapshot = await api.getOrder(created.id);
+    const order_item_id = snapshot.items[0]!.id;
+    const menu = await api.getMenuItem(halfHalf.id);
+    const raised = await api.updateMenuItem(menu.id, menu.version, {
+      price: { ...menu.price, amount: menu.price.amount + 1000 },
+    });
+    const unchanged = [
+      {
+        ...original.items[0]!,
+        order_item_id,
+        options: original.items[0]!.options.slice().reverse(),
+      },
+    ];
+    expect((await api.quoteOrderEdit(created.id, 1, unchanged)).total).toEqual(created.total);
+    const other = group("반반피자메뉴 선택").options.find(
+      (o) => !["불고기", "페페로니"].includes(o.name),
+    )!;
+    const replacement = halfHalfBody(["불고기", other.name]);
+    const change = [{ ...replacement.items[0]!, order_item_id }];
+    const preview = await api.quoteOrderEdit(created.id, 1, change);
+    expect(preview.total).toEqual((await api.quoteOrder(replacement)).total);
+    await api.updateMenuItem(menu.id, raised.version, { price: menu.price });
+    expect(
+      (
+        await problemOf(
+          api.updateOrder(created.id, 1, { items: change, expected_total: preview.total.amount }),
+        )
+      ).code,
+    ).toBe("QUOTE_CHANGED");
+    expect(await api.getOrder(created.id)).toEqual(snapshot);
+    const fresh = await api.quoteOrderEdit(created.id, 1, change);
+    await api.updateOrder(created.id, 1, { items: change, expected_total: fresh.total.amount });
+    const result = await api.getOrder(created.id);
+    expect(result.id).toBe(created.id);
+    expect(result.items[0]!.selected_options.map((o) => o.option_id)).toContain(other.id);
+    expect(result.total).toEqual(fresh.total);
+  });
+
   it("반반피자는 두 맛 중 비싼 쪽 추가 금액 하나만 더한다(price_rule max)", async () => {
     const { api } = setup();
     const expensive = group("반반피자메뉴 선택").options.reduce((a, b) =>
@@ -314,28 +356,56 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
     }
   });
 
-  it("배달 주문은 번호·주소가 없으면 422, 있으면 손님을 등록하고 다음 주문에 연결한다", async () => {
+  it("새 번호는 주문에만 기록하고 명부는 명시적으로 등록한다", async () => {
     const { api } = setup();
     const missing = { items: [cokeOnly], fulfillment_type: "delivery" as const };
-    expect((await problemOf(api.createOrder(missing, "d-0"))).code).toBe("VALIDATION_FAILED");
-
-    const body = {
-      ...missing,
-      contact: { phone: "010-0000-1234", address: "대전 유성구 봉명동 예시로 1" },
-    };
-    const first = await api.getOrder((await api.createOrder(body, "d-1")).id);
-    expect(first.customer_id).not.toBeNull();
-    expect(first.contact?.phone).toBe("01000001234");
-    const second = await api.createOrder(
-      { ...body, contact: { ...body.contact, phone: "01000001234" } },
-      "d-2",
+    expect((await problemOf(api.createOrder(missing, "missing"))).code).toBe("VALIDATION_FAILED");
+    const contact = { phone: "010-0000-1234", address: "예시동 1", address_detail: "1층" };
+    const guest = await api.createOrder({ ...missing, contact }, "guest");
+    expect(await api.getOrder(guest.id)).toMatchObject({
+      customer_id: null,
+      contact: { phone: "01000001234", address: "예시동 1" },
+    });
+    expect(await api.searchCustomers("1234")).toEqual([]);
+    const c = await api.createCustomer(contact, "register");
+    const known = await api.createOrder({ ...missing, customer_id: c.id }, "known");
+    expect(await api.getOrder(known.id)).toMatchObject({
+      customer_id: c.id,
+      contact: { address: "예시동 1", address_detail: "1층" },
+    });
+    const moved = await api.createOrder(
+      { ...missing, customer_id: c.id, contact: { address: "예시동 2" } },
+      "new-address",
     );
-    expect((await api.getOrder(second.id)).customer_id).toBe(first.customer_id);
+    expect(await api.getOrder(moved.id)).toMatchObject({
+      id: moved.id,
+      contact: { phone: "01000001234", address: "예시동 2", address_detail: null },
+    });
+    expect(await api.getCustomer(c.id)).toMatchObject({
+      order_count: 2,
+      address: "예시동 1",
+      address_detail: "1층",
+    });
+    expect((await api.getOrder(guest.id)).customer_id).toBeNull();
+    const cleared = await api.createOrder(
+      { ...missing, customer_id: c.id, contact: { address_detail: "" } },
+      "clear",
+    );
+    expect((await api.getOrder(cleared.id)).contact?.address_detail).toBeNull();
+  });
 
-    const [found] = await api.searchCustomers("1234");
-    expect(found).toMatchObject({ id: first.customer_id, order_count: 2 });
-    const detail = await api.getCustomer(found!.id);
-    expect(detail.recent_orders.map((o) => o.id)).toEqual([second.id, first.id]);
+  it("등록 고객도 실제 배달 주소가 없거나 공백이면 접수하지 않는다", async () => {
+    const { api } = setup();
+    const c = await api.createCustomer({ phone: "01000007777" }, "customer");
+    const body = { items: [cokeOnly], customer_id: c.id, fulfillment_type: "delivery" as const };
+    expect((await problemOf(api.createOrder(body, "missing"))).status).toBe(422);
+    expect(
+      (await problemOf(api.createOrder({ ...body, contact: { address: "  " } }, "blank"))).status,
+    ).toBe(422);
+    expect((await api.listOrders()).items).toEqual([]);
+    const saved = await api.createOrder({ ...body, contact: { address: "새 배송지" } }, "delivery");
+    expect((await api.getOrder(saved.id)).contact?.address).toBe("새 배송지");
+    expect((await api.getCustomer(c.id)).address).toBeNull();
   });
 
   it("주문 번호는 영업일마다 1부터 늘고, 목록 연락처는 가려서 준다", async () => {
@@ -407,8 +477,13 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
 
   it("손님 정보 고치기는 버전이 맞아야 하고, 지난 주문 연락처는 그대로다", async () => {
     const { api } = setup();
+    const saved = await api.createCustomer(
+      { phone: "01000004321", address: "옛 주소 예시동" },
+      "save",
+    );
     const order = await api.createOrder(
       {
+        customer_id: saved.id,
         items: [cokeOnly],
         fulfillment_type: "delivery",
         contact: { phone: "01000004321", address: "옛 주소 예시동" },
@@ -512,12 +587,25 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
     const { api } = setup();
     const wing = { menu_item_id: menu("버팔로윙(8조각) 추가").id, quantity: 3 };
     const contact = { phone: "01000007777", address: "예시동 1" };
+    const saved = await api.createCustomer(contact, "save");
     const first = await api.createOrder(
-      { items: [wing], fulfillment_type: "delivery", contact, payment_method: "cash" },
+      {
+        customer_id: saved.id,
+        items: [wing],
+        fulfillment_type: "delivery",
+        contact,
+        payment_method: "cash",
+      },
       "t-1",
     );
     await api.createOrder(
-      { items: [wing], fulfillment_type: "delivery", contact, payment_status: "paid" },
+      {
+        customer_id: saved.id,
+        items: [wing],
+        fulfillment_type: "delivery",
+        contact,
+        payment_status: "paid",
+      },
       "t-2",
     );
     const detail = await api.getCustomer((await api.getOrder(first.id)).customer_id!);
@@ -557,6 +645,65 @@ describe("연습 주문 수정", () => {
   const menuId = seed.menu_items.find((m) => !m.option_group_ids.length && m.price.amount > 0)!.id;
   const items = [{ menu_item_id: menuId, quantity: 1 }];
   const twice = [{ menu_item_id: menuId, quantity: 2 }];
+  it("접수한 수량을 유지하고 추가한 수량만 새 단가로 견적·저장한다", async () => {
+    const { api } = setup();
+    const body = { items, adjustments: [{ kind: "discount" as const, name: "할인", amount: 100 }] };
+    const created = await api.createOrder(body, "initial");
+    const before = await api.getOrder(created.id);
+    const original = before.items[0]!;
+    const menu = await api.getMenuItem(menuId);
+    const price = { ...menu.price, amount: menu.price.amount + 2000 };
+    await api.updateMenuItem(menuId, menu.version, { price });
+    const next = [{ ...twice[0]!, order_item_id: original.id }];
+    const quote = await api.quoteOrderEdit(created.id, 1, next);
+    const amount = original.unit_price.amount + price.amount;
+    expect(quote.total.amount).toBe(amount - 100);
+    expect(quote.items[0]?.line_total.amount).toBe(amount);
+    expect(await api.getOrder(created.id)).toEqual(before);
+    expect(
+      await api.updateOrder(created.id, 1, { items: next, expected_total: amount - 100 }),
+    ).toEqual({ id: created.id, version: 2 });
+    const edited = await api.getOrder(created.id);
+    expect(edited).toMatchObject({
+      ...created,
+      version: 2,
+      total: quote.total,
+      items: [original, { unit_price: price, quantity: 1 }],
+    });
+    expect(edited.items[1]!.id).not.toBe(original.id);
+    expect(await api.createOrder(body, "initial")).toEqual(created);
+    expect((await api.listOrders()).items).toHaveLength(1);
+    expect((await problemOf(api.quoteOrderEdit(created.id, 1, next))).status).toBe(412);
+    const remaining = [{ ...items[0]!, order_item_id: edited.items[1]!.id }];
+    await api.updateOrder(created.id, 2, { items: remaining, expected_total: price.amount - 100 });
+    expect((await api.getOrder(created.id)).items).toEqual([edited.items[1]]);
+  });
+
+  it("기존 품절 메뉴는 유지하고 새 수량은 거부하며 다른 주문의 줄을 가져오지 않는다", async () => {
+    const { api } = setup();
+    const first = await api.createOrder({ items }, "a");
+    const second = await api.createOrder({ items }, "b");
+    const order = await api.getOrder(first.id);
+    const menu = await api.getMenuItem(menuId);
+    await api.updateMenuItem(menuId, menu.version, { sale_status: "sold_out" });
+    const keep = { ...items[0]!, order_item_id: order.items[0]!.id };
+    expect((await problemOf(api.quoteOrderEdit(second.id, 1, [keep]))).status).toBe(422);
+    expect((await problemOf(api.quoteOrderEdit(first.id, 1, [keep, keep]))).status).toBe(422);
+    expect(
+      (await problemOf(api.quoteOrderEdit(first.id, 1, [{ ...keep, quantity: 2 }]))).code,
+    ).toBe("MENU_ITEM_SOLD_OUT");
+    const another = seed.menu_items.find(
+      (m) => m.id !== menuId && !m.option_group_ids.length && m.sale_status === "on_sale",
+    )!;
+    const change = [keep, { menu_item_id: another.id, quantity: 1 }];
+    const quote = await api.quoteOrderEdit(first.id, 1, change);
+    await api.updateOrder(first.id, 1, { items: change, expected_total: quote.total.amount });
+    const result = await api.getOrder(first.id);
+    expect(result.items[0]).toEqual(order.items[0]);
+    expect(result.id).toBe(first.id);
+    expect(result.order_no).toBe(first.order_no);
+  });
+
   it("기존 주문 한 건만 변경하고 버전과 견적이 다르면 거부한다", async () => {
     const { api } = setup();
     const adjustments = [{ kind: "delivery_fee" as const, name: "배달비", amount: 2100 }];

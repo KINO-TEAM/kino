@@ -7,8 +7,10 @@ from uuid import UUID
 
 from pydantic import (
     MISSING,
+    AfterValidator,
     AwareDatetime,
     BeforeValidator,
+    ConfigDict,
     Field,
     StrictBool,
     StringConstraints,
@@ -71,7 +73,9 @@ class ContactInput(Contract):
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, value: str | None) -> str | None:
-        if value is not None and not 8 <= len(re.findall("[0-9]", value)) <= 12:
+        if value is not None and (
+            not re.fullmatch(r"[0-9 -]+", value) or not 8 <= len(re.findall("[0-9]", value)) <= 12
+        ):
             raise ValueError("expected 8 to 12 phone digits")
         return value
 
@@ -99,15 +103,14 @@ class OrderCreateRequest(Contract):
         if self.rider_request is not MISSING and self.fulfillment_type != "delivery":
             raise ValueError("rider_request requires delivery")
         # Existing customer references require a store-scoped lookup before accepting delivery.
-        if self.fulfillment_type == "delivery" and self.customer_id is MISSING:
-            c = self.contact
-            if (
-                c is MISSING
-                or not isinstance(c.phone, str)
-                or not isinstance(c.address, str)
-                or not c.address.strip()
-            ):
-                raise ValueError("delivery requires phone and address")
+        if self.fulfillment_type == "delivery":
+            contact = self.contact
+            for field in ("phone", "address"):
+                value = getattr(contact, field, MISSING)
+                if value is MISSING and self.customer_id is not MISSING:
+                    continue
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError("delivery requires phone and address")
         return self
 
 
@@ -279,3 +282,61 @@ class OrderDaySummary(OrderStats):
 class OrderPage(Page[OrderSummary]):
     business_date: BusinessDate
     summary: OrderDaySummary
+
+
+class OrderEditItem(OrderItemInput):
+    order_item_id: UUID | MISSING = MISSING
+
+
+def _unique_sources(items: list[OrderEditItem]) -> list[OrderEditItem]:
+    sources = [item.order_item_id for item in items if item.order_item_id is not MISSING]
+    if len(sources) != len(set(sources)):
+        raise ValueError("an original order line can only be used once")
+    return items
+
+
+EditItems = Annotated[list[OrderEditItem], Field(min_length=1), AfterValidator(_unique_sources)]
+
+
+class OrderEditQuoteRequest(Contract):
+    items: EditItems
+
+
+class OrderEditQuoteLine(Contract):
+    # An increase can span two different unit prices.
+    name: str
+    selected_options: list[SelectedOption]
+    line_total: Money
+
+
+class OrderEditQuote(Contract):
+    items: Annotated[list[OrderEditQuoteLine], Field(min_length=1)]
+    total: Money
+
+
+class OrderPatch(Contract):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "minProperties": 1,
+            "dependentRequired": {"items": ["expected_total"], "expected_total": ["items"]},
+        }
+    )
+    items: EditItems | MISSING = MISSING
+    expected_total: NonNegative | MISSING = MISSING
+    memo: Memo | MISSING = MISSING
+    store_request: RequestText | MISSING = MISSING
+    rider_request: RequestText | MISSING = MISSING
+    utensils_needed: StrictBool | MISSING = MISSING
+
+    @model_validator(mode="after")
+    def require_changes(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("supply at least one change")
+        if (self.items is MISSING) != (self.expected_total is MISSING):
+            raise ValueError("items and expected_total must be supplied together")
+        return self
+
+
+class OrderUpdated(Contract):
+    id: UUID
+    version: Positive

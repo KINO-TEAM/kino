@@ -14,6 +14,8 @@ import type {
   Order,
   OrderCreateRequest,
   OrderCreated,
+  OrderEditItem,
+  OrderEditQuote,
   OrderListQuery,
   OrderPage,
   OrderPatch,
@@ -75,6 +77,7 @@ export interface ApiClient {
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
   createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<OrderCreated>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
+  quoteOrderEdit(id: Uuid, version: number, items: OrderEditItem[]): Promise<OrderEditQuote>;
   updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<Pick<Order, "id" | "version">>;
   getOrder(id: Uuid): Promise<Order>;
   recordPayment(
@@ -179,6 +182,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
       return request<OrderPage>(`/orders?${params}`);
     },
+    quoteOrderEdit: (id, version, items) =>
+      request<OrderEditQuote>(`/orders/${id}/quote`, {
+        method: "POST",
+        headers: { "If-Match": String(version) },
+        body: JSON.stringify({ items }),
+      }),
     updateOrder: (id, version, body) =>
       request<Pick<Order, "id" | "version">>(`/orders/${id}`, {
         method: "PATCH",
