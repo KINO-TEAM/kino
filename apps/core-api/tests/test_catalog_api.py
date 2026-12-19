@@ -18,37 +18,6 @@ def auth(user):
     return {"Authorization": f"Bearer {tokens.issue(user)}"}
 
 
-@pytest.fixture
-def catalog(migrated_database, members, migrator_engine):
-    store = members["store"]
-    try:
-        with TestClient(
-            create_app(
-                migrated_database,
-                token_verifier=tokens,
-                input_hasher=InputHasher(active=1, keys={1: b"h" * 32}),
-            )
-        ) as client:
-            client.headers.update(auth(members["owner"]))
-            yield client, f"/v1/stores/{store}"
-    finally:
-        with migrator_engine.begin() as db:
-            for table in (
-                "shared.idempotency_records",
-                "shared.audit_entries",
-                "shared.outbox_events",
-                "catalog.menu_item_option_groups",
-                "catalog.options",
-                "catalog.menu_items",
-                "catalog.option_groups",
-                "catalog.menu_groups",
-            ):
-                db.execute(
-                    text(f"DELETE FROM {table} WHERE store_id = ANY(:ids)"),
-                    {"ids": [store, members["other"]]},
-                )
-
-
 def add(client, path, body, key=None):
     response = client.post(path, headers={"Idempotency-Key": key or str(uuid4())}, json=body)
     assert response.status_code == 201, response.text

@@ -257,3 +257,16 @@ class CatalogService:
             else:
                 items = [dict(_base(row), description=row.description) for row in rows]
             return dict(items=items, next_cursor=str(ids[-1]) if more else None)
+
+
+def get_orderable_items(ctx, ids: Sequence[UUID]) -> dict[UUID, dict]:
+    """호출자의 매장 트랜잭션 안에서 주문 계산에 필요한 값만 복사한다."""
+    return {
+        entry.item.id: dict(
+            name=entry.item.name,
+            price=entry.item.price_amount,
+            sale_status=entry.item.sale_status,
+            groups=[_options(o.group, o.options) for o in entry.option_groups],
+        )
+        for entry in CatalogRepository(ctx).orderable_items(ids)
+    }

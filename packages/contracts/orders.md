@@ -1,13 +1,19 @@
 # POS 주문 생성과 조회
 
-[Python 모델](src/kino_contracts/orders.py)은 [계약 3절](../../docs/contracts/menu-orders-v1-draft.md)의 생성 응답과 [연습용 클라이언트](../../apps/web/src/shared/api/client.ts)의 조회 형식을 구분한다. 아래 경로의 공통 접두사는 `/v1/stores/{store_id}`다. Core API에 주문 라우트는 아직 없다.
+[Python 모델](src/kino_contracts/orders.py)은 [계약 3절](../../docs/contracts/menu-orders-v1-draft.md)의 생성 응답과 [연습용 클라이언트](../../apps/web/src/shared/api/client.ts)의 조회 형식을 구분한다. 아래 경로의 공통 접두사는 `/v1/stores/{store_id}`다. Core는 생성과 견적을 지원한다. 상세와 장부 조회는 ORD-03에서 연결한다.
 
-| 요청                      | 입력                                | 성공 응답        | POS 동작                                             |
-| ------------------------- | ----------------------------------- | ---------------- | ---------------------------------------------------- |
-| POST /orders              | OrderCreateRequest, Idempotency-Key | 201 OrderCreated | 번호와 금액을 표시하고 접수 창을 닫는다.             |
-| GET /orders/{id}          | 주문 ID                             | 200 Order        | 주문 당시 이름·단가·옵션·연락처·요청사항을 확인한다. |
-| GET /orders               | OrderListQuery                      | 200 OrderPage    | 장부의 요약 행과 영업일 집계를 함께 받는다.          |
-| POST /orders/quote (제안) | OrderCreateRequest                  | 200 OrderQuote   | 저장 없이 장바구니 가격을 확인한다.                  |
+| 요청               | 입력                                | 성공 응답        | POS 동작                                             |
+| ------------------ | ----------------------------------- | ---------------- | ---------------------------------------------------- |
+| POST /orders       | OrderCreateRequest, Idempotency-Key | 201 OrderCreated | 번호와 금액을 표시하고 접수 창을 닫는다.             |
+| GET /orders/{id}   | 주문 ID                             | 200 Order        | 주문 당시 이름·단가·옵션·연락처·요청사항을 확인한다. |
+| GET /orders        | OrderListQuery                      | 200 OrderPage    | 장부의 요약 행과 영업일 집계를 함께 받는다.          |
+| POST /orders/quote | OrderCreateRequest                  | 200 OrderQuote   | 저장 없이 장바구니 가격을 확인한다.                  |
+
+## Core에서 접수할 수 있는 주문
+
+- 현재 주문 저장소에는 메뉴·옵션과 당시 가격을 저장한다. 포장·미수 기본값에 해당하는 메뉴와 옵션만 접수한다. 다른 수령 방식, 고객 정보, 메모·요청, 결제 정보나 금액 조정을 보내면 422 `ORDER_FIELDS_UNSUPPORTED`로 거절한다. 견적에서만 메모를 받아 계산에서 제외한다. 연습 서버의 제안 필드는 별도다.
+- 견적은 저장하지 않는다. 접수할 때 한 SQL 문장으로 매장의 메뉴와 연결 옵션을 읽고, 주문 번호를 배정해 저장한 뒤 커밋 전에 다시 읽어 대조한다. 두 조회 사이에 값이 바뀌면 409 `CATALOG_CHANGED`로 주문을 되돌린다. 같은 키와 입력으로 다시 시도할 수 있다. 두 번째 조회 뒤 바뀐 메뉴는 이후 주문에 적용된다.
+- [ADR-015](../../docs/decisions/ADR-015-order-transaction.md)에 따라 주문과 중복 방지 결과·감사 기록·발송 예약을 함께 확정한다. 재시도 응답에 `Idempotent-Replayed: true`가 있으면 최초 등록 결과다. 발송 예약에는 메뉴별 이름·수량·선택한 옵션 이름을 담는다. 실제 주방 전송은 별도다.
 
 ## 생성과 재시도
 
