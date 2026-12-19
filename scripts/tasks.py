@@ -35,6 +35,7 @@ def load():
     rows = json.loads((TASKS / "backlog.json").read_text(encoding="utf-8"))
     require(isinstance(rows, list) and rows, "작업 목록이 비었습니다.")
     tasks = {}
+    issues = set()
     for row in rows:
         require(isinstance(row, dict), "작업 형식을 확인하세요.")
         key = row["id"]
@@ -59,6 +60,12 @@ def load():
         require(
             row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
         )
+        if "issue" in row:
+            number = row["issue"]
+            require(
+                type(number) is int and number > 0 and number not in issues, f"{key} 이슈 번호 오류"
+            )
+            issues.add(number)
         tasks[key] = row
     visited = set()
 
@@ -189,7 +196,39 @@ def handoff(t, records, tasks):
     print("후속 착수 여부는 병합 후 최신 main에서 next로 확인하세요.")
 
 
-def check_pr(name, base, records):
+def review_changes(name, base, tasks):
+    # Permit explicit corrections in planning PRs. Keep the executing agent's target fixed.
+    protected = name.startswith(PREFIX)
+    changes = git(
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=MDT",
+        base,
+        "--",
+        "tasks/completed/*.json",
+    )
+    if changes:
+        require(not protected, "작업 PR에서 기존 완료 기록을 수정하거나 삭제할 수 없습니다.")
+        print("::warning::기존 완료 기록 변경 · 정정 또는 회귀 근거와 후속 작업을 검토하세요.")
+    path = "tasks/backlog.json"
+    if not git("ls-tree", "--name-only", base, "--", path):
+        return
+    old = {row["id"]: row for row in json.loads(git("show", f"{base}:{path}"))}
+    for key in sorted(old.keys() | tasks.keys()):
+        before = old.get(key, {})
+        after = tasks.get(key, {})
+        if before == after:
+            continue
+        require(not protected, "계획 변경은 구현과 분리해 주세요.")
+        if any(before.get(field) != after.get(field) for field in ("hold", "depends_on", "owner")):
+            # Only emit validated identifiers in workflow commands.
+            if re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key):
+                print(f"::warning::{key} 담당·선행·보류 변경 · 결정 근거와 ADR을 확인하세요.")
+
+
+def check_pr(name, base, tasks, records):
+    review_changes(name, base, tasks)
     # PR runs use the merge checkout and its actual base parent. Include local untracked proofs too.
     before = git("ls-tree", "-r", "--name-only", base, "--", "tasks/completed")
     previous = {
@@ -231,7 +270,7 @@ def main():
     tasks, records = load()
     if args.cmd == "check":
         if args.pr:
-            check_pr(args.pr, args.base, records)
+            check_pr(args.pr, args.base, tasks, records)
         print(f"OK: {len(tasks)} tasks, {len(records)} records")
         return
     if args.cmd in ("show", "record", "handoff"):

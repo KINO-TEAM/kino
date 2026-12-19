@@ -161,7 +161,9 @@ def test_claim_refuses_stale_main_and_dirty_checkout(repo):
     assert not run(repo, "git", "ls-remote", "origin", "refs/heads/feat/kino-test-01")
 
 
-@pytest.mark.parametrize("problem", ["duplicate", "missing", "cycle", "owner", "proof", "hold"])
+@pytest.mark.parametrize(
+    "problem", ["duplicate", "missing", "cycle", "owner", "proof", "hold", "issue"]
+)
 def test_plan_rejects_invalid_state(repo, problem):
     path = repo / "tasks/backlog.json"
     data = json.loads(path.read_text())
@@ -175,6 +177,8 @@ def test_plan_rejects_invalid_state(repo, problem):
         data[0]["owner"] = "미정"
     if problem == "proof":
         data[0]["accept"] = " "
+    if problem == "issue":
+        data[0]["issue"] = data[1]["issue"] = 39
     if problem == "hold":
         data[0]["hold"] = None
     path.write_text(json.dumps(data))
@@ -231,3 +235,42 @@ def test_waiting_and_held_records_rejected(repo):
             "z",
             success=False,
         )
+
+
+def test_implementation_cannot_change_plan_or_previous_proofs(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "검증",
+        "--checks",
+        "통과",
+        "--remaining",
+        "없음",
+    )
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[3]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    cli(repo, "check", "--pr=feat/kino-test-01", success=False)
+    run(repo, "git", "restore", "tasks/backlog.json")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "first")
+    base = run(repo, "git", "rev-parse", "HEAD").strip()
+    proof = repo / "tasks/completed/TEST-01.json"
+    proof.write_text(proof.read_text().replace("검증", "변경"))
+    assert "기존 완료" in cli(repo, "check", "--pr=docs/changes", "--base", base)
+    proof.unlink()
+    assert "기존 완료" in cli(repo, "check", "--pr=docs/changes", "--base", base)
+
+
+def test_plan_change_flags_decisions_for_review(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[3]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    assert "TEST-04" in cli(repo, "check", "--pr=docs/plan")

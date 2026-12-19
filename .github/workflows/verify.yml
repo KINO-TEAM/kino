@@ -26,8 +26,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           TASK_BRANCH: ${{ github.head_ref }}
-          TASK_BASE: ${{ github.event.pull_request.base.sha }}
-        run: ./kino tasks check --pr="$TASK_BRANCH" --base="$TASK_BASE"
+        # Compare with the first parent of the actual merge checkout.
+        run: ./kino tasks check --pr="$TASK_BRANCH" --base=HEAD^1
       - run: ./kino check
   database:
     runs-on: ubuntu-latest
