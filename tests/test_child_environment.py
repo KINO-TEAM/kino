@@ -19,7 +19,8 @@ ADMIN, MIGRATOR, APP = (
     "KINO_DB_APP_PASSWORD",
 )
 DEV_AUTH = {"KINO_ENV", "KINO_DEV_AUTH_SECRET"}
-SENSITIVE = {ADMIN, MIGRATOR, APP, *DEV_AUTH}
+INPUT = "KINO_DEV_INPUT_SECRET"
+SENSITIVE = {INPUT, ADMIN, MIGRATOR, APP, *DEV_AUTH}
 
 RECORDER = """#!{python}
 import json, os, sys
@@ -37,7 +38,7 @@ elif args[:2] == ["config", "--get"]:
 
 # 실행한 명령 → 받아도 되는 민감한 이름. 앞에서부터 처음 맞는 것을 쓴다.
 ALLOWED = {
-    "api": ("scripts.dev_api:create_dev_app", {APP, *DEV_AUTH}),
+    "api": ("scripts.dev_api:create_dev_app", {APP, INPUT, *DEV_AUTH}),
     "token": ("scripts/dev_token.py", DEV_AUTH),
     "alembic": (" alembic ", {MIGRATOR}),
     "db tests": ("pytest -q -m integration", {MIGRATOR, APP}),

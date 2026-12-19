@@ -44,7 +44,8 @@ class CatalogRepository:
         last = self._session.scalar(
             select(func.max(model.sort_order)).where(model.store_id == self._store)
         )
-        return 0 if last is None else last + 1
+        # Ties use created_at, then id. Never overflow the int4 position.
+        return 0 if last is None else min(last + 1, 2**31 - 1)
 
     def add_menu_group(self, name: str, *, description: str | None = None) -> MenuGroup:
         require_permission(self._role, Permission.MENU_WRITE)
@@ -165,3 +166,74 @@ class CatalogRepository:
             for group, options in groupby(rows, key=lambda r: r[0])
         )
         return ItemDetail(row[0], row[1], groups)
+
+    def page(self, kind: str, *, limit: int, cursor: UUID | None, sale_status: str | None):
+        """Keyset pagination. Resolve anchors inside the same filtered store."""
+        from sqlalchemy import tuple_
+
+        require_permission(self._role, Permission.MENU_READ)
+        model = {"menu_item": MenuItem, "menu_group": MenuGroup, "option_group": OptionGroup}[kind]
+        stmt = select(model).where(model.store_id == self._store)
+        if sale_status is not None:
+            if model is not MenuItem:
+                raise ValueError("sale_status")
+            stmt = stmt.where(MenuItem.sale_status == sale_status)
+        order = (model.sort_order, model.created_at, model.id)
+        if cursor is not None:
+            anchor = self._session.scalar(stmt.where(model.id == cursor))
+            if anchor is None:
+                return None
+            stmt = stmt.where(tuple_(*order) > (anchor.sort_order, anchor.created_at, anchor.id))
+        return self._session.scalars(stmt.order_by(*order).limit(limit + 1)).all()
+
+    def item_links(self, ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+        require_permission(self._role, Permission.MENU_READ)
+        link = MenuItemOptionGroup
+        rows = self._session.execute(
+            select(link.menu_item_id, link.option_group_id)
+            .where(link.store_id == self._store, link.menu_item_id.in_(ids))
+            .order_by(link.sort_order)
+        )
+        result = {i: [] for i in ids}
+        for item_id, group_id in rows:
+            result[item_id].append(group_id)
+        return result
+
+    def options(self, ids: Sequence[UUID]) -> dict[UUID, list[Option]]:
+        require_permission(self._role, Permission.MENU_READ)
+        rows = self._session.scalars(
+            select(Option)
+            .where(Option.store_id == self._store, Option.option_group_id.in_(ids))
+            .order_by(Option.sort_order)
+        )
+        result = {i: [] for i in ids}
+        for option in rows:
+            result[option.option_group_id].append(option)
+        return result
+
+    def get_option_group(self, key: UUID) -> OptionGroup | None:
+        require_permission(self._role, Permission.MENU_READ)
+        return self._session.scalar(
+            select(OptionGroup).where(OptionGroup.store_id == self._store, OptionGroup.id == key)
+        )
+
+    def links_exist(self, menu_group_id: UUID | None, option_group_ids: Sequence[UUID]) -> bool:
+        require_permission(self._role, Permission.MENU_WRITE)
+        if (
+            menu_group_id is not None
+            and self._session.scalar(
+                select(MenuGroup.id).where(
+                    MenuGroup.store_id == self._store, MenuGroup.id == menu_group_id
+                )
+            )
+            is None
+        ):
+            return False
+        if not option_group_ids:
+            return True
+        matches = self._session.scalars(
+            select(OptionGroup.id)
+            .where(OptionGroup.store_id == self._store, OptionGroup.id.in_(option_group_ids))
+            .order_by(OptionGroup.id)
+        ).all()
+        return len(matches) == len(option_group_ids)
