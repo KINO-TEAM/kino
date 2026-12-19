@@ -65,6 +65,9 @@ class OrderItem(Base):
         _parent("order_id", "orders"),
         UniqueConstraint("store_id", "id"),
         UniqueConstraint("order_id", "line_no"),
+        CheckConstraint(
+            "char_length(name) BETWEEN 1 AND 40 AND name ~ '[^[:space:]]'", name="name_length"
+        ),
         CheckConstraint("line_no >= 1", name="line_no"),
         CheckConstraint("quantity BETWEEN 1 AND 99", name="quantity"),
         CheckConstraint(
@@ -93,7 +96,14 @@ class OrderItemOption(Base):
         UniqueConstraint("store_id", "id"),
         UniqueConstraint("order_item_id", "position"),
         UniqueConstraint("order_item_id", "option_id"),
-        CheckConstraint("position >= 1 AND quantity >= 1", name="position_quantity"),
+        CheckConstraint(
+            "char_length(name) BETWEEN 1 AND 40 AND name ~ '[^[:space:]]'", name="name_length"
+        ),
+        CheckConstraint(
+            "length(option_group_name) BETWEEN 1 AND 40 AND option_group_name ~ '[^[:space:]]'",
+            name="option_group_name_length",
+        ),
+        CheckConstraint("position >= 1 AND quantity BETWEEN 1 AND 10", name="position_quantity"),
         CheckConstraint("price_rule IN ('sum','max')", name="price_rule"),
         CheckConstraint("price_delta_amount >= 0", name="price_delta"),
         {"schema": "orders"},

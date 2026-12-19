@@ -135,6 +135,10 @@ def upgrade() -> None:
             "base_price_amount >= 0 AND unit_price_amount >= base_price_amount",
             name=op.f("ck_order_items_price"),
         ),
+        sa.CheckConstraint(
+            "char_length(name) BETWEEN 1 AND 40 AND name ~ '[^[:space:]]'",
+            name=op.f("ck_order_items_name_length"),
+        ),
         sa.CheckConstraint("line_no >= 1", name=op.f("ck_order_items_line_no")),
         sa.CheckConstraint(
             "line_total_amount = unit_price_amount * quantity",
@@ -176,7 +180,16 @@ def upgrade() -> None:
             "price_rule IN ('sum','max')", name=op.f("ck_order_item_options_price_rule")
         ),
         sa.CheckConstraint(
-            "position >= 1 AND quantity >= 1", name=op.f("ck_order_item_options_position_quantity")
+            "char_length(name) BETWEEN 1 AND 40 AND name ~ '[^[:space:]]'",
+            name=op.f("ck_order_item_options_name_length"),
+        ),
+        sa.CheckConstraint(
+            "length(option_group_name) BETWEEN 1 AND 40 AND option_group_name ~ '[^[:space:]]'",
+            name=op.f("ck_order_item_options_option_group_name_length"),
+        ),
+        sa.CheckConstraint(
+            "position >= 1 AND quantity BETWEEN 1 AND 10",
+            name=op.f("ck_order_item_options_position_quantity"),
         ),
         sa.CheckConstraint(
             "price_delta_amount >= 0", name=op.f("ck_order_item_options_price_delta")
@@ -209,7 +222,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """기존 주문가 하나라도 있으면 DDL을 실행하지 않는다."""
+    """기존 주문이 하나라도 있으면 DDL을 실행하지 않는다."""
     tables = ", ".join(f"orders.{table}" for table in TABLES)
     op.execute(f"LOCK TABLE {tables} IN ACCESS EXCLUSIVE MODE")
     for table in TABLES:

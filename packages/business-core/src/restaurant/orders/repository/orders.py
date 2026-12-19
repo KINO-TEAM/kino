@@ -56,7 +56,7 @@ class OrderRepository:
         return (last or 0) + 1
 
     def save(self, snapshot: OrderSnapshot) -> Order:
-        """서버에서 검증한 값만 받는다. 저장 실패 시 외부 트랜잭션에 일부 행을 남기지 않는다."""
+        """READ COMMITTED 트랜잭션에서 검증을 마친 뒤 호출한다. 저장 실패 시 이 주문을 되돌린다."""
         require_permission(self._ctx.role, Permission.ORDER_CREATE)
         if snapshot.store_id != self._store:
             raise OrderInputInvalid("items", "주문할 수 없는 메뉴가 있어요.")

@@ -1,5 +1,6 @@
 """POS에서 확정한 구성으로 계산한다. 이름·가격은 요청 본문에서 받지 않는다."""
 
+from dataclasses import replace
 from uuid import UUID
 
 import pytest
@@ -76,3 +77,30 @@ def test_empty_order_and_over_discount_are_rejected():
     assert OrderSnapshot(
         UUID(int=9), (line(),), (Adjustment("discount", "할인", Money.won(20900)),)
     ).total == Money.won(0)
+
+
+@pytest.mark.parametrize("invalid", ["", "   ", "가" * 41])
+def test_invalid_snapshot_labels(invalid):
+    with pytest.raises(OrderInputInvalid):
+        replace(line(), name=invalid)
+    with pytest.raises(OrderInputInvalid):
+        replace(option(1, 1, 0), name=invalid)
+    with pytest.raises(OrderInputInvalid):
+        replace(option(1, 1, 0), option_group_name=invalid)
+
+
+def test_pos_snapshot_limits():
+    assert replace(line(), name="가" * 40).name == "가" * 40
+    assert option(1, 1, 0, quantity=10).quantity == 10
+    with pytest.raises(OrderInputInvalid):
+        option(1, 1, 0, quantity=11)
+
+
+def test_snapshot_rejects_totals_beyond_bigint_before_writing():
+    maximum = Money.won(2**63 - 1)
+    item = ItemSnapshot(UUID(int=1), "한도", maximum, 1)
+    assert OrderSnapshot(UUID(int=1), (item,)).total == maximum
+    with pytest.raises(OrderInputInvalid):
+        OrderSnapshot(UUID(int=1), (item, line()))
+    with pytest.raises(OrderInputInvalid):
+        OrderSnapshot(UUID(int=1), (item,), (Adjustment("other_fee", "추가", Money.won(1)),))

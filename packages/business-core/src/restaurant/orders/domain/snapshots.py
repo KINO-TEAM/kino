@@ -7,6 +7,14 @@ from restaurant.shared.money import Money
 
 from .pricing import QUANTITY_MAX, QUANTITY_MIN, OrderInputInvalid
 
+# POS v1의 이름·수량 한도와 PostgreSQL bigint 저장 범위.
+_MAX_AMOUNT = 2**63 - 1
+
+
+def _check_label(field: str, name: str) -> None:
+    if not isinstance(name, str) or not name.strip() or len(name) > 40:
+        raise OrderInputInvalid(field, "이름을 1~40자로 입력해 주세요.")
+
 
 @dataclass(frozen=True, slots=True)
 class OptionSnapshot:
@@ -19,10 +27,12 @@ class OptionSnapshot:
     quantity: int
 
     def __post_init__(self):
+        _check_label("options.name", self.name)
+        _check_label("options.option_group_name", self.option_group_name)
         if self.price_rule not in ("sum", "max"):
             raise OrderInputInvalid("price_rule", "옵션 계산 방식을 확인해 주세요.")
-        if type(self.quantity) is not int or self.quantity < 1:
-            raise OrderInputInvalid("options.quantity", "옵션 수량은 1 이상 정수예요.")
+        if type(self.quantity) is not int or not 1 <= self.quantity <= 10:
+            raise OrderInputInvalid("options.quantity", "옵션 수량은 1~10개예요.")
         if not isinstance(self.price_delta, Money):
             raise OrderInputInvalid("price_delta", "옵션 금액을 확인해 주세요.")
 
@@ -36,6 +46,7 @@ class ItemSnapshot:
     options: tuple[OptionSnapshot, ...] = ()
 
     def __post_init__(self):
+        _check_label("items.name", self.name)
         if type(self.quantity) is not int or not QUANTITY_MIN <= self.quantity <= QUANTITY_MAX:
             raise OrderInputInvalid("items.quantity", "수량은 1~99개예요.")
         if not isinstance(self.base_price, Money):
@@ -76,7 +87,7 @@ class Adjustment:
             raise OrderInputInvalid("adjustments.kind", "조정 유형을 확인해 주세요.")
         if not isinstance(self.name, str) or not 1 <= len(self.name) <= 40:
             raise OrderInputInvalid("adjustments.name", "조정 이름을 확인해 주세요.")
-        if not isinstance(self.amount, Money):
+        if not isinstance(self.amount, Money) or self.amount.amount > _MAX_AMOUNT:
             raise OrderInputInvalid("adjustments.amount", "조정 금액을 확인해 주세요.")
 
 
@@ -91,6 +102,8 @@ class OrderSnapshot:
         object.__setattr__(self, "adjustments", tuple(self.adjustments))
         if not self.items:
             raise OrderInputInvalid("items", "주문 항목이 1개 이상 있어야 해요.")
+        if self.items_total.amount > _MAX_AMOUNT or self._amount() > _MAX_AMOUNT:
+            raise OrderInputInvalid("total", "저장할 수 있는 주문 금액을 초과했어요.")
         if self._amount() < 0:
             raise OrderInputInvalid("adjustments", "할인 후 주문 금액이 음수예요.")
 

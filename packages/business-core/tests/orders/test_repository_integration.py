@@ -29,6 +29,7 @@ NOW = datetime(2026, 12, 18, 16, 30, tzinfo=UTC)  # 한국 시간 19일 01:30
 
 def test_orders_upgrade_provides_store_scoped_order_tables(app_engine):
     with app_engine.connect() as conn:
+        assert conn.scalar(text("SHOW transaction_isolation")) == "read committed"
         assert conn.scalar(text("SELECT current_user")) == "kino_app"
         assert set(
             conn.scalars(
@@ -319,3 +320,30 @@ def test_duplicate_daily_number_rejected_even_without_repository(stores, unit_of
             {"id": uuid4(), "store": a},
         )
     assert err.value.orig.diag.constraint_name == "order_number_per_day"
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid"), [("name", "  "), ("option_group_name", "맛" * 41), ("quantity", 11)]
+)
+def test_db_rejects_out_of_contract_pos_option(stores, unit_of_work, field, invalid):
+    a, _, user, menu = stores
+    access = StoreAccess(unit_of_work)
+    save(access, user, snapshot(a, menu))
+    with access.open(user, a, Permission.ORDER_CREATE) as ctx:
+        row = (
+            ctx.session.execute(text("SELECT * FROM orders.order_item_options LIMIT 1"))
+            .mappings()
+            .one()
+        )
+        data = dict(row, id=uuid4(), option_id=uuid4(), position=9)
+        data[field] = invalid
+        with pytest.raises(IntegrityError) as err, ctx.session.begin_nested():
+            ctx.session.execute(
+                text("""INSERT INTO orders.order_item_options
+             (id,store_id,order_item_id,position,option_group_id,option_group_name,
+              price_rule,option_id,name,price_delta_amount,quantity)
+             VALUES (:id,:store_id,:order_item_id,:position,:option_group_id,:option_group_name,
+              :price_rule,:option_id,:name,:price_delta_amount,:quantity)"""),
+                data,
+            )
+        assert err.value.orig.sqlstate == "23514"
