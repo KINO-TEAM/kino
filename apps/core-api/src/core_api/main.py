@@ -14,7 +14,7 @@ from restaurant.shared.db import (
 from restaurant.shared.idempotency import InputHasher
 
 from core_api import access_errors, health
-from core_api.rest import catalog
+from core_api.rest import catalog, orders
 
 
 def create_app(
@@ -47,4 +47,5 @@ def create_app(
     access_errors.install(app)
     app.include_router(health.router)
     app.include_router(catalog.router)
+    app.include_router(orders.router)
     return app

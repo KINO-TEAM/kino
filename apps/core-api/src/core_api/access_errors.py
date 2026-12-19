@@ -42,7 +42,13 @@ def correlation_id(headers: Headers) -> UUID:
 
 
 def problem(
-    request: Request, status: int, code: str, detail: str, *, allow: str | None = None
+    request: Request,
+    status: int,
+    code: str,
+    detail: str,
+    *,
+    allow: str | None = None,
+    menu_item_ids: tuple[UUID, ...] = (),
 ) -> JSONResponse:
     headers = {}
     if status == 401:
@@ -57,6 +63,8 @@ def problem(
         detail=detail,
         correlation_id=request.state.correlation_id,
     )
+    if menu_item_ids:
+        body.errors = [{"menu_item_id": str(i)} for i in menu_item_ids]
     return JSONResponse(
         body.model_dump(mode="json"),
         status_code=status,

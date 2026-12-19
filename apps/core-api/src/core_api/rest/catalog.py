@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from kino_contracts.catalog import (
     MenuGroup,
     MenuGroupCreate,
@@ -16,18 +16,10 @@ from kino_contracts.catalog import (
 )
 from kino_contracts.common import Contract, Page, PageQuery
 from restaurant.catalog.public import CatalogService, InvalidCatalogInput
-from restaurant.shared.idempotency import (
-    ExpiredKey,
-    InProgress,
-    InvalidKey,
-    KeyReused,
-    Rejection,
-    ResultUnavailable,
-    WriteRolledBack,
-)
 
 from core_api.access_errors import problem
 from core_api.dependencies import CurrentUserDep, StoreAccessDep
+from core_api.rest.keyed import Key, create_once
 
 router = APIRouter(prefix="/v1/stores/{store_id}", tags=["catalog"])
 
@@ -37,7 +29,10 @@ def service(store_id: UUID, user: CurrentUserDep, access: StoreAccessDep) -> Cat
 
 
 Catalog = Annotated[CatalogService, Depends(service)]
-Key = Annotated[list[str] | None, Header(alias="Idempotency-Key")]
+
+
+def _rejected(request, result):
+    return problem(request, 422, result.code, "메뉴와 옵션 구성을 확인해 주세요.")
 
 
 def create(
@@ -48,35 +43,15 @@ def create(
     data: Contract,
     keys: list[str] | None,
 ):
-    hasher = request.app.state.input_hasher
-    if not keys or len(keys) != 1:
-        return problem(request, 400, InvalidKey.code, "요청 키를 하나만 지정해 주세요.")
-    if hasher is None:
-        return problem(request, 503, "WRITE_UNAVAILABLE", "저장 설정을 확인해 주세요.")
-    try:
-        result = svc.create(
-            kind,
-            data.model_dump(mode="json", exclude_unset=True),
-            key=keys[0],
-            correlation_id=request.state.correlation_id,
-            hasher=hasher,
-        )
-    except InvalidKey:
-        return problem(request, 400, InvalidKey.code, "요청 키를 확인해 주세요.")
-    except KeyReused:
-        return problem(request, 422, KeyReused.code, "같은 키로 다른 입력을 보낼 수 없어요.")
-    except InProgress:
-        return problem(request, 409, InProgress.code, "잠시 뒤 같은 키로 확인해 주세요.")
-    except (ExpiredKey, ResultUnavailable) as exc:
-        return problem(request, 409, exc.code, "다시 등록하기 전에 목록을 확인해 주세요.")
-    except WriteRolledBack:
-        return problem(request, 503, WriteRolledBack.code, "같은 키로 다시 시도해 주세요.")
-    if isinstance(result, Rejection):
-        return problem(request, 422, result.code, "메뉴와 옵션 구성을 확인해 주세요.")
-    if result.replayed:
-        response.headers["Idempotent-Replayed"] = "true"
-    response.status_code = result.status
-    return result.body
+    return create_once(
+        request,
+        response,
+        keys,
+        lambda **kwargs: svc.create(
+            kind, data.model_dump(mode="json", exclude_unset=True), **kwargs
+        ),
+        _rejected,
+    )
 
 
 @router.post("/menu-groups", response_model=MenuGroup, status_code=201)

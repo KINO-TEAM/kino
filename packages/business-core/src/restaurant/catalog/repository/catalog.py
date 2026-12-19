@@ -237,3 +237,27 @@ class CatalogRepository:
             .order_by(OptionGroup.id)
         ).all()
         return len(matches) == len(option_group_ids)
+
+    def orderable_items(self, ids: Sequence[UUID]) -> list[ItemDetail]:
+        """한 문장의 스냅샷으로 가격과 연결된 옵션을 읽는다. 누락과 타 매장을 구분하지 않는다."""
+        require_permission(self._role, Permission.MENU_READ)
+        link = MenuItemOptionGroup
+        rows = self._session.execute(
+            select(MenuItem, OptionGroup, Option)
+            .select_from(MenuItem)
+            .outerjoin(link)
+            .outerjoin_from(link, OptionGroup)
+            .outerjoin_from(OptionGroup, Option)
+            .where(MenuItem.store_id == self._store, MenuItem.id.in_(ids))
+            .order_by(MenuItem.id, link.sort_order, OptionGroup.id, Option.sort_order, Option.id)
+            .execution_options(populate_existing=True)
+        )
+        result = []
+        for item, children in groupby(rows, key=lambda row: row[0]):
+            groups = tuple(
+                GroupOptions(group, tuple(row[2] for row in opts if row[2] is not None))
+                for group, opts in groupby(children, key=lambda row: row[1])
+                if group is not None
+            )
+            result.append(ItemDetail(item, None, groups))
+        return result
