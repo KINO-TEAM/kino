@@ -126,7 +126,7 @@
     "milestone": "M1",
     "priority": "P0",
     "depends_on": ["CAT-02", "ORD-01"],
-    "hold": "D13 · 메뉴 확인과 주문 저장의 트랜잭션 경계 합의 필요",
+    "hold": "",
     "scope": [
       "packages/business-core/src/restaurant/orders",
       "packages/business-core/src/restaurant/workflows",

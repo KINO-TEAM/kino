@@ -56,7 +56,7 @@ Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시
 - 핵심 거래는 LLM 없이 동작한다.
 - REST와 MCP는 같은 Application Service를 호출한다.
 - 매장별 권한·데이터 격리, 멱등성, 감사 기록을 지킨다.
-- 내부 거래 처리는 DB 트랜잭션을 우선 검토한다. 어떤 모듈 간 변경을 한 트랜잭션으로 묶을지는 [D13](decisions/open-questions.md)이다.
+- 내부 거래 처리는 DB 트랜잭션을 우선 검토한다. 주문 생성은 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 한 트랜잭션에 묶는다. 그 외 범위는 [D13](decisions/open-questions.md)에 남긴다.
 - AI 실행·승인 정책은 기능을 구현하면서 함께 정한다([D04](decisions/open-questions.md)). 정책이 정해지지 않은 업무는 AI가 자동 실행하지 않고 사람 확인을 거친다. 미결정을 자동 실행 허용으로 해석하지 않는다.
 
 ## Pending
