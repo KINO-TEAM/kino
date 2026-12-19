@@ -27,6 +27,9 @@ dev = [
   "pytest==9.2.0",
   "ruff==0.17.7",
 ]
+pos-e2e = [
+    "playwright==1.56.0",
+]
 
 # Migrations run with the migrator role only (docs/development.md#local-database-docker).
 [tool.alembic]
@@ -35,6 +38,14 @@ file_template = "%%(year)d%%(month).2d%%(day).2d_%%(rev)s_%%(slug)s"
 timezone = "UTC"
 
 [tool.ruff]
+# Pinned upstream examples and helpers are checked by tests/test_shared_skills.py.
+extend-exclude = [
+  "harness/skills/vendor/anthropics/mcp-builder/scripts",
+  "harness/skills/vendor/anthropics/mcp-builder/reference/python_mcp_server.md",
+  "harness/skills/vendor/anthropics/webapp-testing/SKILL.md",
+  "harness/skills/vendor/anthropics/webapp-testing/examples",
+  "harness/skills/vendor/anthropics/webapp-testing/scripts",
+]
 target-version = "py312"
 line-length = 100
 

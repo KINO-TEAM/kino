@@ -1,8 +1,5 @@
-# Vendored: anthropics/skills
+# Anthropic Skills
 
-- 출처: https://github.com/anthropics/skills
-- 고정 커밋: `c82f95bc9d46711013adb11f692bcd915f559ce0` (2026-12-04)
-- 라이선스: Apache-2.0. 전문은 [frontend-design/LICENSE.txt](frontend-design/LICENSE.txt).
-- 가져온 폴더: `skills/frontend-design` (수정 없이 그대로 복사)
+[고정 원본](https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills)에서 가져왔다. 두 폴더의 Apache-2.0 라이선스는 [webapp-testing](webapp-testing/LICENSE.txt)과 [mcp-builder](mcp-builder/LICENSE.txt)에 각각 있다. webapp-testing/SKILL.md에서 줄 끝 공백 한 개를 제거했다.
 
-KINO 화면에서는 [kino-ui-style](../../ui-style/SKILL.md)과 [kino-frontend-change](../../frontend-change/SKILL.md)가 우선한다. frontend-design의 "눈에 띄는 개성" 지침은 랜딩·소개 화면처럼 보여 주는 화면에 쓰고, POS·KDS 업무 화면에서는 kino-ui-style의 읽기 쉬움·터치·상태 색 규칙을 먼저 지킨다. 업데이트는 새 커밋으로 폴더를 다시 복사하고 이 파일과 [tools.json](../../../tools.json)의 커밋을 같은 PR에서 바꾼다. 원본 파일은 고치지 않는다(Prettier 검사 제외).
+로컬 브라우저 검증과 MCP 설계에 참고한다. 번들 평가 스크립트는 외부 모델을 호출할 수 있다. 설치와 CI에서 실행하지 않는다. 도구 노출은 [KINO MCP 규칙](../../mcp-tool-change/SKILL.md)을 따른다.

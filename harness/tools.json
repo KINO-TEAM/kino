@@ -2,6 +2,11 @@
   "policy": "No production credentials or secrets in the repository. mcpServers with status default-project are enabled for every member via .mcp.json (secrets come from personal environment variables); other listed servers are opt-in. agentPlugins with status default-project are enabled via .claude/settings.json.",
   "tools": [
     {
+      "name": "playwright",
+      "versionSource": "pyproject.toml#dependency-groups.pos-e2e",
+      "purpose": "Optional local POS browser smoke test with locked Python dependencies"
+    },
+    {
       "name": "uv",
       "versionSource": "harness/toolchain.json",
       "purpose": "Python environment and lockfile"
@@ -123,35 +128,42 @@
   ],
   "externalSkills": [
     {
+      "name": "fastapi",
+      "source": "https://github.com/fastapi/fastapi/tree/be154114d8e42cb8700f6da5e674581ee45acca0/fastapi/.agents/skills/fastapi",
+      "license": "MIT",
+      "use": "Use pinned FastAPI APIs and synchronous SQLAlchemy. No SQLModel or cloud deployment.",
+      "vendoredPath": "harness/skills/vendor/fastapi/fastapi",
+      "treeSha256": "39ca05cd413a24c14fbddd7663b3a4e3794ef775017e7a3115dd96806819ee31"
+    },
+    {
+      "name": "langchain-build-agent",
+      "source": "https://github.com/langchain-ai/langchain-skills/tree/0bcf6cae1656b34312d653cbed319982fee79e46/skills/langchain-build-agent",
+      "license": "MIT",
+      "use": "LangGraph only. Use approved Core MCP tools. No Deep Agents, docs MCP, tracing or submit_feedback.",
+      "vendoredPath": "harness/skills/vendor/langchain/langchain-build-agent",
+      "treeSha256": "5d7d427247793671414edb5d27841820437a4dcbc3f02b4946e5b2c864ae8d61"
+    },
+    {
       "name": "mcp-builder",
       "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/mcp-builder",
       "license": "Apache-2.0",
-      "use": "Core API MCP endpoint and tool design (Python/FastMCP); kino-mcp-tool-change rules win"
+      "use": "Python Core API tools call the same application service as REST. No blanket API exposure, network fetch or evaluation.py.",
+      "vendoredPath": "harness/skills/vendor/anthropics/mcp-builder",
+      "treeSha256": "f8e859b421059ba94694ae55e7132475f25ddc61bb14150340cad9d67b474c34"
     },
     {
       "name": "webapp-testing",
       "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/webapp-testing",
       "license": "Apache-2.0",
-      "use": "Playwright scripts for POS/KDS verification"
-    },
-    {
-      "name": "frontend-design",
-      "source": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design",
-      "license": "Apache-2.0",
-      "use": "Visual direction for screens; vendored unmodified with Apache-2.0 LICENSE.txt, see SOURCE.md. kino-ui-style and kino-frontend-change rules win on POS/KDS",
-      "vendoredPath": "harness/skills/vendor/anthropics/frontend-design"
+      "use": "Local Playwright with synthetic data and isolated profiles. No live store requests or automatic script execution.",
+      "vendoredPath": "harness/skills/vendor/anthropics/webapp-testing",
+      "treeSha256": "adc934020ce6cacb6d1110bb9735068958d6196b9e71c02d3f0c9310f9c6bae7"
     },
     {
       "name": "supabase-postgres-best-practices",
       "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase-postgres-best-practices",
       "license": "MIT",
       "use": "PostgreSQL schema, index, migration, tenant isolation review; applies even without Supabase"
-    },
-    {
-      "name": "supabase",
-      "source": "https://github.com/supabase/agent-skills/tree/c9be0e931b7930f7d02126d04774d904c381e7d7/skills/supabase",
-      "license": "MIT",
-      "use": "Only after D06 adopts Supabase"
     },
     {
       "name": "test-driven-development",
@@ -178,7 +190,8 @@
       "source": "https://github.com/samber/cc-skills/tree/e5d716ee487337a59875121469094e8fa0e84fbe/skills/frontend-design-deslop",
       "license": "MIT",
       "use": "Remove the generic AI look; run references/slop-checklist.md before presenting a screen. Vendored unmodified with MIT LICENSE, see SOURCE.md. kino-pos-screen and kino-ui-style win",
-      "vendoredPath": "harness/skills/vendor/samber/frontend-design-deslop"
+      "vendoredPath": "harness/skills/vendor/samber/frontend-design-deslop",
+      "treeSha256": "a2bad32ed4135e758f80a23343c76889454d0b8c4a644cd70cc5703411817c63"
     }
   ]
 }
