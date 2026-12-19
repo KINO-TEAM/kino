@@ -250,3 +250,12 @@ def test_schema_preserves_required_fields_and_request_defaults():
     assert set(create["required"]) == {"name", "price"}
     assert create["properties"]["option_group_ids"]["uniqueItems"]
     assert MenuItemPatch.model_json_schema()["minProperties"] == 1
+
+
+def test_cursor_is_omitted_or_nonempty_and_last_page_uses_null():
+    assert PageQuery().cursor is None
+    assert Page[MenuItem](items=[], next_cursor="NQ==").next_cursor == "NQ=="
+    with pytest.raises(ValidationError):
+        PageQuery(cursor="")
+    with pytest.raises(ValidationError):
+        Page[MenuItem](items=[], next_cursor="")

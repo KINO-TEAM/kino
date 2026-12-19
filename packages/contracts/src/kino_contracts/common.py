@@ -14,8 +14,11 @@ class Money(Contract):
     currency: Literal["KRW"]
 
 
+Cursor = Annotated[str, Field(min_length=1)]
+
+
 class PageQuery(Contract):
-    cursor: str | None = None
+    cursor: Cursor | None = None
     limit: Annotated[int, Field(strict=True, ge=1, le=100)] = 50
 
     @field_validator("limit", mode="before")
@@ -28,4 +31,4 @@ class PageQuery(Contract):
 
 class Page[T](Contract):
     items: list[T]
-    next_cursor: str | None
+    next_cursor: Cursor | None

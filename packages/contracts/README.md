@@ -2,7 +2,7 @@
 
 [Python 모델](src/kino_contracts/catalog.py)을 [메뉴·주문 초안](../../docs/contracts/menu-orders-v1-draft.md)과 POS의 [수기 타입](../../apps/web/src/shared/api/types.ts), [클라이언트](../../apps/web/src/shared/api/client.ts), [연습 서버](../../apps/web/src/shared/api/mock/server.ts)에 대조했다.
 
-2026-12-19 오현석이 승인한 [ADR-013](https://github.com/KINO-TEAM/kino/blob/a817c8b4058c206f7cc391bf9c1f2027bada5bc1/docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 모델을 먼저 정의한다. [D08 상태 변경](https://github.com/KINO-TEAM/kino/blob/a817c8b4058c206f7cc391bf9c1f2027bada5bc1/docs/decisions/open-questions.md)과 지식 지도 갱신은 [선행 PR #35](https://github.com/KINO-TEAM/kino/pull/35)에 포함돼 있다. 병합 순서는 #35가 먼저다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)과 [D08 결정](../../docs/decisions/open-questions.md)에 따라 Python 모델을 계약 정본으로 관리한다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
 
 ## 요청과 성공 응답
 

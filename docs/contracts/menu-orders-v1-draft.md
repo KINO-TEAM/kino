@@ -23,7 +23,7 @@
 | 감사 기록       | 모든 쓰기는 같은 트랜잭션에 감사 기록을 남긴다: 행위자 종류(user/ai/system)·행위자 ID·매장·업무·대상 ID·입력 해시·correlation_id·시각. 조회는 남기지 않는다                           |
 | 알 수 없는 필드 | 요청 본문의 모르는 필드는 `422 VALIDATION_FAILED`로 거부한다(오타가 조용히 무시되지 않게)                                                                                             |
 
-목록의 `Page[T]`는 위의 커서 페이지 형식이며 `items`에 T 타입의 항목을 담는다. 첫 요청에는 `cursor`를 생략한다. 다음 요청은 같은 필터로 응답의 `next_cursor`를 해석하거나 바꾸지 않고 `cursor`로 보낸다. `next_cursor`가 `null`이면 마지막 페이지다.
+목록의 `Page[T]`는 위의 커서 페이지 형식이며 `items`에 T 타입의 항목을 담는다. 첫 요청에는 `cursor`를 생략한다. `cursor`와 `next_cursor`에 빈 문자열은 허용하지 않는다. 다음 요청은 같은 필터로 응답의 `next_cursor`를 해석하거나 바꾸지 않고 `cursor`로 보낸다. `next_cursor`가 `null`이면 마지막 페이지다.
 
 ### 멱등성 동작
 
@@ -391,13 +391,13 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | --------------------------------------------------------------- | ---------------------------------------------------- | ----------------- | ----------------------------------------------- |
 | `PATCH /v1/stores/{store_id}/menu-items/{id}`                   | 이름·가격·판매 상태·그룹 고치기(`If-Match: version`) | `200` MenuItem    | `412 VERSION_CONFLICT`, `422 VALIDATION_FAILED` |
 | `PATCH /v1/stores/{store_id}/option-groups/{gid}/options/{oid}` | 옵션 판매 상태(품절) 바꾸기                          | `200` OptionGroup | `404 OPTION_NOT_FOUND`                          |
-| `POST /v1/stores/{store_id}/menu-groups`                        | 메뉴 분류 만들기(`Idempotency-Key`), 순서는 맨 뒤    | `201` MenuGroup   | `422 VALIDATION_FAILED`                         |
+| `POST /v1/stores/{store_id}/menu-groups`                        | 메뉴 분류 만들기(2-1절과 동일)                       | `201` MenuGroup   | `422 VALIDATION_FAILED`                         |
 | `PATCH /v1/stores/{store_id}/menu-groups/{id}`                  | 분류 이름·순서(`sort_order`) 바꾸기(`If-Match`)      | `200` MenuGroup   | `412 VERSION_CONFLICT`, `422`                   |
 | `DELETE /v1/stores/{store_id}/menu-groups/{id}`                 | 빈 분류 지우기(`If-Match`)                           | `204`             | `409 MENU_GROUP_NOT_EMPTY`                      |
 
 - 메뉴 PATCH 본문: `name?`(1~40자), `price?`(등록과 같은 Money), `sale_status?`, `menu_group_id?`. 분류 ID를 생략하면 유지하고 `null`을 보내면 해제한다. 메뉴·분류 PATCH에서 빈 객체나 모르는 필드는 `422`로 거부하는 안이다. 성공하면 `version`이 1 오른다. 지난 주문 스냅샷은 바뀌지 않는다(3절).
 - 분류 이름은 1~40자, 같은 매장 안에서 겹치지 않는다. 메뉴가 남은 분류는 지울 수 없다(메뉴를 먼저 옮기거나 지운다). 숨기기(화면에서만 감추기)는 이번에 두지 않는다 ⚠️.
-- 옵션 PATCH는 `sale_status` 하나만 받는다(`sold_out` 또는 `on_sale`). 옵션 이름·가격 고치기는 이번에 두지 않는다.
+- 옵션 PATCH는 `sale_status` 하나만 받는다(`sold_out` 또는 `on_sale`). 옵션 이름·가격 고치기는 이번에 두지 않는다. ⚠️ POS는 옵션 품절 변경에 `If-Match`를 보내지 않는다. 동시에 변경할 때의 충돌 처리 방식은 미정이다.
 - 품절 바꾸기는 감사 기록 대상이다(누가 언제). 메뉴 등록(`POST menu-items`)은 2절 그대로 쓴다.
 - 손님 상세(3-3절 `CustomerDetail`)에 서버가 세는 `unpaid_total`(미수 주문 합계)과 `top_items`(`[{ name, quantity }]`, 많이 시킨 메뉴 5개, 사이즈 표기 그대로)를 더한다. 목록 `Customer`에도 `unpaid_total`을 준다.
 
