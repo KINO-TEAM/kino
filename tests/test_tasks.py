@@ -410,7 +410,8 @@ def test_stage_names_the_indirect_policy_blocker(repo):
     assert out["roots"] == {"PLAN-01": {"owner": "미정", "reason": "보류 D13"}}
 
 
-def test_stage_wait_reloads_the_actual_merge(repo, monkeypatch, capsys):
+@pytest.mark.parametrize("update", ["merge", "push"])
+def test_stage_wait_ignores_unrelated_main(repo, monkeypatch, capsys, update):
     import runpy
     import time
 
@@ -432,9 +433,24 @@ def test_stage_wait_reloads_the_actual_merge(repo, monkeypatch, capsys):
     run(repo, "git", "commit", "-m", "proof")
     run(repo, "git", "push", "origin", "HEAD")
 
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    calls = 0
+
     def merge_on_poll(seconds):
-        assert 0 < seconds <= 15
-        run(repo, "git", "push", "origin", "HEAD:main")
+        nonlocal calls
+        calls += 1
+        assert 0 < seconds <= 15 and calls <= 2
+        if calls == 1:
+            run(other, "git", "commit", "--allow-empty", "-m", "unrelated work")
+            run(other, "git", "push", "origin", "main")
+        elif update == "merge":
+            run(other, "git", "merge", "--squash", "origin/feat/kino-test-02")
+            run(other, "git", "commit", "-m", "merge after unrelated change")
+            run(other, "git", "push", "origin", "main")
+        else:
+            run(repo, "git", "commit", "--allow-empty", "-m", "revision")
+            run(repo, "git", "push", "origin", "HEAD")
 
     monkeypatch.setattr(time, "sleep", merge_on_poll)
     monkeypatch.setattr(
@@ -444,4 +460,22 @@ def test_stage_wait_reloads_the_actual_merge(repo, monkeypatch, capsys):
     )
     runpy.run_path(str(repo / "scripts/tasks.py"), run_name="__main__")
     result = json.loads(capsys.readouterr().out)
-    assert result["state"] == "owner_done" and result["team"] == {"done": 1, "total": 4}
+    assert calls == 2
+    if update == "merge":
+        assert result["state"] == "owner_done" and result["team"] == {"done": 1, "total": 4}
+    else:
+        assert (
+            result["state"] == "pending"
+            and result["wait_result"] == "head_changed"
+            and result["next"] is None
+        )
+
+
+def test_remote_proof_symlink_fails_closed(repo):
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    (folder / "TEST-01.json").symlink_to("../backlog.json")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "invalid proof")
+    run(repo, "git", "push", "origin", "main")
+    assert "인계 파일 형식 오류" in cli(repo, "milestone", "현석", "M1", success=False)

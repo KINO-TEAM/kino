@@ -366,18 +366,28 @@ def milestone(args):
     refs = {} if args.preview else remote_heads()
 
     result = report_stage(args, refs)
-    while result["state"] == "pending" and time.monotonic() < deadline:
-        time.sleep(min(15, max(0, deadline - time.monotonic())))
-        current = remote_heads()
-        if (
-            current.get(branch(args.after)) != refs.get(branch(args.after))
-            or current["main"] != refs["main"]
-        ):
-            result = report_stage(args, current)
-            break
+    if args.wait:
+        result["wait_result"] = "resolved"
+        while result["state"] == "pending":
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                result["wait_result"] = "timeout"
+                break
+            time.sleep(min(15, remaining))
+            current = remote_heads()
+            changed = current.get(branch(args.after)) != refs.get(branch(args.after))
+            if changed or current["main"] != refs["main"]:
+                refs = current
+                result = report_stage(args, refs)
+                if changed and result["state"] == "pending":
+                    result["wait_result"] = "head_changed"
+                    break
+                result["wait_result"] = "resolved"
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
         return
+    if args.wait:
+        print("대기 결과", result["wait_result"])
     if args.preview:
         print("미리보기 · 로컬 기록 포함, 원격 미확인. 예약 금지")
     print(args.target, args.owner, result["state"], result["main"] or "")
@@ -406,7 +416,10 @@ def main():
     stage.add_argument("--json", action="store_true")
     stage.add_argument("--after", help="이전 작업의 main 완료 기록 확인")
     stage.add_argument(
-        "--wait", type=int, default=0, help="이전 작업 또는 main 변경을 기다릴 초 (최대 900)"
+        "--wait",
+        type=int,
+        default=0,
+        help="이전 작업의 새 커밋이나 완료 기록을 기다릴 초 (최대 900)",
     )
     check = commands.add_parser("check")
     check.add_argument("--pr", default="")
