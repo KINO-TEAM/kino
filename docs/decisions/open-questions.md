@@ -9,7 +9,7 @@
 | D05 | 영수증 항목·종이 출력·프린터·재발급       | 영수증 구현 전       | 생성 포함, 카드 연동 제외                                                                                                                                      |
 | D06 | Supabase·인증·리전·백업·비용              | 인프라 도입 전       | Supabase 우선 검증. 로컬 개발 DB만 [ADR-003](ADR-003-local-dev-database.md)으로 결정                                                                           |
 | D07 | WebSocket 또는 Realtime                   | KDS 구현 전          | 재연결·권한·누락 복구 비교                                                                                                                                     |
-| D08 | 계약 코드 생성 방식                       | 첫 API 전            | Python 계약 정본 우선 검증                                                                                                                                     |
+| D08 | 계약 코드 생성 방식                       | 결정됨               | [ADR-013](ADR-013-python-api-contracts.md)에 따라 Python 계약 모델 → OpenAPI → TypeScript. 기반 PR 4에서 공통 계약 생성·CI를 도입하고 POS는 별도 PR로 전환     |
 | D09 | RPO/RTO·보존·개인정보·장애 대체 운영      | 실매장 도입 전       | 멱등 키만 달력 기준 3개월([ADR-010](ADR-010-shared-writes.md)). 고객 정보·감사·Outbox 보존과 복구 목표는 미정                                                  |
 | D10 | GitHub 팀원/리뷰어·브랜치 보호            | 결정됨               | [ADR-002](ADR-002-team-workflow.md), [ADR-009](ADR-009-ai-roles.md). 사람 승인 필수 전환은 제품 코드 시작 시 재검토                                            |
 | D11 | 영수증 이력 소유권·외부 결제 확인         | 영수증 구현 전       | 주문/결제 책임 구분                                                                                                                                            |
