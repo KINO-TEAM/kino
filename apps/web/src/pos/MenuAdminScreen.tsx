@@ -301,7 +301,12 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
             <button
               type="submit"
               className="gbar__btn gbar__btn--main"
-              disabled={busy || !groupName.trim() || groupName.trim() === group?.name}
+              disabled={
+                (api.local && !!group) ||
+                busy ||
+                !groupName.trim() ||
+                groupName.trim() === group?.name
+              }
             >
               {group ? "이름 저장" : "만들기"}
             </button>
@@ -310,7 +315,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                 <button
                   type="button"
                   className="gbar__btn"
-                  disabled={busy || groupIndex <= 0}
+                  disabled={api.local || busy || groupIndex <= 0}
                   onClick={() => void moveGroup(-1)}
                 >
                   ▲ 위로
@@ -318,7 +323,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                 <button
                   type="button"
                   className="gbar__btn"
-                  disabled={busy || groupIndex >= groups.length - 1}
+                  disabled={api.local || busy || groupIndex >= groups.length - 1}
                   onClick={() => void moveGroup(1)}
                 >
                   ▼ 아래로
@@ -326,7 +331,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                 <button
                   type="button"
                   className="gbar__btn gbar__btn--danger"
-                  disabled={busy || groupCount > 0}
+                  disabled={api.local || busy || groupCount > 0}
                   title={groupCount > 0 ? "메뉴를 옮긴 뒤 지울 수 있어요" : undefined}
                   onClick={() => void deleteGroup()}
                 >
@@ -378,7 +383,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                       className="sale"
                       aria-pressed={m.sale_status === "sold_out"}
                       aria-label={`${m.name} ${m.sale_status === "on_sale" ? "품절로 바꾸기" : "판매로 바꾸기"}`}
-                      disabled={busy}
+                      disabled={api.local || busy}
                       onClick={(e) => {
                         e.stopPropagation();
                         void toggleSale(m);
@@ -466,7 +471,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                   type="submit"
                   variant={selected === NEW ? "brandSolid" : "neutralWeak"}
                   size="medium"
-                  disabled={!dirty || busy}
+                  disabled={(api.local && selected !== NEW) || !dirty || busy}
                 >
                   {selected === NEW ? "등록" : "저장"}
                 </ActionButton>
@@ -494,7 +499,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                         className="sale"
                         aria-pressed={o.sale_status === "sold_out"}
                         aria-label={`${o.name} ${o.sale_status === "on_sale" ? "품절로 바꾸기" : "판매로 바꾸기"}`}
-                        disabled={busy}
+                        disabled={api.local || busy}
                         onClick={() => void toggleOption(g.id, o.id, o.sale_status)}
                       >
                         {o.sale_status === "on_sale" ? "판매" : "품절"}

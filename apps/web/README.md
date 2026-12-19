@@ -4,7 +4,7 @@ POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다([레포 폴
 
 - 흐름: 메뉴 고르기 → 옵션 고르기 → 장바구니 담기 → 주문 접수 → 주문 목록·상세
 - 데이터: 피자뉴스 개발용 시드([`fixtures/seed/pizzanews-menu.json`](../../fixtures/seed/README.md))
-- 백엔드: 가짜(Mock). 새로고침하면 주문이 사라진다. 화면 상단에 "연습 모드"로 표시한다.
+- 백엔드: 기본은 연습 모드다. 새로고침하면 연습 주문이 사라진다. 로컬 Core는 별도로 연결한다.
 
 ## 실행
 
@@ -14,6 +14,15 @@ node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev   # http://127.0.0.1
 ```
 
 `./kino check`가 이 앱의 타입 검사와 테스트(`pnpm --filter @kino/web run check`)를 함께 돈다.
+
+## 로컬 Core 연결
+
+1. 별도 로컬 개발 환경에서 `./kino db up`, `./kino db migrate`, `./kino db seed`를 차례로 실행한다. `./kino api`로 개발 서버를 127.0.0.1의 8000번 포트에 띄운다.
+2. 위의 웹 개발 서버를 함께 실행하고 [로컬 Core](http://127.0.0.1:5173/?core)를 연다. 매장 A는 `./kino token owner`, 매장 B는 `./kino token other-owner` 결과를 비밀번호 입력칸에 붙여 넣는다. 로컬 합성 데이터만 사용한다.
+3. 메뉴 관리에서 메뉴를 등록한 뒤 새 주문에서 포장으로 접수한다. 손님·수금·주문 수정·AI 명령은 이 모드에서 지원하지 않는다. 응답이 끊기면 주문서를 닫지 말고 같은 접수 버튼을 다시 누른다. 새로고침했거나 매장을 바꿨다면 재접수 전에 장부부터 확인한다.
+4. 매장 변경이나 새로고침은 입력 중인 주문서와 앱 메모리의 키·인증을 비운다. 같은 매장에 다시 연결하면 개발 DB에 남은 주문이 표시된다. [연습 모드](http://127.0.0.1:5173/)는 명시적으로 돌아갈 때만 열린다.
+
+개발 서버가 로컬 Core로 요청을 전달한다. 토큰은 URL이나 웹 저장소에 쓰지 않는다. Core 연결 오류가 나면 연습 데이터로 대체하지 않는다.
 
 ## API 타입 전환
 
@@ -27,7 +36,7 @@ src/
 ├── pos/                  POS 주문 화면 (OrderScreen, OrderListScreen, OrderEditor, ReceiptPreview)
 │                         메뉴·옵션 (MenuBoard, OptionSheet, pizzaChoices, cart)
 └── shared/
-    ├── api/types.ts      계약 초안의 임시 수기 타입 (ADR-013)
+    ├── api/types.ts      생성 타입과 고객·수금 제안 (ADR-013)
     ├── api/client.ts     계약 경로를 부르는 HTTP 클라이언트. fetch만 바꾸면 실제 서버로
     ├── api/mock/         가짜 백엔드(Mock). 실제 API가 붙으면 지운다
     ├── styles/tokens.css SEED 위에 덮어쓰는 KINO 토큰(브랜드 색·밀도·글자 크기)

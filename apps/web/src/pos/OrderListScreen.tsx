@@ -210,7 +210,7 @@ export function OrderListScreen({
   // Enter와 더블클릭은 상세 조회보다 먼저 올 수 있다. 조회로 수금을 확인한 주문만 연다.
   const editBlocked =
     paying || !!pendingMethod || paymentCheck === "checking" || paymentCheck === "unknown";
-  const canEdit = !!detail && detail.id === selected && !editBlocked;
+  const canEdit = !api.local && !!detail && detail.id === selected && !editBlocked;
   const editing = editRequested && canEdit;
 
   function showOrder(id: Uuid | null, edit = false) {
@@ -909,7 +909,8 @@ export function OrderListScreen({
                   ) : (
                     paymentCheck !== "checking" && <PayCell o={detail} />
                   )}
-                  {paymentCheck !== "unknown" &&
+                  {!api.local &&
+                    paymentCheck !== "unknown" &&
                     paymentCheck !== "checking" &&
                     detail.payment_status === "unpaid" &&
                     (pendingMethod ? (
