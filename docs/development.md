@@ -106,7 +106,7 @@ D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.
 
 ## Collaboration
 
-두 도구에서 다음 작업 선택과 인계에는 [공통 작업표](../tasks/README.md)를 사용한다.
+두 도구에서 다음 작업 선택과 인계에는 [공통 작업표](../tasks/README.md)를 사용한다. 여러 PR에 걸친 목표는 [마일스톤 실행 절차](../tasks/milestones.md)를 따른다.
 
 팀 작업 규칙의 결정 배경은 [ADR-002](decisions/ADR-002-team-workflow.md)다. 계약을 먼저 리뷰하고 공개 계약 fake로 독립 개발한다. 공통 계약·migration 변경은 Issue에서 담당을 알린다. 제품 도입 후 Alembic 단일 head와 개발자별 DB 격리를 적용한다. 단계별 절차는 [Git 작업 흐름 Skill](../harness/skills/git-workflow/SKILL.md)에 있다.
 
