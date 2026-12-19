@@ -439,7 +439,8 @@ def main() -> None:
         os.execv(sys.executable, [sys.executable, str(ROOT / "scripts/tasks.py"), *sys.argv[2:]])
     parser = argparse.ArgumentParser(description=__doc__, epilog="Task board: ./kino tasks --help")
     parser.add_argument(
-        "command", choices=["bootstrap", "doctor", "check", "format", "db", "api", "token"]
+        "command",
+        choices=["bootstrap", "contracts", "doctor", "check", "format", "db", "api", "token"],
     )
     parser.add_argument(
         "action",
@@ -519,6 +520,11 @@ def main() -> None:
         run([*pnpm(), "run", "format"])
         return
     sync()
+    if args.command == "contracts":
+        run([*uv(), "run", "--locked", "python", "scripts/contracts.py"])
+        return
+    run([*uv(), "run", "--locked", "python", "scripts/contracts.py", "--check"])
+    run([*pnpm(), "exec", "tsc", "--noEmit", "--project", "packages/api-client"])
     for command in (
         ["ruff", "check", "."],
         ["ruff", "format", "--check", "."],

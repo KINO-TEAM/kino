@@ -1,8 +1,9 @@
 """Shared JSON shapes at the HTTP boundary."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import MISSING, BaseModel, ConfigDict, Field, field_validator
 
 
 class Contract(BaseModel):
@@ -32,3 +33,15 @@ class PageQuery(Contract):
 class Page[T](Contract):
     items: list[T]
     next_cursor: Cursor | None
+
+
+class Problem(Contract):
+    """Safe problem details. Omit errors rather than sending null."""
+
+    type: str
+    title: str
+    status: Annotated[int, Field(strict=True, ge=400, le=599)]
+    code: str
+    detail: str
+    correlation_id: UUID
+    errors: list[dict[str, str | None]] | MISSING = MISSING

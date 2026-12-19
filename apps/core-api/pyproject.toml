@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi==0.168.1",
   "kino-business-core",
+  "kino-contracts",
   "uvicorn==0.58.0",
 ]
 
