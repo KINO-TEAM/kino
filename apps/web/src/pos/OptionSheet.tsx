@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
+import { usePractice } from "../shared/practice";
 import type {
   MenuItem,
   MenuItemDetail,
@@ -63,7 +64,8 @@ export function OptionSheet({
   const [choiceError, setChoiceError] = useState(false);
   const [initialPicks] = useState(picks);
   const [remembered, setRemembered] = useState<Picks>({});
-  const editing = !!initial;
+  const links = usePractice()?.pizzaSets;
+  const rank = (group: OptionGroup) => optionRank(group, links?.flavorGroupId);
   useEffect(() => {
     let current = true;
     api.getMenuItem(menuItemId).then(
@@ -71,23 +73,20 @@ export function OptionSheet({
         if (!current) return;
         // 세트 조회 중 버튼 위치가 달라지지 않게 구성이 정해지면 함께 표시한다.
         try {
-          const linked = await pizzaChoices(detail, catalog, initialPicks, (id) =>
-            api.getMenuItem(id),
-          );
+          const linked = await pizzaChoices(detail, catalog, initialPicks, api.getMenuItem, links);
           if (current) setChoices(linked);
         } catch {
           if (current) setChoiceError(true);
         }
         if (!current) return;
         setMenu(detail);
-        if (!editing) setPicks(optionsFor({ item: detail }, {}));
       },
       (error: unknown) => current && setLoadError(error),
     );
     return () => {
       current = false;
     };
-  }, [api, menuItemId, catalog, initialPicks, editing]);
+  }, [api, menuItemId, catalog, initialPicks, links]);
   const selectedChoice = choices.find((c) => c.item.id === menu?.id);
   function selectChoice(choice: Choice) {
     if (!menu || choice.item.id === menu.id) return;
@@ -104,7 +103,7 @@ export function OptionSheet({
 
   const extraCount =
     menu?.option_groups
-      .filter((g) => optionRank(g) === 3)
+      .filter((g) => rank(g) === 3)
       .reduce((n, g) => n + groupCount(g, picks), 0) ?? 0;
   const options: SelectedOptionInput[] = useMemo(
     () =>
@@ -113,11 +112,12 @@ export function OptionSheet({
         .map(([option_id, q]) => ({ option_id, quantity: q })),
     [picks],
   );
-  const request = useMemo(
-    () => (menu ? { items: [{ menu_item_id: menu.id, quantity, options }] } : null),
-    [menu, quantity, options],
+  const missing = menu?.option_groups
+    .filter((g) => groupCount(g, picks) < g.min_select)
+    .sort((a, b) => rank(a) - rank(b))[0];
+  const quote = useQuote(
+    menu && !missing ? { items: [{ menu_item_id: menu.id, quantity, options }] } : null,
   );
-  const quote = useQuote(request);
 
   function tap(group: OptionGroup, optionId: Uuid) {
     setPicks((prev) => {
@@ -147,7 +147,7 @@ export function OptionSheet({
     });
   }
 
-  const line = quote.status === "ok" ? quote.quote.items[0] : undefined;
+  const line = !missing && quote.status === "ok" ? quote.quote.items[0] : undefined;
   const hint =
     quote.status === "error" &&
     quote.error instanceof ApiError &&
@@ -230,9 +230,9 @@ export function OptionSheet({
                       selectedChoice?.flavorId &&
                       g.options.some((o) => o.id === selectedChoice.flavorId)
                     ) &&
-                    (more || optionRank(g) < 3),
+                    (more || rank(g) < 3),
                 )
-                .sort((a, b) => optionRank(a) - optionRank(b))
+                .sort((a, b) => rank(a) - rank(b))
                 .map((group) => {
                   const count = groupCount(group, picks);
                   const full = count >= group.max_select;
@@ -263,6 +263,7 @@ export function OptionSheet({
                           return (
                             <div
                               key={option.id}
+                              data-wide={option.name.length > 22 || undefined}
                               className={`opt ${picked ? "opt--on" : ""} ${soldOut ? "opt--off" : ""}`}
                             >
                               <button
@@ -276,7 +277,7 @@ export function OptionSheet({
                                   {picked > 0 && <Icon name="check" size={16} />}
                                 </span>
                                 <span className="opt__name" title={option.name}>
-                                  {option.name.replace(/더블리치골드[(].*?[)]/, "더블리치골드")}
+                                  {option.name}
                                 </span>
                                 <span className="opt__delta">
                                   {soldOut ? "품절" : formatDelta(option.price_delta)}
@@ -302,7 +303,7 @@ export function OptionSheet({
                   );
                 })
             )}
-            {menu?.option_groups.some((g) => optionRank(g) === 3) && (
+            {menu?.option_groups.some((g) => rank(g) === 3) && (
               <button
                 type="button"
                 className="extra-toggle"
@@ -317,13 +318,20 @@ export function OptionSheet({
           </DialogBody>
 
           <DialogFooter className="sheet__footer">
-            <div className="sheet__status">
-              {base && quote.status === "ok" && (
+            <div className="sheet__status" aria-live="polite">
+              {missing && (
+                <b>
+                  {missing.name} · {missing.min_select - groupCount(missing, picks)}개 더 골라
+                  주세요
+                </b>
+              )}
+              {!missing && base && quote.status === "ok" && (
                 <b>
                   {baseName(base.name)} · {selectedChoice?.flavorId ? menu?.name : "단품"}
                 </b>
               )}
-              {quote.status === "error" &&
+              {!missing &&
+                quote.status === "error" &&
                 (hint ? (
                   <Notice tone="warn">{errorMessage(quote.error)}</Notice>
                 ) : (
@@ -344,9 +352,11 @@ export function OptionSheet({
             >
               {line
                 ? `${formatWon(line.line_total)} ${initial ? "적용" : "담기"}`
-                : quote.status === "loading"
+                : !missing && quote.status === "loading"
                   ? "계산 중…"
-                  : "담기"}
+                  : initial
+                    ? "적용"
+                    : "담기"}
             </ActionButton>
           </DialogFooter>
         </DialogContent>

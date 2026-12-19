@@ -5,17 +5,21 @@ import { App } from "../App";
 import { createApiClient } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
+import { PracticeContext } from "../shared/practice";
 
 function renderApp() {
+  const mock = createMockServer();
   const api = createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
     token: "dev",
-    fetch: createMockServer().fetch,
+    fetch: mock.fetch,
   });
   render(
     <ApiProvider value={api}>
-      <App />
+      <PracticeContext.Provider value={mock}>
+        <App />
+      </PracticeContext.Provider>
     </ApiProvider>,
   );
 }
@@ -153,6 +157,7 @@ it("피자 맛과 도우를 유지해 세트로 전환하고 한 판만 다시 �
   await click(/4인셋트 하나 더하기/);
   await click(/^옵션 변경/);
   await click(/^단품/);
+  await click(/^코카콜라500ml 변경/);
   await click(/^27,900원 적용/);
   expect(await ticket.findByText("62,800원")).toBeVisible();
   await click(/주문 접수/);
@@ -168,6 +173,7 @@ it("초성으로 불고기를 찾고 크기에 맞는 세트만 고른다", asyn
   await u.click(await screen.findByRole("button", { name: /^3인셋트/ }));
   expect(screen.queryByRole("button", { name: /^4인셋트/ })).toBeNull();
   await u.click(screen.getByRole("button", { name: /^씬 변경/ }));
+  await u.click(screen.getByRole("button", { name: /^코카콜라500ml 변경/ }));
   expect(await screen.findByRole("button", { name: "24,900원 담기" })).toBeEnabled();
 });
 
@@ -177,6 +183,8 @@ it("장부의 F2는 요청 창 없이 새 주문을 열고, 등록한 불고기 
   await user.keyboard("{F2}");
   const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
   await click(/^불고기피자[(]L[)]/);
+  await click(/^팬/);
+  await click(/^코카콜라500ml 변경/);
   await click(/^23,900원 담기/);
   await click(/불고기피자[(]L[)] 하나 더하기/);
   await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
@@ -184,6 +192,7 @@ it("장부의 F2는 요청 창 없이 새 주문을 열고, 등록한 불고기 
   await user.dblClick(await screen.findByRole("row", { name: /^1 / }));
   await click(/^옵션 변경/);
   await click(/^4인셋트/);
+  await click(/^코카콜라1.25L 변경/);
   await click(/^29,900원 적용/);
   await waitFor(() => expect(screen.getByRole("button", { name: "변경 확인" })).toBeEnabled());
   await click(/^변경 확인$/);
@@ -204,6 +213,8 @@ it("세트로 전환한 뒤 피자 맛을 다시 고르면 이전 맛을 교체�
   await click(/^피자 맛 변경$/);
   const flavors = within(await screen.findByRole("region", { name: "셋트피자 선택" }));
   await user.click(flavors.getByRole("button", { name: /포테이토베이컨/ }));
+  await click(/^팬/);
+  await click(/^코카콜라1.25L 변경/);
   await click(/^31,900원 담기/);
   const cart = within(screen.getByRole("complementary", { name: "현재 주문" }));
   expect(await cart.findByText(/ㄴ 포테이토베이컨피자/)).toBeVisible();
@@ -235,9 +246,12 @@ it("한 판의 옵션을 바꾸면 원래 단품을 남기지 않고 세트 한 
   const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
   await user.keyboard("{F2}");
   await click(/^불고기피자[(]L[)]/);
+  await click(/^팬/);
+  await click(/^코카콜라500ml 변경/);
   await click(/^23,900원 담기/);
   await click(/^옵션 변경/);
   await click(/^4인셋트/);
+  await click(/^코카콜라1.25L 변경/);
   await click(/^29,900원 적용/);
   const cart = within(screen.getByRole("complementary", { name: "현재 주문" }));
   expect(await cart.findByRole("button", { name: "4인셋트 하나 더하기" })).toBeEnabled();
@@ -255,6 +269,8 @@ it.each([1, 2])(
     const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
     await user.keyboard("{F2}");
     await click(/^불고기피자[(]L[)]/);
+    await click(/^팬/);
+    await click(/^코카콜라500ml 변경/);
     await click(/^23,900원 담기/);
     if (count === 2) await click(/불고기피자[(]L[)] 하나 더하기/);
     await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
@@ -269,3 +285,57 @@ it.each([1, 2])(
     expect(screen.getAllByRole("button", { name: "옵션 변경" })).toHaveLength(1);
   },
 );
+
+it("도우와 음료를 직접 고르고 세트로 전환하면 호환되지 않는 음료만 다시 선택한다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+  await user.keyboard("{F2}");
+  await click(/^불고기피자[(]L[)]/);
+  expect(await screen.findByRole("button", { name: /^팬/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.getByRole("button", { name: /^코카콜라500ml 변경/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.getByRole("button", { name: /담기$/ })).toBeDisabled();
+  expect(screen.getByText(/도우.*골라 주세요/)).toBeVisible();
+  await click(/^팬/);
+  expect(screen.getByText(/음료.*골라 주세요/)).toBeVisible();
+  await click(/^코카콜라500ml 변경/);
+  await screen.findByRole("button", { name: "23,900원 담기" });
+  await click(/^4인셋트/);
+  expect(screen.getByRole("button", { name: /^팬/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /담기$/ })).toBeDisabled();
+  await click(/^코카콜라1.25L 변경/);
+  await screen.findByRole("button", { name: "29,900원 담기" });
+  await click(/^단품/);
+  expect(await screen.findByRole("button", { name: "23,900원 담기" })).toBeEnabled();
+});
+
+it("수정 창에서 두 판 중 한 판을 바꿨다가 되돌리면 한 줄로 합쳐지고 저장할 변경이 없다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+  await user.keyboard("{F2}");
+  await click(/^불고기피자[(]L[)]/);
+  await click(/^팬/);
+  await click(/^코카콜라500ml 변경/);
+  await click(/^23,900원 담기/);
+  await click(/불고기피자[(]L[)] 하나 더하기/);
+  await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
+  await click(/주문 접수/);
+  await user.dblClick(await screen.findByRole("row", { name: /^1 / }));
+  await click(/^옵션 변경/);
+  await click(/^치즈크러스트 변경/);
+  await click(/^27,900원 적용/);
+  await screen.findByText("기존 47,800원 → 51,800원");
+  await user.click(screen.getAllByRole("button", { name: "옵션 변경" })[1]!);
+  await click(/^팬/);
+  await click(/^23,900원 적용/);
+  await screen.findByText("기존 47,800원 → 47,800원");
+  expect(screen.getAllByRole("button", { name: "옵션 변경" })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "변경 확인" })).toBeDisabled();
+});

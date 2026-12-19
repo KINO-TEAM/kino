@@ -363,6 +363,9 @@
   padding: var(--space-2);
   line-height: 1.25;
 }
+.pizza-options .opt[data-wide] {
+  grid-column: span 2;
+}
 .pizza-options .opt__name {
   overflow-wrap: anywhere;
 }

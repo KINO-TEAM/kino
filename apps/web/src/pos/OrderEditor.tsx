@@ -5,7 +5,7 @@ import { useApi } from "../shared/api/context";
 import type { MenuGroup, MenuItem, Order, OrderItemInput, OrderPatch } from "../shared/api/types";
 import { formatWon } from "../shared/format";
 import { errorMessage, Notice, Stepper } from "../shared/ui";
-import { lineKey } from "./cart";
+import { mergeOrderItems, sameOrderItems } from "./cart";
 import { MenuBoard } from "./MenuBoard";
 import { OptionSheet } from "./OptionSheet";
 import { useQuote } from "./useQuote";
@@ -63,7 +63,7 @@ export function OrderEditor({
       live = false;
     };
   }, [api]);
-  const changed = JSON.stringify(lines) !== JSON.stringify(original);
+  const changed = lines !== original;
   const dirty =
     changed ||
     notes.memo !== (order.memo ?? "") ||
@@ -83,7 +83,8 @@ export function OrderEditor({
     pricing && order.payment_status === "paid" && pricing.total.amount !== order.total.amount;
   const locked = stage !== "edit";
   function change(next: OrderItemInput[]) {
-    setLines(next);
+    // 원래 구성으로 돌아오면 저장 당시의 줄 순서와 가격도 그대로 복원한다.
+    setLines(sameOrderItems(next, original) ? original : mergeOrderItems(next));
     setProblem("");
   }
   async function save() {
@@ -276,11 +277,6 @@ export function OrderEditor({
                 ? [...lines, next]
                 : lines.flatMap((v, i): OrderItemInput[] => {
                     if (i !== options.index) return [v];
-                    if (
-                      lineKey(v.menu_item_id, v.options ?? []) ===
-                      lineKey(next.menu_item_id, next.options)
-                    )
-                      return [v];
                     if (v.quantity === 1) return [next];
                     return [{ ...v, quantity: v.quantity - 1 }, next];
                   }),
