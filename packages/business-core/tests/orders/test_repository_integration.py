@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from restaurant.access.public import AuthenticatedUser, Permission, StoreAccess
 from restaurant.orders.domain.pricing import OrderInputInvalid
 from restaurant.orders.domain.snapshots import (
@@ -26,7 +27,7 @@ TABLES = ("order_item_options", "order_adjustments", "order_items", "orders")
 NOW = datetime(2026, 12, 18, 16, 30, tzinfo=UTC)  # 한국 시간 19일 01:30
 
 
-def test_catalog_upgrade_provides_store_scoped_order_tables(app_engine):
+def test_orders_upgrade_provides_store_scoped_order_tables(app_engine):
     with app_engine.connect() as conn:
         assert conn.scalar(text("SELECT current_user")) == "kino_app"
         assert set(
@@ -35,6 +36,11 @@ def test_catalog_upgrade_provides_store_scoped_order_tables(app_engine):
             )
         ).issuperset(TABLES)
         for table in TABLES:
+            for privilege in ("SELECT", "INSERT"):
+                assert conn.scalar(
+                    text("SELECT has_table_privilege(current_user,:t,:privilege)"),
+                    {"t": f"orders.{table}", "privilege": privilege},
+                )
             assert not conn.scalar(
                 text("SELECT has_table_privilege(current_user,:t,'UPDATE,DELETE,TRUNCATE')"),
                 {"t": f"orders.{table}"},
@@ -218,26 +224,51 @@ def test_store_boundary_on_read_write_and_connection_reuse(stores, unit_of_work)
 
 
 @pytest.mark.parametrize("table", TABLES)
-def test_no_context_cannot_insert(table, stores, unit_of_work):
-    a, _, user, menu = stores
+@pytest.mark.parametrize("other_store", [False, True], ids=["no_context", "other_store"])
+def test_insert_requires_the_matching_store(table, other_store, stores, unit_of_work):
+    a, b, user, menu = stores
     access = StoreAccess(unit_of_work)
     save(access, user, snapshot(a, menu))
-    with access.open(user, a, Permission.ORDER_READ) as ctx:
+    with access.open(user, a, Permission.ORDER_CREATE) as ctx:
         row = ctx.session.execute(text(f"SELECT * FROM orders.{table} LIMIT 1")).mappings().one()
-    data = {k: v for k, v in row.items() if not k.endswith("_kst")}
-    cols = ", ".join(data)
-    params = ", ".join(f":{k}" for k in data)
-    with pytest.raises(ProgrammingError) as err, unit_of_work() as session:
-        session.execute(text(f"INSERT INTO orders.{table} ({cols}) VALUES ({params})"), data)
+        data = {k: v for k, v in row.items() if not k.endswith("_kst")}
+        # 중복 키에 걸리지 않는 행을 만들어 A에서 삽입 가능한지 먼저 확인한다.
+        data["id"] = uuid4()
+        for key in ("order_no", "line_no", "position"):
+            if key in data:
+                data[key] = 10
+        if "option_id" in data:
+            data["option_id"] = uuid4()
+        cols = ", ".join(data)
+        params = ", ".join(f":{k}" for k in data)
+        insert = text(f"INSERT INTO orders.{table} ({cols}) VALUES ({params})")
+        point = ctx.session.begin_nested()
+        ctx.session.execute(insert, data)
+        point.rollback()
+    with pytest.raises(ProgrammingError) as err:
+        if other_store:
+            with access.open(user, b, Permission.ORDER_CREATE) as ctx:
+                assert ctx.session.scalar(text("SELECT public.current_store_id()")) == b
+                ctx.session.execute(insert, data)
+        else:
+            with unit_of_work() as session:
+                assert session.scalar(text("SELECT public.current_store_id()")) is None
+                session.execute(insert, data)
     assert err.value.orig.sqlstate == "42501"
 
 
-def test_downgrade_refuses_existing_order(stores, alembic_config, unit_of_work):
+def test_downgrade_refuses_existing_order(stores, alembic_config, unit_of_work, migrator_engine):
     a, _, user, menu = stores
     access = StoreAccess(unit_of_work)
     order = save(access, user, snapshot(a, menu))
     with pytest.raises(RuntimeError, match="orders records exist"):
         command.downgrade(alembic_config, "d8b6821ac353")
+    with migrator_engine.connect() as c:
+        assert (
+            c.scalar(text("SELECT version_num FROM public.alembic_version"))
+            == ScriptDirectory.from_config(alembic_config).get_current_head()
+        )
+        assert c.scalar(text("SELECT to_regnamespace('orders')")) is not None
     with access.open(user, a, Permission.ORDER_READ) as ctx:
         assert OrderRepository(ctx).get(order.id).order.total_amount == order.total_amount
 
