@@ -549,3 +549,22 @@ def test_loop_distinguishes_scope_and_release_evidence(repo):
             assert status["state"] == "scope_done"
     assert status["state"] == "verification_required"
     assert status["stages"] == {"M1": {"done": 2, "total": 2}}
+
+
+def test_loop_checks_active_branches_beyond_target(repo):
+    publish_plan(repo, [task(), dict(task("TEST-02"), milestone="M3")])
+    cli(repo, "claim", "현석", "TEST-02", "--milestone", "M3")
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    for status in (loop_status(repo), loop_status(repo, "--after", "TEST-02", through="M3")):
+        assert status["heads"] == {"TEST-02": head}
+        assert status["state"] == "pending" and status["next"] is None
+    cli(repo, "loop", "--owner", "현석", "--through", "M1", "--after", "TEST-02", success=False)
+
+
+def test_loop_distinguishes_no_owner_and_external_dependency(repo):
+    publish_plan(repo, [task("TEST-02", "성근")])
+    assert loop_status(repo)["state"] == "unassigned"
+    publish_plan(repo, [task(needs=["TEST-02"]), task("TEST-02", "성근", hold="D02")])
+    result = loop_status(repo)
+    assert result["state"] == "blocked"
+    assert result["roots"] == {"TEST-02": {"owner": "성근", "reason": "보류 D02"}}
