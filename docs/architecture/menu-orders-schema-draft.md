@@ -103,7 +103,7 @@ erDiagram
 | `updated_at` | timestamptz | NOT NULL                                      |
 
 - `UNIQUE (store_id, id)`. 인덱스 `(store_id, sort_order, created_at)`.
-- "옵션이 1개 이상", "`max_select` ≤ 옵션 `max_quantity` 합"은 행 하나로 검사할 수 없어 Domain 규칙과 등록 트랜잭션에서 지킨다.
+- "옵션이 1개 이상", "`max_select` ≤ 옵션 `max_quantity` 합"은 행 하나로 검사할 수 없어 [옵션 입력 규칙](../../packages/business-core/src/restaurant/catalog/domain/options.py)에서 저장 전에 검사한다. 가격 규칙은 `sum`과 `max` 중 하나만 받는다. 입력이 잘못되면 `OptionError.field`로 항목을 구분한다.
 
 ### options
 

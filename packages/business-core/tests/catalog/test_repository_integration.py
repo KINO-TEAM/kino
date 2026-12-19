@@ -12,7 +12,8 @@ from restaurant.access.public import (
     StoreAccess,
 )
 from restaurant.catalog.domain.menu_item import NewMenuItem, SaleStatus
-from restaurant.catalog.repository import CatalogRepository, NewOption
+from restaurant.catalog.domain.options import NewOption, OptionError
+from restaurant.catalog.repository import CatalogRepository
 from restaurant.shared.money import Money
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
@@ -217,7 +218,7 @@ def test_empty_catalog_can_be_removed_and_recreated(alembic_config, migrator_eng
 def test_insufficient_option_capacity_leaves_no_group(stores, unit_of_work, options):
     a, _, user = stores
     with StoreAccess(unit_of_work).open(user, a, Permission.MENU_WRITE) as ctx:
-        with pytest.raises(ValueError, match="선택 범위"):
+        with pytest.raises(OptionError):
             CatalogRepository(ctx).add_option_group(
                 "추가", min_select=0, max_select=2, options=options
             )
@@ -261,3 +262,38 @@ def test_option_cannot_target_group_in_another_store(stores, saved, unit_of_work
             {"id": uuid4(), "store": b, "group": saved[2]},
         )
     assert err.value.orig.sqlstate == "23503"
+
+
+def test_bad_price_rule_is_a_field_error_before_sql(stores, unit_of_work):
+    a, _, user = stores
+    with StoreAccess(unit_of_work).open(user, a, Permission.MENU_WRITE) as ctx:
+        with pytest.raises(OptionError) as err:
+            CatalogRepository(ctx).add_option_group(
+                "도우",
+                min_select=1,
+                max_select=1,
+                price_rule="avg",
+                options=[NewOption("기본", Money.won(0))],
+            )
+        assert err.value.field == "price_rule"
+        assert ctx.session.scalar(text("SELECT count(*) FROM catalog.option_groups")) == 0
+
+
+@pytest.mark.parametrize("table", TABLES)
+def test_unscoped_app_cannot_insert(table, stores, saved, unit_of_work):
+    a, _, user = stores
+    # 정상 입력을 같은 계정의 매장 문맥 없는 트랜잭션에서 재사용한다.
+    with StoreAccess(unit_of_work).open(user, a, Permission.MENU_READ) as ctx:
+        row = ctx.session.execute(text(f"SELECT * FROM catalog.{table} LIMIT 1")).mappings().one()
+    data = {k: v for k, v in row.items() if not k.endswith("_kst")}
+    cols = ", ".join(data)
+    values = ", ".join(f":{key}" for key in data)
+    with unit_of_work() as session:
+        assert session.scalar(text("SELECT public.current_store_id()")) is None
+        assert session.scalar(
+            text("SELECT has_table_privilege(current_user,:name,'INSERT')"),
+            {"name": f"catalog.{table}"},
+        )
+        with pytest.raises(ProgrammingError) as err, session.begin_nested():
+            session.execute(text(f"INSERT INTO catalog.{table} ({cols}) VALUES ({values})"), data)
+        assert err.value.orig.sqlstate == "42501"

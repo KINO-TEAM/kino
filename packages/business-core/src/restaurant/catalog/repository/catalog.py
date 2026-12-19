@@ -8,19 +8,11 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from restaurant.access.public import Permission, StoreContext, require_permission
-from restaurant.catalog.domain.menu_item import NewMenuItem, SaleStatus
+from restaurant.catalog.domain.menu_item import NewMenuItem
+from restaurant.catalog.domain.options import NewOption, NewOptionGroup, PriceRule
 from restaurant.shared.clock import Clock, utc_now
-from restaurant.shared.money import Money
 
 from .models import MenuGroup, MenuItem, MenuItemOptionGroup, Option, OptionGroup
-
-
-@dataclass(frozen=True, slots=True)
-class NewOption:
-    name: str
-    price_delta: Money
-    sale_status: SaleStatus = SaleStatus.ON_SALE
-    max_quantity: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,24 +67,26 @@ class CatalogRepository:
         min_select: int,
         max_select: int,
         options: Sequence[NewOption],
-        price_rule: str = "sum",
+        price_rule: str = PriceRule.SUM,
         sort_order: int | None = None,
     ) -> OptionGroup:
         require_permission(self._role, Permission.MENU_WRITE)
-        if (
-            not options
-            or not 0 <= min_select <= max_select <= sum(o.max_quantity for o in options)
-            or max_select < 1
-        ):
-            raise ValueError("옵션 구성과 선택 범위를 확인해 주세요.")
-        now = self._clock()
-        group = OptionGroup(
-            store_id=self._store,
+        new = NewOptionGroup.create(
             name=name,
             min_select=min_select,
             max_select=max_select,
             price_rule=price_rule,
-            sort_order=self._position(OptionGroup, sort_order),
+            options=options,
+            sort_order=sort_order,
+        )
+        now = self._clock()
+        group = OptionGroup(
+            store_id=self._store,
+            name=new.name,
+            min_select=new.min_select,
+            max_select=new.max_select,
+            price_rule=new.price_rule.value,
+            sort_order=self._position(OptionGroup, new.sort_order),
             created_at=now,
             updated_at=now,
         )
@@ -110,7 +104,7 @@ class CatalogRepository:
                 created_at=now,
                 updated_at=now,
             )
-            for i, option in enumerate(options)
+            for i, option in enumerate(new.options)
         )
         self._session.flush()
         return group
