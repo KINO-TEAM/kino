@@ -32,14 +32,14 @@ function practice() {
   );
 }
 const local = new URLSearchParams(window.location.search).has("core");
-const LocalSession = lazy(() =>
-  import("./shared/api/LocalSession").then((mod) => ({ default: mod.LocalSession })),
-);
+const LocalSession = import.meta.env.DEV
+  ? lazy(() => import("./shared/api/LocalSession").then((mod) => ({ default: mod.LocalSession })))
+  : null;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SettingsProvider>
       {local ? (
-        import.meta.env.DEV && location.hostname === "127.0.0.1" ? (
+        LocalSession && location.hostname === "127.0.0.1" ? (
           <Suspense fallback={<p>로컬 연결 준비 중…</p>}>
             <LocalSession />
           </Suspense>

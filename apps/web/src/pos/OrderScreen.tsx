@@ -161,7 +161,8 @@ export function OrderScreen({
     (submit.error instanceof NetworkError ||
       (submit.error instanceof ApiError &&
         (submit.error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
-          submit.error.problem.status >= 500)));
+          (submit.error.problem.status >= 500 &&
+            !["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"].includes(submit.error.problem.code)))));
   const locked = submit.status === "sending" || unresolved;
   const posting = useRef(false);
   useEffect(() => {

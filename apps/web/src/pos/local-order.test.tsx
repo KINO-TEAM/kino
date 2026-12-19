@@ -68,3 +68,30 @@ it.each(["응답 유실", "JSON 잘림"])(
     expect(after.defaultPrevented).toBe(false);
   },
 );
+
+it.each(["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED"])(
+  "%s는 저장되지 않아 장바구니를 수정할 수 있다",
+  async (code) => {
+    const mock = createMockServer();
+    const api = localApi("A", "dev", async (input, init) => {
+      if (init?.method === "POST" && input.endsWith("/orders")) {
+        return Response.json({ status: 503, code, detail: "저장되지 않았어요." }, { status: 503 });
+      }
+      return mock.fetch(input.replace("/__kino_core", ""), init);
+    });
+    const user = userEvent.setup();
+    render(
+      <ApiProvider value={api}>
+        <App localStore="A" />
+      </ApiProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "새 주문" }));
+    await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+    await user.click(screen.getByRole("button", { name: /^피클 추가/ }));
+    const submit = screen.getByRole("button", { name: /주문 접수/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    await screen.findByText("저장되지 않았어요.");
+    expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeEnabled();
+  },
+);
