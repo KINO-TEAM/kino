@@ -3,8 +3,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
-from kino_contracts.orders import OrderCreated, OrderCreateRequest, OrderQuote
+from fastapi import APIRouter, Depends, Query, Request, Response
+from kino_contracts.orders import (
+    Order,
+    OrderCreated,
+    OrderCreateRequest,
+    OrderListQuery,
+    OrderPage,
+    OrderQuote,
+)
+from restaurant.orders.public import InvalidOrderCursor, OrderReader
 from restaurant.shared.idempotency import BusinessRejected, Rejection
 from restaurant.workflows.public import OrderService
 
@@ -52,4 +60,29 @@ def create(
         key,
         lambda **kwargs: svc.create(data.model_dump(mode="json", exclude_unset=True), **kwargs),
         _rejected,
+        unknown_message="다시 접수하기 전에 주문 장부에서 저장 여부를 확인해 주세요.",
+    )
+
+
+def reader(store_id: UUID, user: CurrentUserDep, access: StoreAccessDep) -> OrderReader:
+    return OrderReader(access, user, store_id)
+
+
+Reader = Annotated[OrderReader, Depends(reader)]
+
+
+@router.get("", response_model=OrderPage)
+def page(request: Request, svc: Reader, query: Annotated[OrderListQuery, Query()]):
+    try:
+        return svc.page(**query.model_dump(exclude_none=True))
+    except InvalidOrderCursor:
+        return problem(
+            request, 422, "VALIDATION_FAILED", "같은 매장과 조건에서 목록을 다시 열어 주세요."
+        )
+
+
+@router.get("/{order_id}", response_model=Order)
+def detail(request: Request, svc: Reader, order_id: UUID):
+    return svc.detail(order_id) or problem(
+        request, 404, "ORDER_NOT_FOUND", "주문을 찾을 수 없어요."
     )
