@@ -479,3 +479,73 @@ def test_remote_proof_symlink_fails_closed(repo):
     run(repo, "git", "commit", "-m", "invalid proof")
     run(repo, "git", "push", "origin", "main")
     assert "인계 파일 형식 오류" in cli(repo, "milestone", "현석", "M1", success=False)
+
+
+def loop_status(repo, *args, through="M1"):
+    return json.loads(cli(repo, "loop", "--through", through, "--owner", "현석", *args))
+
+
+def publish_plan(repo, rows):
+    (repo / "tasks/backlog.json").write_text(json.dumps(rows))
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "plan")
+    run(repo, "git", "push", "origin", "main")
+
+
+def test_loop_scopes_owners_and_never_reclaims_missing_work(repo):
+    both = ("--owner", "성근")
+    assert loop_status(repo)["next"]["id"] == "TEST-01"
+    assert loop_status(repo, *both)["next"]["id"] == "TEST-02"
+    cli(repo, "claim", "현석", "TEST-01")
+    previous = ("--after", "TEST-01")
+    result = loop_status(repo, *previous)
+    assert result["state"] == "pending" and result["next"] is None
+    assert list(result["heads"]) == ["TEST-01"]
+    assert loop_status(repo, *both, *previous)["next"]["owner"] == "성근"
+    run(repo, "git", "push", "origin", "--delete", "feat/kino-test-01")
+    result = loop_status(repo, *both, *previous)
+    assert result["state"] == "missing" and result["next"] is None
+    cli(repo, "loop", "--owner", "현석", "--through", "M1", "--after", "TEST-02", success=False)
+
+
+def test_loop_uses_published_stages_and_reports_unassigned(repo):
+    rows = [
+        task(),
+        dict(task("TEST-02", priority="P0"), milestone="M2"),
+        task("TEST-03", "미정", hold="D02"),
+    ]
+    publish_plan(repo, rows)
+    (repo / "tasks/backlog.json").write_text("[]")
+    assert loop_status(repo, through="M2")["next"]["id"] == "TEST-01"
+    rows[0]["hold"] = "D13"
+    publish_plan(repo, rows)
+    status = loop_status(repo)
+    assert status["state"] == "blocked" and status["next"] is None
+    assert status["holds"] == {"TEST-01": "D13", "TEST-03": "D02"}
+    assert status["unassigned"] == ["TEST-03"]
+    assert loop_status(repo, through="M2")["next"]["id"] == "TEST-02"
+    cli(repo, "loop", "--owner", "현석", "--through", "M3", success=False)
+
+
+def test_loop_distinguishes_scope_and_release_evidence(repo):
+    rows = [task(), task("TEST-02", "성근")]
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    for row in rows:
+        proof = dict(
+            id=row["id"],
+            owner=row["owner"],
+            status="done",
+            tool="codex",
+            result="ok",
+            checks="ok",
+            remaining="none",
+        )
+        (folder / (row["id"] + ".json")).write_text(json.dumps(proof))
+        publish_plan(repo, rows)
+        status = loop_status(repo, "--after", "TEST-01")
+        assert status["next"] is None
+        if row["id"] == "TEST-01":
+            assert status["state"] == "scope_done"
+    assert status["state"] == "verification_required"
+    assert status["stages"] == {"M1": {"done": 2, "total": 2}}

@@ -304,12 +304,72 @@ def prerequisites(mine, tasks, records, refs):
     return roots
 
 
-def report_stage(args, refs):
+def snapshot(refs):
     ref = refs.get("main")
     if ref:
         # Obtain objects without moving HEAD or the user’s remote-tracking refs.
         git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", "main")
-    tasks, records = load(ref)
+    return load(ref)
+
+
+def report_loop(args):
+    refs = remote_heads()
+    tasks, records = snapshot(refs)
+    stages = sorted({t["milestone"] for t in tasks.values() if t["milestone"] <= args.through})
+    require(args.through in stages, "종료 마일스톤을 확인하세요.")
+    team = [t for t in tasks.values() if t["milestone"] in stages]
+    mine = [t for t in team if t["owner"] in args.owner]
+    scoped = {t["id"] for t in mine}
+    require(set(args.after) <= scoped, "이전 작업의 담당자와 단계를 확인하세요.")
+    heads = {}
+    choices = []
+    for owner in sorted(set(args.owner)):
+        for stage in stages:
+            candidate, active = select(tasks, records, refs, owner, stage)
+            if active:
+                heads.update({key: refs[branch(key)] for key in active})
+                break
+            if candidate:
+                choices.append(candidate)
+                break
+    missing = sorted(set(args.after) - records.keys() - heads.keys())
+    overall = progress(team, records)
+    personal = progress(mine, records)
+    action = None
+    if missing:
+        state = "missing"
+    elif overall["done"] == overall["total"]:
+        state = "verification_required"
+    elif not mine:
+        state = "unassigned"
+    elif personal["done"] == personal["total"]:
+        state = "scope_done"
+    elif choices:
+        state = "ready"
+        first = min(choices, key=lambda t: (t["milestone"], t["priority"], t["id"]))
+        action = {k: first[k] for k in ("id", "owner", "milestone")}
+    elif heads:
+        state = "pending"
+    else:
+        state = "blocked"
+    return {
+        "main": refs["main"],
+        "state": state,
+        "next": action,
+        "heads": heads,
+        "missing": missing,
+        "team": overall,
+        "scope": personal,
+        "stages": {m: progress([t for t in team if t["milestone"] == m], records) for m in stages},
+        "roots": prerequisites(mine, tasks, records, refs),
+        "holds": {t["id"]: t["hold"] for t in team if t["hold"] and t["id"] not in records},
+        "unassigned": [t["id"] for t in team if t["owner"] == "미정" and t["id"] not in records],
+    }
+
+
+def report_stage(args, refs):
+    ref = refs.get("main")
+    tasks, records = snapshot(refs)
     team = [t for t in tasks.values() if t["milestone"] == args.target]
     require(team, "해당 마일스톤에 작업이 없습니다.")
     mine = [t for t in team if t["owner"] == args.owner]
@@ -421,6 +481,14 @@ def main():
         default=0,
         help="이전 작업의 새 커밋이나 완료 기록을 기다릴 초 (최대 900)",
     )
+    loop = commands.add_parser(
+        "loop", help="원격 작업표에서 승인된 담당과 단계의 다음 후보 한 건 조회"
+    )
+    loop.add_argument("--owner", choices=PEOPLE, action="append", required=True)
+    loop.add_argument("--through", required=True, help="조회할 마지막 단계")
+    loop.add_argument(
+        "--after", action="append", default=[], help="이전 작업 ID. 여러 번 지정 가능"
+    )
     check = commands.add_parser("check")
     check.add_argument("--pr", default="")
     check.add_argument("--base", default="origin/main")
@@ -441,6 +509,9 @@ def main():
             for arg in ["result", "checks", "remaining"]:
                 sub.add_argument("--" + arg, required=True)
     args = cli.parse_args()
+    if args.cmd == "loop":
+        print(json.dumps(report_loop(args), ensure_ascii=False))
+        return
     if args.cmd == "milestone":
         milestone(args)
         return

@@ -10,7 +10,7 @@
 | 마일스톤   | `$kino-milestone-runner 현석 M1 진행. Codex 구현, Claude Code 리뷰`                    | `/kino-milestone-runner 성근 M1 진행. Claude Code 구현, Codex 리뷰`                    |
 | 한 건 실행 | `$kino-task-runner 현석 작업 하나를 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘` | `/kino-task-runner 성근 작업 하나를 Claude Code로 구현하고 Codex 리뷰용 PR까지 올려줘` |
 
-두 사람 모두 도구를 바꿔 쓸 수 있다. 새 세션에서 스킬을 찾지 못하면 [실행 원본](../harness/skills/kino-task-runner/SKILL.md)을 읽도록 요청한다. 한 건 실행은 PR 한 개에서 멈춘다. 여러 PR을 이어가려면 [마일스톤 실행과 재개](milestones.md)를 사용한다. 이 절차는 상시 실행이나 자동 병합을 설정하지 않는다.
+두 사람 모두 도구를 바꿔 쓸 수 있다. 새 세션에서 스킬을 찾지 못하면 [실행 원본](../harness/skills/kino-task-runner/SKILL.md)을 읽도록 요청한다. 한 건 실행은 PR 한 개에서 멈춘다. 여러 PR을 이어가려면 [마일스톤 실행과 재개](milestones.md)를 사용한다. 이 절차는 상시 실행이나 자동 병합을 설정하지 않는다. 여러 단계가 요청된 경우 [개발 루프와 출시 검증](release-loop.md)을 따른다.
 
 ## 조회와 예약
 
