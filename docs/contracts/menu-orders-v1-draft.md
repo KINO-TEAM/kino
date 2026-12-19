@@ -23,6 +23,8 @@
 | 감사 기록       | 모든 쓰기는 같은 트랜잭션에 감사 기록을 남긴다: 행위자 종류(user/ai/system)·행위자 ID·매장·업무·대상 ID·입력 해시·correlation_id·시각. 조회는 남기지 않는다                           |
 | 알 수 없는 필드 | 요청 본문의 모르는 필드는 `422 VALIDATION_FAILED`로 거부한다(오타가 조용히 무시되지 않게)                                                                                             |
 
+목록의 `Page[T]`는 위의 커서 페이지 형식이며 `items`에 T 타입의 항목을 담는다. 첫 요청에는 `cursor`를 생략한다. `cursor`와 `next_cursor`에 빈 문자열은 허용하지 않는다. 다음 요청은 같은 필터로 응답의 `next_cursor`를 해석하거나 바꾸지 않고 `cursor`로 보낸다. `next_cursor`가 `null`이면 마지막 페이지다.
+
 ### 멱등성 동작
 
 | 상황                                    | 응답                                                                                                                                                                                                                           |
@@ -46,6 +48,8 @@
 
 ## 2. 메뉴 (catalog)
 
+2절과 2-1절의 HTTP 데이터 형식은 [Python 계약 모델](../../packages/contracts/src/kino_contracts/catalog.py)에서 관리한다. [POS 대조표](../../packages/contracts/README.md)에 화면별 사용처와 3-4절 제안의 적용 범위를 기록했다.
+
 ### MenuItem
 
 | 필드               | 타입         | 규칙                                                                                                |
@@ -63,11 +67,11 @@
 
 ### API
 
-| 메서드·경로                                 | 설명      | 성공           | 주요 오류                            |
-| ------------------------------------------- | --------- | -------------- | ------------------------------------ |
-| `POST /v1/stores/{store_id}/menu-items`     | 메뉴 등록 | `201` MenuItem | `422 VALIDATION_FAILED`, 멱등성 오류 |
-| `GET /v1/stores/{store_id}/menu-items`      | 메뉴 목록 | `200` 목록     | `422 VALIDATION_FAILED`(잘못된 필터) |
-| `GET /v1/stores/{store_id}/menu-items/{id}` | 메뉴 단건 | `200` MenuItem | `404 MENU_ITEM_NOT_FOUND`            |
+| 메서드·경로                                 | 설명      | 성공                 | 주요 오류                            |
+| ------------------------------------------- | --------- | -------------------- | ------------------------------------ |
+| `POST /v1/stores/{store_id}/menu-items`     | 메뉴 등록 | `201` MenuItem       | `422 VALIDATION_FAILED`, 멱등성 오류 |
+| `GET /v1/stores/{store_id}/menu-items`      | 메뉴 목록 | `200` Page[MenuItem] | `422 VALIDATION_FAILED`(잘못된 필터) |
+| `GET /v1/stores/{store_id}/menu-items/{id}` | 메뉴 단건 | `200` MenuItemDetail | `404 MENU_ITEM_NOT_FOUND`            |
 
 - 등록 요청 본문: `name`, `price`, `sale_status`(생략 시 `on_sale`), `sort_order`(선택), `menu_group_id`(선택), `option_group_ids`(선택). 같은 매장의 그룹·옵션 그룹이 아니면 `422 VALIDATION_FAILED`.
 - 단건 조회는 주문 화면이 바로 쓸 수 있게 `option_groups`(OptionGroup 전체, `option_group_ids` 순서)를 펼쳐서 준다. 목록은 ID만 준다.
@@ -84,7 +88,9 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "0193f0c3-...",
+  "id": "0193f0c3-4567-7890-8234-56789abcdef0",
+  "menu_group_id": null,
+  "option_group_ids": [],
   "name": "김치찌개",
   "price": { "amount": 9000, "currency": "KRW" },
   "sale_status": "on_sale",
@@ -147,14 +153,15 @@ Content-Type: application/json
 
 ### API
 
-| 메서드·경로                                    | 설명                      | 성공              | 주요 오류                                                    |
-| ---------------------------------------------- | ------------------------- | ----------------- | ------------------------------------------------------------ |
-| `POST /v1/stores/{store_id}/menu-groups`       | 메뉴 그룹 등록            | `201` MenuGroup   | `422 VALIDATION_FAILED`, 멱등성 오류                         |
-| `GET /v1/stores/{store_id}/menu-groups`        | 메뉴 그룹 목록            | `200` 목록        |                                                              |
-| `POST /v1/stores/{store_id}/option-groups`     | 옵션 그룹 등록(옵션 포함) | `201` OptionGroup | `422 VALIDATION_FAILED`(min·max 규칙 위반 포함), 멱등성 오류 |
-| `GET /v1/stores/{store_id}/option-groups`      | 옵션 그룹 목록            | `200` 목록        |                                                              |
-| `GET /v1/stores/{store_id}/option-groups/{id}` | 옵션 그룹 단건            | `200` OptionGroup | `404 OPTION_GROUP_NOT_FOUND`                                 |
+| 메서드·경로                                    | 설명                      | 성공                    | 주요 오류                                                    |
+| ---------------------------------------------- | ------------------------- | ----------------------- | ------------------------------------------------------------ |
+| `POST /v1/stores/{store_id}/menu-groups`       | 메뉴 그룹 등록            | `201` MenuGroup         | `422 VALIDATION_FAILED`, 멱등성 오류                         |
+| `GET /v1/stores/{store_id}/menu-groups`        | 메뉴 그룹 목록            | `200` Page[MenuGroup]   |                                                              |
+| `POST /v1/stores/{store_id}/option-groups`     | 옵션 그룹 등록(옵션 포함) | `201` OptionGroup       | `422 VALIDATION_FAILED`(min·max 규칙 위반 포함), 멱등성 오류 |
+| `GET /v1/stores/{store_id}/option-groups`      | 옵션 그룹 목록            | `200` Page[OptionGroup] |                                                              |
+| `GET /v1/stores/{store_id}/option-groups/{id}` | 옵션 그룹 단건            | `200` OptionGroup       | `404 OPTION_GROUP_NOT_FOUND`                                 |
 
+- 메뉴 그룹 등록은 `name`과 선택 필드 `description`을 받고 맨 뒤에 추가한다.
 - 옵션 그룹 등록 본문: `name`, `min_select`, `max_select`, `price_rule?`(기본 `sum`), `options: [{ name, price_delta, sale_status?, max_quantity? }]`, `sort_order?`. 옵션 순서는 배열 순서.
 - 메뉴와 옵션 그룹 연결은 메뉴 등록 때 `option_group_ids`로 정한다. 연결 변경·옵션 품절 처리는 메뉴 수정 API와 함께 다음 버전에서 다룬다.
 - 다른 매장의 그룹 ID는 없는 것으로 다룬다(목록에 섞이지 않고 단건은 404).
@@ -384,13 +391,13 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | --------------------------------------------------------------- | ---------------------------------------------------- | ----------------- | ----------------------------------------------- |
 | `PATCH /v1/stores/{store_id}/menu-items/{id}`                   | 이름·가격·판매 상태·그룹 고치기(`If-Match: version`) | `200` MenuItem    | `412 VERSION_CONFLICT`, `422 VALIDATION_FAILED` |
 | `PATCH /v1/stores/{store_id}/option-groups/{gid}/options/{oid}` | 옵션 판매 상태(품절) 바꾸기                          | `200` OptionGroup | `404 OPTION_NOT_FOUND`                          |
-| `POST /v1/stores/{store_id}/menu-groups`                        | 메뉴 분류 만들기(`Idempotency-Key`), 순서는 맨 뒤    | `201` MenuGroup   | `422 VALIDATION_FAILED`                         |
+| `POST /v1/stores/{store_id}/menu-groups`                        | 메뉴 분류 만들기(2-1절과 동일)                       | `201` MenuGroup   | `422 VALIDATION_FAILED`                         |
 | `PATCH /v1/stores/{store_id}/menu-groups/{id}`                  | 분류 이름·순서(`sort_order`) 바꾸기(`If-Match`)      | `200` MenuGroup   | `412 VERSION_CONFLICT`, `422`                   |
 | `DELETE /v1/stores/{store_id}/menu-groups/{id}`                 | 빈 분류 지우기(`If-Match`)                           | `204`             | `409 MENU_GROUP_NOT_EMPTY`                      |
 
-- 메뉴 PATCH 본문: `name?`(1~40자), `price?`(0 이상 정수 원), `sale_status?`, `menu_group_id?`. 모르는 필드는 `422`. 성공하면 `version`이 1 오른다. 지난 주문 스냅샷은 바뀌지 않는다(3절).
+- 메뉴 PATCH 본문: `name?`(1~40자), `price?`(등록과 같은 Money), `sale_status?`, `menu_group_id?`. 분류 ID를 생략하면 유지하고 `null`을 보내면 해제한다. 메뉴·분류 PATCH에서 빈 객체나 모르는 필드는 `422`로 거부하는 안이다. 성공하면 `version`이 1 오른다. 지난 주문 스냅샷은 바뀌지 않는다(3절).
 - 분류 이름은 1~40자, 같은 매장 안에서 겹치지 않는다. 메뉴가 남은 분류는 지울 수 없다(메뉴를 먼저 옮기거나 지운다). 숨기기(화면에서만 감추기)는 이번에 두지 않는다 ⚠️.
-- 옵션 PATCH 본문: `{ "sale_status": "sold_out" }`만 받는다. 옵션 이름·가격 고치기는 이번에 두지 않는다.
+- 옵션 PATCH는 `sale_status` 하나만 받는다(`sold_out` 또는 `on_sale`). 옵션 이름·가격 고치기는 이번에 두지 않는다. ⚠️ POS는 옵션 품절 변경에 `If-Match`를 보내지 않는다. 동시에 변경할 때의 충돌 처리 방식은 미정이다.
 - 품절 바꾸기는 감사 기록 대상이다(누가 언제). 메뉴 등록(`POST menu-items`)은 2절 그대로 쓴다.
 - 손님 상세(3-3절 `CustomerDetail`)에 서버가 세는 `unpaid_total`(미수 주문 합계)과 `top_items`(`[{ name, quantity }]`, 많이 시킨 메뉴 5개, 사이즈 표기 그대로)를 더한다. 목록 `Customer`에도 `unpaid_total`을 준다.
 

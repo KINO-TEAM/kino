@@ -10,10 +10,11 @@ package = false
 python-preference = "only-managed"
 
 [tool.uv.workspace]
-members = ["apps/core-api", "packages/business-core"]
+members = ["apps/core-api", "packages/business-core", "packages/contracts"]
 
 [tool.uv.sources]
 kino-business-core = { workspace = true }
+kino-contracts = { workspace = true }
 kino-core-api = { workspace = true }
 
 [dependency-groups]
@@ -21,6 +22,7 @@ dev = [
   "alembic==1.20.1",
   "httpx2==2.18.1",
   "kino-business-core",
+  "kino-contracts",
   "kino-core-api",
   "pytest==9.2.0",
   "ruff==0.17.7",
@@ -40,7 +42,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/business-core/tests", "apps/core-api/tests"]
+testpaths = ["tests", "packages/business-core/tests", "packages/contracts/tests", "apps/core-api/tests"]
 pythonpath = ["."]
 # integration tests need PostgreSQL and run with ./kino db test, not ./kino check.
 addopts = "-ra --import-mode=importlib --strict-markers"
