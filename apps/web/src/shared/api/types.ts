@@ -1,6 +1,6 @@
 // 메뉴·주문 계약 초안 v1(docs/contracts/menu-orders-v1-draft.md)의 화면용 타입.
-// 계약 정본 형식과 생성 방식은 D08 미결정이라 임시로 손으로 옮겼다. D08이 정해지면
-// packages/api-client 생성물로 바꾸고 이 파일은 지운다.
+// ADR-013에 따른 임시 수기 타입. 기반 PR 4 병합 후 메뉴·주문 타입을 생성할 수 있게 되면
+// 별도 POS PR에서 packages/api-client의 생성 타입으로 전환한다.
 
 export type Uuid = string;
 /** 시간대가 붙은 ISO-8601 문자열. 서버가 찍는다. */
