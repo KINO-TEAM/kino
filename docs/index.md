@@ -13,6 +13,8 @@
 | PR별 구현·리뷰 도구 선택    | [ADR-009](decisions/ADR-009-ai-roles.md)                   |
 | 로컬 개발 DB                | [ADR-003](decisions/ADR-003-local-dev-database.md)         |
 | 목표 우선순위               | [ADR-004](decisions/ADR-004-goal-priority.md)              |
+| API 계약·POS 타입 생성      | [ADR-013](decisions/ADR-013-python-api-contracts.md)       |
+| 주문 수정·연락처            | [ADR-014](decisions/ADR-014-order-edits-and-contacts.md)   |
 | ID·금액·시간 규칙           | [ADR-005](decisions/ADR-005-id-money-time.md)              |
 | 백엔드 스택·1차 담당        | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md)   |
 | 화면 부품 라이브러리·글꼴   | [ADR-007](decisions/ADR-007-ui-library-font.md)            |
@@ -21,6 +23,8 @@
 | 데스크톱 POS 연습 화면 제안 | [ADR-011](decisions/ADR-011-pos-preview.md)                |
 | 공통 기반 사용법            | [Business Core 안내](../packages/business-core/README.md)  |
 | 메뉴·주문 API 초안          | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
+| 메뉴·옵션 Python 모델       | [POS 대조표](../packages/contracts/README.md)              |
+| 주문 Python 모델            | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
 | 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
 | 개발용 메뉴 시드            | [fixtures/seed](../fixtures/seed/README.md)                |
 | 불확실한 정책               | [미결정 목록](decisions/open-questions.md)                 |

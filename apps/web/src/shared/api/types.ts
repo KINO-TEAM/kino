@@ -1,6 +1,6 @@
 // 메뉴·주문 계약 초안 v1(docs/contracts/menu-orders-v1-draft.md)의 화면용 타입.
-// 계약 정본 형식과 생성 방식은 D08 미결정이라 임시로 손으로 옮겼다. D08이 정해지면
-// packages/api-client 생성물로 바꾸고 이 파일은 지운다.
+// ADR-013에 따른 임시 수기 타입. 기반 PR 4 병합 후 메뉴·주문 타입을 생성할 수 있게 되면
+// 별도 POS PR에서 packages/api-client의 생성 타입으로 전환한다.
 
 export type Uuid = string;
 /** 시간대가 붙은 ISO-8601 문자열. 서버가 찍는다. */
@@ -124,12 +124,19 @@ export interface OrderCreateRequest {
   payment_status?: PaymentStatus;
 }
 
-/** 연습 모드 D02 제안. 견적 확인값으로 가격을 지정할 수 없다. */
+/** 수정 시 원 주문의 항목만 참조할 수 있다. 새 항목에는 ID를 보내지 않는다. */
+export type OrderEditItem = OrderItemInput & { order_item_id?: Uuid };
+export interface OrderEditQuote {
+  items: Pick<OrderQuoteItem, "name" | "selected_options" | "line_total">[];
+  total: Money;
+}
+
+/** 견적 확인값으로 가격을 지정할 수 없다. */
 export type OrderPatch = Pick<
   OrderCreateRequest,
   "memo" | "store_request" | "rider_request" | "utensils_needed"
 > & {
-  items?: OrderItemInput[];
+  items?: OrderEditItem[];
   expected_total?: number;
 };
 
@@ -181,6 +188,12 @@ export interface Order {
   created_by: { actor_type: "user" | "ai" | "system"; actor_id: Uuid };
   version: number;
 }
+
+/** 주문 생성·재시도 응답. 상세는 별도로 조회한다. */
+export type OrderCreated = Pick<
+  Order,
+  "id" | "order_no" | "status" | "total" | "ordered_at" | "business_date" | "version"
+> & { channel: "pos" };
 
 export interface OrderSummary {
   id: Uuid;

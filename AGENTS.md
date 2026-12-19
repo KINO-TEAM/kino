@@ -10,6 +10,8 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 3. [미결정 정책](docs/decisions/open-questions.md)을 임의로 확정하지 않는다.
 4. 계약·DB·모듈·MCP·화면·결정 기록·검증·테스트·디버깅·매장 격리·멱등성·Adapter 작업에는 [공유 Skills](harness/skills/README.md)를 사용한다.
 
+두 도구에서 쓰는 레포 스킬과 호출 예시는 [공유 스킬 목록](harness/skills/README.md)에 있다. 작업에 해당하는 스킬만 읽고, 외부 예제의 기본값과 KINO 규칙이 다르면 이 레포의 규칙을 적용한다. POS 화면은 화면을 보여 주기 전에 외부 스킬 `frontend-design-deslop`의 [점검표](harness/skills/vendor/samber/frontend-design-deslop/references/slop-checklist.md)를 적용한다.
+
 ## Non-negotiable boundaries
 
 - 핵심 거래는 LLM 없이 동작한다. Agent Runtime에 운영 DB 자격 증명을 주지 않는다.

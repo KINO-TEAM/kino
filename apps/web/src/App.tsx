@@ -542,6 +542,10 @@ export function App() {
         <CustomerDialog
           key={ringing}
           incoming
+          onGuest={(guest) => {
+            setRinging(null);
+            openSheet(guest);
+          }}
           initialQuery={ringing}
           onClose={() => setRinging(null)}
           onPick={(c, reorder) => {

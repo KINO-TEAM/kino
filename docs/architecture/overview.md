@@ -29,7 +29,9 @@ Python core 경로는 `packages/business-core/src/restaurant/`다. 모듈의 진
 
 ## Contracts
 
-Python 계약 모델을 전용 패키지에 두고 JSON Schema/OpenAPI/TS를 생성하는 안을 우선 검증한다. 계약을 먼저 리뷰하고 REST/MCP가 같은 업무 서비스를 호출한다. store_id는 권한 증명이 아니다. 멱등 키·오류·승인 조건·동기/비동기 결과를 계약에 포함한다.
+[ADR-013](../decisions/ADR-013-python-api-contracts.md)에 따라 HTTP API 계약은 `packages/contracts`의 Python 모델을 정본으로 삼는다. OpenAPI를 거쳐 `packages/api-client`의 TypeScript 타입을 생성한다. 공통 계약 생성과 CI 검증은 기반 PR 4에서 시작한다. 메뉴·주문 타입이 준비되면 별도 PR에서 POS를 전환한다.
+
+계약을 먼저 리뷰하고 REST/MCP가 같은 업무 서비스를 호출한다. store_id는 권한 증명이 아니다. 멱등 키·오류·승인 조건·동기/비동기 결과를 계약에 포함한다.
 
 ## Future layout; do not create empty folders
 

@@ -8,11 +8,13 @@ import { errorMessage, Notice, Stepper } from "../shared/ui";
 import { mergeOrderItems, sameOrderItems } from "./cart";
 import { MenuBoard } from "./MenuBoard";
 import { OptionSheet } from "./OptionSheet";
-import { useQuote } from "./useQuote";
+import { useOrderEditQuote } from "./useOrderEditQuote";
+import type { OrderEditItem } from "../shared/api/types";
 import "./order-editor.css";
 
-function linesOf(order: Order): OrderItemInput[] {
+function linesOf(order: Order): OrderEditItem[] {
   return order.items.map((i) => ({
+    order_item_id: i.id,
     menu_item_id: i.menu_item_id ?? "",
     quantity: i.quantity,
     options: i.selected_options.map((o) => ({
@@ -33,7 +35,7 @@ export function OrderEditor({
 }) {
   const api = useApi();
   const [original] = useState(() => linesOf(order));
-  const [lines, setLines] = useState(original);
+  const [lines, setDraftLines] = useState(original);
   const [notes, setNotes] = useState({
     memo: order.memo ?? "",
     store_request: order.store_request ?? "",
@@ -70,14 +72,7 @@ export function OrderEditor({
     notes.store_request !== (order.store_request ?? "") ||
     notes.rider_request !== (order.rider_request ?? "") ||
     notes.utensils_needed !== order.utensils_needed;
-  const quote = useQuote(
-    changed && lines.length
-      ? {
-          items: lines,
-          adjustments: order.adjustments.map((a) => ({ ...a, amount: a.amount.amount })),
-        }
-      : null,
-  );
+  const quote = useOrderEditQuote(order.id, order.version, changed && lines.length ? lines : null);
   const pricing = changed ? (quote.status === "ok" ? quote.quote : null) : order;
   const paidConflict =
     pricing && order.payment_status === "paid" && pricing.total.amount !== order.total.amount;
@@ -87,11 +82,26 @@ export function OrderEditor({
     setLines(sameOrderItems(next, original) ? original : mergeOrderItems(next));
     setProblem("");
   }
+  function setLines(next: OrderEditItem[]) {
+    // 옵션 창이 새로 만든 줄에도 원본을 연결한다. 분리된 수량에는 같은 ID를 두 번 쓰지 않는다.
+    const index = options?.index;
+    const source = index === undefined ? undefined : lines[index]?.order_item_id;
+    if (source && !next.some((line) => line.order_item_id === source)) {
+      setDraftLines(
+        next.map((line, i) => (i === index ? { ...line, order_item_id: source } : line)),
+      );
+    } else {
+      setDraftLines(next);
+    }
+  }
   async function save() {
     if (stage !== "confirm" || !pricing || paidConflict || !dirty) return;
     setStage("saving");
     const patch: OrderPatch = {
-      ...notes,
+      memo: notes.memo,
+      store_request: notes.store_request,
+      utensils_needed: notes.utensils_needed,
+      ...(order.fulfillment_type === "delivery" ? { rider_request: notes.rider_request } : {}),
       ...(changed ? { items: lines, expected_total: pricing.total.amount } : {}),
     };
     try {
@@ -213,8 +223,8 @@ export function OrderEditor({
           수저 필요
         </label>
         <p>
-          연습 주문만 수정합니다. 메뉴 변경 시 현재 가격으로 다시 계산하고 기존 할인과 추가 비용은
-          유지합니다.
+          주문 번호와 기존 메뉴 가격은 유지돼요. 추가 수량과 교체한 메뉴·옵션에는 현재 가격이
+          적용돼요.
         </p>
       </div>
       <footer>

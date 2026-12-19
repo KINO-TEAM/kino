@@ -12,6 +12,7 @@ import type {
   MenuItem,
   Order,
   OrderCreateRequest,
+  OrderCreated,
   PaymentMethod,
   SelectedOptionInput,
 } from "../shared/api/types";
@@ -26,16 +27,18 @@ import {
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 
 import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
-import { CustomerDialog } from "./CustomerDialog";
+import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
 import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
+type PlacedOrder = OrderCreated & { fulfillment_type: FulfillmentType };
+
 type Submit =
   | { status: "idle" }
   | { status: "sending" }
-  | { status: "done"; order: Order }
+  | { status: "done"; order: PlacedOrder }
   | { status: "error"; error: unknown };
 
 const TABLES = ["홀 1", "홀 2", "홀 3", "홀 4", "홀 5", "홀 6", "홀 7", "홀 8"];
@@ -46,7 +49,7 @@ const NO_EXTRAS: Extras = { deliveryFee: 0, discount: 0 };
 /** 다른 화면(전화 수신 창, 손님 관리)에서 "이 손님 주문 받기"를 누르면 들어오는 값. */
 export interface Intake {
   nonce: number;
-  customer: Customer;
+  customer: Customer | GuestContact;
   reorder?: Order;
 }
 
@@ -58,7 +61,7 @@ export function OrderScreen({
   onLabel,
   onClose,
 }: {
-  onOrderPlaced: (order: Order) => void;
+  onOrderPlaced: (order: PlacedOrder) => void;
   intake?: Intake | null;
   /** 메뉴 관리에서 고치면 올라간다. 메뉴판을 다시 불러온다. */
   menuVersion?: number;
@@ -76,8 +79,8 @@ export function OrderScreen({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [kind, setKind] = useState<FulfillmentType>("takeout");
   const [table, setTable] = useState("");
-  const [customer, setCustomer] = useState<Customer | null>(null);
-  const [address, setAddress] = useState({ address: "", detail: "" });
+  const [customer, setCustomer] = useState<Intake["customer"] | null>(null);
+  const [address, setAddress] = useState({ address: "", detail: "", originalDetail: "" });
   const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>({
@@ -120,16 +123,18 @@ export function OrderScreen({
     if (!cart.length) return null;
     const delivery = kind === "delivery";
     return {
-      ...toRequest(cart, ""),
+      ...toRequest(cart, customer?.id === null ? (customer.memo ?? "") : ""),
       fulfillment_type: kind,
       ...(kind === "dine_in" && table ? { table_label: table } : {}),
-      ...(customer ? { customer_id: customer.id } : {}),
-      ...(delivery && customer
+      ...(customer?.id ? { customer_id: customer.id } : {}),
+      ...(customer && (delivery || !customer.id)
         ? {
             contact: {
               phone: customer.phone,
-              address: address.address.trim(),
-              address_detail: address.detail.trim(),
+              ...(customer.id === null ? { customer_name: customer.name } : {}),
+              ...(delivery
+                ? { address: address.address.trim(), address_detail: address.detail.trim() }
+                : { address: customer.address, address_detail: customer.address_detail }),
             },
           }
         : {}),
@@ -161,10 +166,11 @@ export function OrderScreen({
     setSubmit({ status: "idle" });
   }
 
-  function chooseCustomer(c: Customer | null) {
+  function chooseCustomer(c: Intake["customer"] | null) {
     setCustomer(c);
     onLabel?.(c ? (c.name ?? formatPhone(c.phone)) : null);
-    setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
+    const detail = c?.address_detail ?? "";
+    setAddress({ address: c?.address ?? "", detail, originalDetail: detail });
     setSubmit({ status: "idle" });
   }
 
@@ -241,7 +247,12 @@ export function OrderScreen({
     }
     setSubmit({ status: "sending" });
     try {
-      const order = await api.createOrder(request, idempotency.current.key);
+      const created = await api.createOrder(request, idempotency.current.key);
+      // 접수 방식은 제출한 주문서의 표시값이다. 완료 알림에 상세 조회가 필요 없다.
+      const order: PlacedOrder = {
+        ...created,
+        fulfillment_type: request.fulfillment_type ?? "takeout",
+      };
       idempotency.current = null;
       setCart([]);
       resetInfo();
@@ -434,7 +445,11 @@ export function OrderScreen({
                 <strong className="who__name">{customer.name ?? "이름 없음"}</strong>
                 <span className="who__phone num">{formatPhone(customer.phone)}</span>
                 <span className="who__tag">
-                  {customer.order_count > 0 ? `${customer.order_count}회` : "신규"}
+                  {customer.id === null
+                    ? "이번 주문만"
+                    : customer.order_count > 0
+                      ? `${customer.order_count}회`
+                      : "신규"}
                 </span>
                 <button
                   type="button"
@@ -460,21 +475,43 @@ export function OrderScreen({
                   <input
                     className="who__input"
                     aria-label="배달 주소"
-                    placeholder="배달 주소"
+                    placeholder="이번 주문 배달 주소"
                     value={address.address}
-                    onChange={(e) => setAddress((v) => ({ ...v, address: e.target.value }))}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        address: next,
+                        detail:
+                          next.trim() === prev.address.trim()
+                            ? prev.detail
+                            : next.trim() === customer.address?.trim()
+                              ? prev.originalDetail
+                              : "",
+                      }));
+                    }}
                   />
                   <input
                     className="who__input who__input--detail"
                     aria-label="상세 주소"
                     placeholder="동·호수"
                     value={address.detail}
-                    onChange={(e) => setAddress((v) => ({ ...v, detail: e.target.value }))}
+                    onChange={(e) => {
+                      const detail = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        detail,
+                        originalDetail:
+                          prev.address.trim() === customer.address?.trim()
+                            ? detail
+                            : prev.originalDetail,
+                      }));
+                    }}
                   />
                 </div>
               )}
               {customer.memo && <p className="who__memo">{customer.memo}</p>}
-              {custInfo && (
+              {custInfo && custInfo.id === customer.id && (
                 <div className="buy" aria-label="구매정보">
                   <p className="buy__line">
                     주문 {custInfo.order_count}회 · 누적 {formatWon(custInfo.total_spent)}
@@ -683,6 +720,11 @@ export function OrderScreen({
 
       {dialog === "customer" && (
         <CustomerDialog
+          onGuest={(guest) => {
+            chooseCustomer(guest);
+            if (guest.address && kind === "takeout" && !cart.length) setKind("delivery");
+            setDialog(null);
+          }}
           onClose={() => setDialog(null)}
           onPick={(c, reorder) => {
             chooseCustomer(c);
