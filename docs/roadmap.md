@@ -15,6 +15,6 @@
 
 - 현석은 [DB-01](https://github.com/KINO-TEAM/kino/issues/39)에서 임시 DB로 제약을 검증한다. CAT-01에서 저장소를 만들고 메뉴 API와 주문 저장소로 이어간다.
 - 성근은 [BASE-04](https://github.com/KINO-TEAM/kino/issues/38)에서 공통 오류와 추적 ID, 타입 생성·검증을 맡는다. [ADR-013](decisions/ADR-013-python-api-contracts.md)에 따라 현석이 GEN-01과 POS-01에서 도메인 계약과 POS를 연결한다.
-- ORD-02 전에는 두 사람이 [D13](decisions/open-questions.md)의 메뉴 확인과 주문 저장 경계를 결정해야 한다. 합의가 나면 근거와 함께 해당 카드의 보류를 해제한다. 승인·담당 미정 카드는 자동 선택하지 않는다.
+- ORD-02 전에는 두 사람이 [D13](decisions/open-questions.md)의 메뉴 확인과 주문 저장 경계를 결정해야 한다. 사용자가 결정한 범위만 [결정 기록 절차](../harness/skills/decision-record/SKILL.md)에 따라 ADR과 미결정 목록을 갱신하는 PR에서 함께 해제한다. 승인·담당 미정 카드는 자동 선택하지 않는다.
 
 [작업표](../tasks/backlog.json) · [조회와 실행](../tasks/README.md)

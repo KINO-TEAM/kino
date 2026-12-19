@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version-file: .python-version
@@ -24,7 +26,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           TASK_BRANCH: ${{ github.head_ref }}
-        run: ./kino tasks check --pr="$TASK_BRANCH"
+          TASK_BASE: ${{ github.event.pull_request.base.sha }}
+        run: ./kino tasks check --pr="$TASK_BRANCH" --base="$TASK_BASE"
       - run: ./kino check
   database:
     runs-on: ubuntu-latest

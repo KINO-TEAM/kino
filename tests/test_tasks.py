@@ -73,7 +73,7 @@ def repo(tmp_path):
     return work
 
 
-def test_current_plan_and_skill_selection():
+def test_current_plan_and_board():
     run(ROOT, "./kino", "tasks", "check")
     board = run(ROOT, "./kino", "tasks", "board", "--preview")
     for row in json.loads((ROOT / "tasks/backlog.json").read_text()):
@@ -144,6 +144,7 @@ def test_reserve_once_and_unlock_on_main_only(repo):
     run(repo, "git", "add", "tasks")
     run(repo, "git", "commit", "-m", "work")
     run(repo, "git", "push", "origin", "HEAD")
+    assert "TEST-03 M1 P0 현석 대기 TEST-01" in cli(other, "board")
     assert "TEST-03" not in cli(other, "next", "현석")
     run(other, "git", "pull", "--ff-only", "origin", "feat/kino-test-01")
     run(other, "git", "push", "origin", "main")
@@ -155,6 +156,7 @@ def test_claim_refuses_stale_main_and_dirty_checkout(repo):
     cli(repo, "claim", "현석", "TEST-01", success=False)
     run(repo, "git", "restore", "tasks")
     run(repo, "git", "commit", "--allow-empty", "-m", "ahead")
+    cli(repo, "board", success=False)
     cli(repo, "claim", "현석", "TEST-01", success=False)
     assert not run(repo, "git", "ls-remote", "origin", "refs/heads/feat/kino-test-01")
 
@@ -177,3 +179,55 @@ def test_plan_rejects_invalid_state(repo, problem):
         data[0]["hold"] = None
     path.write_text(json.dumps(data))
     cli(repo, "check", success=False)
+
+
+def test_proof_must_be_new_and_limited_to_one_matching_branch(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "검증",
+        "--checks",
+        "통과",
+        "--remaining",
+        "없음",
+    )
+    cli(repo, "check", "--pr=feat/kino-test-01")
+    cli(repo, "check", "--pr=docs/wrong", success=False)
+    folder = repo / "tasks/completed"
+    first = json.loads((folder / "TEST-01.json").read_text())
+    extra = folder / "TEST-03.json"
+    extra.write_text(json.dumps(dict(first, id="TEST-03")))
+    cli(repo, "check", "--pr=feat/kino-test-01", success=False)
+    extra.unlink()
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "one")
+    base = run(repo, "git", "rev-parse", "HEAD").strip()
+    cli(repo, "check", "--pr=feat/kino-test-01", "--base", base, success=False)
+    cli(repo, "check", "--pr=docs/ok", "--base", base)
+    (folder / "TEST-01.json").write_text(json.dumps(dict(first, status="blocked")))
+    cli(repo, "check", success=False)
+
+
+def test_waiting_and_held_records_rejected(repo):
+    assert "알 수 없는 작업" in cli(repo, "show", "NONE-01", success=False)
+    for key in ("TEST-03", "TEST-04"):
+        run(repo, "git", "switch", "-c", "feat/kino-" + key.lower())
+        assert "보류" in cli(
+            repo,
+            "record",
+            key,
+            "--tool",
+            "codex",
+            "--result",
+            "x",
+            "--checks",
+            "y",
+            "--remaining",
+            "z",
+            success=False,
+        )

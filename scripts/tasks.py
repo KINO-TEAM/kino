@@ -32,7 +32,7 @@ def branch(key):
 
 
 def load():
-    rows = json.loads((TASKS / "backlog.json").read_text())
+    rows = json.loads((TASKS / "backlog.json").read_text(encoding="utf-8"))
     require(isinstance(rows, list) and rows, "작업 목록이 비었습니다.")
     tasks = {}
     for row in rows:
@@ -74,7 +74,8 @@ def load():
         visit(key, set())
     records = {}
     for file in sorted((TASKS / "completed").glob("*.json")):
-        item = json.loads(file.read_text())
+        require(not file.is_symlink(), f"인계 파일 링크 금지 {file.name}")
+        item = json.loads(file.read_text(encoding="utf-8"))
         key = file.stem
         require(key in tasks and item["id"] == key, f"인계 ID 오류 {key}")
         require(
@@ -82,7 +83,8 @@ def load():
             f"{key} 보류 또는 담당 오류",
         )
         require(
-            item["tool"] in TOOLS
+            item.get("status") == "done"
+            and item["tool"] in TOOLS
             and all(present(item[f]) for f in ("result", "checks", "remaining")),
             f"{key} 인계 누락",
         )
@@ -166,8 +168,10 @@ def record(args, t):
     require(all(present(v) for v in data.values()), "실제 결과·검사·제한을 모두 기록하세요.")
     folder = TASKS / "completed"
     folder.mkdir(exist_ok=True)
-    with (folder / f"{key}.json").open("x") as fp:
-        json.dump(dict(id=key, owner=t["owner"], **data), fp, ensure_ascii=False, indent=2)
+    with (folder / f"{key}.json").open("x", encoding="utf-8") as fp:
+        json.dump(
+            dict(id=key, owner=t["owner"], status="done", **data), fp, ensure_ascii=False, indent=2
+        )
         fp.write("\n")
     print("인계 초안 생성. 검토하고 구현과 함께 커밋하세요. main 병합 전까지 미완료입니다.")
 
@@ -185,11 +189,30 @@ def handoff(t, records, tasks):
     print("후속 착수 여부는 병합 후 최신 main에서 next로 확인하세요.")
 
 
+def check_pr(name, base, records):
+    # PR runs use the merge checkout and its actual base parent. Include local untracked proofs too.
+    before = git("ls-tree", "-r", "--name-only", base, "--", "tasks/completed")
+    previous = {
+        Path(path).stem
+        for path in before.splitlines()
+        if re.fullmatch(r"tasks/completed/[^/]+[.]json", path)
+    }
+    added = records.keys() - previous
+    if name.startswith(PREFIX):
+        require(
+            len(added) == 1 and branch(next(iter(added))) == name,
+            "해당 작업의 새 완료 기록 한 건만 허용합니다. 중단 시 초안 PR로 남기세요.",
+        )
+    else:
+        require(not added, "완료 기록은 해당 작업 브랜치에서만 추가할 수 있습니다.")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="cmd", required=True)
     check = commands.add_parser("check")
     check.add_argument("--pr", default="")
+    check.add_argument("--base", default="origin/main")
     for cmd in ["board", "next", "claim", "show", "record", "handoff"]:
         sub = commands.add_parser(cmd)
         if cmd in ["board", "next"]:
@@ -207,11 +230,12 @@ def main():
     args = cli.parse_args()
     tasks, records = load()
     if args.cmd == "check":
-        if args.pr.startswith(PREFIX):
-            require(any(branch(k) == args.pr for k in records), "해당 작업의 인계 파일이 없습니다.")
+        if args.pr:
+            check_pr(args.pr, args.base, records)
         print(f"OK: {len(tasks)} tasks, {len(records)} records")
         return
     if args.cmd in ("show", "record", "handoff"):
+        require(args.id in tasks, f"알 수 없는 작업 ID {args.id}")
         t = tasks[args.id]
         if args.cmd == "show":
             show(t)

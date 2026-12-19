@@ -2,7 +2,7 @@
 
 자체 POS GUI를 만들고 실제 매장에서 검증한 뒤 기존 POS를 대체하는 Restaurant AI Agent 프로젝트입니다.
 
-공통 기반과 Python 계약, 연습용 POS가 있습니다. 메뉴·주문을 실제 DB에 저장하고 재조회하는 흐름을 연결하고 있습니다. [진행 근거](docs/project-status.md) · [로드맵](docs/roadmap.md) · [두 도구에서 작업 시작](tasks/README.md)
+공통 기반과 Python 계약, 연습용 POS가 있습니다. 메뉴·주문용 테이블과 실제 저장·조회 API 연결은 다음 작업입니다. [진행 근거](docs/project-status.md) · [로드맵](docs/roadmap.md) · [두 도구에서 작업 시작](tasks/README.md)
 
 ## 시작하기
 
