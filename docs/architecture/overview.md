@@ -23,6 +23,8 @@ Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. 
 
 [ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에 따라 LangGraph로 작업 단계와 사람 확인 후 재개를 관리할 예정이다. 도구 실행 시 Core가 권한·승인·최신 상태를 검사한다. [D04](../decisions/open-questions.md) 결정 전에는 사람 확인을 거친다.
 
+[컨텍스트 설계안](agent-context.md)은 POS의 선택 정보와 Core의 최신 상태를 대조해 대상을 정하는 방법을 다룬다. [의도 해석 지침과 평가 사례](agent-intent.md)는 같은 발화가 화면에 따라 달라지는 경우와 입력 길이 비교 방법을 제안한다.
+
 ## Dependency direction
 
 진입점 → 업무 흐름 → 모듈 공개 Application Service → Domain/Port. DB·외부 Adapter가 Port를 구현한다. 업무 흐름 계층만 승인된 교차 모듈 트랜잭션을 조정한다.

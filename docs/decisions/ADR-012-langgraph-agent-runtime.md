@@ -31,6 +31,8 @@ Pydantic AI의 도구 승인 기능도 검토했다. 키노는 승인 전후의 
 
 LLM 제공자, 라이브러리 버전, MCP 서버 구현체, 체크포인트 저장소·보존 기간, 화면 전송 방식과 다중 에이전트 도입은 미정이다. [D04와 D09](open-questions.md)는 별도로 검토한다.
 
+[컨텍스트 설계안](../architecture/agent-context.md)은 첫 실험의 체크포인트를 메모리에 한정한다. 이 방식은 프로세스 재시작 후 복구를 보장하지 않는다. 영속 저장소 후보가 Runtime에 DB 드라이버를 요구하면 현재 의존 규칙에 어긋난다. 도입 전에 별도 저장 경계와 장애 복구를 검토하고, 기계 규칙을 바꾸려면 먼저 별도 결정을 남긴다.
+
 ## Evidence
 
 2026-12-19 프로젝트 대화에서 오현석이 프레임워크 비교 후 LangGraph 채택과 Git·Notion 기록을 요청했다. [LangGraph 중단과 재개](https://docs.langchain.com/oss/python/langgraph/interrupts), [체크포인트](https://docs.langchain.com/oss/python/langgraph/persistence), [KINO 보안과 복구](../architecture/security-reliability.md)를 참고한다.
