@@ -4,7 +4,6 @@ import logging
 import socket
 import sys
 import threading
-import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
@@ -627,44 +626,77 @@ def test_parallel_requests_with_one_key_execute_once(case, world, migrator_engin
     assert counts(migrator_engine, world) == [10, 10, 10, 10]
 
 
-def test_commit_delivered_but_acknowledgement_lost(case, world, migrator_engine, cut_commit):
+@pytest.fixture
+def transaction_end(case, migrator_engine):
+    """Hold a test-only advisory lock until the actual transaction finishes.
+
+    The observer uses a different DB connection, so it only passes after COMMIT,
+    rollback or PostgreSQL's idle timeout. The bound is a failure limit, not a delay.
+    """
+    _, handler, _ = case
+    key = uuid4().int & ((1 << 63) - 1)
+    lock = text("SELECT pg_advisory_xact_lock(:key)")
+    started = False
+
+    def marked(ctx, *_):
+        nonlocal started
+        ctx.session.execute(lock, {"key": key})
+        started = True
+        return handler(ctx)
+
+    def wait():
+        assert started, "handler never entered the transaction"
+        with migrator_engine.begin() as observer:
+            observer.execute(text("SET LOCAL lock_timeout='10s'"))
+            observer.execute(lock, {"key": key})
+
+    return marked, wait
+
+
+def test_commit_delivered_but_acknowledgement_lost(
+    case, world, migrator_engine, cut_commit, transaction_end
+):
     _, _, run = case
+    marked, wait = transaction_end
     try:
-        assert run(source=cut_commit(deliver=True)).replayed
+        assert run(source=cut_commit(deliver=True), action=marked).replayed
     except writes.InProgress:
         pass  # 서버가 아직 COMMIT을 처리하는 중이면 확인을 미룬다.
-    time.sleep(0.2)
+    wait()
     assert run().replayed
     assert counts(migrator_engine, world) == [1, 1, 1, 1]
 
 
 def test_abandoned_transaction_releases_key_after_idle_timeout(
-    case, world, migrator_engine, cut_commit, caplog
+    case, world, migrator_engine, cut_commit, transaction_end, caplog
 ):
     """시간 제한이 없으면 서버가 끊김을 모르는 동안 같은 키가 계속 진행 중으로 남는다."""
     req, _, run = case
+    marked, wait = transaction_end
     source = cut_commit(deliver=False, idle_in_transaction_seconds=1)
     with caplog.at_level(logging.WARNING), pytest.raises(writes.InProgress) as error:
-        run(source=source)
+        run(source=source, action=marked)
     assert isinstance(error.value.__cause__, DBAPIError)
     assert str(req.correlation_id) in caplog.text and "synthetic-only" not in caplog.text
     with pytest.raises(writes.InProgress):
         run()
-    time.sleep(1.5)
+    wait()
     assert counts(migrator_engine, world) == [0, 0, 0, 0]
     assert not run().replayed
 
 
 def test_idle_timeout_ends_stalled_handler_but_not_running_sql(
-    case, world, migrator_engine, migrated_database
+    case, world, migrator_engine, migrated_database, transaction_end
 ):
     _, handler, run = case
     engine = create_db_engine(migrated_database.url, idle_in_transaction_seconds=1)
     source = public.StoreAccess(UnitOfWork(create_session_factory(engine)))
 
+    marked, wait = transaction_end
+
     def stalled(ctx):
-        result = handler(ctx)
-        time.sleep(1.5)
+        result = marked(ctx)
+        wait()
         return result
 
     def slow_sql(ctx):
@@ -1099,11 +1131,12 @@ def test_change_rejection_and_failures_leave_nothing(change, case, world, migrat
 
 
 def test_change_with_lost_acknowledgement_is_not_reported_as_failed_or_retried(
-    change, world, migrator_engine, cut_commit
+    change, world, migrator_engine, cut_commit, transaction_end
 ):
+    marked, wait = transaction_end
     with pytest.raises(writes.ChangeUnconfirmed):
-        change(source=cut_commit(deliver=True))
-    time.sleep(0.2)
+        change(source=cut_commit(deliver=True), action=marked)
+    wait()
     assert counts(migrator_engine, world) == [1, 0, 1, 1]
 
 
