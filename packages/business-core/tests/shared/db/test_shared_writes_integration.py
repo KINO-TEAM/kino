@@ -647,7 +647,7 @@ def transaction_end(case, migrator_engine):
         assert started, "handler never entered the transaction"
         try:
             with migrator_engine.begin() as observer:
-                observer.execute(text("SET LOCAL lock_timeout='10s'"))
+                observer.execute(text("SET LOCAL lock_timeout='4s'"))
                 observer.execute(lock, {"key": key})
         except DBAPIError as error:
             # 관찰 연결의 실패가 앱 연결의 유휴 종료로 오인되면 안 된다.
