@@ -1,20 +1,19 @@
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
-import type { MenuGroup, MenuItem, Order, OrderItemInput, OrderPatch } from "../shared/api/types";
+import type { MenuGroup, MenuItem, Order, OrderPatch } from "../shared/api/types";
 import { formatWon } from "../shared/format";
 import { errorMessage, Notice, Stepper } from "../shared/ui";
-import { mergeOrderItems, sameOrderItems } from "./cart";
+import { type EditLine, mergeOrderItems, sameOrderItems, toEditItems } from "./cart";
 import { MenuBoard } from "./MenuBoard";
 import { OptionSheet } from "./OptionSheet";
 import { useOrderEditQuote } from "./useOrderEditQuote";
-import type { OrderEditItem } from "../shared/api/types";
 import "./order-editor.css";
 
-function linesOf(order: Order): OrderEditItem[] {
+function linesOf(order: Order): EditLine[] {
   return order.items.map((i) => ({
-    order_item_id: i.id,
+    sourceId: i.id,
     menu_item_id: i.menu_item_id ?? "",
     quantity: i.quantity,
     options: i.selected_options.map((o) => ({
@@ -35,7 +34,7 @@ export function OrderEditor({
 }) {
   const api = useApi();
   const [original] = useState(() => linesOf(order));
-  const [lines, setDraftLines] = useState(original);
+  const [lines, setLines] = useState(original);
   const [notes, setNotes] = useState({
     memo: order.memo ?? "",
     store_request: order.store_request ?? "",
@@ -72,27 +71,19 @@ export function OrderEditor({
     notes.store_request !== (order.store_request ?? "") ||
     notes.rider_request !== (order.rider_request ?? "") ||
     notes.utensils_needed !== order.utensils_needed;
-  const quote = useOrderEditQuote(order.id, order.version, changed && lines.length ? lines : null);
+  const items = useMemo(
+    () => (changed && lines.length ? toEditItems(lines, original) : null),
+    [changed, lines, original],
+  );
+  const quote = useOrderEditQuote(order.id, order.version, items);
   const pricing = changed ? (quote.status === "ok" ? quote.quote : null) : order;
   const paidConflict =
     pricing && order.payment_status === "paid" && pricing.total.amount !== order.total.amount;
   const locked = stage !== "edit";
-  function change(next: OrderItemInput[]) {
+  function change(next: EditLine[]) {
     // 원래 구성으로 돌아오면 저장 당시의 줄 순서와 가격도 그대로 복원한다.
     setLines(sameOrderItems(next, original) ? original : mergeOrderItems(next));
     setProblem("");
-  }
-  function setLines(next: OrderEditItem[]) {
-    // 옵션 창이 새로 만든 줄에도 원본을 연결한다. 분리된 수량에는 같은 ID를 두 번 쓰지 않는다.
-    const index = options?.index;
-    const source = index === undefined ? undefined : lines[index]?.order_item_id;
-    if (source && !next.some((line) => line.order_item_id === source)) {
-      setDraftLines(
-        next.map((line, i) => (i === index ? { ...line, order_item_id: source } : line)),
-      );
-    } else {
-      setDraftLines(next);
-    }
   }
   async function save() {
     if (stage !== "confirm" || !pricing || paidConflict || !dirty) return;
@@ -102,7 +93,7 @@ export function OrderEditor({
       store_request: notes.store_request,
       utensils_needed: notes.utensils_needed,
       ...(order.fulfillment_type === "delivery" ? { rider_request: notes.rider_request } : {}),
-      ...(changed ? { items: lines, expected_total: pricing.total.amount } : {}),
+      ...(items ? { items, expected_total: pricing.total.amount } : {}),
     };
     try {
       await api.updateOrder(order.id, order.version, patch);
@@ -285,10 +276,11 @@ export function OrderEditor({
             change(
               options.index === undefined
                 ? [...lines, next]
-                : lines.flatMap((v, i): OrderItemInput[] => {
+                : lines.flatMap((v, i): EditLine[] => {
                     if (i !== options.index) return [v];
-                    if (v.quantity === 1) return [next];
-                    return [{ ...v, quantity: v.quantity - 1 }, next];
+                    const replacement = { ...next, sourceId: v.sourceId };
+                    if (v.quantity === 1) return [replacement];
+                    return [{ ...v, quantity: v.quantity - 1 }, replacement];
                   }),
             );
             setOptions(null);
