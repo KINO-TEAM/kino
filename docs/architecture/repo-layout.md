@@ -15,8 +15,8 @@ kino/
 │   └── web/                       ✅ POS·KDS·사장님 폰 화면. 반응형 앱 하나 (지금은 POS 주문 MVP + Mock)
 ├── packages/
 │   ├── business-core/             ✅ 업무 규칙과 데이터(Python, restaurant 패키지)
-│   ├── contracts/                 ⏳ API·이벤트·MCP 계약 정본 (D08 결정 후)
-│   └── api-client/                ⏳ web용 생성 클라이언트 (D08 결정 후)
+│   ├── contracts/                 ⏳ HTTP API의 Python 계약 모델 (ADR-013)
+│   └── api-client/                ⏳ OpenAPI에서 생성하는 웹용 TypeScript 타입 (ADR-013)
 ├── migrations/                    🔧 Alembic (PR 22)
 ├── fixtures/seed/                 ✅ 개발용 시드(피자뉴스 메뉴). 실매장 개인정보 금지
 ├── docs/                          ✅ 제품·설계·결정·계약 문서

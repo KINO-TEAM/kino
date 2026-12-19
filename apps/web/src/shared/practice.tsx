@@ -1,7 +1,17 @@
 import { createContext, useContext } from "react";
 
+import type { Uuid } from "./api/types";
+
+type Size = "R" | "L" | "F";
+export interface PizzaSets {
+  flavorGroupId: Uuid;
+  sizes: Record<Size, { toppingGroupId: Uuid; setIds: Uuid[] }>;
+  flavors: ({ optionId: Uuid } & Record<Size, Uuid>)[];
+}
+
 /** 연습 모드(가짜 백엔드)에서만 있는 도구. 실제 서버에서는 null이다. */
 export interface Practice {
+  pizzaSets: PizzaSets;
   loadDemoOrders: () => number;
   clearOrders: () => void;
   /** 전화가 온 것처럼 가짜 번호 하나를 준다(CID 연동 전 연습용). */

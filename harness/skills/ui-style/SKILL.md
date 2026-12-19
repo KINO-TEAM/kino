@@ -3,7 +3,7 @@ name: kino-ui-style
 description: POS GUI·KDS 화면의 색·글꼴·간격·터치 크기·상태 표시를 정하거나 리뷰할 때 사용한다. 화면을 예쁘고 일관되게 만드는 KINO 디자인 기준이다.
 ---
 
-POS·KDS는 바쁜 매장에서 서서, 젖은 손이나 장갑을 끼고, 멀리서 흘끗 보며 쓰는 화면이다. "예쁨"은 **빨리 읽히고 실수 없이 누를 수 있는 것** 위에 얹는다. POS 화면 배치는 [pos-screen](../pos-screen/SKILL.md), 구현 절차는 [frontend-change](../frontend-change/SKILL.md), AI 티 점검은 [frontend-design-deslop](../vendor/samber/frontend-design-deslop/SKILL.md)을 함께 쓰되 이 Skill이 우선한다. [frontend-design](../vendor/anthropics/frontend-design/SKILL.md)은 소개·랜딩 화면에만 쓴다.
+POS·KDS는 바쁜 매장에서 서서, 젖은 손이나 장갑을 끼고, 멀리서 흘끗 보며 쓰는 화면이다. "예쁨"은 **빨리 읽히고 실수 없이 누를 수 있는 것** 위에 얹는다. POS 화면 배치는 [pos-screen](../pos-screen/SKILL.md), 구현 절차는 [frontend-change](../frontend-change/SKILL.md), AI 티 점검은 [frontend-design-deslop](../vendor/samber/frontend-design-deslop/SKILL.md)을 함께 쓰되 이 Skill이 우선한다.
 
 ## 정한 것과 아직 안 정한 것
 

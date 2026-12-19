@@ -1,8 +1,8 @@
-import { ActionButton, SearchInput } from "@seed-design/react";
+import { ActionButton } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
-import { useSettings } from "../shared/settings";
-import { useGridFit } from "../shared/useFit";
+import { MenuBoard } from "./MenuBoard";
+
 import { NetworkError } from "../shared/api/client";
 import type {
   Customer,
@@ -12,6 +12,7 @@ import type {
   MenuItem,
   Order,
   OrderCreateRequest,
+  OrderCreated,
   PaymentMethod,
   SelectedOptionInput,
 } from "../shared/api/types";
@@ -24,21 +25,22 @@ import {
   PAYMENT_LABEL,
 } from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
-import { buildBoard } from "./board";
+
 import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
-import { CustomerDialog } from "./CustomerDialog";
+import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
 import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
+type PlacedOrder = OrderCreated & { fulfillment_type: FulfillmentType };
+
 type Submit =
   | { status: "idle" }
   | { status: "sending" }
-  | { status: "done"; order: Order }
+  | { status: "done"; order: PlacedOrder }
   | { status: "error"; error: unknown };
 
-const TEXT_SCALE = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
 const TABLES = ["홀 1", "홀 2", "홀 3", "홀 4", "홀 5", "홀 6", "홀 7", "홀 8"];
 const POS_PAYMENTS: PaymentMethod[] = ["card", "cash", "transfer"];
 const NO_REQUESTS: Requests = { store: "", rider: "", utensils: false };
@@ -47,7 +49,7 @@ const NO_EXTRAS: Extras = { deliveryFee: 0, discount: 0 };
 /** 다른 화면(전화 수신 창, 손님 관리)에서 "이 손님 주문 받기"를 누르면 들어오는 값. */
 export interface Intake {
   nonce: number;
-  customer: Customer;
+  customer: Customer | GuestContact;
   reorder?: Order;
 }
 
@@ -59,7 +61,7 @@ export function OrderScreen({
   onLabel,
   onClose,
 }: {
-  onOrderPlaced: (order: Order) => void;
+  onOrderPlaced: (order: PlacedOrder) => void;
   intake?: Intake | null;
   /** 메뉴 관리에서 고치면 올라간다. 메뉴판을 다시 불러온다. */
   menuVersion?: number;
@@ -70,29 +72,15 @@ export function OrderScreen({
   onClose?: () => void;
 }) {
   const api = useApi();
-  const [settings] = useSettings();
-  const scale = TEXT_SCALE[settings.textSize];
-  const tilesRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const tileHeight = Math.round(102 * scale);
-  const fit = useGridFit(tilesRef, {
-    maxCols: settings.tileCols,
-    minTileWidth: Math.round(184 * scale),
-    tileHeight,
-    gap: 8,
-    ready: menu !== null,
-  });
-  const pageSize = fit.cols * fit.rows;
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
-  const [groupId, setGroupId] = useState<string | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [optionFor, setOptionFor] = useState<MenuItem | null>(null);
+  const [optionFor, setOptionFor] = useState<{ item: MenuItem; line?: CartLine } | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [kind, setKind] = useState<FulfillmentType>("takeout");
   const [table, setTable] = useState("");
-  const [customer, setCustomer] = useState<Customer | null>(null);
-  const [address, setAddress] = useState({ address: "", detail: "" });
+  const [customer, setCustomer] = useState<Intake["customer"] | null>(null);
+  const [address, setAddress] = useState({ address: "", detail: "", originalDetail: "" });
   const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>({
@@ -112,7 +100,6 @@ export function OrderScreen({
       ([groups, items]) => {
         if (!current) return;
         setMenu({ groups, items });
-        setGroupId((prev) => prev ?? groups[0]?.id ?? null);
       },
       (error: unknown) => current && setMenuError(error),
     );
@@ -136,16 +123,18 @@ export function OrderScreen({
     if (!cart.length) return null;
     const delivery = kind === "delivery";
     return {
-      ...toRequest(cart, ""),
+      ...toRequest(cart, customer?.id === null ? (customer.memo ?? "") : ""),
       fulfillment_type: kind,
       ...(kind === "dine_in" && table ? { table_label: table } : {}),
-      ...(customer ? { customer_id: customer.id } : {}),
-      ...(delivery && customer
+      ...(customer?.id ? { customer_id: customer.id } : {}),
+      ...(customer && (delivery || !customer.id)
         ? {
             contact: {
               phone: customer.phone,
-              address: address.address.trim(),
-              address_detail: address.detail.trim(),
+              ...(customer.id === null ? { customer_name: customer.name } : {}),
+              ...(delivery
+                ? { address: address.address.trim(), address_detail: address.detail.trim() }
+                : { address: customer.address, address_detail: customer.address_detail }),
             },
           }
         : {}),
@@ -163,40 +152,12 @@ export function OrderScreen({
     [request, adjustments],
   );
   const quote = useQuote(quoteBody);
-  const board = useMemo(
-    () =>
-      menu
-        ? buildBoard(
-            menu.groups,
-            menu.items.filter((m) => !(settings.hideSoldOut && m.sale_status === "sold_out")),
-          )
-        : [],
-    [menu, settings.hideSoldOut],
-  );
-  const category = board.find((c) => c.id === groupId) ?? board[0];
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLowerCase();
-  const categoryTiles = query
-    ? board
-        .flatMap((group) => group.tiles)
-        .filter((tile) => tile.variants.some(({ item }) => item.name.toLowerCase().includes(query)))
-    : (category?.tiles ?? []);
-  const pageCount = Math.max(1, Math.ceil(categoryTiles.length / pageSize));
-  const page = Math.min(pageIndex, pageCount - 1);
-  const tiles = categoryTiles.slice(page * pageSize, (page + 1) * pageSize);
-
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const locked = submit.status === "sending";
 
-  function selectGroup(id: string) {
-    setSearch("");
-    setGroupId(id);
-    setPageIndex(0);
-  }
-
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
-    if (item.option_group_ids.length > 0) setOptionFor(item);
+    if (item.option_group_ids.length > 0) setOptionFor({ item });
     else add(item, [], 1);
   }
 
@@ -205,10 +166,11 @@ export function OrderScreen({
     setSubmit({ status: "idle" });
   }
 
-  function chooseCustomer(c: Customer | null) {
+  function chooseCustomer(c: Intake["customer"] | null) {
     setCustomer(c);
     onLabel?.(c ? (c.name ?? formatPhone(c.phone)) : null);
-    setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
+    const detail = c?.address_detail ?? "";
+    setAddress({ address: c?.address ?? "", detail, originalDetail: detail });
     setSubmit({ status: "idle" });
   }
 
@@ -285,7 +247,12 @@ export function OrderScreen({
     }
     setSubmit({ status: "sending" });
     try {
-      const order = await api.createOrder(request, idempotency.current.key);
+      const created = await api.createOrder(request, idempotency.current.key);
+      // 접수 방식은 제출한 주문서의 표시값이다. 완료 알림에 상세 조회가 필요 없다.
+      const order: PlacedOrder = {
+        ...created,
+        fulfillment_type: request.fulfillment_type ?? "takeout",
+      };
       idempotency.current = null;
       setCart([]);
       resetInfo();
@@ -317,7 +284,6 @@ export function OrderScreen({
     .join(" · ");
   const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
-  const shortPrice = (amount: number) => amount.toLocaleString("ko-KR");
   const submitLabel =
     submit.status === "sending"
       ? "접수 중…"
@@ -392,7 +358,8 @@ export function OrderScreen({
     if (keyBlocked) return;
     function onKey(event: KeyboardEvent) {
       // 상단 팝업 뒤에서 주문 단축키가 실행되지 않게 한다.
-      if (document.querySelector('.topmenu[aria-expanded="true"]')) return;
+      if (event.defaultPrevented || document.querySelector('.topmenu[aria-expanded="true"]'))
+        return;
       const target = event.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.key === "F11" || event.key === "F12") {
@@ -412,167 +379,28 @@ export function OrderScreen({
 
   return (
     <div className="pos">
-      <nav className="rail" aria-label="메뉴 분류">
-        {board.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            className="rail__btn"
-            aria-pressed={!query && c.id === category?.id}
-            onClick={() => selectGroup(c.id)}
-          >
-            {c.label}
-          </button>
-        ))}
-      </nav>
-
-      <section className="board" aria-label="메뉴">
-        {menuError ? (
-          <div className="pad">
-            <Notice
-              tone="error"
-              action={
-                <ActionButton
-                  variant="neutralWeak"
-                  size="small"
-                  onClick={() => setReload((n) => n + 1)}
-                >
-                  다시 불러오기
-                </ActionButton>
-              }
-            >
-              메뉴를 불러오지 못했어요. {errorMessage(menuError)}
-            </Notice>
-          </div>
-        ) : !menu ? (
-          <p className="muted pad">불러오는 중…</p>
-        ) : (
-          <>
-            <header className="pager">
-              <span className="pager__info" aria-live="polite">
-                {query ? "검색 결과" : category?.label}{" "}
-                <span className="num">{categoryTiles.length}</span>
-              </span>
-              {pageCount > 1 && (
-                <span className="pager__ctl">
-                  <button
-                    type="button"
-                    className="pager__btn"
-                    aria-label="이전 메뉴 페이지"
-                    disabled={page === 0}
-                    onClick={() => setPageIndex(page - 1)}
-                  >
-                    <Icon name="left" />
-                  </button>
-                  <span className="pager__num" aria-live="polite">
-                    {page + 1} / {pageCount}
-                  </span>
-                  <button
-                    type="button"
-                    className="pager__btn"
-                    aria-label="다음 메뉴 페이지"
-                    disabled={page >= pageCount - 1}
-                    onClick={() => setPageIndex(page + 1)}
-                  >
-                    <Icon name="right" />
-                  </button>
-                </span>
-              )}
-              <SearchInput.Root
-                className="menu-search"
-                value={search}
-                onValueChange={(value) => {
-                  setSearch(value);
-                  setPageIndex(0);
-                }}
+      {menuError ? (
+        <div className="pad">
+          <Notice
+            tone="error"
+            action={
+              <ActionButton
+                variant="neutralWeak"
+                size="small"
+                onClick={() => setReload((n) => n + 1)}
               >
-                <Icon name="search" size={18} />
-                <SearchInput.Input aria-label="전체 메뉴 검색" placeholder="전체 메뉴 검색" />
-                <SearchInput.ClearButton aria-label="검색어 지우기">
-                  <Icon name="close" size={18} />
-                </SearchInput.ClearButton>
-              </SearchInput.Root>
-            </header>
-            <div
-              className="tiles"
-              ref={tilesRef}
-              style={{
-                gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`,
-                gridAutoRows: `${tileHeight}px`,
-              }}
-            >
-              {tiles.length === 0 && (
-                <p className="board__empty muted">{query ? "검색 결과 없음" : "메뉴 없음"}</p>
-              )}
-              {tiles.map((tile) => {
-                const single = tile.variants.length === 1 && tile.variants[0]!.size === null;
-                const allOut = tile.variants.every((v) => v.item.sale_status === "sold_out");
-                if (single) {
-                  const item = tile.variants[0]!.item;
-                  return (
-                    <button
-                      key={tile.key}
-                      type="button"
-                      className="tile"
-                      data-sold-out={allOut || undefined}
-                      disabled={allOut || locked}
-                      onClick={() => pick(item)}
-                    >
-                      <span className="tile__name">{item.name}</span>
-                      <span className="tile__foot">
-                        {allOut ? (
-                          <span className="tile__mark">품절</span>
-                        ) : (
-                          item.option_group_ids.length > 0 && (
-                            <span className="tile__mark">옵션</span>
-                          )
-                        )}
-                        <span className="tile__price num">{shortPrice(item.price.amount)}</span>
-                      </span>
-                    </button>
-                  );
-                }
-                return (
-                  <div
-                    key={tile.key}
-                    className="tile tile--sizes"
-                    data-sold-out={allOut || undefined}
-                  >
-                    <span className="tile__heading">
-                      <span className="tile__name">{tile.name}</span>
-                      {!allOut &&
-                        tile.variants.some(({ item }) => item.option_group_ids.length > 0) && (
-                          <span className="tile__mark">옵션</span>
-                        )}
-                    </span>
-                    <span className="sizes">
-                      {tile.variants.map(({ size, item }) => {
-                        const out = item.sale_status === "sold_out";
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="size"
-                            aria-label={`${item.name} ${formatWon(item.price)}${out ? " 품절" : ""}`}
-                            disabled={out || locked}
-                            onClick={() => pick(item)}
-                          >
-                            <span className="size__k">{size}</span>
-                            <span className="size__p num">
-                              {out ? "품절" : shortPrice(item.price.amount)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </section>
-
+                다시 불러오기
+              </ActionButton>
+            }
+          >
+            메뉴를 불러오지 못했어요. {errorMessage(menuError)}
+          </Notice>
+        </div>
+      ) : !menu ? (
+        <p className="muted pad">불러오는 중…</p>
+      ) : (
+        <MenuBoard {...menu} locked={locked} pick={pick} />
+      )}
       <aside className="ticket" aria-label="현재 주문">
         <div className="kind" role="radiogroup" aria-label="주문 방식">
           {(["delivery", "takeout", "dine_in"] as const).map((k) => (
@@ -617,7 +445,11 @@ export function OrderScreen({
                 <strong className="who__name">{customer.name ?? "이름 없음"}</strong>
                 <span className="who__phone num">{formatPhone(customer.phone)}</span>
                 <span className="who__tag">
-                  {customer.order_count > 0 ? `${customer.order_count}회` : "신규"}
+                  {customer.id === null
+                    ? "이번 주문만"
+                    : customer.order_count > 0
+                      ? `${customer.order_count}회`
+                      : "신규"}
                 </span>
                 <button
                   type="button"
@@ -643,21 +475,43 @@ export function OrderScreen({
                   <input
                     className="who__input"
                     aria-label="배달 주소"
-                    placeholder="배달 주소"
+                    placeholder="이번 주문 배달 주소"
                     value={address.address}
-                    onChange={(e) => setAddress((v) => ({ ...v, address: e.target.value }))}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        address: next,
+                        detail:
+                          next.trim() === prev.address.trim()
+                            ? prev.detail
+                            : next.trim() === customer.address?.trim()
+                              ? prev.originalDetail
+                              : "",
+                      }));
+                    }}
                   />
                   <input
                     className="who__input who__input--detail"
                     aria-label="상세 주소"
                     placeholder="동·호수"
                     value={address.detail}
-                    onChange={(e) => setAddress((v) => ({ ...v, detail: e.target.value }))}
+                    onChange={(e) => {
+                      const detail = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        detail,
+                        originalDetail:
+                          prev.address.trim() === customer.address?.trim()
+                            ? detail
+                            : prev.originalDetail,
+                      }));
+                    }}
                   />
                 </div>
               )}
               {customer.memo && <p className="who__memo">{customer.memo}</p>}
-              {custInfo && (
+              {custInfo && custInfo.id === customer.id && (
                 <div className="buy" aria-label="구매정보">
                   <p className="buy__line">
                     주문 {custInfo.order_count}회 · 누적 {formatWon(custInfo.total_spent)}
@@ -747,8 +601,8 @@ export function OrderScreen({
             <ul className="lines">
               {cart.map((line, index) => {
                 const priced = shownQuote?.items[index];
-                const name =
-                  priced?.name ?? menu?.items.find((m) => m.id === line.menu_item_id)?.name ?? "";
+                const item = menu?.items.find((m) => m.id === line.menu_item_id);
+                const name = priced?.name ?? item?.name ?? "";
                 return (
                   <li key={line.key} className="line">
                     <span className="line__name">{name}</span>
@@ -765,6 +619,18 @@ export function OrderScreen({
                     <span className="line__total num">
                       {priced ? formatWon(priced.line_total) : "—"}
                     </span>
+                    {item?.option_group_ids.length ? (
+                      <button
+                        type="button"
+                        className="line-change"
+                        disabled={locked}
+                        onClick={() => {
+                          setOptionFor({ item, line });
+                        }}
+                      >
+                        옵션 변경
+                      </button>
+                    ) : null}
                     {priced && priced.selected_options.length > 0 && (
                       <ul className="line__opts">
                         {priced.selected_options.map((o) => (
@@ -854,6 +720,11 @@ export function OrderScreen({
 
       {dialog === "customer" && (
         <CustomerDialog
+          onGuest={(guest) => {
+            chooseCustomer(guest);
+            if (guest.address && kind === "takeout" && !cart.length) setKind("delivery");
+            setDialog(null);
+          }}
           onClose={() => setDialog(null)}
           onPick={(c, reorder) => {
             chooseCustomer(c);
@@ -887,10 +758,23 @@ export function OrderScreen({
       )}
       {optionFor && (
         <OptionSheet
-          menuItemId={optionFor.id}
+          menuItemId={optionFor.item.id}
+          catalog={menu?.items ?? []}
+          initial={optionFor.line ? { quantity: 1, options: optionFor.line.options } : undefined}
           onClose={() => setOptionFor(null)}
-          onAdd={(options, quantity) => {
-            add(optionFor, options, quantity);
+          onAdd={(options, quantity, item) => {
+            const line = optionFor.line;
+            if (line) {
+              setCart((prev) =>
+                addLine(
+                  changeQuantity(prev, line.key, line.quantity - 1),
+                  item.id,
+                  options,
+                  quantity,
+                ),
+              );
+              setSubmit({ status: "idle" });
+            } else add(item, options, quantity);
             setOptionFor(null);
           }}
         />

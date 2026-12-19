@@ -63,7 +63,7 @@ describe("PR 24 리뷰 반영", () => {
     const first = await screen.findByRole("row", { name: /^2 / });
     expect(screen.queryByRole("dialog")).toBeNull();
     first.focus();
-    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
     const panel = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
     await user.click(await panel.findByRole("button", { name: "다음 주문" }));
     await user.click(await panel.findByRole("button", { name: "현금 받음" }));
@@ -121,6 +121,7 @@ it("주문 변경 취소는 원본을 보존하고 저장하면 같은 주문에
     { items: [{ menu_item_id: simple.id, quantity: 1 }] },
     "edit",
   );
+  const original = await api.getOrder(order.id);
   render(
     <ApiProvider value={api}>
       <OrderListScreen />
@@ -131,12 +132,13 @@ it("주문 변경 취소는 원본을 보존하고 저장하면 같은 주문에
   await click("주문 수정");
   await click(simple.name + " 하나 더하기");
   await click("수정 취소");
-  expect(await api.getOrder(order.id)).toEqual(order);
+  expect(await api.getOrder(order.id)).toEqual(original);
   await click("주문 수정");
   await click(simple.name + " 하나 더하기");
   await user.type(screen.getByLabelText("주문 메모"), "포크 제외");
   await click("변경 확인");
   await click("변경 저장");
+  await click("요청사항 보기");
   expect(await screen.findByText("포크 제외")).toBeVisible();
   expect(await api.getOrder(order.id)).toMatchObject({ items: [{ quantity: 2 }], version: 2 });
 });
@@ -165,6 +167,7 @@ it("수정 응답을 잃으면 재전송 없이 최신 주문만 조회한다", 
   await click("변경 확인");
   await click("변경 저장");
   await click("주문 다시 조회");
+  await click("요청사항 보기");
   expect(await screen.findByText("연습용")).toBeVisible();
   expect(spy).toHaveBeenCalledTimes(1);
   expect((await api.getOrder(order.id)).version).toBe(2);

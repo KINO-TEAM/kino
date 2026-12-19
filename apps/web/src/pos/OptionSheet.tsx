@@ -14,12 +14,20 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
-import type { MenuItemDetail, OptionGroup, SelectedOptionInput, Uuid } from "../shared/api/types";
+import { usePractice } from "../shared/practice";
+import type {
+  MenuItem,
+  MenuItemDetail,
+  OptionGroup,
+  SelectedOptionInput,
+  Uuid,
+} from "../shared/api/types";
 import { formatDelta, formatWon } from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 import { useQuote } from "./useQuote";
 
-type Picks = Record<Uuid, number>; // option_id → 수량
+import { optionsFor, pizzaChoices, optionRank, type Picks, type Choice } from "./pizzaChoices";
+import { baseName } from "./board";
 
 function groupCount(group: OptionGroup, picks: Picks): number {
   return group.options.reduce((sum, o) => sum + (picks[o.id] ?? 0), 0);
@@ -33,14 +41,16 @@ function ruleText(group: OptionGroup): string {
 
 export function OptionSheet({
   menuItemId,
+  catalog,
   initial,
   onClose,
   onAdd,
 }: {
   menuItemId: Uuid;
+  catalog: MenuItem[];
   initial?: { options?: SelectedOptionInput[]; quantity: number };
   onClose: () => void;
-  onAdd: (options: SelectedOptionInput[], quantity: number) => void;
+  onAdd: (options: SelectedOptionInput[], quantity: number, item: MenuItem) => void;
 }) {
   const api = useApi();
   const [menu, setMenu] = useState<MenuItemDetail | null>(null);
@@ -48,19 +58,53 @@ export function OptionSheet({
   const [picks, setPicks] = useState<Picks>(() =>
     Object.fromEntries((initial?.options ?? []).map((o) => [o.option_id, o.quantity ?? 1])),
   );
-  const [quantity, setQuantity] = useState(initial?.quantity ?? 1);
+  const [quantity, setQuantity] = useState(1);
 
+  const [choices, setChoices] = useState<Choice[]>([]);
+  const [choiceError, setChoiceError] = useState(false);
+  const [initialPicks] = useState(picks);
+  const [remembered, setRemembered] = useState<Picks>({});
+  const links = usePractice()?.pizzaSets;
+  const rank = (group: OptionGroup) => optionRank(group, links?.flavorGroupId);
   useEffect(() => {
     let current = true;
     api.getMenuItem(menuItemId).then(
-      (detail) => current && setMenu(detail),
+      async (detail) => {
+        if (!current) return;
+        // 세트 조회 중 버튼 위치가 달라지지 않게 구성이 정해지면 함께 표시한다.
+        try {
+          const linked = await pizzaChoices(detail, catalog, initialPicks, api.getMenuItem, links);
+          if (current) setChoices(linked);
+        } catch {
+          if (current) setChoiceError(true);
+        }
+        if (!current) return;
+        setMenu(detail);
+      },
       (error: unknown) => current && setLoadError(error),
     );
     return () => {
       current = false;
     };
-  }, [api, menuItemId]);
+  }, [api, menuItemId, catalog, initialPicks, links]);
+  const selectedChoice = choices.find((c) => c.item.id === menu?.id);
+  function selectChoice(choice: Choice) {
+    if (!menu || choice.item.id === menu.id) return;
+    const history = { ...remembered };
+    for (const group of menu.option_groups)
+      for (const option of group.options) delete history[option.id];
+    Object.assign(history, picks);
+    setRemembered(history);
+    setMenu(choice.item);
+    setPicks(optionsFor(choice, history));
+  }
+  const [more, setMore] = useState(false);
+  const base = choices[0]?.item;
 
+  const extraCount =
+    menu?.option_groups
+      .filter((g) => rank(g) === 3)
+      .reduce((n, g) => n + groupCount(g, picks), 0) ?? 0;
   const options: SelectedOptionInput[] = useMemo(
     () =>
       Object.entries(picks)
@@ -68,11 +112,12 @@ export function OptionSheet({
         .map(([option_id, q]) => ({ option_id, quantity: q })),
     [picks],
   );
-  const request = useMemo(
-    () => (menu ? { items: [{ menu_item_id: menu.id, quantity, options }] } : null),
-    [menu, quantity, options],
+  const missing = menu?.option_groups
+    .filter((g) => groupCount(g, picks) < g.min_select)
+    .sort((a, b) => rank(a) - rank(b))[0];
+  const quote = useQuote(
+    menu && !missing ? { items: [{ menu_item_id: menu.id, quantity, options }] } : null,
   );
-  const quote = useQuote(request);
 
   function tap(group: OptionGroup, optionId: Uuid) {
     setPicks((prev) => {
@@ -102,7 +147,7 @@ export function OptionSheet({
     });
   }
 
-  const line = quote.status === "ok" ? quote.quote.items[0] : undefined;
+  const line = !missing && quote.status === "ok" ? quote.quote.items[0] : undefined;
   const hint =
     quote.status === "error" &&
     quote.error instanceof ApiError &&
@@ -112,11 +157,15 @@ export function OptionSheet({
     <DialogRoot open onOpenChange={(open) => !open && onClose()}>
       <DialogBackdrop />
       <DialogPositioner>
-        <DialogContent className="sheet" aria-labelledby="option-sheet-title">
+        <DialogContent className="sheet pizza-options" aria-labelledby="option-sheet-title">
           <DialogHeader className="sheet__header">
             <DialogTitle id="option-sheet-title" className="sheet__title">
-              {menu?.name ?? "메뉴 불러오는 중"}
-              {menu && <span className="sheet__price num">{formatWon(menu.price)}</span>}
+              {base?.name ?? menu?.name ?? "메뉴 불러오는 중"}
+              {menu && (
+                <span className="sheet__price num">
+                  {selectedChoice?.flavorId ? menu.name : formatWon(menu.price)}
+                </span>
+              )}
             </DialogTitle>
             <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
               <Icon name="close" size={24} />
@@ -124,6 +173,50 @@ export function OptionSheet({
           </DialogHeader>
 
           <DialogBody className="sheet__body">
+            {choiceError && (
+              <Notice tone="warn">
+                세트 연결을 불러오지 못했어요. 세트 분류에서 선택해 주세요.
+              </Notice>
+            )}
+            {base && (
+              <section aria-label="단품 · 세트">
+                <div className="opt-group__head">
+                  <h3 className="opt-group__name">단품 · 세트</h3>
+                  <span className="opt-group__rule">기본가 · 맛 추가금</span>
+                  {selectedChoice?.flavorId && (
+                    <ActionButton
+                      type="button"
+                      size="medium"
+                      variant="neutralWeak"
+                      onClick={() => setChoices([])}
+                    >
+                      피자 맛 변경
+                    </ActionButton>
+                  )}
+                </div>
+                <div className="pack-choices">
+                  {choices.map((c) => {
+                    const delta = c.item.option_groups
+                      .flatMap((g) => g.options)
+                      .find((o) => o.id === c.flavorId)?.price_delta;
+                    return (
+                      <button
+                        type="button"
+                        key={c.item.id}
+                        aria-pressed={c.item.id === menu?.id}
+                        onClick={() => selectChoice(c)}
+                      >
+                        <strong>{c.flavorId ? c.item.name : "단품"}</strong>
+                        <span>
+                          {formatWon(c.item.price)}
+                          {delta?.amount ? " " + formatDelta(delta) : ""}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
             {loadError ? (
               <Notice tone="error">{errorMessage(loadError)}</Notice>
             ) : !menu ? (
@@ -131,7 +224,15 @@ export function OptionSheet({
             ) : (
               // 바쁜 매장에서 빠뜨리지 않게 필수 그룹을 먼저 보여 준다(서버 순서는 그대로 두고 표시만).
               [...menu.option_groups]
-                .sort((a, b) => Number(b.min_select > 0) - Number(a.min_select > 0))
+                .filter(
+                  (g) =>
+                    !(
+                      selectedChoice?.flavorId &&
+                      g.options.some((o) => o.id === selectedChoice.flavorId)
+                    ) &&
+                    (more || rank(g) < 3),
+                )
+                .sort((a, b) => rank(a) - rank(b))
                 .map((group) => {
                   const count = groupCount(group, picks);
                   const full = count >= group.max_select;
@@ -162,6 +263,7 @@ export function OptionSheet({
                           return (
                             <div
                               key={option.id}
+                              data-wide={option.name.length > 22 || undefined}
                               className={`opt ${picked ? "opt--on" : ""} ${soldOut ? "opt--off" : ""}`}
                             >
                               <button
@@ -174,7 +276,9 @@ export function OptionSheet({
                                 <span className="opt__check" aria-hidden="true">
                                   {picked > 0 && <Icon name="check" size={16} />}
                                 </span>
-                                <span className="opt__name">{option.name}</span>
+                                <span className="opt__name" title={option.name}>
+                                  {option.name}
+                                </span>
                                 <span className="opt__delta">
                                   {soldOut ? "품절" : formatDelta(option.price_delta)}
                                 </span>
@@ -199,30 +303,60 @@ export function OptionSheet({
                   );
                 })
             )}
+            {menu?.option_groups.some((g) => rank(g) === 3) && (
+              <button
+                type="button"
+                className="extra-toggle"
+                aria-expanded={more}
+                onClick={() => setMore(!more)}
+              >
+                {more ? "추가 옵션 접기" : "토핑 · 사이드 · 음료 추가"}
+                {extraCount > 0 && " (" + extraCount + ")"}
+                <Icon name={more ? "left" : "right"} />
+              </button>
+            )}
           </DialogBody>
 
           <DialogFooter className="sheet__footer">
-            <div className="sheet__status">
-              {quote.status === "error" &&
+            <div className="sheet__status" aria-live="polite">
+              {missing && (
+                <b>
+                  {missing.name} · {missing.min_select - groupCount(missing, picks)}개 더 골라
+                  주세요
+                </b>
+              )}
+              {!missing && base && quote.status === "ok" && (
+                <b>
+                  {baseName(base.name)} · {selectedChoice?.flavorId ? menu?.name : "단품"}
+                </b>
+              )}
+              {!missing &&
+                quote.status === "error" &&
                 (hint ? (
                   <Notice tone="warn">{errorMessage(quote.error)}</Notice>
                 ) : (
                   <Notice tone="error">{errorMessage(quote.error)}</Notice>
                 ))}
             </div>
-            <Stepper label="메뉴" min={1} value={quantity} onChange={setQuantity} />
+            {initial ? (
+              <span>1개만 변경</span>
+            ) : (
+              <Stepper label="메뉴" min={1} value={quantity} onChange={setQuantity} />
+            )}
             <ActionButton
               variant="brandSolid"
               size="large"
               className="sheet__add"
-              disabled={!line}
-              onClick={() => onAdd(options, quantity)}
+              disabled={!line || !menu}
+              onClick={() => menu && onAdd(options, quantity, menu)}
             >
               {line
                 ? `${formatWon(line.line_total)} ${initial ? "적용" : "담기"}`
-                : quote.status === "loading"
+                : !missing && quote.status === "loading"
                   ? "계산 중…"
-                  : "담기"}
+                  : initial
+                    ? "적용"
+                    : "담기"}
             </ActionButton>
           </DialogFooter>
         </DialogContent>
