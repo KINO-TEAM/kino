@@ -129,6 +129,8 @@ erDiagram
 
 ### orders
 
+⚠️ 결제 방식과 요청사항 상한은 [계약 초안 3-3절](../contracts/menu-orders-v1-draft.md)과 [Python 주문 모델](../../packages/contracts/src/kino_contracts/orders.py)의 POS 제안값을 검증하기 위한 제약이다. 수금 권한·결제 정책·영수증 범위는 [D05·D11](../decisions/open-questions.md)에 남아 있다. 수저·포크 기본값은 POS 입력의 `false`를 따랐다. 외부 주문에서 값이 누락된 경우의 변환 규칙은 Adapter 작업에서 정한다.
+
 | 칸                   | 타입        | 제약                                                                                                                                    |
 | -------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                 | uuid        | PK                                                                                                                                      |
@@ -141,11 +143,11 @@ erDiagram
 | `customer_id`        | uuid        | NULL. [ADR-014](../decisions/ADR-014-order-edits-and-contacts.md)에 따른 기존 고객 연결용 ID. 같은 매장 고객 확인은 별도 업무 검증이다. |
 | `items_total_amount` | bigint      | NOT NULL, ≥ 0. 항목 `line_total_amount` 합                                                                                              |
 | `total_amount`       | bigint      | NOT NULL, ≥ 0. `items_total_amount` + 조정 합계(`order_adjustments`, 6절). 앱이 계산해 저장                                             |
-| `payment_method`     | text        | NULL. POS 계약의 `platform_prepaid`, `card`, `cash`, `transfer`, `other`                                                                |
+| `payment_method`     | text        | NULL. ⚠️ 검증 후보 `platform_prepaid`, `card`, `cash`, `transfer`, `other`                                                              |
 | `payment_status`     | text        | NOT NULL, `IN ('paid', 'unpaid')`(받음·미수). 6절                                                                                       |
 | `paid_at`            | timestamptz | NULL. 수금을 기록한 서버 시각                                                                                                           |
-| `store_request`      | text        | NULL, ≤ 500자. 가게 요청사항                                                                                                            |
-| `rider_request`      | text        | NULL, ≤ 500자. 배달 주문의 라이더 요청사항                                                                                              |
+| `store_request`      | text        | NULL, ⚠️ 가게 요청사항 500자 이하 후보                                                                                                  |
+| `rider_request`      | text        | NULL, ⚠️ 배달 주문의 라이더 요청사항 500자 이하 후보                                                                                    |
 | `utensils_needed`    | boolean     | NOT NULL DEFAULT false                                                                                                                  |
 | `memo`               | text        | NULL, ≤ 200자. 매장 직원이 남기는 메모. 비신뢰 데이터                                                                                   |
 | `ordered_at`         | timestamptz | NOT NULL, 서버 시각                                                                                                                     |
@@ -208,7 +210,7 @@ erDiagram
 | 배달/매장 필터, "홀 2"     | `fulfillment_type`, `table_label`                                                                      |                                                                                                                                  |
 | 상품명 안의 할인·배달팁    | `order_adjustments` 표(아래). 합계 = 항목 합 + 더하는 조정 − 할인                                      | ⚠️ 플랫폼 수수료·정산은 손님 합계가 아니라 여기 두지 않음                                                                        |
 | 결제방식/수금, 미수 필터   | `payment_method`, `payment_status`, `paid_at`. 기록만 하고 카드 결제 연동은 아님                       | ⚠️ 값 목록, 누가 수금을 표시하는지, 영수증과의 관계([D05](../decisions/open-questions.md)·[D11](../decisions/open-questions.md)) |
-| 메모(가게·라이더·수저포크) | `store_request`, `rider_request`, `utensils_needed`, 직원용 `memo`                                     | POS 계약 기준 요청사항 각 500자, 직원 메모 200자                                                                                 |
+| 메모(가게·라이더·수저포크) | `store_request`, `rider_request`, `utensils_needed`, 직원용 `memo`                                     | ⚠️ POS 제안값으로 요청사항 각 500자, 직원 메모 200자를 검증                                                                      |
 | 주문자명·전화번호·배송지   | `order_contacts` 표(아래)로 분리                                                                       | ⚠️ 보존 기간·가리기·접근 권한([D09](../decisions/open-questions.md))                                                             |
 | 담당자                     | 이번에 두지 않음                                                                                       | 배달 기사·직원 배정은 배달 관리 기능 때                                                                                          |
 | 대기중·미회수 필터         | 주문 상태는 늘리지 않음                                                                                | 상태·전이는 [D02](../decisions/open-questions.md)                                                                                |
@@ -252,13 +254,13 @@ erDiagram
 
 1. [개발 환경](../development.md#local-database-docker)을 준비하고 `./kino db test`를 실행한다. 전용 `kino_test`를 다시 만들고 기존 Alembic head를 적용한다. 개발 DB 초기화는 필요 없다.
 2. [통합 테스트](../../tests/db01/test_menu_orders_schema.py)의 모듈 fixture가 가짜 매장 두 곳과 [검증용 DDL](../../tests/db01/schema.sql)의 `db01_catalog`·`db01_orders` 스키마를 만든다. 기존 스키마가 있으면 시작에 실패한다. 매장 문맥은 테스트가 직접 설정하며 업무 SQL은 제한 계정 `kino_app`으로 실행한다.
-3. 사례마다 연결을 닫아 테스트 데이터를 롤백한다. 모듈 종료 시 전용 스키마와 생성한 두 매장만 정리한다. 강제 종료 시 다음 `./kino db test`가 새 테스트 DB에서 시작한다.
+3. 사례마다 연결을 닫아 테스트 데이터를 롤백한다. 모듈 종료 시 전용 스키마와 생성한 두 매장만 정리한다. 강제 종료 후 스키마가 남으면 `pytest` 직접 실행을 멈추고 `./kino db test`로 전용 DB를 다시 만든다.
 
-| 검증 대상        | 확인 방법                                                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 기존 메뉴 시드   | 그룹 8개, 메뉴 95개, 옵션 그룹 16개, 옵션 148개, 연결 471건을 넣고 금액과 메뉴별 옵션 그룹 순서를 원본과 대조한다.                                     |
-| 매장 경계        | 매장 B에서 A의 메뉴 그룹·옵션 그룹·주문을 연결하면 복합 외래 키가 거부한다. 같은 연결에서 문맥을 비우거나 바꾸면 A의 주문이 보이지 않는다.             |
-| 주문 번호와 금액 | 같은 매장·영업일의 중복 번호는 거부하고 다른 매장이나 다음 영업일에는 허용한다. 수량 0·100, 음수 기본가, 틀린 줄 합계도 거부한다.                      |
-| 시간과 인덱스    | 한국 시간 01:30과 전날 영업일을 함께 보존한다. 소량 시드에서 순차 스캔을 억제해 장부 인덱스의 정렬 지원을 검사하고 미수 부분 인덱스의 조건을 확인한다. |
+| 검증 대상        | 확인 방법                                                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 기존 메뉴 시드   | 그룹·메뉴·옵션·연결을 넣고 행 수와 금액, 메뉴별 옵션 그룹 순서를 시드 원본과 대조한다.                                                                                    |
+| 매장 경계        | 매장 B에서 A의 메뉴 그룹·옵션 그룹·주문을 연결하면 복합 외래 키가 거부한다. 같은 연결에서 문맥을 비우거나 바꾸면 A의 주문이 보이지 않는다.                                |
+| 주문 번호와 금액 | 같은 매장·영업일의 중복 번호는 거부하고 다른 매장이나 다음 영업일에는 허용한다. 수량 0·100, 음수 기본가, 틀린 줄 합계도 거부한다.                                         |
+| 시간과 인덱스    | 한국 시간 01:30과 미리 계산해 입력한 전날 영업일을 함께 보존한다. 소량 시드에서 순차 스캔을 억제해 장부 인덱스의 정렬 지원을 검사하고 미수 부분 인덱스의 조건을 확인한다. |
 
-이 검사는 PostgreSQL 17의 [행 보안](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)과 [인덱스 정렬](https://www.postgresql.org/docs/17/indexes-ordering.html)을 이용한다. 실제 부하 성능, 동시 주문 번호 발급, 메뉴 변경 중 견적 확정, 매장 소속 인증 경로와 실제 결제는 검증 범위 밖이다. 제품 테이블 도입 시 해당 migration과 저장소 테스트에서 이 사례를 이어받는다.
+이 검사는 PostgreSQL 17의 [행 보안](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)과 [인덱스 정렬](https://www.postgresql.org/docs/17/indexes-ordering.html)을 이용한다. 마감 시각에 따른 영업일 계산, 옵션을 합친 단가와 조정 전후의 주문 합계 계산, 실제 부하 성능, 동시 주문 번호 발급, 메뉴 변경 중 견적 확정, 매장 소속 인증 경로와 실제 결제는 검증 범위 밖이다. 제품 테이블 도입 시 해당 migration과 저장소 테스트에서 이 사례를 이어받는다.
