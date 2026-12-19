@@ -11,6 +11,7 @@ from restaurant.access.public import (
     PermissionDeniedError,
     StoreAccess,
 )
+from restaurant.catalog.domain.menu_group import MenuGroupError
 from restaurant.catalog.domain.menu_item import NewMenuItem, SaleStatus
 from restaurant.catalog.domain.options import NewOption, OptionError
 from restaurant.catalog.repository import CatalogRepository
@@ -297,3 +298,28 @@ def test_unscoped_app_cannot_insert(table, stores, saved, unit_of_work):
         with pytest.raises(ProgrammingError) as err, session.begin_nested():
             session.execute(text(f"INSERT INTO catalog.{table} ({cols}) VALUES ({values})"), data)
         assert err.value.orig.sqlstate == "42501"
+
+
+@pytest.mark.parametrize(
+    ("name", "description", "field"),
+    [("  ", None, "name"), ("그" * 41, None, "name"), ("그룹", "설" * 201, "description")],
+)
+def test_invalid_menu_group_reports_field_without_insert(
+    stores, unit_of_work, name, description, field
+):
+    a, _, user = stores
+    with StoreAccess(unit_of_work).open(user, a, Permission.MENU_WRITE) as ctx:
+        with pytest.raises(MenuGroupError) as err:
+            CatalogRepository(ctx).add_menu_group(name, description=description)
+        assert err.value.field == field
+        assert ctx.session.scalar(text("SELECT count(*) FROM catalog.menu_groups")) == 0
+
+
+def test_menu_group_trims_name_and_preserves_full_description(stores, unit_of_work):
+    a, _, user = stores
+    with StoreAccess(unit_of_work).open(user, a, Permission.MENU_WRITE) as ctx:
+        group = CatalogRepository(ctx).add_menu_group(
+            "  " + "그" * 40 + " ", description="설" * 200
+        )
+        ctx.session.refresh(group)
+        assert group.name == "그" * 40 and group.description == "설" * 200

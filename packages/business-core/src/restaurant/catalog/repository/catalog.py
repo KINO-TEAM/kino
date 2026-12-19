@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from restaurant.access.public import Permission, StoreContext, require_permission
+from restaurant.catalog.domain.menu_group import NewMenuGroup
 from restaurant.catalog.domain.menu_item import NewMenuItem
 from restaurant.catalog.domain.options import NewOption, NewOptionGroup, PriceRule
 from restaurant.shared.clock import Clock, utc_now
@@ -47,11 +48,12 @@ class CatalogRepository:
 
     def add_menu_group(self, name: str, *, description: str | None = None) -> MenuGroup:
         require_permission(self._role, Permission.MENU_WRITE)
+        new = NewMenuGroup.create(name, description)
         now = self._clock()
         group = MenuGroup(
             store_id=self._store,
-            name=name,
-            description=description,
+            name=new.name,
+            description=new.description,
             sort_order=self._position(MenuGroup, None),
             created_at=now,
             updated_at=now,

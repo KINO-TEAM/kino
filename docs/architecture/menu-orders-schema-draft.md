@@ -49,11 +49,13 @@ erDiagram
 `./kino db migrate`를 실행하면 `fcc0ab9b9982` 다음 리비전 `d8b6821ac353`이 빈 `catalog` 스키마와 아래 다섯 테이블을 만든다. 기존 메뉴를 가져오거나 주문 테이블을 바꾸지 않는다. [모델](../../packages/business-core/src/restaurant/catalog/repository/models.py)은 [Alembic 환경](../../migrations/env.py)에 등록한다. 생성·수정 시각에는 DB가 계산하는 `created_at_kst`와 `updated_at_kst`가 함께 있다.
 
 - 서비스가 [매장 접근과 공통 쓰기](../../packages/business-core/README.md#매장-업무)를 통해 얻은 `StoreContext`를 넘긴다. 저장소는 이 문맥의 매장 ID로만 쓰고 조회한다. 커밋과 멱등성·감사·필요한 Outbox 처리는 호출한 서비스가 같은 트랜잭션에서 맡는다. API 연결은 후속 작업이다.
-- `kino_app`에는 조회와 삽입 권한만 준다. 직원은 조회만 가능하다. 다섯 테이블에서 [매장 정책](../decisions/ADR-008-access-and-store-isolation.md)을 적용하며 매장 문맥이 없으면 행을 읽거나 추가할 수 없다.
+- `kino_app`에는 조회와 삽입 권한만 준다. 직원은 공통 매장 권한 검사와 저장소의 역할 검사에서 등록을 거부하고 조회만 허용한다. DB 행 보안은 매장 경계를 확인한다. 다섯 테이블에서 [매장 정책](../decisions/ADR-008-access-and-store-isolation.md)을 적용하며 매장 문맥이 없으면 행을 읽거나 추가할 수 없다.
 - 메뉴와 옵션은 매장마다 새 ID를 발급한다. 테스트 시드의 고정 ID를 다른 매장에 복사하지 않는다. 매장별 표시 순서의 최댓값에 1을 더하므로 동시 등록 때 같은 순번이 나올 수 있다. 옵션 그룹과 옵션의 연결 순서는 각각 입력 배열 순서로 보존한다.
 - [통합 검사](../../packages/business-core/tests/catalog/test_repository_integration.py)는 `kino_test`에서만 이전 리비전으로 복귀한 뒤 다시 적용한다. 복귀 시 다섯 테이블을 잠그고 한 행이라도 있으면 중단한다. 데이터가 남았다면 앱을 이전 버전으로 복구하고 DB는 유지한다. 운영 복구는 검증하지 않았다.
 
 ### menu_groups
+
+[등록 입력](../../packages/business-core/src/restaurant/catalog/domain/menu_group.py)은 이름의 앞뒤 공백을 제거한 뒤 길이를 검사한다. 설명은 공백을 보존한다.
 
 | 칸            | 타입        | 제약                                |
 | ------------- | ----------- | ----------------------------------- |
