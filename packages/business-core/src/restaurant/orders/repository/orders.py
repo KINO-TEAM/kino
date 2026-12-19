@@ -4,9 +4,10 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from itertools import groupby
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import BigInteger, cast, extract, func, select, text, tuple_
 
 from restaurant.access.public import Permission, StoreContext, require_permission
 from restaurant.orders.domain.business_date import business_date_of
@@ -163,3 +164,53 @@ class OrderRepository:
             tuple(StoredLine(item, tuple(options[item.id])) for item in items),
             tuple(adjustments),
         )
+
+    def day_stats(self, day: date):
+        """Orders are immutable. Bound the page to the last number in this summary."""
+        require_permission(self._ctx.role, Permission.ORDER_READ)
+        hour = extract("hour", Order.ordered_at_kst)
+        return self._session.execute(
+            select(
+                hour,
+                func.count(),
+                func.sum(cast(Order.total_amount, BigInteger)),
+                func.max(Order.order_no),
+            )
+            .where(Order.store_id == self._store, Order.business_date == day)
+            .group_by(hour)
+        ).all()
+
+    def page(
+        self, day: date, last_no: int, anchor: UUID | None, limit: int
+    ) -> list[StoredOrder] | None:
+        require_permission(self._ctx.role, Permission.ORDER_READ)
+        conditions = (
+            Order.store_id == self._store,
+            Order.business_date == day,
+            Order.order_no <= last_no,
+        )
+        stmt = select(Order).where(*conditions)
+        if anchor is not None:
+            pos = self._session.execute(
+                select(Order.ordered_at, Order.id).where(*conditions, Order.id == anchor)
+            ).one_or_none()
+            if pos is None:
+                return None
+            stmt = stmt.where(tuple_(Order.ordered_at, Order.id) < tuple_(*pos))
+        parents = self._session.scalars(
+            stmt.order_by(Order.ordered_at.desc(), Order.id.desc()).limit(limit)
+        ).all()
+        if not parents:
+            return []
+        rows = self._session.execute(
+            select(OrderItem, OrderItemOption)
+            .outerjoin(OrderItemOption)
+            .where(
+                OrderItem.store_id == self._store, OrderItem.order_id.in_([p.id for p in parents])
+            )
+            .order_by(OrderItem.order_id, OrderItem.line_no, OrderItemOption.position)
+        )
+        lines = defaultdict(list)
+        for item, children in groupby(rows, key=lambda row: row[0]):
+            lines[item.order_id].append(StoredLine(item, tuple(r[1] for r in children if r[1])))
+        return [StoredOrder(parent, tuple(lines[parent.id]), ()) for parent in parents]

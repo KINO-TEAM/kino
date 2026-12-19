@@ -18,7 +18,15 @@ from core_api.access_errors import problem
 Key = Annotated[list[str] | None, Header(alias="Idempotency-Key")]
 
 
-def create_once(request: Request, response: Response, keys: Key, action, on_rejection):
+def create_once(
+    request: Request,
+    response: Response,
+    keys: Key,
+    action,
+    on_rejection,
+    *,
+    unknown_message="다시 등록하기 전에 목록을 확인해 주세요.",
+):
     hasher = request.app.state.input_hasher
     if not keys or len(keys) != 1:
         return problem(request, 400, InvalidKey.code, "요청 키를 하나만 지정해 주세요.")
@@ -33,7 +41,7 @@ def create_once(request: Request, response: Response, keys: Key, action, on_reje
     except InProgress:
         return problem(request, 409, InProgress.code, "잠시 뒤 같은 키로 확인해 주세요.")
     except (ExpiredKey, ResultUnavailable) as exc:
-        return problem(request, 409, exc.code, "다시 등록하기 전에 목록을 확인해 주세요.")
+        return problem(request, 409, exc.code, unknown_message)
     except WriteRolledBack:
         return problem(request, 503, WriteRolledBack.code, "같은 키로 다시 시도해 주세요.")
     if isinstance(result, Rejection):
