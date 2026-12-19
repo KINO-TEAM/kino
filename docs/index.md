@@ -16,6 +16,7 @@
 | 로컬 개발 DB                | [ADR-003](decisions/ADR-003-local-dev-database.md)         |
 | 목표 우선순위               | [ADR-004](decisions/ADR-004-goal-priority.md)              |
 | API 계약·POS 타입 생성      | [ADR-013](decisions/ADR-013-python-api-contracts.md)       |
+| 주문 생성 트랜잭션          | [ADR-015](decisions/ADR-015-order-transaction.md)          |
 | 주문 수정·연락처            | [ADR-014](decisions/ADR-014-order-edits-and-contacts.md)   |
 | ID·금액·시간 규칙           | [ADR-005](decisions/ADR-005-id-money-time.md)              |
 | 백엔드 스택·1차 담당        | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md)   |

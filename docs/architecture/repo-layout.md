@@ -93,7 +93,7 @@ restaurant/
 
 - 의존 방향: 진입점 → `workflows` → 모듈 `public` → `service` → `domain`. `repository`가 `domain`의 Port를 구현한다.
 - `./kino check`가 정적 import로 막는 것: 다른 모듈은 `public`으로만, `domain`의 금지 import와 자기 바깥 계층 import, `shared`의 모듈 의존, `agent-runtime`의 Core·DB import. 위 표 중 나머지(예: `repository`가 다른 모듈 테이블을 쓰는 것)는 리뷰로 지킨다.
-- 여러 모듈을 한 트랜잭션으로 묶는 일은 `workflows`에서만 한다. 어디까지 묶을지는 [D13](../decisions/open-questions.md).
+- 여러 모듈을 한 트랜잭션으로 묶는 일은 `workflows`에서만 한다. 주문 생성은 [ADR-015](../decisions/ADR-015-order-transaction.md)를 따르고 나머지는 [D13](../decisions/open-questions.md)에 남긴다.
 - 외부 API·LLM 호출과 화면 전송은 트랜잭션 밖에서 한다.
 
 ## 5. 테스트
