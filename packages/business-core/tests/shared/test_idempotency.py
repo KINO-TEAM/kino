@@ -141,10 +141,17 @@ def test_versioned_change_needs_a_version(version):
 
 
 def test_unversioned_change_cannot_pretend_to_compare():
-    contract = idem.ChangeContract("probe.update", frozenset({"id"}), versioned=False)
-    assert idem.ChangeRequest(contract, None, {}, UUID(int=1)).expected_version is None
+    contract = idem.ChangeContract(
+        "catalog.option.sale_status.update", frozenset({"id"}), versioned=False
+    )
+    change = {
+        "option_group_id": str(UUID(int=2)),
+        "option_id": str(UUID(int=3)),
+        "sale_status": "sold_out",
+    }
+    assert idem.ChangeRequest(contract, None, change, UUID(int=1)).expected_version is None
     with pytest.raises(ValueError):
-        idem.ChangeRequest(contract, 1, {}, UUID(int=1))
+        idem.ChangeRequest(contract, 1, change, UUID(int=1))
 
 
 def test_field_that_became_sensitive_is_not_replayed(monkeypatch):
@@ -161,3 +168,18 @@ def test_field_that_became_sensitive_is_not_replayed(monkeypatch):
 def test_success_must_be_a_success_status(status):
     with pytest.raises(ValueError):
         idem.WriteSuccess(status, {}, "probe", UUID(int=1))
+
+
+@pytest.mark.parametrize("operation", ["probe.update", "probe.delete", "catalog.menu_item.update"])
+@pytest.mark.parametrize("flag", [False, None, 0, ""])
+def test_only_registered_exceptions_can_disable_version_checks(operation, flag):
+    with pytest.raises(ValueError):
+        idem.ChangeContract(operation, frozenset({"id"}), versioned=flag)
+
+
+def test_unversioned_exception_rejects_a_different_command():
+    contract = idem.ChangeContract(
+        "catalog.option.sale_status.update", frozenset({"id"}), versioned=False
+    )
+    with pytest.raises(ValueError):
+        idem.ChangeRequest(contract, None, {"price": 9000}, UUID(int=1))

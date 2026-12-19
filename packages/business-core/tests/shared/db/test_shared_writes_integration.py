@@ -51,8 +51,9 @@ def test_new_tables_have_policies_even_without_app_grants(migrator_engine):
 def probe(migrator_engine):
     with migrator_engine.begin() as conn:
         for sql in (
-            "CREATE TABLE public.write_probe(store_id uuid NOT NULL, id uuid PRIMARY KEY)",
-            "GRANT INSERT, SELECT ON public.write_probe TO kino_app",
+            "CREATE TABLE public.write_probe(store_id uuid NOT NULL, id uuid PRIMARY KEY,"
+            " version integer NOT NULL DEFAULT 1)",
+            "GRANT INSERT, SELECT, UPDATE, DELETE ON public.write_probe TO kino_app",
             "ALTER TABLE public.write_probe ENABLE ROW LEVEL SECURITY",
             "CREATE POLICY store_isolation ON public.write_probe "
             "USING (store_id = (SELECT public.current_store_id())) "
@@ -1201,3 +1202,59 @@ def test_cleanup_without_matching_policy_fails_loudly(case, world, migrator_engi
         with pytest.raises(RuntimeError, match="policy"):
             prune_expired(session, world[0][0], clock=lambda: writes.expires_at(NOW))
         session.rollback()
+
+
+def test_forged_missing_version_cannot_reach_handler(unit_of_work, world, migrator_engine):
+    # Simulate an integration that skipped dataclass construction.
+    request = writes.ChangeRequest(
+        writes.ChangeContract("probe.delete", frozenset()), 1, {}, uuid4()
+    )
+    object.__setattr__(request, "expected_version", None)
+    from restaurant.shared.db.writes import execute_change
+
+    scope = WriteScope(world[0][0], world[1][0])
+    with unit_of_work() as session, pytest.raises(writes.VersionRequired):
+        execute_change(
+            session,
+            scope,
+            request,
+            lambda: pytest.fail("unexpected change"),
+            hasher=writes.InputHasher(1, {1: bytes(range(32))}),
+            clock=lambda: NOW,
+            make_id=uuid4,
+        )
+    assert counts(migrator_engine, world) == [0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("operation", ["update", "delete"])
+def test_atomic_version_check_allows_one_winner(change, world, migrator_engine, operation):
+    target = uuid4()
+    store = world[0][0]
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("INSERT INTO public.write_probe(store_id,id) VALUES(:s,:i)"),
+            {"s": store, "i": target},
+        )
+    gate = threading.Barrier(2)
+    spec = writes.ChangeContract(f"probe.{operation}", frozenset({"id"}))
+
+    def edit(ctx, expected):
+        gate.wait(timeout=10)
+        action = (
+            "UPDATE public.write_probe SET version=version+1"
+            if operation == "update"
+            else "DELETE FROM public.write_probe"
+        )
+        changed = ctx.session.scalar(
+            text(action + " WHERE store_id=:s AND id=:i AND version=:v RETURNING id"),
+            {"s": ctx.store_id, "i": target, "v": expected},
+        )
+        if changed is None:
+            raise writes.BusinessRejected("VERSION_CONFLICT")
+        return writes.WriteSuccess(200, {"id": str(target)}, "probe", target)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: change(action=edit, spec=spec), range(2)))
+    assert sum(isinstance(result, writes.Receipt) for result in outcomes) == 1
+    assert [r.code for r in outcomes if isinstance(r, writes.Rejection)] == ["VERSION_CONFLICT"]
+    assert counts(migrator_engine, world) == [int(operation == "update"), 0, 1, 0]
