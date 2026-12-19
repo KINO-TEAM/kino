@@ -95,7 +95,7 @@ export function OrderScreen({
   const [kind, setKind] = useState<FulfillmentType>("takeout");
   const [table, setTable] = useState("");
   const [customer, setCustomer] = useState<Intake["customer"] | null>(null);
-  const [address, setAddress] = useState({ address: "", detail: "" });
+  const [address, setAddress] = useState({ address: "", detail: "", originalDetail: "" });
   const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
   const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>({
@@ -213,7 +213,8 @@ export function OrderScreen({
   function chooseCustomer(c: Intake["customer"] | null) {
     setCustomer(c);
     onLabel?.(c ? (c.name ?? formatPhone(c.phone)) : null);
-    setAddress({ address: c?.address ?? "", detail: c?.address_detail ?? "" });
+    const detail = c?.address_detail ?? "";
+    setAddress({ address: c?.address ?? "", detail, originalDetail: detail });
     setSubmit({ status: "idle" });
   }
 
@@ -659,14 +660,36 @@ export function OrderScreen({
                     aria-label="배달 주소"
                     placeholder="이번 주문 배달 주소"
                     value={address.address}
-                    onChange={(e) => setAddress({ address: e.target.value, detail: "" })}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        address: next,
+                        detail:
+                          next.trim() === prev.address.trim()
+                            ? prev.detail
+                            : next.trim() === customer.address?.trim()
+                              ? prev.originalDetail
+                              : "",
+                      }));
+                    }}
                   />
                   <input
                     className="who__input who__input--detail"
                     aria-label="상세 주소"
                     placeholder="동·호수"
                     value={address.detail}
-                    onChange={(e) => setAddress((v) => ({ ...v, detail: e.target.value }))}
+                    onChange={(e) => {
+                      const detail = e.target.value;
+                      setAddress((prev) => ({
+                        ...prev,
+                        detail,
+                        originalDetail:
+                          prev.address.trim() === customer.address?.trim()
+                            ? detail
+                            : prev.originalDetail,
+                      }));
+                    }}
                   />
                 </div>
               )}

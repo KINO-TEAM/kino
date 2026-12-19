@@ -271,3 +271,12 @@ it("수정 저장 뒤 조회만 실패하면 같은 버전으로 수정을 반�
   expect(query).toHaveBeenCalledTimes(3);
   expect(screen.getByLabelText("이름")).toHaveValue("연습점");
 });
+
+it("명부 화면은 신규 손님 폼에서 Enter로 한 번만 등록한다", async () => {
+  const { api, user, view, pick } = openDialog();
+  const create = vi.spyOn(api, "createCustomer");
+  view();
+  await user.type(await screen.findByLabelText("이름"), "손님{Enter}");
+  await waitFor(() => expect(pick).toHaveBeenCalledOnce());
+  expect(create).toHaveBeenCalledOnce();
+});

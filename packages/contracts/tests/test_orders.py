@@ -276,3 +276,13 @@ def test_existing_customer_delivery_uses_saved_or_explicit_order_contact():
     for bad in [{"phone": "010AB00000000"}, {"address": " "}, {"address": None}, {"phone": None}]:
         with pytest.raises(ValidationError):
             OrderCreateRequest.model_validate(body | {"contact": bad})
+
+
+@pytest.mark.parametrize("length", [7, 8, 12, 13])
+def test_order_phone_digit_limits(length):
+    body = {"items": [ITEM], "contact": {"phone": "0" * length}}
+    if length in (8, 12):
+        OrderCreateRequest.model_validate(body)
+    else:
+        with pytest.raises(ValidationError):
+            OrderCreateRequest.model_validate(body)

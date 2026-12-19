@@ -346,11 +346,11 @@ export function CustomerDialog({
                       </ActionButton>
                     )}
                     <ActionButton
-                      type="button"
+                      type={onGuest && !savedId ? "button" : "submit"}
                       variant={onGuest && !savedId ? "neutralWeak" : "brandSolid"}
                       size="large"
                       disabled={busy}
-                      onClick={() => void register()}
+                      onClick={onGuest && !savedId ? () => void register() : undefined}
                     >
                       {savedId ? "손님 정보 다시 조회" : "등록 후 주문"}
                     </ActionButton>

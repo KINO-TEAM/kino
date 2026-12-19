@@ -29,10 +29,10 @@ it("신규 번호로 이번 주문만 받고 명부에 등록하지 않는다", 
   await user.click(screen.getByRole("radio", { name: "배달" }));
   await user.click(screen.getByRole("button", { name: /손님 번호/ }));
   await user.type(screen.getByRole("textbox", { name: "손님 찾기" }), "01000001111");
-  const once = await screen.findByRole("button", { name: "이번 주문만" });
+  await screen.findByRole("button", { name: "이번 주문만" });
   await user.type(screen.getByLabelText("이름"), "테스트");
   await user.type(screen.getByLabelText("주소"), "예시동");
-  await user.click(once);
+  await user.type(screen.getByLabelText("메모"), "벨 누르지 않기{Enter}");
   expect(screen.getByLabelText("배달 주소")).toHaveValue("예시동");
   const submit = screen.getByRole("button", { name: /주문 접수/ });
   await waitFor(() => expect(submit).toBeEnabled());
@@ -42,6 +42,7 @@ it("신규 번호로 이번 주문만 받고 명부에 등록하지 않는다", 
   const order = await api.getOrder(placed.mock.calls[0]![0].id);
   expect(order).toMatchObject({
     customer_id: null,
+    memo: "벨 누르지 않기",
     contact: { phone: "01000001111", address: "예시동", customer_name: "테스트" },
   });
 });
@@ -63,6 +64,12 @@ it("기존 번호는 등록 주소를 채우고 이번 주문의 주소를 고�
   expect(screen.getByLabelText("상세 주소")).toHaveValue("101호");
   await user.clear(address);
   await user.type(address, "변경동");
+  expect(screen.getByLabelText("상세 주소")).toHaveValue("");
+  await user.clear(address);
+  await user.type(address, "기존동");
+  expect(screen.getByLabelText("상세 주소")).toHaveValue("101호");
+  await user.clear(screen.getByLabelText("상세 주소"));
+  await user.type(address, " {Backspace}");
   expect(screen.getByLabelText("상세 주소")).toHaveValue("");
   expect(await api.getCustomer(customer.id)).toMatchObject({
     address: "기존동",
