@@ -19,7 +19,8 @@ ADMIN, MIGRATOR, APP = (
     "KINO_DB_APP_PASSWORD",
 )
 DEV_AUTH = {"KINO_ENV", "KINO_DEV_AUTH_SECRET"}
-SENSITIVE = {ADMIN, MIGRATOR, APP, *DEV_AUTH}
+INPUT = "KINO_DEV_INPUT_SECRET"
+SENSITIVE = {INPUT, ADMIN, MIGRATOR, APP, *DEV_AUTH}
 
 RECORDER = """#!{python}
 import json, os, sys
@@ -37,7 +38,7 @@ elif args[:2] == ["config", "--get"]:
 
 # 실행한 명령 → 받아도 되는 민감한 이름. 앞에서부터 처음 맞는 것을 쓴다.
 ALLOWED = {
-    "api": ("scripts.dev_api:create_dev_app", {APP, *DEV_AUTH}),
+    "api": ("scripts.dev_api:create_dev_app", {APP, INPUT, *DEV_AUTH}),
     "token": ("scripts/dev_token.py", DEV_AUTH),
     "alembic": (" alembic ", {MIGRATOR}),
     "db tests": ("pytest -q -m integration", {MIGRATOR, APP}),
@@ -158,3 +159,15 @@ def test_unrelated_variables_still_reach_the_tools(launch):
         assert extra.items() <= child["env"].items()
     for child in launch("db", "up", **extra):
         assert child["env"]["DOCKER_HOST"] == extra["DOCKER_HOST"]
+
+
+def test_old_development_env_gets_an_independent_persistent_input_key(tmp_path):
+    from scripts import dev
+
+    shutil.copy(ROOT / ".env.example", tmp_path)
+    (tmp_path / ".env").write_text("KINO_DEV_AUTH_SECRET=existing\n")
+    assert INPUT in dev.ensure_env(tmp_path)
+    first = dev.read_env(tmp_path / ".env")[INPUT]
+    assert len(first.encode()) >= 32
+    assert INPUT not in dev.ensure_env(tmp_path)
+    assert dev.read_env(tmp_path / ".env")[INPUT] == first
