@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
 import openapiTS, { astToString } from "openapi-typescript";
 import { format, resolveConfig } from "prettier";
 
-const source = readFileSync(0, "utf8");
+const source = await text(process.stdin);
 const ast = await openapiTS(JSON.parse(source), { defaultNonNullable: false });
 const config = await resolveConfig("package.json");
 const generated =

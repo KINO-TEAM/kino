@@ -1,6 +1,351 @@
 {
   "components": {
     "schemas": {
+      "Adjustment": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "kind": {
+            "enum": ["discount", "delivery_fee", "packaging_fee", "other_fee"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": { "title": "Name", "type": "string" }
+        },
+        "required": ["kind", "name", "amount"],
+        "title": "Adjustment",
+        "type": "object"
+      },
+      "AdjustmentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": { "minimum": 0, "title": "Amount", "type": "integer" },
+          "kind": {
+            "enum": ["discount", "delivery_fee", "packaging_fee", "other_fee"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" }
+        },
+        "required": ["kind", "name", "amount"],
+        "title": "AdjustmentInput",
+        "type": "object"
+      },
+      "ChannelStats": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "channel": {
+            "enum": ["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"],
+            "title": "Channel",
+            "type": "string"
+          },
+          "order_count": { "minimum": 0, "title": "Order Count", "type": "integer" },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["order_count", "total", "channel"],
+        "title": "ChannelStats",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "ContactInput": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "address": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Address" },
+          "address_detail": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Address Detail"
+          },
+          "customer_name": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Customer Name"
+          },
+          "phone": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Phone" }
+        },
+        "title": "ContactInput",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "CreatedBy": {
+        "additionalProperties": false,
+        "properties": {
+          "actor_id": { "format": "uuid", "title": "Actor Id", "type": "string" },
+          "actor_type": {
+            "enum": ["user", "ai", "system"],
+            "title": "Actor Type",
+            "type": "string"
+          }
+        },
+        "required": ["actor_type", "actor_id"],
+        "title": "CreatedBy",
+        "type": "object"
+      },
+      "FulfillmentStats": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "fulfillment_type": {
+            "enum": ["delivery", "takeout", "dine_in"],
+            "title": "Fulfillment Type",
+            "type": "string"
+          },
+          "order_count": { "minimum": 0, "title": "Order Count", "type": "integer" },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["order_count", "total", "fulfillment_type"],
+        "title": "FulfillmentStats",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "HourStats": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "hour": { "maximum": 23, "minimum": 0, "title": "Hour", "type": "integer" },
+          "order_count": { "minimum": 0, "title": "Order Count", "type": "integer" },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["order_count", "total", "hour"],
+        "title": "HourStats",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "MaskedContact": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "address_short": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Address Short"
+          },
+          "customer_name": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Customer Name"
+          },
+          "phone_last4": {
+            "anyOf": [{ "pattern": "^[0-9]{4}$", "type": "string" }, { "type": "null" }],
+            "title": "Phone Last4"
+          }
+        },
+        "required": ["customer_name", "phone_last4", "address_short"],
+        "title": "MaskedContact",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "MenuGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": { "format": "date-time", "title": "Created At", "type": "string" },
+          "description": {
+            "anyOf": [{ "maxLength": 200, "type": "string" }, { "type": "null" }],
+            "title": "Description"
+          },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" },
+          "updated_at": { "format": "date-time", "title": "Updated At", "type": "string" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "version",
+          "created_at",
+          "updated_at",
+          "description"
+        ],
+        "title": "MenuGroup",
+        "type": "object"
+      },
+      "MenuGroupCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [{ "maxLength": 200, "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Description"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" }
+        },
+        "required": ["name"],
+        "title": "MenuGroupCreate",
+        "type": "object"
+      },
+      "MenuGroupPatch": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "minProperties": 1,
+        "properties": {
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" }
+        },
+        "title": "MenuGroupPatch",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "MenuItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": { "format": "date-time", "title": "Created At", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "menu_group_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Menu Group Id"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "option_group_ids": {
+            "items": { "format": "uuid", "type": "string" },
+            "title": "Option Group Ids",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" },
+          "updated_at": { "format": "date-time", "title": "Updated At", "type": "string" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "version",
+          "created_at",
+          "updated_at",
+          "price",
+          "sale_status",
+          "menu_group_id",
+          "option_group_ids"
+        ],
+        "title": "MenuItem",
+        "type": "object"
+      },
+      "MenuItemCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "menu_group_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Menu Group Id"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "option_group_ids": {
+            "items": { "format": "uuid", "type": "string" },
+            "title": "Option Group Ids",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "default": "on_sale",
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" }
+        },
+        "required": ["name", "price"],
+        "title": "MenuItemCreate",
+        "type": "object"
+      },
+      "MenuItemDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": { "format": "date-time", "title": "Created At", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "menu_group_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Menu Group Id"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "option_group_ids": {
+            "items": { "format": "uuid", "type": "string" },
+            "title": "Option Group Ids",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "option_groups": {
+            "items": { "$ref": "#/components/schemas/OptionGroup" },
+            "title": "Option Groups",
+            "type": "array"
+          },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" },
+          "updated_at": { "format": "date-time", "title": "Updated At", "type": "string" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "version",
+          "created_at",
+          "updated_at",
+          "price",
+          "sale_status",
+          "menu_group_id",
+          "option_group_ids",
+          "option_groups"
+        ],
+        "title": "MenuItemDetail",
+        "type": "object"
+      },
+      "MenuItemListQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Cursor"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "sale_status": {
+            "anyOf": [{ "enum": ["on_sale", "sold_out"], "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Sale Status"
+          }
+        },
+        "title": "MenuItemListQuery",
+        "type": "object"
+      },
+      "MenuItemPatch": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "minProperties": 1,
+        "properties": {
+          "menu_group_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Menu Group Id"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          }
+        },
+        "title": "MenuItemPatch",
+        "type": "object",
+        "x-kino-proposal": true
+      },
       "Money": {
         "additionalProperties": false,
         "properties": {
@@ -9,6 +354,808 @@
         },
         "required": ["amount", "currency"],
         "title": "Money",
+        "type": "object"
+      },
+      "Option": {
+        "additionalProperties": false,
+        "properties": {
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "max_quantity": {
+            "maximum": 10,
+            "minimum": 1,
+            "title": "Max Quantity",
+            "type": "integer"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "price_delta": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" }
+        },
+        "required": ["id", "name", "price_delta", "sale_status", "max_quantity", "sort_order"],
+        "title": "Option",
+        "type": "object"
+      },
+      "OptionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "max_quantity": {
+            "default": 1,
+            "maximum": 10,
+            "minimum": 1,
+            "title": "Max Quantity",
+            "type": "integer"
+          },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "price_delta": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "default": "on_sale",
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          }
+        },
+        "required": ["name", "price_delta"],
+        "title": "OptionCreate",
+        "type": "object"
+      },
+      "OptionGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": { "format": "date-time", "title": "Created At", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "max_select": { "minimum": 1, "title": "Max Select", "type": "integer" },
+          "min_select": { "minimum": 0, "title": "Min Select", "type": "integer" },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "options": {
+            "items": { "$ref": "#/components/schemas/Option" },
+            "minItems": 1,
+            "title": "Options",
+            "type": "array"
+          },
+          "price_rule": { "enum": ["sum", "max"], "title": "Price Rule", "type": "string" },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" },
+          "updated_at": { "format": "date-time", "title": "Updated At", "type": "string" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "id",
+          "name",
+          "sort_order",
+          "version",
+          "created_at",
+          "updated_at",
+          "min_select",
+          "max_select",
+          "options",
+          "price_rule"
+        ],
+        "title": "OptionGroup",
+        "type": "object"
+      },
+      "OptionGroupCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "max_select": { "minimum": 1, "title": "Max Select", "type": "integer" },
+          "min_select": { "minimum": 0, "title": "Min Select", "type": "integer" },
+          "name": { "maxLength": 40, "minLength": 1, "title": "Name", "type": "string" },
+          "options": {
+            "items": { "$ref": "#/components/schemas/OptionCreate" },
+            "minItems": 1,
+            "title": "Options",
+            "type": "array"
+          },
+          "price_rule": {
+            "default": "sum",
+            "enum": ["sum", "max"],
+            "title": "Price Rule",
+            "type": "string"
+          },
+          "sort_order": { "minimum": 0, "title": "Sort Order", "type": "integer" }
+        },
+        "required": ["min_select", "max_select", "options", "name"],
+        "title": "OptionGroupCreate",
+        "type": "object"
+      },
+      "OptionSaleStatusPatch": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          }
+        },
+        "required": ["sale_status"],
+        "title": "OptionSaleStatusPatch",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "Order": {
+        "additionalProperties": false,
+        "properties": {
+          "adjustments": {
+            "description": "POS 연습용 제안.",
+            "items": { "$ref": "#/components/schemas/Adjustment" },
+            "title": "Adjustments",
+            "type": "array",
+            "x-kino-proposal": true
+          },
+          "business_date": { "format": "date", "title": "Business Date", "type": "string" },
+          "channel": {
+            "enum": ["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"],
+            "title": "Channel",
+            "type": "string"
+          },
+          "contact": {
+            "anyOf": [{ "$ref": "#/components/schemas/OrderContact" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "x-kino-proposal": true
+          },
+          "created_by": { "$ref": "#/components/schemas/CreatedBy" },
+          "customer_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Customer Id",
+            "x-kino-proposal": true
+          },
+          "fulfillment_type": {
+            "description": "POS 연습용 제안.",
+            "enum": ["delivery", "takeout", "dine_in"],
+            "title": "Fulfillment Type",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderItem" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "items_total": {
+            "$ref": "#/components/schemas/Money",
+            "description": "POS 연습용 제안.",
+            "x-kino-proposal": true
+          },
+          "memo": {
+            "anyOf": [{ "maxLength": 200, "type": "string" }, { "type": "null" }],
+            "title": "Memo"
+          },
+          "order_no": { "minimum": 1, "title": "Order No", "type": "integer" },
+          "ordered_at": { "format": "date-time", "title": "Ordered At", "type": "string" },
+          "paid_at": {
+            "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Paid At",
+            "x-kino-proposal": true
+          },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": ["card", "cash", "transfer", "platform_prepaid", "other"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "description": "POS 연습용 제안.",
+            "title": "Payment Method",
+            "x-kino-proposal": true
+          },
+          "payment_status": {
+            "description": "POS 연습용 제안.",
+            "enum": ["paid", "unpaid"],
+            "title": "Payment Status",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "rider_request": {
+            "anyOf": [{ "maxLength": 500, "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Rider Request",
+            "x-kino-proposal": true
+          },
+          "status": { "const": "accepted", "title": "Status", "type": "string" },
+          "store_request": {
+            "anyOf": [{ "maxLength": 500, "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Store Request",
+            "x-kino-proposal": true
+          },
+          "table_label": {
+            "anyOf": [{ "maxLength": 10, "minLength": 1, "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Table Label",
+            "x-kino-proposal": true
+          },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "utensils_needed": {
+            "description": "POS 연습용 제안.",
+            "title": "Utensils Needed",
+            "type": "boolean",
+            "x-kino-proposal": true
+          },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "items_total",
+          "adjustments",
+          "total",
+          "id",
+          "order_no",
+          "status",
+          "channel",
+          "fulfillment_type",
+          "table_label",
+          "customer_id",
+          "payment_method",
+          "payment_status",
+          "ordered_at",
+          "business_date",
+          "contact",
+          "store_request",
+          "rider_request",
+          "utensils_needed",
+          "items",
+          "paid_at",
+          "memo",
+          "created_by",
+          "version"
+        ],
+        "title": "Order",
+        "type": "object"
+      },
+      "OrderContact": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "address": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Address" },
+          "address_detail": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Address Detail"
+          },
+          "customer_name": {
+            "anyOf": [{ "type": "string" }, { "type": "null" }],
+            "title": "Customer Name"
+          },
+          "phone": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Phone" }
+        },
+        "required": ["customer_name", "phone", "address", "address_detail"],
+        "title": "OrderContact",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "OrderCreateRequest": {
+        "additionalProperties": false,
+        "description": "Also used by quote. Prices, channel and actor are server-owned.",
+        "properties": {
+          "adjustments": {
+            "description": "POS 연습용 제안.",
+            "items": { "$ref": "#/components/schemas/AdjustmentInput" },
+            "title": "Adjustments",
+            "type": "array",
+            "x-kino-proposal": true
+          },
+          "contact": {
+            "$ref": "#/components/schemas/ContactInput",
+            "description": "POS 연습용 제안.",
+            "x-kino-proposal": true
+          },
+          "customer_id": {
+            "description": "POS 연습용 제안.",
+            "format": "uuid",
+            "title": "Customer Id",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "fulfillment_type": {
+            "default": "takeout",
+            "description": "POS 연습용 제안.",
+            "enum": ["delivery", "takeout", "dine_in"],
+            "title": "Fulfillment Type",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderItemInput" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "memo": { "maxLength": 200, "title": "Memo", "type": "string" },
+          "payment_method": {
+            "description": "POS 연습용 제안.",
+            "enum": ["card", "cash", "transfer", "platform_prepaid", "other"],
+            "title": "Payment Method",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "payment_status": {
+            "default": "unpaid",
+            "description": "POS 연습용 제안.",
+            "enum": ["paid", "unpaid"],
+            "title": "Payment Status",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "rider_request": {
+            "description": "POS 연습용 제안.",
+            "maxLength": 500,
+            "title": "Rider Request",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "store_request": {
+            "description": "POS 연습용 제안.",
+            "maxLength": 500,
+            "title": "Store Request",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "table_label": {
+            "description": "POS 연습용 제안.",
+            "maxLength": 10,
+            "minLength": 1,
+            "title": "Table Label",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "utensils_needed": {
+            "default": false,
+            "description": "POS 연습용 제안.",
+            "title": "Utensils Needed",
+            "type": "boolean",
+            "x-kino-proposal": true
+          }
+        },
+        "required": ["items"],
+        "title": "OrderCreateRequest",
+        "type": "object"
+      },
+      "OrderCreated": {
+        "additionalProperties": false,
+        "description": "Exact allowlist for creation and replay. Never inherit from a read model.",
+        "properties": {
+          "business_date": { "format": "date", "title": "Business Date", "type": "string" },
+          "channel": { "const": "pos", "title": "Channel", "type": "string" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "order_no": { "minimum": 1, "title": "Order No", "type": "integer" },
+          "ordered_at": { "format": "date-time", "title": "Ordered At", "type": "string" },
+          "status": { "const": "accepted", "title": "Status", "type": "string" },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "id",
+          "order_no",
+          "status",
+          "channel",
+          "total",
+          "ordered_at",
+          "business_date",
+          "version"
+        ],
+        "title": "OrderCreated",
+        "type": "object"
+      },
+      "OrderDaySummary": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "by_channel": {
+            "items": { "$ref": "#/components/schemas/ChannelStats" },
+            "title": "By Channel",
+            "type": "array"
+          },
+          "by_fulfillment": {
+            "items": { "$ref": "#/components/schemas/FulfillmentStats" },
+            "title": "By Fulfillment",
+            "type": "array"
+          },
+          "by_hour": {
+            "items": { "$ref": "#/components/schemas/HourStats" },
+            "title": "By Hour",
+            "type": "array"
+          },
+          "order_count": { "minimum": 0, "title": "Order Count", "type": "integer" },
+          "total": { "$ref": "#/components/schemas/Money" },
+          "unpaid": { "$ref": "#/components/schemas/OrderStats" }
+        },
+        "required": ["order_count", "total", "by_channel", "by_hour", "by_fulfillment", "unpaid"],
+        "title": "OrderDaySummary",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "OrderEditItem": {
+        "additionalProperties": false,
+        "properties": {
+          "menu_item_id": { "format": "uuid", "title": "Menu Item Id", "type": "string" },
+          "options": {
+            "items": { "$ref": "#/components/schemas/SelectedOptionInput" },
+            "title": "Options",
+            "type": "array"
+          },
+          "order_item_id": { "format": "uuid", "title": "Order Item Id", "type": "string" },
+          "quantity": { "maximum": 99, "minimum": 1, "title": "Quantity", "type": "integer" }
+        },
+        "required": ["menu_item_id", "quantity"],
+        "title": "OrderEditItem",
+        "type": "object"
+      },
+      "OrderEditQuote": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderEditQuoteLine" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["items", "total"],
+        "title": "OrderEditQuote",
+        "type": "object"
+      },
+      "OrderEditQuoteLine": {
+        "additionalProperties": false,
+        "properties": {
+          "line_total": { "$ref": "#/components/schemas/Money" },
+          "name": { "title": "Name", "type": "string" },
+          "selected_options": {
+            "items": { "$ref": "#/components/schemas/SelectedOption" },
+            "title": "Selected Options",
+            "type": "array"
+          }
+        },
+        "required": ["name", "selected_options", "line_total"],
+        "title": "OrderEditQuoteLine",
+        "type": "object"
+      },
+      "OrderEditQuoteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderEditItem" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": ["items"],
+        "title": "OrderEditQuoteRequest",
+        "type": "object"
+      },
+      "OrderItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "line_total": { "$ref": "#/components/schemas/Money" },
+          "menu_item_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Menu Item Id"
+          },
+          "name": { "title": "Name", "type": "string" },
+          "quantity": { "maximum": 99, "minimum": 1, "title": "Quantity", "type": "integer" },
+          "selected_options": {
+            "items": { "$ref": "#/components/schemas/SelectedOption" },
+            "title": "Selected Options",
+            "type": "array"
+          },
+          "unit_price": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": [
+          "name",
+          "selected_options",
+          "unit_price",
+          "quantity",
+          "line_total",
+          "id",
+          "menu_item_id"
+        ],
+        "title": "OrderItem",
+        "type": "object"
+      },
+      "OrderItemInput": {
+        "additionalProperties": false,
+        "properties": {
+          "menu_item_id": { "format": "uuid", "title": "Menu Item Id", "type": "string" },
+          "options": {
+            "items": { "$ref": "#/components/schemas/SelectedOptionInput" },
+            "title": "Options",
+            "type": "array"
+          },
+          "quantity": { "maximum": 99, "minimum": 1, "title": "Quantity", "type": "integer" }
+        },
+        "required": ["menu_item_id", "quantity"],
+        "title": "OrderItemInput",
+        "type": "object"
+      },
+      "OrderItemLine": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "name": { "title": "Name", "type": "string" },
+          "option_names": {
+            "items": { "type": "string" },
+            "title": "Option Names",
+            "type": "array"
+          },
+          "quantity": { "maximum": 99, "minimum": 1, "title": "Quantity", "type": "integer" }
+        },
+        "required": ["name", "quantity", "option_names"],
+        "title": "OrderItemLine",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "OrderListQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "business_date": {
+            "anyOf": [{ "format": "date", "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Business Date"
+          },
+          "cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Cursor"
+          },
+          "customer_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "default": null,
+            "description": "POS 연습용 제안.",
+            "title": "Customer Id",
+            "x-kino-proposal": true
+          },
+          "fulfillment_type": {
+            "anyOf": [
+              { "enum": ["delivery", "takeout", "dine_in"], "type": "string" },
+              { "type": "null" }
+            ],
+            "default": null,
+            "description": "POS 연습용 제안.",
+            "title": "Fulfillment Type",
+            "x-kino-proposal": true
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "payment_status": {
+            "anyOf": [{ "enum": ["paid", "unpaid"], "type": "string" }, { "type": "null" }],
+            "default": null,
+            "description": "POS 연습용 제안.",
+            "title": "Payment Status",
+            "x-kino-proposal": true
+          },
+          "status": {
+            "anyOf": [{ "const": "accepted", "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Status"
+          }
+        },
+        "title": "OrderListQuery",
+        "type": "object"
+      },
+      "OrderPage": {
+        "additionalProperties": false,
+        "properties": {
+          "business_date": {
+            "description": "POS 연습용 제안.",
+            "format": "date",
+            "title": "Business Date",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderSummary" },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "title": "Next Cursor"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/OrderDaySummary",
+            "description": "POS 연습용 제안.",
+            "x-kino-proposal": true
+          }
+        },
+        "required": ["items", "next_cursor", "business_date", "summary"],
+        "title": "OrderPage",
+        "type": "object"
+      },
+      "OrderPatch": {
+        "additionalProperties": false,
+        "dependentRequired": { "expected_total": ["items"], "items": ["expected_total"] },
+        "minProperties": 1,
+        "properties": {
+          "expected_total": { "minimum": 0, "title": "Expected Total", "type": "integer" },
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderEditItem" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "memo": { "maxLength": 200, "title": "Memo", "type": "string" },
+          "rider_request": { "maxLength": 500, "title": "Rider Request", "type": "string" },
+          "store_request": { "maxLength": 500, "title": "Store Request", "type": "string" },
+          "utensils_needed": { "title": "Utensils Needed", "type": "boolean" }
+        },
+        "title": "OrderPatch",
+        "type": "object"
+      },
+      "OrderQuote": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "adjustments": {
+            "items": { "$ref": "#/components/schemas/Adjustment" },
+            "title": "Adjustments",
+            "type": "array"
+          },
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderQuoteItem" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "items_total": { "$ref": "#/components/schemas/Money" },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["items_total", "adjustments", "total", "items"],
+        "title": "OrderQuote",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "OrderQuoteItem": {
+        "additionalProperties": false,
+        "description": "POS 연습용 제안.",
+        "properties": {
+          "line_total": { "$ref": "#/components/schemas/Money" },
+          "menu_item_id": { "format": "uuid", "title": "Menu Item Id", "type": "string" },
+          "name": { "title": "Name", "type": "string" },
+          "quantity": { "maximum": 99, "minimum": 1, "title": "Quantity", "type": "integer" },
+          "selected_options": {
+            "items": { "$ref": "#/components/schemas/SelectedOption" },
+            "title": "Selected Options",
+            "type": "array"
+          },
+          "unit_price": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": [
+          "name",
+          "selected_options",
+          "unit_price",
+          "quantity",
+          "line_total",
+          "menu_item_id"
+        ],
+        "title": "OrderQuoteItem",
+        "type": "object",
+        "x-kino-proposal": true
+      },
+      "OrderStats": {
+        "additionalProperties": false,
+        "properties": {
+          "order_count": { "minimum": 0, "title": "Order Count", "type": "integer" },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": ["order_count", "total"],
+        "title": "OrderStats",
+        "type": "object"
+      },
+      "OrderSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "business_date": { "format": "date", "title": "Business Date", "type": "string" },
+          "channel": {
+            "enum": ["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"],
+            "title": "Channel",
+            "type": "string"
+          },
+          "contact_masked": {
+            "anyOf": [{ "$ref": "#/components/schemas/MaskedContact" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "x-kino-proposal": true
+          },
+          "customer_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Customer Id",
+            "x-kino-proposal": true
+          },
+          "fulfillment_type": {
+            "description": "POS 연습용 제안.",
+            "enum": ["delivery", "takeout", "dine_in"],
+            "title": "Fulfillment Type",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "has_note": {
+            "description": "POS 연습용 제안.",
+            "title": "Has Note",
+            "type": "boolean",
+            "x-kino-proposal": true
+          },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "item_count": { "minimum": 1, "title": "Item Count", "type": "integer" },
+          "item_lines": {
+            "description": "POS 연습용 제안.",
+            "items": { "$ref": "#/components/schemas/OrderItemLine" },
+            "minItems": 1,
+            "title": "Item Lines",
+            "type": "array",
+            "x-kino-proposal": true
+          },
+          "order_no": { "minimum": 1, "title": "Order No", "type": "integer" },
+          "ordered_at": { "format": "date-time", "title": "Ordered At", "type": "string" },
+          "payment_method": {
+            "anyOf": [
+              {
+                "enum": ["card", "cash", "transfer", "platform_prepaid", "other"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "description": "POS 연습용 제안.",
+            "title": "Payment Method",
+            "x-kino-proposal": true
+          },
+          "payment_status": {
+            "description": "POS 연습용 제안.",
+            "enum": ["paid", "unpaid"],
+            "title": "Payment Status",
+            "type": "string",
+            "x-kino-proposal": true
+          },
+          "status": { "const": "accepted", "title": "Status", "type": "string" },
+          "table_label": {
+            "anyOf": [{ "maxLength": 10, "minLength": 1, "type": "string" }, { "type": "null" }],
+            "description": "POS 연습용 제안.",
+            "title": "Table Label",
+            "x-kino-proposal": true
+          },
+          "total": { "$ref": "#/components/schemas/Money" }
+        },
+        "required": [
+          "id",
+          "order_no",
+          "status",
+          "channel",
+          "fulfillment_type",
+          "table_label",
+          "customer_id",
+          "payment_method",
+          "payment_status",
+          "ordered_at",
+          "business_date",
+          "contact_masked",
+          "has_note",
+          "total",
+          "item_count",
+          "item_lines"
+        ],
+        "title": "OrderSummary",
+        "type": "object"
+      },
+      "OrderUpdated": {
+        "additionalProperties": false,
+        "properties": {
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": ["id", "version"],
+        "title": "OrderUpdated",
         "type": "object"
       },
       "PageQuery": {
@@ -28,6 +1175,57 @@
           }
         },
         "title": "PageQuery",
+        "type": "object"
+      },
+      "Page_MenuGroup_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/MenuGroup" },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items", "next_cursor"],
+        "title": "Page[MenuGroup]",
+        "type": "object"
+      },
+      "Page_MenuItem_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/MenuItem" },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items", "next_cursor"],
+        "title": "Page[MenuItem]",
+        "type": "object"
+      },
+      "Page_OptionGroup_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/OptionGroup" },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items", "next_cursor"],
+        "title": "Page[OptionGroup]",
         "type": "object"
       },
       "Problem": {
@@ -51,6 +1249,51 @@
         },
         "required": ["type", "title", "status", "code", "detail", "correlation_id"],
         "title": "Problem",
+        "type": "object"
+      },
+      "SelectedOption": {
+        "additionalProperties": false,
+        "properties": {
+          "name": { "title": "Name", "type": "string" },
+          "option_group_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Option Group Id"
+          },
+          "option_group_name": { "title": "Option Group Name", "type": "string" },
+          "option_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Option Id"
+          },
+          "price_delta": { "$ref": "#/components/schemas/Money" },
+          "price_rule": { "enum": ["sum", "max"], "title": "Price Rule", "type": "string" },
+          "quantity": { "minimum": 1, "title": "Quantity", "type": "integer" }
+        },
+        "required": [
+          "option_group_id",
+          "option_group_name",
+          "price_rule",
+          "option_id",
+          "name",
+          "price_delta",
+          "quantity"
+        ],
+        "title": "SelectedOption",
+        "type": "object"
+      },
+      "SelectedOptionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "option_id": { "format": "uuid", "title": "Option Id", "type": "string" },
+          "quantity": {
+            "default": 1,
+            "maximum": 10,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": ["option_id"],
+        "title": "SelectedOptionInput",
         "type": "object"
       }
     }
