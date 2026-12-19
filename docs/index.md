@@ -23,6 +23,7 @@
 | 공통 기반 사용법            | [Business Core 안내](../packages/business-core/README.md)  |
 | 메뉴·주문 API 초안          | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
 | 메뉴·옵션 Python 모델       | [POS 대조표](../packages/contracts/README.md)              |
+| 주문 Python 모델            | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
 | 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
 | 개발용 메뉴 시드            | [fixtures/seed](../fixtures/seed/README.md)                |
 | 불확실한 정책               | [미결정 목록](decisions/open-questions.md)                 |

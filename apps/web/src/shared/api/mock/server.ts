@@ -16,6 +16,7 @@ import type {
   Order,
   OrderChannel,
   OrderCreateRequest,
+  OrderCreated,
   OrderDaySummary,
   OrderItemInput,
   OrderPatch,
@@ -262,6 +263,13 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+// 연습용 요청 원문을 재시도 기록에 복사하지 않는다.
+async function requestDigest(path: string, body: unknown): Promise<string> {
+  const data = new TextEncoder().encode(canonical([path, body]));
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hash)).join(",");
+}
+
 export function createMockServer(options: MockServerOptions = {}) {
   const latency = options.latencyMs ?? 0;
   const now = options.now ?? (() => new Date());
@@ -292,7 +300,8 @@ export function createMockServer(options: MockServerOptions = {}) {
   const orders: Order[] = [];
   const customers: Customer[] = [];
   const replies = new Map<string, StoredReply>();
-  // 다른 업무의 같은 키에서 Order 등 전체 응답이 반환되는 것을 막는다.
+  // 단일 연습 매장·사용자. 주문은 다른 업무와 키를 공유하지 않는다.
+  const orderReceipts = new Map<string, { bodyHash: string; result?: OrderCreated }>();
   const receipts = new Map<string, StoredReply>();
 
   /** 합계 = 메뉴 합 + 더하는 조정 − 할인(계약 3-3절). 0 미만이면 거부. */
@@ -459,10 +468,20 @@ export function createMockServer(options: MockServerOptions = {}) {
     };
   }
 
-  function createOrder(body: OrderCreateRequest): Order {
+  function createOrder(body: OrderCreateRequest): OrderCreated {
     const order = buildOrder(body, now());
     orders.unshift(order);
-    return order;
+    const { id, order_no, status, total, ordered_at, business_date, version } = order;
+    return {
+      id,
+      order_no,
+      status,
+      channel: "pos",
+      total: { ...total },
+      ordered_at,
+      business_date,
+      version,
+    };
   }
 
   // D02 검토용. 신규 주문 번호와 손님 정보를 만들지 않고 마지막에 한 번만 교체한다.
@@ -848,29 +867,23 @@ export function createMockServer(options: MockServerOptions = {}) {
           "Idempotency-Key 헤더를 보내 주세요.",
         );
       }
-      const bodyHash = canonical(rawBody);
-      const previous = replies.get(key);
-      if (previous) {
-        if (previous.bodyHash !== bodyHash) {
-          throw new MockProblem(
-            422,
-            "IDEMPOTENCY_KEY_REUSED",
-            "같은 키로 다른 주문을 보냈어요",
-            "새 주문은 새 키로 보내 주세요.",
-          );
-        }
-        return [previous.status, previous.body, true];
+      const bodyHash = await requestDigest(path, rawBody);
+      const previous = orderReceipts.get(key);
+      if (previous && previous.bodyHash !== bodyHash) {
+        throw new MockProblem(
+          422,
+          "IDEMPOTENCY_KEY_REUSED",
+          "같은 키로 다른 주문을 보냈어요",
+          "새 주문은 새 키로 보내 주세요.",
+        );
       }
-      try {
-        const order = createOrder(checkOrderBody(rawBody));
-        replies.set(key, { bodyHash, status: 201, body: order });
-        return [201, order];
-      } catch (error) {
-        if (error instanceof MockProblem) {
-          replies.set(key, { bodyHash, status: error.status, body: toProblem(error) });
-        }
-        throw error;
-      }
+      if (previous?.result) return [201, previous.result, true];
+
+      // 해시 조회 이후부터 저장까지는 동기 실행. 실패 시 같은 입력으로 다시 검증한다.
+      orderReceipts.set(key, { bodyHash });
+      const result = createOrder(checkOrderBody(rawBody));
+      orderReceipts.set(key, { bodyHash, result });
+      return [201, result];
     }
 
     if (method === "GET" && path === "/orders") {
@@ -889,7 +902,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       const summary = summarize(ofDay);
       return [200, { ...page(list, url), business_date: date, summary }];
     }
-    const paymentMatch = path!.match(/^\/orders\/([^/]+)\/payment$/);
+    const paymentMatch = path?.match(/^\/orders\/([^/]+)\/payment$/);
     if (method === "POST" && (paymentMatch || path === "/customers")) {
       const key = headers.get("Idempotency-Key");
       if (!key || key.length > 64)
@@ -900,10 +913,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           "Idempotency-Key 헤더를 확인해 주세요.",
         );
       const scoped = (paymentMatch ? "payment:" : "customer:") + key;
-      // 가짜 데이터 전용. 메모리에 손님 요청 원문을 한 번 더 보관하지 않는다.
-      const data = new TextEncoder().encode(canonical([path, rawBody]));
-      const hash = await crypto.subtle.digest("SHA-256", data);
-      const bodyHash = Array.from(new Uint8Array(hash)).join(",");
+      const bodyHash = await requestDigest(path!, rawBody);
       const previous = receipts.get(scoped);
       if (previous) {
         if (previous.bodyHash !== bodyHash)
@@ -1268,6 +1278,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     customers.length = 0;
     replies.clear();
     receipts.clear();
+    orderReceipts.clear();
   }
 
   return { fetch, loadDemoOrders, clearOrders, demoIncomingCall };

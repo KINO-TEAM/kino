@@ -192,6 +192,8 @@ OrderItem에 스냅샷을 더한다.
 
 ## 3. 주문 (orders)
 
+[주문 Python 모델](../../packages/contracts/src/kino_contracts/orders.py)과 [POS 대조 결과](../../packages/contracts/orders.md)를 참고한다. 아래 예시는 3-2·3-3절의 연습 화면용 확장 필드를 포함한다. 해당 제안의 운영 정책은 아직 미정이다.
+
 ### Order
 
 | 필드            | 타입           | 규칙                                                                                                                                                                                                 |
@@ -200,7 +202,7 @@ OrderItem에 스냅샷을 더한다.
 | `status`        | 문자열         | ⚠️ 이번 범위는 `accepted`(접수됨) 하나. 완료·취소 등 나머지 상태와 전이는 [D02](../decisions/open-questions.md) 결정 후 추가                                                                         |
 | `channel`       | 문자열         | 주문이 들어온 곳. `pos`(POS 화면 입력, 전화 주문 포함) \| `baemin` \| `coupang_eats` \| `yogiyo` \| `ddangyo`. 이 API로 만드는 주문은 항상 `pos`. 배달 플랫폼 값은 3-1절의 외부 주문 저장에서만 쓴다 |
 | `items`         | OrderItem 배열 | 1개 이상                                                                                                                                                                                             |
-| `total`         | Money          | 항목 `line_total`의 합. 서버 계산                                                                                                                                                                    |
+| `total`         | Money          | 항목 `line_total`의 합에 3-3절의 비용과 할인을 적용한 서버 계산값                                                                                                                                    |
 | `memo`          | 문자열 \| null | 0~200자. 비신뢰 데이터로 다루고 실행 지시로 해석하지 않는다([보안](../architecture/security-reliability.md))                                                                                         |
 | `ordered_at`    | 시각           | 서버가 주문을 저장한 시각                                                                                                                                                                            |
 | `business_date` | 날짜           | 이 주문이 속한 영업일(한국 시간, 매장 마감 시각 기준). 서버 계산                                                                                                                                     |
@@ -223,12 +225,12 @@ OrderItem에 스냅샷을 더한다.
 | 메서드·경로                             | 설명      | 성공               | 주요 오류                                                                                 |
 | --------------------------------------- | --------- | ------------------ | ----------------------------------------------------------------------------------------- |
 | `POST /v1/stores/{store_id}/orders`     | 주문 생성 | `201` OrderCreated | `422 VALIDATION_FAILED`, `422 MENU_ITEM_NOT_FOUND`, `409 MENU_ITEM_SOLD_OUT`, 멱등성 오류 |
-| `GET /v1/stores/{store_id}/orders`      | 주문 목록 | `200` 목록         | `422 VALIDATION_FAILED`                                                                   |
+| `GET /v1/stores/{store_id}/orders`      | 주문 목록 | `200` OrderPage    | `422 VALIDATION_FAILED`                                                                   |
 | `GET /v1/stores/{store_id}/orders/{id}` | 주문 상세 | `200` Order        | `404 ORDER_NOT_FOUND`                                                                     |
 
 주문 생성 규칙:
 
-- 요청 본문은 `items: [{ menu_item_id, quantity }]`, `memo`(선택)만 받는다. 가격·이름·합계·시각·상태를 보내면 `422 VALIDATION_FAILED`로 거부한다(서버만 정한다).
+- 기본 요청은 `items: [{ menu_item_id, quantity, options? }]`와 선택 입력 `memo`다. 연습 화면의 추가 필드는 3-3절에 정리했다. 가격·이름·합계·시각·상태를 보내면 `422 VALIDATION_FAILED`로 거부한다(서버만 정한다).
 - 같은 `menu_item_id`가 여러 줄이면 그대로 여러 줄로 저장한다(2026-12-16 결정). 옵션이 생기면 같은 메뉴라도 다른 줄이 되기 때문이다. 화면은 옵션까지 같은 줄을 합쳐 보여 줄 수 있다.
 - 항목 중 하나라도 없거나 다른 매장 메뉴면 `422 MENU_ITEM_NOT_FOUND`, 품절이면 `409 MENU_ITEM_SOLD_OUT`. 둘 다 `errors`에 문제 항목의 `menu_item_id`를 담고 주문 전체를 저장하지 않는다.
 - 한 트랜잭션: 메뉴 확인 → 주문·항목 저장 → 멱등 키 결과 → 감사 기록 → Outbox(`orders.order.placed`). 커밋 전에는 외부 호출·화면 전송을 하지 않는다([런타임](../architecture/runtime.md)).
@@ -236,23 +238,23 @@ OrderItem에 스냅샷을 더한다.
 
 주문 목록:
 
-- `?business_date=2026-12-16`: 그 **영업일**의 주문(2026-12-16 결정). 생략하면 지금 진행 중인 영업일. 영업일은 매장 설정 "영업일 마감 시각"(`business_day_cutoff`, 한국 시간 `HH:MM`)으로 나눈다. 예: 마감 05:00이면 12월 17일 01:30 주문은 12월 16일 영업일이다. ⚠️ 마감 시각 기본값은 임시 05:00이고, 매장 설정 화면·API는 access 모듈 PR에서 정한다.
+- `?business_date=2026-12-16`: 그 **영업일**의 주문(2026-12-16 결정). 생략하면 지금 진행 중인 영업일. 영업일은 매장 설정 "영업일 마감 시각"(`business_day_cutoff`, 한국 시간 `HH:MM`)으로 나눈다. 예: 마감 05:00이면 12월 17일 01:30 주문은 12월 16일 영업일이다. 기본값은 [ADR-008](../decisions/ADR-008-access-and-store-isolation.md)에 따라 05:00이다. 설정 변경 API는 미정이다.
 - `?status=accepted`(선택), 커서 페이지, `ordered_at` 내림차순(최근 주문 먼저).
 - 목록 항목은 화면용 요약: `id`, `status`, `channel`, `total`, `item_count`, `ordered_at`, `business_date`. 상세는 단건 조회로.
 - 주문 생성 때 서버가 `business_date`를 계산해 저장한다. 나중에 마감 시각을 바꿔도 지난 주문의 영업일은 바뀌지 않는다.
 - 매장 안에서 부르는 영업일별 주문 번호, 배달·포장·홀 구분, 할인·배달팁, 결제 방식·수금(미수), 가게·라이더 요청사항, 손님 연락처는 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(2026-12-16, 참고 매장 콜신저 화면 비교)에 칸을 잡았다. 요청·응답 필드는 주문 구현 PR에서 이 문서에 더한다.
 
 ```http
-POST /v1/stores/0193f0c2-.../orders
+POST /v1/stores/0193f0c2-4567-7890-8234-56789abcdef0/orders
 Idempotency-Key: 9b2e...
 Content-Type: application/json
 
-{ "items": [{ "menu_item_id": "0193f0c3-...", "quantity": 2 }], "memo": "덜 맵게" }
+{ "items": [{ "menu_item_id": "0193f0c3-4567-7890-8234-56789abcdef0", "quantity": 2 }], "memo": "덜 맵게" }
 ```
 
 ```json
 {
-  "id": "0193f0d1-...",
+  "id": "0193f0d1-4567-7890-8234-56789abcdef0",
   "order_no": 12,
   "status": "accepted",
   "channel": "pos",
@@ -268,14 +270,28 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "0193f0d1-...",
+  "id": "0193f0d1-4567-7890-8234-56789abcdef0",
   "status": "accepted",
   "channel": "pos",
+  "order_no": 12,
+  "fulfillment_type": "takeout",
+  "table_label": null,
+  "customer_id": null,
+  "contact": null,
+  "store_request": null,
+  "rider_request": null,
+  "utensils_needed": false,
+  "payment_status": "unpaid",
+  "payment_method": null,
+  "paid_at": null,
+  "items_total": { "amount": 18000, "currency": "KRW" },
+  "adjustments": [],
   "items": [
     {
-      "id": "0193f0d1-...",
-      "menu_item_id": "0193f0c3-...",
+      "id": "0193f0d2-4567-7890-8234-56789abcdef0",
+      "menu_item_id": "0193f0c3-4567-7890-8234-56789abcdef0",
       "name": "김치찌개",
+      "selected_options": [],
       "unit_price": { "amount": 9000, "currency": "KRW" },
       "quantity": 2,
       "line_total": { "amount": 18000, "currency": "KRW" }
@@ -285,7 +301,7 @@ Content-Type: application/json
   "memo": "덜 맵게",
   "ordered_at": "2026-12-16T04:12:30Z",
   "business_date": "2026-12-16",
-  "created_by": { "actor_type": "user", "actor_id": "0193f0a0-..." },
+  "created_by": { "actor_type": "user", "actor_id": "0193f0a0-4567-7890-8234-56789abcdef0" },
   "version": 1
 }
 ```
@@ -314,7 +330,7 @@ Content-Type: application/json
 
 ## 3-2. 주문 미리 계산·목록 영업일 (제안, 2026-12-17)
 
-POS 화면 MVP(`apps/web`)에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다.
+POS 화면 MVP(`apps/web`)에서 나온 제안이다. 연습용 Mock과 주문 Python 모델에서 대조 중인 제안이다.
 
 **왜**: 금액 계산은 서버만 한다(ADR-005). 그런데 POS는 주문을 접수하기 전에 담는 중인 장바구니의 줄 금액·합계와 "옵션을 덜 골랐어요" 같은 안내를 보여 줘야 한다. 화면이 가격 규칙(`sum`·`max`, 수량)을 따로 계산하면 서버·MCP와 규칙이 두 벌이 된다.
 
@@ -337,7 +353,7 @@ POS 화면 MVP(`apps/web`)에서 나온 제안이다. 리뷰 전이며 Mock만 �
 
 ## 3-3. 주문 방식·손님·요청사항·결제 (제안, 2026-12-17)
 
-POS 화면에서 나온 제안이다. 리뷰 전이며 Mock만 이 모양으로 구현했다. 칸은 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(콜신저 비교)에 이미 있는 것을 API로 옮긴 것이고, 손님(단골) 자원만 새로 더한다.
+POS 화면에서 나온 제안이다. 연습용 Mock과 주문 Python 모델에서 대조 중인 제안이다. 칸은 [테이블 설계 6절](../architecture/menu-orders-schema-draft.md)(콜신저 비교)에 이미 있는 것을 API로 옮긴 것이고, 손님(단골) 자원만 새로 더한다.
 
 **왜**: 전화·포장·홀 주문은 메뉴만으로 받을 수 없다. 배달이면 손님 번호·주소가, 홀이면 테이블이 필요하고, 결제 방식과 받았는지(미수)를 기록해야 하루 정산이 맞는다. 전화가 오면 번호로 기존 손님과 최근 주문을 바로 찾는 것이 콜신저의 핵심 기능이다.
 
@@ -456,16 +472,16 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 
 | 항목                                                            | 지금 처리                                      | 정할 곳                   |
 | --------------------------------------------------------------- | ---------------------------------------------- | ------------------------- |
-| 메뉴·주문 계약 연결                                             | 공통 생성 경로에 Python 모델 추가 예정         | 메뉴·주문 API PR          |
+| 메뉴·주문 계약 연결                                             | Python 모델 작성, 공통 생성 경로 연결 예정     | 메뉴·주문 API PR          |
 | 인증 공급자, 매장 내 역할(사장·직원)                            | 개발용 토큰, 역할 검사 없음                    | D06, access 모듈 PR       |
 | 주문 상태·수정·취소                                             | `accepted` 하나                                | D02                       |
 | 메뉴·옵션 수정·숨김, 연결 변경, 옵션 품절 처리                  | 범위 밖                                        | 다음 계약 버전            |
 | 옵션 수량 상한, 하위 옵션, 메뉴와 같은 상품인 옵션              | 1~10(임시), 없음, 따로 둠                      | 필요 시 검토, D03         |
-| 영업일 마감 시각 기본값·설정 API, 주문 번호                     | 임시 05:00, 번호는 테이블 설계 6절             | access 모듈 PR, 다음 버전 |
+| 영업일 마감 시각 기본값·설정 API, 주문 번호                     | ADR-008 기본 05:00, 번호는 테이블 설계 6절     | access 모듈 PR, 다음 버전 |
 | 수량 상한, 이름 길이, 메모 길이                                 | 1~99, 1~40자, 0~200자 (결정)                   | 필요 시 늘림              |
 | 멱등 키 정리 작업 구현                                          | 달력 기준 3개월, 배치 함수 구현·정기 실행 대기 | 기반 PR 3, `core-worker`  |
-| 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock만 구현                       | 이 계약 리뷰              |
-| 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock만 구현                       | 이 계약 리뷰, D09         |
+| 주문 미리 계산 API, 목록 `business_date`·`item_lines`·`summary` | 제안(3-2절), Mock·주문 모델                    | 이 계약 리뷰              |
+| 주문 방식·손님·요청사항·결제·손님 자원                          | 제안(3-3절), Mock·주문 모델 일부               | 이 계약 리뷰, D09         |
 | 메뉴·분류 고치기·품절, 손님 미수금·많이 시킨 메뉴               | 제안(3-4절), Mock만 구현                       | 이 계약 리뷰              |
 | 에이전트(MCP) 조회 Tool                                         | 같은 조회 서비스를 감싸는 걸 전제              | 🤖 작은 에이전트 단계     |
 

@@ -182,6 +182,12 @@ export interface Order {
   version: number;
 }
 
+/** 주문 생성·재시도 응답. 상세는 별도로 조회한다. */
+export type OrderCreated = Pick<
+  Order,
+  "id" | "order_no" | "status" | "total" | "ordered_at" | "business_date" | "version"
+> & { channel: "pos" };
+
 export interface OrderSummary {
   id: Uuid;
   order_no: number;

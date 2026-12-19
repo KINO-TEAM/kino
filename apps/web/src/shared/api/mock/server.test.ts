@@ -133,7 +133,47 @@ describe("Mock 주문 저장", () => {
       headers: { "Idempotency-Key": "key-1" },
     });
     expect(second.headers.get("Idempotent-Replayed")).toBe("true");
-    expect((await second.json()).id).toBe(first.id);
+    expect(Object.keys(first).sort()).toEqual([
+      "business_date",
+      "channel",
+      "id",
+      "order_no",
+      "ordered_at",
+      "status",
+      "total",
+      "version",
+    ]);
+    expect(await second.json()).toEqual(first);
+    expect((await api.getOrder(first.id)).memo).toBe("덜 맵게");
+    expect((await api.listOrders()).items).toHaveLength(1);
+  });
+
+  it("주문 키는 다른 업무와 분리하고 성공 응답은 수정 후에도 처음 값만 재생한다", async () => {
+    const { api } = setup();
+    const { body } = simple();
+    await api.createMenuGroup("테스트", "shared");
+    const input = { ...body, contact: { phone: "01000001234" }, store_request: "연습 요청" };
+    const first = await api.createOrder(input, "shared");
+    expect(first.channel).toBe("pos");
+    expect(first).not.toHaveProperty("contact");
+    expect(first).not.toHaveProperty("store_request");
+    await api.updateOrder(first.id, first.version, { memo: "변경" });
+    expect(await api.createOrder(input, "shared")).toEqual(first);
+    expect((await api.getOrder(first.id)).version).toBe(2);
+  });
+
+  it("품절 실패 후 같은 입력으로 재시도할 수 있고 다른 입력은 거부한다", async () => {
+    const { api } = setup();
+    const { item, body } = simple();
+    const original = await api.getMenuItem(item.id);
+    const sold = await api.updateMenuItem(item.id, original.version, { sale_status: "sold_out" });
+    expect((await problemOf(api.createOrder(body, "retry"))).code).toBe("MENU_ITEM_SOLD_OUT");
+    await api.updateMenuItem(item.id, sold.version, { sale_status: "on_sale" });
+    expect((await problemOf(api.createOrder({ ...body, memo: "변경" }, "retry"))).code).toBe(
+      "IDEMPOTENCY_KEY_REUSED",
+    );
+    const created = await api.createOrder(body, "retry");
+    expect(created.order_no).toBe(1);
     expect((await api.listOrders()).items).toHaveLength(1);
   });
 
@@ -154,7 +194,8 @@ describe("Mock 주문 저장", () => {
     // 한국 시간 12월 17일 01:30 → 마감 05:00 기준 12월 16일 영업일
     const { api } = setup(() => new Date("2026-12-16T16:30:00Z"));
     const { item, body } = simple();
-    const order = await api.createOrder(body, "key-1");
+    const created = await api.createOrder(body, "key-1");
+    const order = await api.getOrder(created.id);
     expect(order).toMatchObject({
       status: "accepted",
       channel: "pos",
@@ -165,7 +206,7 @@ describe("Mock 주문 저장", () => {
     const list = await api.listOrders();
     expect(list.business_date).toBe("2026-12-16");
     expect(list.items[0]).toMatchObject({ id: order.id, item_count: 2 });
-    expect(await api.getOrder(order.id)).toEqual(order);
+    expect(order).toMatchObject(created);
     expect((await api.listOrders({ business_date: "2026-12-17" })).items).toHaveLength(0);
   });
 
@@ -200,7 +241,7 @@ describe("Mock 주문 저장", () => {
       {
         name: halfHalf.name,
         quantity: 1,
-        option_names: first.items[0]!.selected_options.map((o) => o.name),
+        option_names: (await api.getOrder(first.id)).items[0]!.selected_options.map((o) => o.name),
       },
     ]);
     expect(summary.item_lines[0]!.option_names).toEqual(
@@ -247,7 +288,9 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
     expect(quote.total.amount).toBe(itemsTotal + 2000 - 500);
     const order = await api.createOrder(body, "adj-1");
     expect(order.total).toEqual(quote.total);
-    expect(order.adjustments.map((a) => a.amount.amount)).toEqual([2000, 500]);
+    expect((await api.getOrder(order.id)).adjustments.map((a) => a.amount.amount)).toEqual([
+      2000, 500,
+    ]);
   });
 
   it("합계가 0 미만이 되는 할인은 422 ADJUSTMENT_INVALID, 주문이 남지 않는다", async () => {
@@ -280,14 +323,14 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
       ...missing,
       contact: { phone: "010-0000-1234", address: "대전 유성구 봉명동 예시로 1" },
     };
-    const first = await api.createOrder(body, "d-1");
+    const first = await api.getOrder((await api.createOrder(body, "d-1")).id);
     expect(first.customer_id).not.toBeNull();
     expect(first.contact?.phone).toBe("01000001234");
     const second = await api.createOrder(
       { ...body, contact: { ...body.contact, phone: "01000001234" } },
       "d-2",
     );
-    expect(second.customer_id).toBe(first.customer_id);
+    expect((await api.getOrder(second.id)).customer_id).toBe(first.customer_id);
 
     const [found] = await api.searchCustomers("1234");
     expect(found).toMatchObject({ id: first.customer_id, order_count: 2 });
@@ -372,7 +415,7 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
       },
       "c-1",
     );
-    const customer = await api.getCustomer(order.customer_id!);
+    const customer = await api.getCustomer((await api.getOrder(order.id)).customer_id!);
     const updated = await api.updateCustomer(customer.id, customer.version, {
       address: "새 주소 예시동",
       memo: "벨 누르지 말기",
@@ -477,7 +520,7 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
       { items: [wing], fulfillment_type: "delivery", contact, payment_status: "paid" },
       "t-2",
     );
-    const detail = await api.getCustomer(first.customer_id!);
+    const detail = await api.getCustomer((await api.getOrder(first.id)).customer_id!);
     expect(detail.unpaid_total).toEqual(first.total);
     expect(detail.top_items[0]).toEqual({ name: "버팔로윙(8조각) 추가", quantity: 6 });
   });
@@ -550,9 +593,10 @@ describe("연습 주문 수정", () => {
         )
       ).code,
     ).toBe("PAID_TOTAL_CHANGED");
+    const original = await api.getOrder(order.id);
     await api.updateOrder(order.id, 1, { store_request: "포크 제외" });
     expect(await api.getOrder(order.id)).toEqual({
-      ...order,
+      ...original,
       store_request: "포크 제외",
       version: 2,
     });

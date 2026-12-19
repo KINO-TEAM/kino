@@ -5,14 +5,14 @@ import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { ApiError, type ApiClient, createApiClient, NetworkError } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
-import type { Order } from "../shared/api/types";
+import type { OrderCreated } from "../shared/api/types";
 import { OrderListScreen } from "./OrderListScreen";
 
 const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
 const user = userEvent.setup();
 let api: ApiClient;
-let a: Order;
-let b: Order;
+let a: OrderCreated;
+let b: OrderCreated;
 
 beforeEach(async () => {
   api = createApiClient({
@@ -33,7 +33,7 @@ const show = () =>
     </ApiProvider>,
   );
 
-async function open(order: Order) {
+async function open(order: OrderCreated) {
   const close = screen.queryByRole("button", { name: "주문 상세 닫기" });
   if (close) {
     await waitFor(() => expect(close).toBeEnabled());
@@ -165,7 +165,7 @@ it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는�
     },
     "private",
   );
-  const recent = (await api.getCustomer(order.customer_id!)).recent_orders;
+  const recent = (await api.getCustomer((await api.getOrder(order.id)).customer_id!)).recent_orders;
   expect(recent).toMatchObject([{ id: order.id, has_note: true }]);
   expect(JSON.stringify(recent)).not.toContain("비공개");
   expect(JSON.stringify(await api.listOrders({}))).not.toContain("비공개");

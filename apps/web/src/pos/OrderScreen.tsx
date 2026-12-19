@@ -12,6 +12,7 @@ import type {
   MenuItem,
   Order,
   OrderCreateRequest,
+  OrderCreated,
   PaymentMethod,
   SelectedOptionInput,
 } from "../shared/api/types";
@@ -32,10 +33,12 @@ import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./Ticke
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
+type PlacedOrder = OrderCreated & { fulfillment_type: FulfillmentType };
+
 type Submit =
   | { status: "idle" }
   | { status: "sending" }
-  | { status: "done"; order: Order }
+  | { status: "done"; order: PlacedOrder }
   | { status: "error"; error: unknown };
 
 const TEXT_SCALE = { normal: 1, large: 1.15, xlarge: 1.3 } as const;
@@ -59,7 +62,7 @@ export function OrderScreen({
   onLabel,
   onClose,
 }: {
-  onOrderPlaced: (order: Order) => void;
+  onOrderPlaced: (order: PlacedOrder) => void;
   intake?: Intake | null;
   /** 메뉴 관리에서 고치면 올라간다. 메뉴판을 다시 불러온다. */
   menuVersion?: number;
@@ -285,7 +288,12 @@ export function OrderScreen({
     }
     setSubmit({ status: "sending" });
     try {
-      const order = await api.createOrder(request, idempotency.current.key);
+      const created = await api.createOrder(request, idempotency.current.key);
+      // 접수 방식은 제출한 주문서의 표시값이다. 완료 알림에 상세 조회가 필요 없다.
+      const order: PlacedOrder = {
+        ...created,
+        fulfillment_type: request.fulfillment_type ?? "takeout",
+      };
       idempotency.current = null;
       setCart([]);
       resetInfo();

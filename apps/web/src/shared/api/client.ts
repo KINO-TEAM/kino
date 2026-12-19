@@ -13,6 +13,7 @@ import type {
   SaleStatus,
   Order,
   OrderCreateRequest,
+  OrderCreated,
   OrderListQuery,
   OrderPage,
   OrderPatch,
@@ -72,7 +73,7 @@ export interface ApiClient {
   updateMenuItem(id: Uuid, version: number, body: MenuItemPatch): Promise<MenuItem>;
   setOptionSaleStatus(groupId: Uuid, optionId: Uuid, status: SaleStatus): Promise<OptionGroup>;
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
-  createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<Order>;
+  createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<OrderCreated>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
   updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<Pick<Order, "id" | "version">>;
   getOrder(id: Uuid): Promise<Order>;
@@ -168,7 +169,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     quoteOrder: (body) =>
       request<OrderQuote>("/orders/quote", { method: "POST", body: JSON.stringify(body) }),
     createOrder: (body, idempotencyKey) =>
-      request<Order>("/orders", {
+      request<OrderCreated>("/orders", {
         method: "POST",
         body: JSON.stringify(body),
         headers: { "Idempotency-Key": idempotencyKey },
