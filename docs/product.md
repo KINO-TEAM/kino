@@ -31,7 +31,7 @@ Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시
 
 매장/사용자, 메뉴, 주문 생성/상태, KDS, 기초 재고/레시피, AI 채팅/Tool Calling, 정기 업무, 매장 기억/실행 이력, Mock 외부 주문 Adapter, POS GUI, 영수증 생성.
 
-첫 구현 기능과 개발 순서, 팀원별 담당은 아직 정하지 않았다([D14](decisions/open-questions.md)). 위 목록 순서는 구현 순서가 아니다.
+[ADR-006](decisions/ADR-006-backend-stack-and-owners.md)에 따라 성근이 공통 기반, 현석이 메뉴·주문을 맡아 메뉴 등록부터 주문 저장과 재조회까지 연결한다. [D14](decisions/open-questions.md)의 합의 범위 밖인 [후속 세부 순서](roadmap.md)와 일정은 미정이다.
 
 ## External platforms
 

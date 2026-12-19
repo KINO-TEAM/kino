@@ -2,7 +2,7 @@
 
 자체 POS GUI를 만들고 실제 매장에서 검증한 뒤 기존 POS를 대체하는 Restaurant AI Agent 프로젝트입니다.
 
-현재 저장소에는 개발 환경과 하네스, 메뉴·주문 도메인 규칙 일부, 백엔드 공통 기반(서버 골격, DB 연결, migration)이 있습니다. 메뉴·주문 API와 테이블, 인증·매장 격리, POS 화면, 영수증, AI 기능은 아직 구현하지 않았습니다.
+공통 기반과 Python 계약, 연습용 POS가 있습니다. 메뉴·주문용 테이블과 실제 저장·조회 API 연결은 다음 작업입니다. [진행 근거](docs/project-status.md) · [로드맵](docs/roadmap.md) · [두 도구에서 작업 시작](tasks/README.md)
 
 ## 시작하기
 
@@ -28,4 +28,4 @@ cd kino
 - [결정이 필요한 사항](docs/decisions/open-questions.md)
 - [검증 범위와 결과](docs/verification.md)
 
-제품 스택 후보: Python/FastAPI, React/TypeScript, PostgreSQL, SQLAlchemy/Alembic. Supabase와 실시간 전송 방식은 검증 후 결정합니다. 제품 의존성은 첫 구현 작업에서 추가합니다.
+백엔드는 [ADR-006](docs/decisions/ADR-006-backend-stack-and-owners.md), 계약 생성은 [ADR-013](docs/decisions/ADR-013-python-api-contracts.md)을 따릅니다. Supabase와 실시간 전송 방식은 검증 후 결정합니다.
