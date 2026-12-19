@@ -5,14 +5,14 @@ import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { ApiError, type ApiClient, createApiClient, NetworkError } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
-import type { OrderCreated } from "../shared/api/types";
+import type { Order } from "../shared/api/types";
 import { OrderListScreen } from "./OrderListScreen";
 
 const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
 const user = userEvent.setup();
 let api: ApiClient;
-let a: OrderCreated;
-let b: OrderCreated;
+let a: Order;
+let b: Order;
 
 beforeEach(async () => {
   api = createApiClient({
@@ -22,8 +22,8 @@ beforeEach(async () => {
     fetch: createMockServer().fetch,
   });
   const items = [{ menu_item_id: simple.id, quantity: 1 }];
-  a = await api.createOrder({ items }, "order-a");
-  b = await api.createOrder({ items }, "order-b");
+  a = await api.getOrder((await api.createOrder({ items }, "order-a")).id);
+  b = await api.getOrder((await api.createOrder({ items }, "order-b")).id);
 });
 
 const show = () =>
@@ -33,7 +33,7 @@ const show = () =>
     </ApiProvider>,
   );
 
-async function open(order: OrderCreated) {
+async function open(order: Order) {
   const close = screen.queryByRole("button", { name: "주문 상세 닫기" });
   if (close) {
     await waitFor(() => expect(close).toBeEnabled());
@@ -154,7 +154,7 @@ it("수금과 확인 조회 모두 실패하면 주문을 유지하고 조회만
 });
 
 it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는다", async () => {
-  const order = await api.createOrder(
+  const created = await api.createOrder(
     {
       items: [{ menu_item_id: simple.id, quantity: 1 }],
       fulfillment_type: "delivery",
@@ -165,7 +165,8 @@ it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는�
     },
     "private",
   );
-  const recent = (await api.getCustomer((await api.getOrder(order.id)).customer_id!)).recent_orders;
+  const order = await api.getOrder(created.id);
+  const recent = (await api.getCustomer(order.customer_id!)).recent_orders;
   expect(recent).toMatchObject([{ id: order.id, has_note: true }]);
   expect(JSON.stringify(recent)).not.toContain("비공개");
   expect(JSON.stringify(await api.listOrders({}))).not.toContain("비공개");
