@@ -75,6 +75,7 @@ class Rejection:
 
 
 _KEYLESS_ENDINGS = (".update", ".delete")
+_OPTION_STATUS = "catalog.option.sale_status.update"
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,7 @@ class WriteContract:
 class ChangeContract:
     """멱등 키 없는 수정·삭제. 응답을 저장하지 않으므로 재생할 수 없다.
 
-    versioned=False는 계약에 If-Match가 없고 같은 값으로 다시 바꿔도 결과가 같은 업무에만 쓴다.
+    versioned=False는 옵션 판매 상태만 지정하는 기존 예외로 한정한다.
     """
 
     operation: str
@@ -111,6 +112,13 @@ class ChangeContract:
     versioned: bool = True
 
     def __post_init__(self) -> None:
+        self.validate_policy()
+
+    def validate_policy(self) -> None:
+        if type(self.versioned) is not bool:
+            raise ValueError("버전 비교 여부는 참 또는 거짓이어야 합니다.")
+        if not self.versioned and self.operation != _OPTION_STATUS:
+            raise ValueError("승인되지 않은 버전 비교 예외입니다.")
         if not self.operation.endswith(_KEYLESS_ENDINGS):
             raise ValueError("키 없는 업무명은 .update나 .delete로 끝나야 합니다.")
 
@@ -133,8 +141,22 @@ class ChangeRequest:
     approval_id: UUID | None = None
 
     def __post_init__(self) -> None:
+        self.validate_version()
+
+    def validate_version(self) -> None:
+        if not isinstance(self.contract, ChangeContract):
+            raise TypeError("수정·삭제 계약이 필요합니다.")
+        self.contract.validate_policy()
         version = self.expected_version
         if not self.contract.versioned:
+            if set(self.command) != {"option_group_id", "option_id", "sale_status"} or self.command[
+                "sale_status"
+            ] not in ("on_sale", "sold_out"):
+                raise ValueError("버전 예외는 옵션 판매 상태만 변경할 수 있습니다.")
+            for key in ("option_group_id", "option_id"):
+                value = self.command[key]
+                if not isinstance(value, str) or str(UUID(value)) != value:
+                    raise ValueError("옵션 그룹과 옵션의 UUID가 필요합니다.")
             if version is not None:
                 raise ValueError("버전을 비교하지 않는 업무입니다.")
         elif not isinstance(version, int) or isinstance(version, bool) or version < 1:

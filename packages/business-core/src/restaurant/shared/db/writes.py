@@ -25,7 +25,6 @@ from restaurant.shared.db.write_models import (
 )
 from restaurant.shared.idempotency import (
     BusinessRejected,
-    ChangeContract,
     ChangeRequest,
     ExpiredKey,
     InProgress,
@@ -294,9 +293,10 @@ def execute_change(
     make_id: Callable[[], UUID],
 ) -> WriteOutcome:
     """키 없는 수정·삭제. 업무 거부면 아무 기록도 남기지 않는다."""
-    contract = request.contract
-    if not isinstance(contract, ChangeContract):
+    if not isinstance(request, ChangeRequest):
         raise TypeError("멱등 키가 필요한 업무는 run_write로 실행하세요.")
+    request.validate_version()
+    contract = request.contract
     _require_untouched(session)
     binding = Binding(None, hasher.active, hasher.digest(request.command))
     with _no_early_commit(session, scope.store_id, make_id()):
