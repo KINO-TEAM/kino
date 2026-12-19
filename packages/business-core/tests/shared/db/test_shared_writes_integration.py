@@ -2,6 +2,7 @@
 
 import logging
 import socket
+import sys
 import threading
 import time
 from collections import Counter
@@ -683,17 +684,17 @@ def test_connections_have_bounded_idle_and_dead_peer_detection(app_engine):
         assert conn.scalar(text("SHOW idle_in_transaction_session_timeout")) == "30s"
         fd = conn.connection.driver_connection.fileno()
         with socket.socket(fileno=socket.dup(fd)) as sock:
-            read = [
-                sock.getsockopt(socket.IPPROTO_TCP, getattr(socket, name))
-                for name in (
-                    "TCP_KEEPIDLE",
-                    "TCP_KEEPINTVL",
-                    "TCP_KEEPCNT",
-                    "TCP_USER_TIMEOUT",
-                )
-            ]
-            assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) == 1
-    assert read == [10, 5, 3, 25_000]
+            # macOS exposes idle time as TCP_KEEPALIVE and returns a nonzero flag
+            # for SO_KEEPALIVE. TCP_USER_TIMEOUT is Linux-only (ADR-010).
+            mac = sys.platform == "darwin"
+            idle = socket.TCP_KEEPALIVE if mac else socket.TCP_KEEPIDLE
+            enabled = sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+            assert enabled != 0 if mac else enabled == 1
+            assert sock.getsockopt(socket.IPPROTO_TCP, idle) == 10
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL) == 5
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT) == 3
+            if not mac:
+                assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 25_000
 
 
 def test_constraint_failure_at_commit_keeps_its_cause(case, world, migrator_engine):
