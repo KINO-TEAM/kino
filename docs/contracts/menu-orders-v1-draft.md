@@ -19,7 +19,7 @@
 | 동시 수정       | 리소스마다 `version`(정수, 1부터). 수정 API가 생기면 `version` 비교로 충돌을 막는다 (이번 범위엔 수정 없음)                                                                           |
 | 목록            | 커서 페이지. 요청 `?limit=50&cursor=...`(limit 1~100, 기본 50), 응답 `{ "items": [...], "next_cursor": "..." \| null }`                                                               |
 | 오류            | `application/problem+json`. 본문 `{ "type", "title", "status", "code", "detail", "errors"?, "correlation_id" }`. `code`는 화면·에이전트가 분기하는 값이고 `detail`은 사람이 읽는 문장 |
-| 추적            | 모든 응답 헤더에 `X-Correlation-Id`. 요청에 있으면 이어 쓰고 없으면 서버가 만든다                                                                                                     |
+| 추적            | 모든 응답 헤더에 `X-Correlation-Id`. 단일 UUID 요청값은 이어 쓰고 누락·중복·형식 오류면 서버가 새 UUID를 만든다                                                                       |
 | 감사 기록       | 모든 쓰기는 같은 트랜잭션에 감사 기록을 남긴다: 행위자 종류(user/ai/system)·행위자 ID·매장·업무·대상 ID·입력 해시·correlation_id·시각. 조회는 남기지 않는다                           |
 | 알 수 없는 필드 | 요청 본문의 모르는 필드는 `422 VALIDATION_FAILED`로 거부한다(오타가 조용히 무시되지 않게)                                                                                             |
 

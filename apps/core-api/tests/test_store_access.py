@@ -52,6 +52,7 @@ def assert_problem(response, status: int, code: str) -> None:
     body = response.json()
     assert (body["status"], body["code"]) == (status, code)
     assert {"type", "title", "detail"} <= set(body)
+    assert body["correlation_id"] == response.headers["x-correlation-id"]
 
 
 def unreachable() -> DatabaseSettings:
@@ -198,7 +199,9 @@ def test_member_reaches_only_their_store_and_role(migrated_database, members):
         ]
     for response in others:
         assert_problem(response, 404, "STORE_NOT_FOUND")
-    assert others[0].json() == others[1].json()
+    first, second = (response.json() for response in others)
+    assert first.pop("correlation_id") != second.pop("correlation_id")
+    assert first == second
 
 
 @pytest.mark.integration

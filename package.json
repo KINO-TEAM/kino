@@ -13,6 +13,8 @@
     "web:dev": "pnpm --filter @kino/web dev"
   },
   "devDependencies": {
-    "prettier": "3.10.3"
+    "openapi-typescript": "7.10.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3"
   }
 }

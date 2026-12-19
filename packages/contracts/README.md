@@ -1,5 +1,14 @@
 # 메뉴·옵션 HTTP 계약
 
+## 공통 계약 생성과 검증
+
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 모델을 [등록 목록](src/kino_contracts/schema.py)에 추가한 뒤 저장소 루트에서 `./kino contracts`를 실행한다. [OpenAPI](openapi.json)와 [TypeScript](../api-client/schema.ts)를 함께 커밋한다. 두 파일의 직접 수정은 다음 생성에서 사라진다.
+
+- `./kino check`는 모델에서 생성할 두 파일을 바이트 단위로 대조하고 TypeScript 소비 예를 검사한다. CI는 한 번 더 생성해 Git 차이가 없는지 확인한다.
+- 공통 모델은 Money, PageQuery, Problem이다. 명세의 paths는 비어 있다. 실제 제공하는 경로는 Core 서버의 `/openapi.json`을 확인한다. 메뉴·주문 타입 등록과 POS 수기 타입 교체는 각각 GEN-01, POS-01에서 다룬다.
+- Core는 단일 UUID 형식의 X-Correlation-Id를 받아 응답 헤더와 Problem 본문에 같은 UUID를 쓴다. 그 밖에는 새 UUID를 발급한다. 인증 오류의 Bearer와 메서드 오류의 Allow 헤더를 유지한다. 검증 입력과 예외 원문을 응답에 넣지 않는다. 상태 확인은 기존 status 응답을 유지한다.
+- 생성기는 루트의 openapi-typescript와 호환되는 TypeScript 5를 쓴다. 웹 앱의 TypeScript 7은 그대로 사용한다.
+
 [Python 모델](src/kino_contracts/catalog.py)을 [메뉴·주문 초안](../../docs/contracts/menu-orders-v1-draft.md)과 POS의 [수기 타입](../../apps/web/src/shared/api/types.ts), [클라이언트](../../apps/web/src/shared/api/client.ts), [연습 서버](../../apps/web/src/shared/api/mock/server.ts)에 대조했다.
 
 [ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)과 [D08 결정](../../docs/decisions/open-questions.md)에 따라 Python 모델을 계약 정본으로 관리한다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
