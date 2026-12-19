@@ -3,6 +3,278 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** Adjustment */
+    Adjustment: {
+      amount: components["schemas"]["Money"];
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "discount" | "delivery_fee" | "packaging_fee" | "other_fee";
+      /** Name */
+      name: string;
+    };
+    /** AdjustmentInput */
+    AdjustmentInput: {
+      /** Amount */
+      amount: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "discount" | "delivery_fee" | "packaging_fee" | "other_fee";
+      /** Name */
+      name: string;
+    };
+    /**
+     * ChannelStats
+     * @description POS 연습용 제안.
+     */
+    ChannelStats: {
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: "pos" | "baemin" | "coupang_eats" | "yogiyo" | "ddangyo";
+      /** Order Count */
+      order_count: number;
+      total: components["schemas"]["Money"];
+    };
+    /**
+     * ContactInput
+     * @description POS 연습용 제안.
+     */
+    ContactInput: {
+      /** Address */
+      address?: string | null;
+      /** Address Detail */
+      address_detail?: string | null;
+      /** Customer Name */
+      customer_name?: string | null;
+      /** Phone */
+      phone?: string | null;
+    };
+    /** CreatedBy */
+    CreatedBy: {
+      /**
+       * Actor Id
+       * Format: uuid
+       */
+      actor_id: string;
+      /**
+       * Actor Type
+       * @enum {string}
+       */
+      actor_type: "user" | "ai" | "system";
+    };
+    /**
+     * FulfillmentStats
+     * @description POS 연습용 제안.
+     */
+    FulfillmentStats: {
+      /**
+       * Fulfillment Type
+       * @enum {string}
+       */
+      fulfillment_type: "delivery" | "takeout" | "dine_in";
+      /** Order Count */
+      order_count: number;
+      total: components["schemas"]["Money"];
+    };
+    /**
+     * HourStats
+     * @description POS 연습용 제안.
+     */
+    HourStats: {
+      /** Hour */
+      hour: number;
+      /** Order Count */
+      order_count: number;
+      total: components["schemas"]["Money"];
+    };
+    /**
+     * MaskedContact
+     * @description POS 연습용 제안.
+     */
+    MaskedContact: {
+      /** Address Short */
+      address_short: string | null;
+      /** Customer Name */
+      customer_name: string | null;
+      /** Phone Last4 */
+      phone_last4: string | null;
+    };
+    /** MenuGroup */
+    MenuGroup: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Description */
+      description: string | null;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Sort Order */
+      sort_order: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: number;
+    };
+    /** MenuGroupCreate */
+    MenuGroupCreate: {
+      /**
+       * Description
+       * @default null
+       */
+      description?: string | null;
+      /** Name */
+      name: string;
+    };
+    /**
+     * MenuGroupPatch
+     * @description POS 연습용 제안.
+     */
+    MenuGroupPatch: {
+      /** Name */
+      name?: string;
+      /** Sort Order */
+      sort_order?: number;
+    };
+    /** MenuItem */
+    MenuItem: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Menu Group Id */
+      menu_group_id: string | null;
+      /** Name */
+      name: string;
+      /** Option Group Ids */
+      option_group_ids: string[];
+      price: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+      /** Sort Order */
+      sort_order: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: number;
+    };
+    /** MenuItemCreate */
+    MenuItemCreate: {
+      /**
+       * Menu Group Id
+       * @default null
+       */
+      menu_group_id?: string | null;
+      /** Name */
+      name: string;
+      /** Option Group Ids */
+      option_group_ids?: string[];
+      price: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @default on_sale
+       * @enum {string}
+       */
+      sale_status?: "on_sale" | "sold_out";
+      /** Sort Order */
+      sort_order?: number;
+    };
+    /** MenuItemDetail */
+    MenuItemDetail: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Menu Group Id */
+      menu_group_id: string | null;
+      /** Name */
+      name: string;
+      /** Option Group Ids */
+      option_group_ids: string[];
+      /** Option Groups */
+      option_groups: components["schemas"]["OptionGroup"][];
+      price: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+      /** Sort Order */
+      sort_order: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: number;
+    };
+    /** MenuItemListQuery */
+    MenuItemListQuery: {
+      /**
+       * Cursor
+       * @default null
+       */
+      cursor?: string | null;
+      /**
+       * Limit
+       * @default 50
+       */
+      limit?: number;
+      /**
+       * Sale Status
+       * @default null
+       */
+      sale_status?: ("on_sale" | "sold_out") | null;
+    };
+    /**
+     * MenuItemPatch
+     * @description POS 연습용 제안.
+     */
+    MenuItemPatch: {
+      /** Menu Group Id */
+      menu_group_id?: string | null;
+      /** Name */
+      name?: string;
+      price?: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status?: "on_sale" | "sold_out";
+    };
     /** Money */
     Money: {
       /** Amount */
@@ -12,6 +284,600 @@ export interface components {
        * @constant
        */
       currency: "KRW";
+    };
+    /** Option */
+    Option: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Max Quantity */
+      max_quantity: number;
+      /** Name */
+      name: string;
+      price_delta: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+      /** Sort Order */
+      sort_order: number;
+    };
+    /** OptionCreate */
+    OptionCreate: {
+      /**
+       * Max Quantity
+       * @default 1
+       */
+      max_quantity?: number;
+      /** Name */
+      name: string;
+      price_delta: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @default on_sale
+       * @enum {string}
+       */
+      sale_status?: "on_sale" | "sold_out";
+    };
+    /** OptionGroup */
+    OptionGroup: {
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Max Select */
+      max_select: number;
+      /** Min Select */
+      min_select: number;
+      /** Name */
+      name: string;
+      /** Options */
+      options: components["schemas"]["Option"][];
+      /**
+       * Price Rule
+       * @enum {string}
+       */
+      price_rule: "sum" | "max";
+      /** Sort Order */
+      sort_order: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Version */
+      version: number;
+    };
+    /** OptionGroupCreate */
+    OptionGroupCreate: {
+      /** Max Select */
+      max_select: number;
+      /** Min Select */
+      min_select: number;
+      /** Name */
+      name: string;
+      /** Options */
+      options: components["schemas"]["OptionCreate"][];
+      /**
+       * Price Rule
+       * @default sum
+       * @enum {string}
+       */
+      price_rule?: "sum" | "max";
+      /** Sort Order */
+      sort_order?: number;
+    };
+    /**
+     * OptionSaleStatusPatch
+     * @description POS 연습용 제안.
+     */
+    OptionSaleStatusPatch: {
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+    };
+    /** Order */
+    Order: {
+      /**
+       * Adjustments
+       * @description POS 연습용 제안.
+       */
+      adjustments: components["schemas"]["Adjustment"][];
+      /**
+       * Business Date
+       * Format: date
+       */
+      business_date: string;
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: "pos" | "baemin" | "coupang_eats" | "yogiyo" | "ddangyo";
+      /** @description POS 연습용 제안. */
+      contact: components["schemas"]["OrderContact"] | null;
+      created_by: components["schemas"]["CreatedBy"];
+      /**
+       * Customer Id
+       * @description POS 연습용 제안.
+       */
+      customer_id: string | null;
+      /**
+       * Fulfillment Type
+       * @description POS 연습용 제안.
+       * @enum {string}
+       */
+      fulfillment_type: "delivery" | "takeout" | "dine_in";
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Items */
+      items: components["schemas"]["OrderItem"][];
+      /** @description POS 연습용 제안. */
+      items_total: components["schemas"]["Money"];
+      /** Memo */
+      memo: string | null;
+      /** Order No */
+      order_no: number;
+      /**
+       * Ordered At
+       * Format: date-time
+       */
+      ordered_at: string;
+      /**
+       * Paid At
+       * @description POS 연습용 제안.
+       */
+      paid_at: string | null;
+      /**
+       * Payment Method
+       * @description POS 연습용 제안.
+       */
+      payment_method: ("card" | "cash" | "transfer" | "platform_prepaid" | "other") | null;
+      /**
+       * Payment Status
+       * @description POS 연습용 제안.
+       * @enum {string}
+       */
+      payment_status: "paid" | "unpaid";
+      /**
+       * Rider Request
+       * @description POS 연습용 제안.
+       */
+      rider_request: string | null;
+      /**
+       * Status
+       * @constant
+       */
+      status: "accepted";
+      /**
+       * Store Request
+       * @description POS 연습용 제안.
+       */
+      store_request: string | null;
+      /**
+       * Table Label
+       * @description POS 연습용 제안.
+       */
+      table_label: string | null;
+      total: components["schemas"]["Money"];
+      /**
+       * Utensils Needed
+       * @description POS 연습용 제안.
+       */
+      utensils_needed: boolean;
+      /** Version */
+      version: number;
+    };
+    /**
+     * OrderContact
+     * @description POS 연습용 제안.
+     */
+    OrderContact: {
+      /** Address */
+      address: string | null;
+      /** Address Detail */
+      address_detail: string | null;
+      /** Customer Name */
+      customer_name: string | null;
+      /** Phone */
+      phone: string | null;
+    };
+    /**
+     * OrderCreateRequest
+     * @description Also used by quote. Prices, channel and actor are server-owned.
+     */
+    OrderCreateRequest: {
+      /**
+       * Adjustments
+       * @description POS 연습용 제안.
+       */
+      adjustments?: components["schemas"]["AdjustmentInput"][];
+      /** @description POS 연습용 제안. */
+      contact?: components["schemas"]["ContactInput"];
+      /**
+       * Customer Id
+       * Format: uuid
+       * @description POS 연습용 제안.
+       */
+      customer_id?: string;
+      /**
+       * Fulfillment Type
+       * @description POS 연습용 제안.
+       * @default takeout
+       * @enum {string}
+       */
+      fulfillment_type?: "delivery" | "takeout" | "dine_in";
+      /** Items */
+      items: components["schemas"]["OrderItemInput"][];
+      /** Memo */
+      memo?: string;
+      /**
+       * Payment Method
+       * @description POS 연습용 제안.
+       * @enum {string}
+       */
+      payment_method?: "card" | "cash" | "transfer" | "platform_prepaid" | "other";
+      /**
+       * Payment Status
+       * @description POS 연습용 제안.
+       * @default unpaid
+       * @enum {string}
+       */
+      payment_status?: "paid" | "unpaid";
+      /**
+       * Rider Request
+       * @description POS 연습용 제안.
+       */
+      rider_request?: string;
+      /**
+       * Store Request
+       * @description POS 연습용 제안.
+       */
+      store_request?: string;
+      /**
+       * Table Label
+       * @description POS 연습용 제안.
+       */
+      table_label?: string;
+      /**
+       * Utensils Needed
+       * @description POS 연습용 제안.
+       * @default false
+       */
+      utensils_needed?: boolean;
+    };
+    /**
+     * OrderCreated
+     * @description Exact allowlist for creation and replay. Never inherit from a read model.
+     */
+    OrderCreated: {
+      /**
+       * Business Date
+       * Format: date
+       */
+      business_date: string;
+      /**
+       * Channel
+       * @constant
+       */
+      channel: "pos";
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Order No */
+      order_no: number;
+      /**
+       * Ordered At
+       * Format: date-time
+       */
+      ordered_at: string;
+      /**
+       * Status
+       * @constant
+       */
+      status: "accepted";
+      total: components["schemas"]["Money"];
+      /** Version */
+      version: number;
+    };
+    /**
+     * OrderDaySummary
+     * @description POS 연습용 제안.
+     */
+    OrderDaySummary: {
+      /** By Channel */
+      by_channel: components["schemas"]["ChannelStats"][];
+      /** By Fulfillment */
+      by_fulfillment: components["schemas"]["FulfillmentStats"][];
+      /** By Hour */
+      by_hour: components["schemas"]["HourStats"][];
+      /** Order Count */
+      order_count: number;
+      total: components["schemas"]["Money"];
+      unpaid: components["schemas"]["OrderStats"];
+    };
+    /** OrderEditItem */
+    OrderEditItem: {
+      /**
+       * Menu Item Id
+       * Format: uuid
+       */
+      menu_item_id: string;
+      /** Options */
+      options?: components["schemas"]["SelectedOptionInput"][];
+      /**
+       * Order Item Id
+       * Format: uuid
+       */
+      order_item_id?: string;
+      /** Quantity */
+      quantity: number;
+    };
+    /** OrderEditQuote */
+    OrderEditQuote: {
+      /** Items */
+      items: components["schemas"]["OrderEditQuoteLine"][];
+      total: components["schemas"]["Money"];
+    };
+    /** OrderEditQuoteLine */
+    OrderEditQuoteLine: {
+      line_total: components["schemas"]["Money"];
+      /** Name */
+      name: string;
+      /** Selected Options */
+      selected_options: components["schemas"]["SelectedOption"][];
+    };
+    /** OrderEditQuoteRequest */
+    OrderEditQuoteRequest: {
+      /** Items */
+      items: components["schemas"]["OrderEditItem"][];
+    };
+    /** OrderItem */
+    OrderItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      line_total: components["schemas"]["Money"];
+      /** Menu Item Id */
+      menu_item_id: string | null;
+      /** Name */
+      name: string;
+      /** Quantity */
+      quantity: number;
+      /** Selected Options */
+      selected_options: components["schemas"]["SelectedOption"][];
+      unit_price: components["schemas"]["Money"];
+    };
+    /** OrderItemInput */
+    OrderItemInput: {
+      /**
+       * Menu Item Id
+       * Format: uuid
+       */
+      menu_item_id: string;
+      /** Options */
+      options?: components["schemas"]["SelectedOptionInput"][];
+      /** Quantity */
+      quantity: number;
+    };
+    /**
+     * OrderItemLine
+     * @description POS 연습용 제안.
+     */
+    OrderItemLine: {
+      /** Name */
+      name: string;
+      /** Option Names */
+      option_names: string[];
+      /** Quantity */
+      quantity: number;
+    };
+    /** OrderListQuery */
+    OrderListQuery: {
+      /**
+       * Business Date
+       * @default null
+       */
+      business_date?: string | null;
+      /**
+       * Cursor
+       * @default null
+       */
+      cursor?: string | null;
+      /**
+       * Customer Id
+       * @description POS 연습용 제안.
+       * @default null
+       */
+      customer_id?: string | null;
+      /**
+       * Fulfillment Type
+       * @description POS 연습용 제안.
+       * @default null
+       */
+      fulfillment_type?: ("delivery" | "takeout" | "dine_in") | null;
+      /**
+       * Limit
+       * @default 50
+       */
+      limit?: number;
+      /**
+       * Payment Status
+       * @description POS 연습용 제안.
+       * @default null
+       */
+      payment_status?: ("paid" | "unpaid") | null;
+      /**
+       * Status
+       * @default null
+       */
+      status?: "accepted" | null;
+    };
+    /** OrderPage */
+    OrderPage: {
+      /**
+       * Business Date
+       * Format: date
+       * @description POS 연습용 제안.
+       */
+      business_date: string;
+      /** Items */
+      items: components["schemas"]["OrderSummary"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+      /** @description POS 연습용 제안. */
+      summary: components["schemas"]["OrderDaySummary"];
+    };
+    /** OrderPatch */
+    OrderPatch: {
+      /** Expected Total */
+      expected_total?: number;
+      /** Items */
+      items?: components["schemas"]["OrderEditItem"][];
+      /** Memo */
+      memo?: string;
+      /** Rider Request */
+      rider_request?: string;
+      /** Store Request */
+      store_request?: string;
+      /** Utensils Needed */
+      utensils_needed?: boolean;
+    };
+    /**
+     * OrderQuote
+     * @description POS 연습용 제안.
+     */
+    OrderQuote: {
+      /** Adjustments */
+      adjustments: components["schemas"]["Adjustment"][];
+      /** Items */
+      items: components["schemas"]["OrderQuoteItem"][];
+      items_total: components["schemas"]["Money"];
+      total: components["schemas"]["Money"];
+    };
+    /**
+     * OrderQuoteItem
+     * @description POS 연습용 제안.
+     */
+    OrderQuoteItem: {
+      line_total: components["schemas"]["Money"];
+      /**
+       * Menu Item Id
+       * Format: uuid
+       */
+      menu_item_id: string;
+      /** Name */
+      name: string;
+      /** Quantity */
+      quantity: number;
+      /** Selected Options */
+      selected_options: components["schemas"]["SelectedOption"][];
+      unit_price: components["schemas"]["Money"];
+    };
+    /** OrderStats */
+    OrderStats: {
+      /** Order Count */
+      order_count: number;
+      total: components["schemas"]["Money"];
+    };
+    /** OrderSummary */
+    OrderSummary: {
+      /**
+       * Business Date
+       * Format: date
+       */
+      business_date: string;
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: "pos" | "baemin" | "coupang_eats" | "yogiyo" | "ddangyo";
+      /** @description POS 연습용 제안. */
+      contact_masked: components["schemas"]["MaskedContact"] | null;
+      /**
+       * Customer Id
+       * @description POS 연습용 제안.
+       */
+      customer_id: string | null;
+      /**
+       * Fulfillment Type
+       * @description POS 연습용 제안.
+       * @enum {string}
+       */
+      fulfillment_type: "delivery" | "takeout" | "dine_in";
+      /**
+       * Has Note
+       * @description POS 연습용 제안.
+       */
+      has_note: boolean;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Item Count */
+      item_count: number;
+      /**
+       * Item Lines
+       * @description POS 연습용 제안.
+       */
+      item_lines: components["schemas"]["OrderItemLine"][];
+      /** Order No */
+      order_no: number;
+      /**
+       * Ordered At
+       * Format: date-time
+       */
+      ordered_at: string;
+      /**
+       * Payment Method
+       * @description POS 연습용 제안.
+       */
+      payment_method: ("card" | "cash" | "transfer" | "platform_prepaid" | "other") | null;
+      /**
+       * Payment Status
+       * @description POS 연습용 제안.
+       * @enum {string}
+       */
+      payment_status: "paid" | "unpaid";
+      /**
+       * Status
+       * @constant
+       */
+      status: "accepted";
+      /**
+       * Table Label
+       * @description POS 연습용 제안.
+       */
+      table_label: string | null;
+      total: components["schemas"]["Money"];
+    };
+    /** OrderUpdated */
+    OrderUpdated: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Version */
+      version: number;
     };
     /** PageQuery */
     PageQuery: {
@@ -25,6 +891,27 @@ export interface components {
        * @default 50
        */
       limit?: number;
+    };
+    /** Page[MenuGroup] */
+    Page_MenuGroup_: {
+      /** Items */
+      items: components["schemas"]["MenuGroup"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** Page[MenuItem] */
+    Page_MenuItem_: {
+      /** Items */
+      items: components["schemas"]["MenuItem"][];
+      /** Next Cursor */
+      next_cursor: string | null;
+    };
+    /** Page[OptionGroup] */
+    Page_OptionGroup_: {
+      /** Items */
+      items: components["schemas"]["OptionGroup"][];
+      /** Next Cursor */
+      next_cursor: string | null;
     };
     /**
      * Problem
@@ -50,6 +937,38 @@ export interface components {
       title: string;
       /** Type */
       type: string;
+    };
+    /** SelectedOption */
+    SelectedOption: {
+      /** Name */
+      name: string;
+      /** Option Group Id */
+      option_group_id: string | null;
+      /** Option Group Name */
+      option_group_name: string;
+      /** Option Id */
+      option_id: string | null;
+      price_delta: components["schemas"]["Money"];
+      /**
+       * Price Rule
+       * @enum {string}
+       */
+      price_rule: "sum" | "max";
+      /** Quantity */
+      quantity: number;
+    };
+    /** SelectedOptionInput */
+    SelectedOptionInput: {
+      /**
+       * Option Id
+       * Format: uuid
+       */
+      option_id: string;
+      /**
+       * Quantity
+       * @default 1
+       */
+      quantity?: number;
     };
   };
   responses: never;
