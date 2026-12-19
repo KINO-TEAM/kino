@@ -5,6 +5,7 @@ requires-python = "==3.12.*"
 [manifest]
 members = [
     "kino-business-core",
+    "kino-contracts",
     "kino-core-api",
     "kino-harness",
 ]
@@ -176,6 +177,17 @@ requires-dist = [
 ]
 
 [[package]]
+name = "kino-contracts"
+version = "0.1.0"
+source = { editable = "packages/contracts" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = "==2.14.4" }]
+
+[[package]]
 name = "kino-core-api"
 version = "0.1.0"
 source = { editable = "apps/core-api" }
@@ -202,6 +214,7 @@ dev = [
     { name = "alembic" },
     { name = "httpx2" },
     { name = "kino-business-core" },
+    { name = "kino-contracts" },
     { name = "kino-core-api" },
     { name = "pytest" },
     { name = "ruff" },
@@ -214,6 +227,7 @@ dev = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "httpx2", specifier = "==2.18.1" },
     { name = "kino-business-core", editable = "packages/business-core" },
+    { name = "kino-contracts", editable = "packages/contracts" },
     { name = "kino-core-api", editable = "apps/core-api" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.7" },
