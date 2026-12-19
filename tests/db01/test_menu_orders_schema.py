@@ -311,3 +311,47 @@ def test_draft_does_not_grant_access_to_contacts(db):
         SELECT has_table_privilege(current_user,'db01_orders.order_contacts','SELECT, INSERT')
     """)
     )
+
+
+def test_draft_enables_a_store_policy_on_every_table(db):
+    policies = db.execute(
+        text("""
+        SELECT c.relname, c.relrowsecurity, p.polname, p.polcmd,
+               p.polqual IS NOT NULL, p.polwithcheck IS NOT NULL
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid=c.relnamespace
+          LEFT JOIN pg_policy p ON p.polrelid=c.oid
+         WHERE n.nspname IN ('db01_catalog', 'db01_orders') AND c.relkind='r'
+    """)
+    ).all()
+    assert len(policies) == 10
+    for table, *policy in policies:
+        assert policy == [True, "store_isolation", "*", True, True], table
+
+
+def test_every_granted_table_hides_and_rejects_other_stores_rows(db, stores, catalog):
+    a, b = stores
+    add_line(db, a, create_order(db, a))
+    for table in (
+        "db01_catalog.menu_groups",
+        "db01_catalog.menu_items",
+        "db01_catalog.option_groups",
+        "db01_catalog.options",
+        "db01_catalog.menu_item_option_groups",
+        "db01_orders.orders",
+        "db01_orders.order_items",
+    ):
+        use_store(db, a)
+        assert db.scalar(
+            text("SELECT has_table_privilege(current_user, :table, 'INSERT')"), {"table": table}
+        ), table
+        row = db.execute(text(f"SELECT * FROM {table} LIMIT 1")).mappings().one()
+        # Replay the valid A row as B. Only the fixture's own non-generated columns are writable.
+        data = {key: value for key, value in row.items() if not key.endswith("_kst")}
+        names = ", ".join(data)
+        params = ", ".join(f":{key}" for key in data)
+        use_store(db, b)
+        assert db.scalar(text(f"SELECT count(*) FROM {table}")) == 0, table
+        with pytest.raises(ProgrammingError) as exc, db.begin_nested():
+            db.execute(text(f"INSERT INTO {table} ({names}) VALUES ({params})"), data)
+        assert exc.value.orig.sqlstate == "42501", table
