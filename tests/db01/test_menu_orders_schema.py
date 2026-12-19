@@ -53,9 +53,9 @@ def create_order(db, store, number=1, day=DAY):
         text("""
         INSERT INTO db01_orders.orders
             (id, store_id, status, channel, order_no, fulfillment_type, items_total_amount,
-             total_amount, payment_status, ordered_at, business_date, created_by_type,
-             created_by_id, created_at, updated_at)
-        VALUES (:id, :store, 'accepted', 'pos', :number, 'takeout', 24000, 24000, 'unpaid',
+             total_amount, payment_status, utensils_needed, ordered_at, business_date,
+             created_by_type, created_by_id, created_at, updated_at)
+        VALUES (:id, :store, 'accepted', 'pos', :number, 'takeout', 24000, 24000, 'unpaid', false,
                 '2026-12-19 16:30:00+00', :day, 'user', :actor, now(), now())
     """),
         dict(id=key, store=store, number=number, day=day, actor=uuid4()),
@@ -287,3 +287,27 @@ def test_other_store_group_cannot_be_linked(db, stores, catalog, other_group):
             text(statement), dict(store=stores[1], id=item, group=catalog[other_group][0]["id"])
         )
     assert exc.value.orig.sqlstate == "23503"
+
+
+def test_missing_platform_utensil_request_remains_unknown(db, stores):
+    value = db.execute(
+        text("""
+        INSERT INTO db01_orders.orders
+            (id, store_id, status, channel, order_no, fulfillment_type, items_total_amount,
+             total_amount, payment_status, ordered_at, business_date, created_by_type,
+             created_by_id, created_at, updated_at)
+        VALUES (:id, :store, 'accepted', 'baemin', 1, 'delivery', 24000, 24000, 'paid',
+                '2026-12-19 16:30:00+00', :day, 'system', :actor, now(), now())
+        RETURNING utensils_needed
+    """),
+        dict(id=uuid4(), store=stores[0], day=DAY, actor=uuid4()),
+    ).scalar_one()
+    assert value is None
+
+
+def test_draft_does_not_grant_access_to_contacts(db):
+    assert not db.scalar(
+        text("""
+        SELECT has_table_privilege(current_user,'db01_orders.order_contacts','SELECT, INSERT')
+    """)
+    )

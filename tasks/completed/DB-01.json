@@ -3,7 +3,7 @@
   "owner": "현석",
   "status": "done",
   "tool": "codex",
-  "result": "PostgreSQL 17.12 검증용 스키마 2개와 테이블 10개에 메뉴 시드와 가짜 주문을 적용했다. 매장 교차 참조, 영업일별 번호, 수량·금액, 장부 인덱스와 RLS를 검사했다.",
-  "checks": "Linux CI ./kino db test 289개 통과(4e45261, https://github.com/KINO-TEAM/kino/actions/runs/50488255123/job/155784992394). ./kino check 통과(Python 481, 웹 101). Mac ./kino db test는 main 9280c27에서 276개, 변경 후 288개 통과, 두 경우 모두 기존 TCP_KEEPIDLE 검사 1개 실패. Linux 컨테이너에서도 289개 통과. 제약 3개 제거 시 4개 실패 확인. 종료 후 전용 스키마와 가짜 매장 0개.",
+  "result": "PostgreSQL 17.12 검증용 스키마 2개와 테이블 10개에 메뉴 시드와 가짜 주문을 적용했다. 매장 교차 참조, 영업일별 번호, 줄 합계, RLS, 외부 주문 요청 미상 보존과 장부 인덱스의 정렬 지원을 검사했다. 성능은 측정하지 않았다.",
+  "checks": "Linux 컨테이너 통합 검사 291개와 Mac DB-01 14개 통과. ./kino check 통과(Python 481, 웹 101). Mac ./kino db test는 main 9280c27에서 276개, 변경 후 290개 통과, 둘 다 TCP_KEEPIDLE 1개 실패. 제약 3개 제거 시 4개 실패 확인. 종료 후 전용 스키마·가짜 매장 0개. 최신 ./kino db test 실행 근거는 https://github.com/KINO-TEAM/kino/pull/42/checks 의 Verify database에서 확인한다.",
   "remaining": "Mac의 기존 공통 소켓 검사는 TCP_KEEPIDLE 미지원으로 실패한다. 검증용 DDL만 적용했다. 제품 마이그레이션, 주문 합계·영업일 계산, 동시 번호 발급과 부하 성능은 후속 범위다."
 }

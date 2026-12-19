@@ -129,7 +129,7 @@ erDiagram
 
 ### orders
 
-⚠️ 결제 방식과 요청사항 상한은 [계약 초안 3-3절](../contracts/menu-orders-v1-draft.md)과 [Python 주문 모델](../../packages/contracts/src/kino_contracts/orders.py)의 POS 제안값을 검증하기 위한 제약이다. 수금 권한·결제 정책·영수증 범위는 [D05·D11](../decisions/open-questions.md)에 남아 있다. 수저·포크 기본값은 POS 입력의 `false`를 따랐다. 외부 주문에서 값이 누락된 경우의 변환 규칙은 Adapter 작업에서 정한다.
+⚠️ 결제 방식과 요청사항 상한은 [계약 초안 3-3절](../contracts/menu-orders-v1-draft.md)과 [Python 주문 모델](../../packages/contracts/src/kino_contracts/orders.py)의 POS 제안값을 검증하기 위한 제약이다. 수금 권한·결제 정책·영수증 범위는 [D05·D11](../decisions/open-questions.md)에 남아 있다. POS 주문은 입력 모델에서 수저·포크 기본값 `false`를 채운다. DB 공통 기본값은 두지 않는다. 외부 주문에 이 값이 없으면 `NULL`로 보존하며 API 응답으로 변환하는 규칙은 Adapter 작업에서 정한다.
 
 | 칸                   | 타입        | 제약                                                                                                                                    |
 | -------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ erDiagram
 | `paid_at`            | timestamptz | NULL. 수금을 기록한 서버 시각                                                                                                           |
 | `store_request`      | text        | NULL, ⚠️ 가게 요청사항 500자 이하 후보                                                                                                  |
 | `rider_request`      | text        | NULL, ⚠️ 배달 주문의 라이더 요청사항 500자 이하 후보                                                                                    |
-| `utensils_needed`    | boolean     | NOT NULL DEFAULT false                                                                                                                  |
+| `utensils_needed`    | boolean     | POS는 필수. 외부 주문은 NULL(미상) 허용                                                                                                 |
 | `memo`               | text        | NULL, ≤ 200자. 매장 직원이 남기는 메모. 비신뢰 데이터                                                                                   |
 | `ordered_at`         | timestamptz | NOT NULL, 서버 시각                                                                                                                     |
 | `business_date`      | date        | NOT NULL. 저장 때 서버가 계산하고 이후 바꾸지 않음                                                                                      |
@@ -253,7 +253,7 @@ erDiagram
 ### 로컬 검사
 
 1. [개발 환경](../development.md#local-database-docker)을 준비하고 `./kino db test`를 실행한다. 전용 `kino_test`를 다시 만들고 기존 Alembic head를 적용한다. 개발 DB 초기화는 필요 없다.
-2. [통합 테스트](../../tests/db01/test_menu_orders_schema.py)의 모듈 fixture가 가짜 매장 두 곳과 [검증용 DDL](../../tests/db01/schema.sql)의 `db01_catalog`·`db01_orders` 스키마를 만든다. 기존 스키마가 있으면 시작에 실패한다. 매장 문맥은 테스트가 직접 설정하며 업무 SQL은 제한 계정 `kino_app`으로 실행한다.
+2. [통합 테스트](../../tests/db01/test_menu_orders_schema.py)의 모듈 fixture가 가짜 매장 두 곳과 [검증용 DDL](../../tests/db01/schema.sql)의 `db01_catalog`·`db01_orders` 스키마를 만든다. 기존 스키마가 있으면 시작에 실패한다. 매장 문맥은 테스트가 직접 설정하며 업무 SQL은 제한 계정 `kino_app`으로 실행한다. D09가 미정인 연락처 표에는 앱 권한을 부여하지 않는다.
 3. 사례마다 연결을 닫아 테스트 데이터를 롤백한다. 모듈 종료 시 전용 스키마와 생성한 두 매장만 정리한다. 강제 종료 후 스키마가 남으면 `pytest` 직접 실행을 멈추고 `./kino db test`로 전용 DB를 다시 만든다.
 
 | 검증 대상        | 확인 방법                                                                                                                                                                 |

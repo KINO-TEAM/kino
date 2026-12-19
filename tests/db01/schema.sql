@@ -98,7 +98,8 @@ CREATE TABLE db01_orders.orders (
     store_request text CHECK (char_length(store_request) <= 500),
     rider_request text CHECK (rider_request IS NULL OR
         (fulfillment_type = 'delivery' AND char_length(rider_request) <= 500)),
-    utensils_needed boolean NOT NULL DEFAULT false,
+    -- POS supplies its validated default. A missing platform value remains unknown.
+    utensils_needed boolean CHECK (channel <> 'pos' OR utensils_needed IS NOT NULL),
     memo text CHECK (char_length(memo) <= 200),
     ordered_at timestamptz NOT NULL,
     business_date date NOT NULL,
@@ -201,6 +202,9 @@ END
 $draft$;
 
 GRANT USAGE ON SCHEMA db01_catalog, db01_orders TO kino_app;
-GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA db01_catalog, db01_orders TO kino_app;
+-- Only the tables exercised by DB-01. Contact access remains undecided (D09).
+GRANT SELECT, INSERT ON db01_catalog.menu_groups, db01_catalog.menu_items,
+    db01_catalog.option_groups, db01_catalog.options, db01_catalog.menu_item_option_groups,
+    db01_orders.orders, db01_orders.order_items TO kino_app;
 GRANT UPDATE (menu_group_id) ON db01_catalog.menu_items TO kino_app;
 GRANT UPDATE (version) ON db01_orders.orders TO kino_app;
