@@ -19,6 +19,11 @@ it.each(["응답 유실", "JSON 잘림"])(
       const path = input.replace("/__kino_core", "");
       if (init?.method !== "POST" || !path.endsWith("/orders")) return mock.fetch(path, init);
       sent.push({ key: new Headers(init.headers).get("Idempotency-Key"), body: init.body });
+      if (sent.length === 2)
+        return Response.json(
+          { status: 503, code: "WRITE_UNAVAILABLE", detail: "재확인 중단" },
+          { status: 503 },
+        );
       const saved = await mock.fetch(path, init);
       if (sent.length > 1) return saved;
       await wait;
@@ -59,12 +64,47 @@ it.each(["응답 유실", "JSON 잘림"])(
       confirm.mockRestore();
     }
     await user.click(submit);
+    await screen.findByText("재확인 중단");
+    expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeDisabled();
+    await user.click(submit);
     await waitFor(() => expect(screen.queryByRole("region", { name: "주문서 창" })).toBeNull());
     expect(sent[0]?.key).toBeTruthy();
-    expect(sent).toEqual([sent[0], sent[0]]);
+    expect(sent).toEqual([sent[0], sent[0], sent[0]]);
     expect((await api.listOrders()).items).toHaveLength(1);
     const after = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
+  },
+);
+
+it.each(["WRITE_UNAVAILABLE", "WRITE_NOT_COMMITTED", "INTERNAL_ERROR"])(
+  "%s의 접수 확정 여부에 따라 주문서 잠금을 구분한다",
+  async (code) => {
+    const mock = createMockServer();
+    const api = localApi("A", "dev", async (input, init) => {
+      if (init?.method === "POST" && input.endsWith("/orders")) {
+        const status = code === "INTERNAL_ERROR" ? 500 : 503;
+        return Response.json({ status, code, detail: "접수 확인 필요" }, { status });
+      }
+      return mock.fetch(input.replace("/__kino_core", ""), init);
+    });
+    const user = userEvent.setup();
+    render(
+      <ApiProvider value={api}>
+        <App localStore="A" />
+      </ApiProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "새 주문" }));
+    await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+    await user.click(screen.getByRole("button", { name: /^피클 추가/ }));
+    const submit = screen.getByRole("button", { name: /주문 접수/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await user.click(submit);
+    await screen.findByText("접수 확인 필요");
+    if (code === "INTERNAL_ERROR") {
+      expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeDisabled();
+      return;
+    }
+    expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeEnabled();
   },
 );
