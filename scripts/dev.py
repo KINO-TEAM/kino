@@ -435,7 +435,9 @@ def sync() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["tasks"]:
+        os.execv(sys.executable, [sys.executable, str(ROOT / "scripts/tasks.py"), *sys.argv[2:]])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Task board: ./kino tasks --help")
     parser.add_argument(
         "command", choices=["bootstrap", "doctor", "check", "format", "db", "api", "token"]
     )
@@ -522,6 +524,7 @@ def main() -> None:
         ["ruff", "format", "--check", "."],
         ["pytest", "-q", "-m", "not integration"],
         ["python", "harness/check.py"],
+        ["python", "scripts/tasks.py", "check"],
         ["python", "harness/secret_scan.py", "--all"],
     ):
         run([*uv(), "run", "--locked", *command])

@@ -20,6 +20,11 @@ jobs:
         with:
           node-version-file: .node-version
       - run: ./kino bootstrap
+      - name: Verify task handoff
+        if: github.event_name == 'pull_request'
+        env:
+          TASK_BRANCH: ${{ github.head_ref }}
+        run: ./kino tasks check --pr="$TASK_BRANCH"
       - run: ./kino check
   database:
     runs-on: ubuntu-latest
