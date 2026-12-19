@@ -19,7 +19,7 @@
 | 동시 수정 | 계약에 `version`이 있는 리소스(메뉴 그룹·메뉴·옵션 그룹·주문)에 `version integer NOT NULL DEFAULT 1`                                                                                       |
 | 삭제      | 이번 범위엔 삭제 API가 없다. 외래 키는 `ON DELETE RESTRICT`(기본). 옵션 그룹 안 옵션만 그룹과 함께 생기고 사라진다                                                                         |
 | 매장 격리 | [ADR-008](../decisions/ADR-008-access-and-store-isolation.md)에 따라 `kino_app`에 `public.current_store_id()`를 사용하는 RLS 정책을 적용한다. 업무 쿼리에도 매장 조건을 넣는다.            |
-| 기반 몫   | 공통 쓰기와 마감 시각은 shared·access가 관리한다. 메뉴 확인과 주문 저장 사이의 트랜잭션 경계는 [D13](../decisions/open-questions.md)에 남아 있다.                                          |
+| 기반 몫   | 공통 쓰기와 마감 시각은 shared·access가 관리한다. 주문 생성은 [ADR-015](../decisions/ADR-015-order-transaction.md)의 트랜잭션 경계를 따른다.                                               |
 
 ## 2. 그림
 
@@ -153,7 +153,7 @@ erDiagram
 
 **번호 발급.** 주문의 UUID는 영구 식별자다. 화면 번호는 매장과 영업일마다 1부터 시작한다. 접수 시각과 매장 마감 시각을 [영업일 규칙](../../packages/business-core/src/restaurant/orders/domain/business_date.py)에 넣고 해당 매장 ID의 해시와 영업일로 PostgreSQL 트랜잭션 잠금을 얻는다. 기본 격리 수준 `READ COMMITTED`에서 다음 SQL 문장으로 마지막 번호를 조회한다. 매장·영업일·번호 유일 제약이 중복을 최종 차단한다. 잠금은 외부 트랜잭션이 끝날 때 풀리며 롤백한 주문은 번호를 소비하지 않는다. 접수 시각은 잠금 대기 전에 찍으므로 동시 접수 시 번호 순서와 시각 순서가 다를 수 있다. 검증을 마친 후 커밋 직전에 저장하고 잠금 보유 중에는 외부 호출을 하지 않는다.
 
-**저장 경계.** 네 테이블에 매장 행 보안과 앱의 SELECT·INSERT 권한을 적용한다. 한 주문의 쓰기를 SAVEPOINT로 묶고 호출자가 바깥 트랜잭션을 커밋한다. 메뉴 소속·가격·판매 상태·옵션 허용 여부를 확인하는 서비스와 멱등성·감사·Outbox는 [D13](../decisions/open-questions.md) 결정 후 ORD-02에서 연결한다. 고객·배달 정보, 연락처, 결제·미수, 메모, 외부 주문과 수정은 이번 리비전에서 다루지 않는다.
+**저장 경계.** 네 테이블에 매장 행 보안과 앱의 SELECT·INSERT 권한을 적용한다. 한 주문의 쓰기를 SAVEPOINT로 묶고 호출자가 바깥 트랜잭션을 커밋한다. 메뉴 소속·가격·판매 상태·옵션 허용 여부를 확인하는 서비스와 멱등성·감사·Outbox는 [ADR-015](../decisions/ADR-015-order-transaction.md)에 따라 ORD-02에서 연결한다. 고객·배달 정보, 연락처, 결제·미수, 메모, 외부 주문과 수정은 이번 리비전에서 다루지 않는다.
 
 **복구.** [통합 테스트](../../packages/business-core/tests/orders/test_repository_integration.py)에서만 이전 리비전 복귀와 재적용을 실행한다. 네 테이블을 잠근 뒤 하나라도 데이터가 있으면 삭제를 거부한다. 장애 시 새 쓰기를 중단하고 DB를 보존한 채 앱을 되돌린다.
 
