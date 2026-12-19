@@ -274,3 +274,208 @@ def test_plan_change_flags_decisions_for_review(repo):
     rows[3]["hold"] = ""
     path.write_text(json.dumps(rows))
     assert "TEST-04" in cli(repo, "check", "--pr=docs/plan")
+
+
+def stage(repo, owner="현석", target="M1", *options):
+    return json.loads(cli(repo, "milestone", owner, target, "--json", *options))
+
+
+def test_stage_only_claims_in_scope_and_respects_existing_work(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows.append(dict(task("NEXT-01", priority="P0"), milestone="M2"))
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "commit", "-am", "second stage")
+    run(repo, "git", "push", "origin", "main")
+    assert "NEXT-01" in cli(repo, "next", "현석")
+    report = stage(repo)
+    assert (report["state"], report["next"]) == ("ready", "TEST-01")
+    assert report["team"] == {"done": 0, "total": 4}
+    assert report["personal"] == {"done": 0, "total": 3}
+    assert report["blocked"]["TEST-04"] == "보류 D02"
+    assert stage(repo, "성근")["next"] == "TEST-02"
+    cli(repo, "claim", "현석", "NEXT-01", "--milestone", "M1", success=False)
+    cli(repo, "claim", "현석", "TEST-01", "--milestone", "M1")
+    assert stage(repo)["state"] == "active"
+    assert stage(repo, "현석", "M2")["state"] == "busy"
+    assert stage(repo, "현석", "M2")["next"] is None
+    assert stage(repo, "성근")["next"] == "TEST-02"
+    cli(repo, "milestone", "현석", "M2", "--after", "TEST-01", success=False)
+    cli(repo, "milestone", "성근", "M1", "--after", "TEST-01", success=False)
+
+
+def test_stage_continues_from_main_without_touching_current_branch(repo):
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    cli(repo, "claim", "현석", "TEST-01", "--milestone", "M1")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "ok",
+        "--checks",
+        "unit",
+        "--remaining",
+        "none",
+    )
+    assert "milestone 현석 M1 --after TEST-01" in cli(repo, "handoff", "TEST-01")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "implement")
+    run(repo, "git", "push", "origin", "HEAD")
+    assert stage(repo, "현석", "M1", "--after", "TEST-01")["state"] == "pending"
+    assert stage(other)["next"] is None
+    assert stage(repo, "현석", "M1", "--preview")["preview"]
+    run(other, "git", "fetch", "origin")
+    run(other, "git", "merge", "--squash", "origin/feat/kino-test-01")
+    run(other, "git", "commit", "-m", "merged first")
+    run(other, "git", "push", "origin", "main")
+    scratch = repo / "tasks/backlog.json"
+    scratch.write_text("local edits")
+    report = stage(repo, "현석", "M1", "--after", "TEST-01", "--wait", "1")
+    assert report["next"] == "TEST-03" and report["personal"]["done"] == 1
+    assert report["main"] == run(other, "git", "rev-parse", "HEAD").strip()
+    assert scratch.read_text() == "local edits"
+    assert run(repo, "git", "branch", "--show-current").strip() == "feat/kino-test-01"
+    cli(repo, "claim", "현석", "TEST-03", "--milestone", "M1", success=False)
+    cli(other, "claim", "현석", "TEST-03", "--milestone", "M1")
+    assert stage(repo)["active"] == ["TEST-03"]
+
+
+def test_stage_never_reclaims_a_missing_branch_on_resume(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    run(repo, "git", "push", "origin", "--delete", "feat/kino-test-01")
+    out = stage(repo, "현석", "M1", "--after", "TEST-01")
+    assert out["state"] == "missing" and out["next"] is None
+    for options in [
+        ("--wait", "2"),
+        ("--after", "TEST-01", "--wait", "-1"),
+        ("--preview", "--after", "TEST-01"),
+    ]:
+        cli(repo, "milestone", "현석", "M1", *options, success=False)
+    cli(repo, "milestone", "현석", "M9", success=False)
+
+
+def test_stage_distinguishes_policy_dependencies_and_team_completion(repo):
+    path = repo / "tasks/backlog.json"
+    rows = [task("MY-01", needs=["OTHER-01"]), task("OTHER-01", "성근")]
+    path.write_text(json.dumps(rows))
+
+    def preview(owner):
+        return stage(repo, owner, "M1", "--preview")
+
+    assert preview("현석")["state"] == "waiting"
+    rows[0]["hold"] = "D13"
+    path.write_text(json.dumps(rows))
+    assert preview("현석")["state"] == "blocked"
+    rows[0]["owner"] = "미정"
+    path.write_text(json.dumps(rows))
+    assert preview("현석")["state"] == "unassigned"
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    for row in reversed(rows):
+        row["owner"] = "현석" if row["id"] == "MY-01" else "성근"
+        row["hold"] = ""
+        path.write_text(json.dumps(rows))
+        proof = dict(
+            id=row["id"],
+            owner=row["owner"],
+            status="done",
+            tool="claude",
+            result="ok",
+            checks="ok",
+            remaining="none",
+        )
+        (folder / (row["id"] + ".json")).write_text(json.dumps(proof))
+        if row["id"] == "OTHER-01":
+            assert preview("성근")["state"] == "owner_done"
+    assert preview("성근")["state"] == "complete"
+
+
+def test_stage_names_the_indirect_policy_blocker(repo):
+    path = repo / "tasks/backlog.json"
+    path.write_text(
+        json.dumps(
+            [
+                task("MY-01", needs=["MY-02"]),
+                task("MY-02", needs=["PLAN-01"]),
+                dict(task("PLAN-01", "미정", hold="D13"), milestone="M2"),
+            ]
+        )
+    )
+    out = stage(repo, "현석", "M1", "--preview")
+    assert out["state"] == "blocked"
+    assert out["roots"] == {"PLAN-01": {"owner": "미정", "reason": "보류 D13"}}
+
+
+@pytest.mark.parametrize("update", ["merge", "push"])
+def test_stage_wait_ignores_unrelated_main(repo, monkeypatch, capsys, update):
+    import runpy
+    import time
+
+    cli(repo, "claim", "성근", "TEST-02", "--milestone", "M1")
+    cli(
+        repo,
+        "record",
+        "TEST-02",
+        "--tool",
+        "claude",
+        "--result",
+        "ok",
+        "--checks",
+        "unit",
+        "--remaining",
+        "none",
+    )
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "proof")
+    run(repo, "git", "push", "origin", "HEAD")
+
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    calls = 0
+
+    def merge_on_poll(seconds):
+        nonlocal calls
+        calls += 1
+        assert 0 < seconds <= 15 and calls <= 2
+        if calls == 1:
+            run(other, "git", "commit", "--allow-empty", "-m", "unrelated work")
+            run(other, "git", "push", "origin", "main")
+        elif update == "merge":
+            run(other, "git", "merge", "--squash", "origin/feat/kino-test-02")
+            run(other, "git", "commit", "-m", "merge after unrelated change")
+            run(other, "git", "push", "origin", "main")
+        else:
+            run(repo, "git", "commit", "--allow-empty", "-m", "revision")
+            run(repo, "git", "push", "origin", "HEAD")
+
+    monkeypatch.setattr(time, "sleep", merge_on_poll)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tasks.py", "milestone", "성근", "M1", "--after", "TEST-02", "--wait", "30", "--json"],
+    )
+    runpy.run_path(str(repo / "scripts/tasks.py"), run_name="__main__")
+    result = json.loads(capsys.readouterr().out)
+    assert calls == 2
+    if update == "merge":
+        assert result["state"] == "owner_done" and result["team"] == {"done": 1, "total": 4}
+    else:
+        assert (
+            result["state"] == "pending"
+            and result["wait_result"] == "head_changed"
+            and result["next"] is None
+        )
+
+
+def test_remote_proof_symlink_fails_closed(repo):
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    (folder / "TEST-01.json").symlink_to("../backlog.json")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "invalid proof")
+    run(repo, "git", "push", "origin", "main")
+    assert "인계 파일 형식 오류" in cli(repo, "milestone", "현석", "M1", success=False)

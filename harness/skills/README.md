@@ -9,6 +9,7 @@
 | 할 일                                 | Codex                     | Claude Code               | 원본                                           |
 | ------------------------------------- | ------------------------- | ------------------------- | ---------------------------------------------- |
 | 다음 작업·막힘·진행 현황              | `$kino-project-manager`   | `/kino-project-manager`   | [작업표](kino-project-manager/SKILL.md)        |
+| 마일스톤별 연속 실행·재개             | `$kino-milestone-runner`  | `/kino-milestone-runner`  | [단계 실행](kino-milestone-runner/SKILL.md)    |
 | 작업 하나 예약·구현·PR 인계           | `$kino-task-runner`       | `/kino-task-runner`       | [실행](kino-task-runner/SKILL.md)              |
 | 기능 범위·PR 순서                     | `$kino-feature-plan`      | `/kino-feature-plan`      | [계획](kino-feature-plan/SKILL.md)             |
 | 주문 생성 계약과 클라이언트·Mock 비교 | `$kino-api-sync`          | `/kino-api-sync`          | [계약 대조](kino-api-sync/SKILL.md)            |
