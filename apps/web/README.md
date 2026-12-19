@@ -38,7 +38,7 @@ src/
 └── shared/
     ├── api/types.ts      생성 타입과 고객·수금 제안 (ADR-013)
     ├── api/client.ts     계약 경로를 부르는 HTTP 클라이언트. fetch만 바꾸면 실제 서버로
-    ├── api/mock/         가짜 백엔드(Mock). 실제 API가 붙으면 지운다
+    ├── api/mock/         연습 모드와 테스트용 가짜 서버
     ├── styles/tokens.css SEED 위에 덮어쓰는 KINO 토큰(브랜드 색·밀도·글자 크기)
     └── Logo.tsx          KINO 로고 시안
 ```
@@ -54,7 +54,7 @@ src/
 - 연습 모드의 등록·수금 응답은 업무별로 구분해 메모리에 저장한다. 주문 생성은 [OrderCreated](../../packages/contracts/orders.md)의 8개 필드만 돌려준다. 성공한 주문은 같은 키와 본문으로 재시도하면 처음 응답을 재생한다. 품절 등으로 실패하면 입력 해시만 남겨 같은 입력을 재검사한다. 주문 항목과 메모는 상세에서 조회한다.
 - 남은 일: 손님 수정의 응답을 잃은 뒤 다시 저장하면 이미 올라간 버전 때문에 `412 VERSION_CONFLICT`가 난다. 값은 이미 저장된 상태다. 다시 조회해 비교하는 화면은 실제 API 연결 때 함께 만든다(`CHANGE_UNCONFIRMED`와 같은 처리).
 - Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
-- 실제 Core API로 바꾸기: `main.tsx`에서 `fetch`를 `window.fetch`로, `baseUrl`·`storeId`·`token`을 실제 값으로 바꾼다. 인증·매장 문맥은 access 모듈과 [D06](../../docs/decisions/open-questions.md) 뒤에 정한다.
+- 로컬 연결은 위의 개발 서버와 가짜 매장 전용이다. 실제 인증·배포 조건은 D06에서 별도로 결정한다.
 - 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
 - 글자 크기(보통·크게·아주 크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`와 실제 상품 영역의 크기에 따라 열과 행 수를 조절한다.
 - 전체 메뉴 검색은 품절 숨김 설정을 반영해 모든 분류와 크기에서 메뉴 이름을 찾는다. 검색 중에는 일치하는 크기별로 가격을 표시하고 건수를 센다. 검색어를 지우면 기존 분류와 크기로 돌아가며, 분류를 누르면 검색을 종료한다. 옵션 표시는 옵션 그룹이 있다는 뜻이다. 필수 여부는 옵션 창에서 확인한다.

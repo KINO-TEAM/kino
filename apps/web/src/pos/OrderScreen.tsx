@@ -60,6 +60,7 @@ export function OrderScreen({
   active = true,
   onLabel,
   onClose,
+  onPending,
 }: {
   onOrderPlaced: (order: PlacedOrder) => void;
   intake?: Intake | null;
@@ -70,6 +71,7 @@ export function OrderScreen({
   /** 창 탭 이름(손님 이름). */
   onLabel?: (label: string | null) => void;
   onClose?: () => void;
+  onPending?: (pending: boolean) => void;
 }) {
   const api = useApi();
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -158,9 +160,23 @@ export function OrderScreen({
     submit.status === "error" &&
     (submit.error instanceof NetworkError ||
       (submit.error instanceof ApiError &&
-        submit.error.problem.code === "IDEMPOTENCY_IN_PROGRESS"));
+        (submit.error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
+          submit.error.problem.status >= 500)));
   const locked = submit.status === "sending" || unresolved;
   const posting = useRef(false);
+  useEffect(() => {
+    if (!api.local || !locked) return;
+    onPending?.(true);
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      onPending?.(false);
+    };
+  }, [api.local, locked, onPending]);
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;

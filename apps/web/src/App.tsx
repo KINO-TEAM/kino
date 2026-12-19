@@ -285,6 +285,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   const [windowOpen, setWindowOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const nextId = useRef(1);
+  const pendingOrders = useRef(new Set<number>());
 
   function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
     const id = nextId.current++;
@@ -295,6 +296,14 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   }
 
   function closeSheet(id: number) {
+    if (
+      pendingOrders.current.has(id) &&
+      !window.confirm(
+        "저장 여부를 확인하지 못했어요. 닫으면 같은 키로 재시도할 수 없어요. 그래도 닫을까요?",
+      )
+    )
+      return;
+    pendingOrders.current.delete(id);
     setSheets((prev) => {
       const rest = prev.filter((s) => s.id !== id);
       if (active === id) setActive(rest.at(-1)?.id ?? null);
@@ -375,7 +384,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
               매장 변경
             </a>
           )}
-          <PracticeWindow onChanged={bump} onRing={setRinging} />
+          {!localStore && <PracticeWindow onChanged={bump} onRing={setRinging} />}
           <SettingsWindow />
           <time className="topbar__clock" dateTime={now.toISOString()}>
             {formatTime(now.toISOString())}
@@ -511,8 +520,13 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
                         ),
                       )
                     }
+                    onPending={(pending) => {
+                      if (pending) pendingOrders.current.add(sh.id);
+                      else pendingOrders.current.delete(sh.id);
+                    }}
                     onClose={() => closeSheet(sh.id)}
                     onOrderPlaced={(order) => {
+                      pendingOrders.current.delete(sh.id);
                       bump();
                       setToast(
                         `접수 완료 · ${order.order_no}번 ${FULFILLMENT_LABEL[order.fulfillment_type]} · ${formatWon(order.total)}`,
