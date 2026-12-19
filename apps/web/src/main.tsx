@@ -10,6 +10,7 @@ import { PracticeContext } from "./shared/practice";
 import { SettingsProvider } from "./shared/settings";
 import "./shared/styles/tokens.css";
 import "./shared/styles/app.css";
+import "./pos/workspace.css";
 
 // 지금은 가짜 백엔드(Mock)만 있다. 실제 Core API가 생기면 fetch를 window.fetch로,
 // baseUrl·storeId·token을 실제 값으로 바꾼다(D06·access 모듈 결정 후).

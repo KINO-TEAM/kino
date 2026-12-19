@@ -2,6 +2,7 @@
 // createApiClient의 fetch만 window.fetch로 바꾸면 된다. 데이터는 메모리에만 있고 새로고침하면 사라진다.
 // 메뉴는 fixtures/seed/pizzanews-menu.json(개발용 시드)을 쓴다.
 
+import pizzaSets from "../../../../../../fixtures/seed/pizzanews-sets.json";
 import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
 import type {
   Adjustment,
@@ -1381,5 +1382,5 @@ export function createMockServer(options: MockServerOptions = {}) {
     orderReceipts.clear();
   }
 
-  return { fetch, loadDemoOrders, clearOrders, demoIncomingCall };
+  return { fetch, loadDemoOrders, clearOrders, demoIncomingCall, pizzaSets };
 }
