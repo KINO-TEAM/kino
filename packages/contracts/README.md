@@ -1,6 +1,8 @@
 # 메뉴·옵션 HTTP 계약
 
-[Python 모델](src/kino_contracts/catalog.py)을 [메뉴·주문 초안](../../docs/contracts/menu-orders-v1-draft.md)과 POS의 [수기 타입](../../apps/web/src/shared/api/types.ts), [클라이언트](../../apps/web/src/shared/api/client.ts), [연습 서버](../../apps/web/src/shared/api/mock/server.ts)에 대조했다. [D08 결정 기록](https://github.com/KINO-TEAM/kino/pull/35)에 따라 모델을 먼저 정의한다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
+[Python 모델](src/kino_contracts/catalog.py)을 [메뉴·주문 초안](../../docs/contracts/menu-orders-v1-draft.md)과 POS의 [수기 타입](../../apps/web/src/shared/api/types.ts), [클라이언트](../../apps/web/src/shared/api/client.ts), [연습 서버](../../apps/web/src/shared/api/mock/server.ts)에 대조했다.
+
+2026-12-19 오현석이 승인한 [ADR-013](https://github.com/KINO-TEAM/kino/blob/a817c8b4058c206f7cc391bf9c1f2027bada5bc1/docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 모델을 먼저 정의한다. [D08 상태 변경](https://github.com/KINO-TEAM/kino/blob/a817c8b4058c206f7cc391bf9c1f2027bada5bc1/docs/decisions/open-questions.md)과 지식 지도 갱신은 [선행 PR #35](https://github.com/KINO-TEAM/kino/pull/35)에 포함돼 있다. 병합 순서는 #35가 먼저다. 공통 생성 경로와 CI는 기반 PR 4에서 연결하고, 생성 타입으로 POS를 전환하는 작업은 그 뒤 별도 PR에서 한다.
 
 ## 요청과 성공 응답
 
@@ -31,10 +33,16 @@
 
 ## 서버 연결 시 지킬 경계
 
-- 요청 본문에 매장·버전·서버 생성 필드를 받지 않는다. [ADR-008](../../docs/decisions/ADR-008-access-and-store-isolation.md)에 따라 Bearer 사용자와 경로의 매장 소속을 확인하고 미소속은 404로 처리한다. 메뉴 조회는 사장과 직원, 등록·수정은 사장만 허용한다. 미정의 권한은 기본 거부한다. 이 모델은 권한이나 승인 처리를 수행하지 않는다.
+- 요청 본문에 매장·버전·서버 생성 필드를 받지 않는다. [ADR-008의 역할별 권한 표](../../docs/decisions/ADR-008-access-and-store-isolation.md)에 따라 Bearer 사용자와 경로의 매장 소속을 확인하고 미소속은 404로 처리한다. 메뉴 조회는 사장과 직원, 등록·수정은 사장만 허용한다. 미정의 권한은 기본 거부한다. 이 모델은 권한이나 승인 처리를 수행하지 않는다.
 - POST의 `Idempotency-Key`, 메뉴·분류 수정과 분류 삭제의 `If-Match`, 트랜잭션·감사 기록은 API와 업무 서비스에서 처리한다. 옵션 품절 요청은 현재 버전 헤더가 없어 충돌 처리 방식을 정해야 한다.
 - 일반 입력 오류는 422 `VALIDATION_FAILED`에 대응한다. 매장별 참조와 분류 이름 중복, 빈 분류 여부(409 `MENU_GROUP_NOT_EMPTY`), 버전 충돌(412 `VERSION_CONFLICT`)은 서버 상태가 필요하다.
 - 주문에 연결할 `SelectedOptions`는 같은 ID의 중복을 거부하고 수량 기본값을 1로 둔다. 상한 10은 임시값이다. 주문 서비스는 실제 연결·필수 그룹·그룹별 수량 합·옵션별 한도와 품절을 다시 확인하고 `sum` 또는 `max`로 금액을 계산한다. 선택 오류는 422 `OPTION_SELECTION_INVALID`, 품절은 409 `OPTION_SOLD_OUT`에 매핑한다.
+
+## 생성 타입 전환 전 변경 체크리스트
+
+- 필드 변경 시 Python 모델과 초안, POS 수기 타입, 클라이언트와 Mock을 함께 대조한다. 목록·상세의 필수 키와 PATCH의 생략·해제 차이를 확인한다.
+- 서버가 내보내는 응답도 선언된 필드로 제한한다. 필드를 추가하면 기존 소비자의 호환성을 먼저 확인하고 응답 모델과 테스트를 함께 바꾼다.
+- 옵션 수량 상한을 변경하면 요청과 응답에서 공유하는 `OptionQuantity`를 갱신하고 기존 저장값의 조회 및 주문 가능 여부를 확인한다. 커서 길이 제한은 서버의 인코딩 방식과 함께 정한다.
 
 ## 검증
 

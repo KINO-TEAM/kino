@@ -23,6 +23,8 @@
 | 감사 기록       | 모든 쓰기는 같은 트랜잭션에 감사 기록을 남긴다: 행위자 종류(user/ai/system)·행위자 ID·매장·업무·대상 ID·입력 해시·correlation_id·시각. 조회는 남기지 않는다                           |
 | 알 수 없는 필드 | 요청 본문의 모르는 필드는 `422 VALIDATION_FAILED`로 거부한다(오타가 조용히 무시되지 않게)                                                                                             |
 
+목록의 `Page[T]`는 위의 커서 페이지 형식이며 `items`에 T 타입의 항목을 담는다. 첫 요청에는 `cursor`를 생략한다. 다음 요청은 같은 필터로 응답의 `next_cursor`를 해석하거나 바꾸지 않고 `cursor`로 보낸다. `next_cursor`가 `null`이면 마지막 페이지다.
+
 ### 멱등성 동작
 
 | 상황                                    | 응답                                                                                                                                                                                                                           |
@@ -151,13 +153,13 @@ Content-Type: application/json
 
 ### API
 
-| 메서드·경로                                    | 설명                      | 성공              | 주요 오류                                                    |
-| ---------------------------------------------- | ------------------------- | ----------------- | ------------------------------------------------------------ |
-| `POST /v1/stores/{store_id}/menu-groups`       | 메뉴 그룹 등록            | `201` MenuGroup   | `422 VALIDATION_FAILED`, 멱등성 오류                         |
-| `GET /v1/stores/{store_id}/menu-groups`        | 메뉴 그룹 목록            | `200` 목록        |                                                              |
-| `POST /v1/stores/{store_id}/option-groups`     | 옵션 그룹 등록(옵션 포함) | `201` OptionGroup | `422 VALIDATION_FAILED`(min·max 규칙 위반 포함), 멱등성 오류 |
-| `GET /v1/stores/{store_id}/option-groups`      | 옵션 그룹 목록            | `200` 목록        |                                                              |
-| `GET /v1/stores/{store_id}/option-groups/{id}` | 옵션 그룹 단건            | `200` OptionGroup | `404 OPTION_GROUP_NOT_FOUND`                                 |
+| 메서드·경로                                    | 설명                      | 성공                    | 주요 오류                                                    |
+| ---------------------------------------------- | ------------------------- | ----------------------- | ------------------------------------------------------------ |
+| `POST /v1/stores/{store_id}/menu-groups`       | 메뉴 그룹 등록            | `201` MenuGroup         | `422 VALIDATION_FAILED`, 멱등성 오류                         |
+| `GET /v1/stores/{store_id}/menu-groups`        | 메뉴 그룹 목록            | `200` Page[MenuGroup]   |                                                              |
+| `POST /v1/stores/{store_id}/option-groups`     | 옵션 그룹 등록(옵션 포함) | `201` OptionGroup       | `422 VALIDATION_FAILED`(min·max 규칙 위반 포함), 멱등성 오류 |
+| `GET /v1/stores/{store_id}/option-groups`      | 옵션 그룹 목록            | `200` Page[OptionGroup] |                                                              |
+| `GET /v1/stores/{store_id}/option-groups/{id}` | 옵션 그룹 단건            | `200` OptionGroup       | `404 OPTION_GROUP_NOT_FOUND`                                 |
 
 - 메뉴 그룹 등록은 `name`과 선택 필드 `description`을 받고 맨 뒤에 추가한다.
 - 옵션 그룹 등록 본문: `name`, `min_select`, `max_select`, `price_rule?`(기본 `sum`), `options: [{ name, price_delta, sale_status?, max_quantity? }]`, `sort_order?`. 옵션 순서는 배열 순서.
