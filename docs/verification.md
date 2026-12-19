@@ -82,3 +82,15 @@ GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for ini
 
 Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementation and review tools, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
+
+## 주문 저장 부하 기준선 (BASE-08, 2026-12-20)
+
+- [검사 코드](../packages/business-core/tests/workflows/test_order_load_integration.py)는 `./kino db test`의 로컬 `kino_test`에서만 실행한다. 매번 새 합성 매장, 사용자, 메뉴를 만들고 종료 시 제거한다. 작업자 4개로 5회씩 두 조건을 측정하고 충돌 묶음마다 같은 키로 한 번 더 결과를 대조한다. 총 45회이며 외부 서비스 호출은 없다.
+- Mac의 격리된 PostgreSQL 17에서 처음 측정한 결과다. 시작 장벽 직후부터 OrderService가 결과 또는 진행 중 오류를 반환할 때까지의 시간을 오름차순으로 정렬해 10번째와 19번째를 사용했다. 각 조건의 20건만 시간에 포함한다.
+
+| 조건                | 중앙값에 해당하는 10번째 | 95백분위 | 진행 중 | 처음 저장 |
+| ------------------- | -----------------------: | -------: | ------: | --------: |
+| 매번 다른 키        |                 22.91 ms | 57.53 ms |       0 |        20 |
+| 묶음 안에서 같은 키 |                  4.05 ms | 11.96 ms |      15 |         5 |
+
+주문·항목·성공 기록·감사·발송 예약 각 25건, 중복 0건이었다. 같은 키 요청은 대부분 잠금 경합으로 먼저 돌아오므로 두 행을 처리량 순위로 비교할 수 없다. 실행 시점에 따라 경합 대신 성공 응답 재생이 일어날 수 있다. 지금은 공통 쓰기 경계를 유지한다. 이 측정은 운영 성능 기준이 아니며 병목 위치도 확정하지 않는다. 주문량을 늘리기 전에 실제 목표 지연을 정하고 주문 번호 대기와 SQL 실행 시간을 따로 측정한다.
