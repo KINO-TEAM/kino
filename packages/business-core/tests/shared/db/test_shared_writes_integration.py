@@ -676,13 +676,14 @@ def test_abandoned_transaction_releases_key_after_idle_timeout(
     """시간 제한이 없으면 서버가 끊김을 모르는 동안 같은 키가 계속 진행 중으로 남는다."""
     req, _, run = case
     marked, wait = transaction_end
+
+    # 진행 중 잠금은 test_nested_independent_connections_cannot_run_the_same_key에서
+    # 두 연결을 동기화해 확인한다. 여기서 재요청하면 유휴 종료와 경합한다.
     source = cut_commit(deliver=False, idle_in_transaction_seconds=1)
     with caplog.at_level(logging.WARNING), pytest.raises(writes.InProgress) as error:
         run(source=source, action=marked)
     assert isinstance(error.value.__cause__, DBAPIError)
     assert str(req.correlation_id) in caplog.text and "synthetic-only" not in caplog.text
-    with pytest.raises(writes.InProgress):
-        run()
     wait()
     assert counts(migrator_engine, world) == [0, 0, 0, 0]
     assert not run().replayed
