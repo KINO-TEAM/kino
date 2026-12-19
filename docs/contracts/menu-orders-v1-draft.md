@@ -442,26 +442,27 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 
 ## 5. 오류 코드 목록
 
-| code                             | HTTP    | 뜻                                                      |
-| -------------------------------- | ------- | ------------------------------------------------------- |
-| `UNAUTHENTICATED`                | 401     | 토큰 없음·만료                                          |
-| `STORE_NOT_FOUND`                | 404     | 매장이 없거나 소속이 아님                               |
-| `FORBIDDEN`                      | 403     | 소속은 맞지만 역할 권한 없음 ⚠️ 역할표 미정             |
-| `VALIDATION_FAILED`              | 422     | 입력 형식·범위 오류. `errors`에 필드별 사유             |
-| `IDEMPOTENCY_KEY_REQUIRED`       | 400     | 쓰기 요청에 키 없음                                     |
-| `IDEMPOTENCY_KEY_REUSED`         | 422     | 같은 키에 다른 본문                                     |
-| `IDEMPOTENCY_IN_PROGRESS`        | 409     | 같은 키 요청이 아직 처리 중이거나 커밋 여부를 아직 모름 |
-| `IDEMPOTENCY_KEY_EXPIRED`        | 409     | 보존 기간이 지난 키(제안)                               |
-| `IDEMPOTENCY_RESULT_UNAVAILABLE` | 409     | 이미 처리됐지만 저장된 응답을 줄 수 없음(제안)          |
-| `WRITE_NOT_COMMITTED`            | 503     | 저장되지 않은 것을 확인함(제안)                         |
-| `CHANGE_UNCONFIRMED`             | 503     | 키 없는 수정·삭제의 저장 여부를 모름(제안)              |
-| `MENU_ITEM_NOT_FOUND`            | 404/422 | 단건 조회는 404, 주문 항목에 있으면 422                 |
-| `MENU_ITEM_SOLD_OUT`             | 409     | 주문 항목에 품절 메뉴                                   |
-| `MENU_GROUP_NOT_EMPTY`           | 409     | 메뉴가 남은 분류를 지우려 함(3-4절 제안)                |
-| `ORDER_NOT_FOUND`                | 404     | 주문이 없거나 다른 매장 주문                            |
-| `OPTION_GROUP_NOT_FOUND`         | 404     | 옵션 그룹이 없거나 다른 매장 것                         |
-| `OPTION_SELECTION_INVALID`       | 422     | 주문 항목의 옵션 선택이 규칙에 어긋남                   |
-| `OPTION_SOLD_OUT`                | 409     | 주문 항목에 품절 옵션                                   |
+| code                             | HTTP    | 뜻                                                                          |
+| -------------------------------- | ------- | --------------------------------------------------------------------------- |
+| `UNAUTHENTICATED`                | 401     | 토큰 없음·만료                                                              |
+| `STORE_NOT_FOUND`                | 404     | 매장이 없거나 소속이 아님                                                   |
+| `FORBIDDEN`                      | 403     | 소속은 맞지만 역할 권한 없음 ⚠️ 역할표 미정                                 |
+| `VALIDATION_FAILED`              | 422     | 입력 형식·범위 오류. `errors`에 필드별 사유                                 |
+| `IDEMPOTENCY_KEY_REQUIRED`       | 400     | 쓰기 요청에 키 없음                                                         |
+| `IDEMPOTENCY_KEY_REUSED`         | 422     | 같은 키에 다른 본문                                                         |
+| `IDEMPOTENCY_IN_PROGRESS`        | 409     | 같은 키 요청이 아직 처리 중이거나 커밋 여부를 아직 모름                     |
+| `IDEMPOTENCY_KEY_EXPIRED`        | 409     | 보존 기간이 지난 키(제안)                                                   |
+| `IDEMPOTENCY_RESULT_UNAVAILABLE` | 409     | 이미 처리됐지만 저장된 응답을 줄 수 없음(제안)                              |
+| `WRITE_UNAVAILABLE`              | 503     | 입력 해시 설정 누락으로 저장을 시작하지 않음. 설정 확인 후 같은 키로 재시도 |
+| `WRITE_NOT_COMMITTED`            | 503     | 저장되지 않은 것을 확인함(제안)                                             |
+| `CHANGE_UNCONFIRMED`             | 503     | 키 없는 수정·삭제의 저장 여부를 모름(제안)                                  |
+| `MENU_ITEM_NOT_FOUND`            | 404/422 | 단건 조회는 404, 주문 항목에 있으면 422                                     |
+| `MENU_ITEM_SOLD_OUT`             | 409     | 주문 항목에 품절 메뉴                                                       |
+| `MENU_GROUP_NOT_EMPTY`           | 409     | 메뉴가 남은 분류를 지우려 함(3-4절 제안)                                    |
+| `ORDER_NOT_FOUND`                | 404     | 주문이 없거나 다른 매장 주문                                                |
+| `OPTION_GROUP_NOT_FOUND`         | 404     | 옵션 그룹이 없거나 다른 매장 것                                             |
+| `OPTION_SELECTION_INVALID`       | 422     | 주문 항목의 옵션 선택이 규칙에 어긋남                                       |
+| `OPTION_SOLD_OUT`                | 409     | 주문 항목에 품절 옵션                                                       |
 
 "제안" 코드는 기반 PR 3의 공통 쓰기가 구분하는 상황이다. HTTP 연결은 기반 PR 4에서 하고 그때 확정한다. 화면은 이렇게 다룬다.
 

@@ -159,3 +159,15 @@ def test_unrelated_variables_still_reach_the_tools(launch):
         assert extra.items() <= child["env"].items()
     for child in launch("db", "up", **extra):
         assert child["env"]["DOCKER_HOST"] == extra["DOCKER_HOST"]
+
+
+def test_old_development_env_gets_an_independent_persistent_input_key(tmp_path):
+    from scripts import dev
+
+    shutil.copy(ROOT / ".env.example", tmp_path)
+    (tmp_path / ".env").write_text("KINO_DEV_AUTH_SECRET=existing\n")
+    assert INPUT in dev.ensure_env(tmp_path)
+    first = dev.read_env(tmp_path / ".env")[INPUT]
+    assert len(first.encode()) >= 32
+    assert INPUT not in dev.ensure_env(tmp_path)
+    assert dev.read_env(tmp_path / ".env")[INPUT] == first

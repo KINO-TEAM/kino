@@ -43,7 +43,10 @@ def catalog(migrated_database, members, migrator_engine):
                 "catalog.option_groups",
                 "catalog.menu_groups",
             ):
-                db.execute(text(f"DELETE FROM {table} WHERE store_id = :store"), {"store": store})
+                db.execute(
+                    text(f"DELETE FROM {table} WHERE store_id = ANY(:ids)"),
+                    {"ids": [store, members["other"]]},
+                )
 
 
 def add(client, path, body, key=None):
@@ -201,3 +204,71 @@ def test_duplicate_keys_or_foreign_scope_are_refused(catalog):
     )
     assert forged.status_code == 422
     assert client.get(path).json()["items"] == []
+
+
+def test_other_store_links_are_indistinguishable_from_missing(
+    catalog, members, migrator_engine, migrated_database
+):
+    client, root = catalog
+    # The dual-store member is allowed to create the foreign fixtures in B.
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("UPDATE access.memberships SET role='owner' WHERE store_id=:s AND user_id=:u"),
+            {"s": members["other"], "u": members["both"]},
+        )
+    with TestClient(
+        create_app(
+            migrated_database, token_verifier=tokens, input_hasher=InputHasher(1, {1: b"h" * 32})
+        )
+    ) as other:
+        other.headers.update(auth(members["both"]))
+        base = f"/v1/stores/{members['other']}"
+        group = add(other, base + "/menu-groups", {"name": "다른 분류"}).json()
+        options = add(other, base + "/option-groups", OPTION).json()
+
+    def failed(**fields):
+        response = client.post(
+            root + "/menu-items",
+            json=dict(ITEM, **fields),
+            headers={"Idempotency-Key": str(uuid4())},
+        )
+        assert response.status_code == 422
+        body = response.json()
+        body.pop("correlation_id")
+        return body
+
+    assert failed(menu_group_id=group["id"]) == failed(menu_group_id=str(uuid4()))
+    assert failed(option_group_ids=[options["id"]]) == failed(option_group_ids=[str(uuid4())])
+    assert client.get(root + "/menu-items").json()["items"] == []
+
+
+def test_no_hash_key_is_read_only(catalog, migrated_database, members):
+    _, root = catalog
+    with TestClient(create_app(migrated_database, token_verifier=tokens)) as client:
+        client.headers.update(auth(members["owner"]))
+        response = client.post(
+            root + "/menu-items", json=ITEM, headers={"Idempotency-Key": "no-key"}
+        )
+        assert response.status_code == 503
+        assert response.json()["code"] == "WRITE_UNAVAILABLE"
+        assert client.get(root + "/menu-items").json()["items"] == []
+
+
+def test_option_quantity_and_sort_boundaries(catalog):
+    client, root = catalog
+    for quantity in [-1, 11, 2**31]:
+        option = dict(OPTION["options"][0], max_quantity=quantity)
+        r = client.post(
+            root + "/option-groups",
+            json=dict(OPTION, options=[option]),
+            headers={"Idempotency-Key": str(uuid4())},
+        )
+        assert r.status_code == 422
+    assert (
+        client.post(
+            root + "/menu-items",
+            json=dict(ITEM, sort_order=-1),
+            headers={"Idempotency-Key": str(uuid4())},
+        ).status_code
+        == 422
+    )
