@@ -27,6 +27,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
     await user.click(screen.getByRole("button", { name: "새 주문" }));
     const search = await screen.findByRole("searchbox", { name: "전체 메뉴 검색" });
     const board = within(screen.getByRole("region", { name: "메뉴" }));
+    await user.click(await screen.findByRole("button", { name: "세트" }));
     expect(board.getByRole("button", { name: /3인셋트/ })).toHaveTextContent("옵션");
     await user.type(search, "피클");
     const item = board.getByRole("button", { name: /^피클 추가/ });
@@ -40,7 +41,8 @@ describe("POS 주문 흐름 (Mock API)", () => {
     await user.click(board.getByRole("button", { name: "검색어 지우기" }));
     expect(board.getByRole("button", { name: /3인셋트/ })).toBeVisible();
     await user.type(search, "피클");
-    await user.click(screen.getByRole("button", { name: "반반피자" }));
+    await user.click(screen.getByRole("button", { name: "피자" }));
+    await user.click(screen.getByRole("button", { name: /R 레귤러/ }));
     expect(search).toHaveValue("");
     expect(board.getByRole("button", { name: /^반반피자\(R\)/ })).toBeVisible();
   });
@@ -94,7 +96,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
       "aria-selected",
       "true",
     );
-    await user.click(await screen.findByRole("button", { name: "반반피자" }));
+    await user.click(await screen.findByRole("button", { name: /R 레귤러/ }));
     await user.click(await screen.findByRole("button", { name: /^반반피자\(R\)/ }));
 
     const sheet = await screen.findByRole("dialog");
@@ -134,4 +136,76 @@ describe("POS 주문 흐름 (Mock API)", () => {
     expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
     expect(within(detail).getByText("개당 20,900원")).toBeInTheDocument();
   });
+});
+
+it("피자 맛과 도우를 유지해 세트로 전환하고 한 판만 다시 변경한다", async () => {
+  const u = userEvent.setup();
+  renderApp();
+  await u.click(screen.getByRole("button", { name: "새 주문" }));
+  const click = async (name: RegExp) => u.click(await screen.findByRole("button", { name }));
+  await click(/^콤비네이션피자[(]L[)]/);
+  await click(/^치즈크러스트 변경/);
+  await click(/^4인셋트/);
+  await click(/^제로콜라1.25L 변경/);
+  await click(/^34,900원 담기/);
+  const ticket = within(screen.getByRole("complementary", { name: "현재 주문" }));
+  expect(await ticket.findByText(/ㄴ 콤비네이션피자/)).toBeVisible();
+  await click(/4인셋트 하나 더하기/);
+  await click(/^옵션 변경/);
+  await click(/^단품/);
+  await click(/^27,900원 적용/);
+  expect(await ticket.findByText("62,800원")).toBeVisible();
+  await click(/주문 접수/);
+  expect(await screen.findByText(/접수 완료 .*62,800원/)).toBeVisible();
+});
+it("초성으로 불고기를 찾고 크기에 맞는 세트만 고른다", async () => {
+  const u = userEvent.setup();
+  renderApp();
+  await u.click(screen.getByRole("button", { name: "새 주문" }));
+  await u.click(await screen.findByRole("button", { name: /R 레귤러/ }));
+  await u.type(screen.getByRole("searchbox", { name: "전체 메뉴 검색" }), "ㅂㄱㄱ");
+  await u.click(screen.getByRole("button", { name: /^불고기피자[(]R[)]/ }));
+  await u.click(await screen.findByRole("button", { name: /^3인셋트/ }));
+  expect(screen.queryByRole("button", { name: /^4인셋트/ })).toBeNull();
+  await u.click(screen.getByRole("button", { name: /^씬 변경/ }));
+  expect(await screen.findByRole("button", { name: "24,900원 담기" })).toBeEnabled();
+});
+
+it("장부의 F2는 요청 창 없이 새 주문을 열고, 등록한 불고기 두 판 중 한 판만 세트로 바꾼다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  await user.keyboard("{F2}");
+  const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+  await click(/^불고기피자[(]L[)]/);
+  await click(/^23,900원 담기/);
+  await click(/불고기피자[(]L[)] 하나 더하기/);
+  await waitFor(() => expect(screen.getByRole("button", { name: /주문 접수/ })).toBeEnabled());
+  await click(/주문 접수/);
+  await user.dblClick(await screen.findByRole("row", { name: /^1 / }));
+  await click(/^옵션 변경/);
+  await click(/^4인셋트/);
+  await click(/^29,900원 적용/);
+  await waitFor(() => expect(screen.getByRole("button", { name: "변경 확인" })).toBeEnabled());
+  await click(/^변경 확인$/);
+  await click(/^변경 저장$/);
+  const panel = within(await screen.findByRole("dialog", { name: "주문 상세" }));
+  expect(await panel.findByText("53,800원")).toBeVisible();
+  expect(panel.getByText("4인셋트")).toBeVisible();
+  expect(panel.getByText("불고기피자(L)")).toBeVisible();
+});
+
+it("세트로 전환한 뒤 피자 맛을 다시 고르면 이전 맛을 교체하고 견적을 다시 받는다", async () => {
+  const user = userEvent.setup();
+  renderApp();
+  const click = async (name: RegExp) => user.click(await screen.findByRole("button", { name }));
+  await click(/^새 주문$/);
+  await click(/^콤비네이션피자[(]L[)]/);
+  await click(/^4인셋트/);
+  await click(/^피자 맛 변경$/);
+  const flavors = within(await screen.findByRole("region", { name: "셋트피자 선택" }));
+  await user.click(flavors.getByRole("button", { name: /포테이토베이컨/ }));
+  await click(/^31,900원 담기/);
+  const cart = within(screen.getByRole("complementary", { name: "현재 주문" }));
+  expect(await cart.findByText(/ㄴ 포테이토베이컨피자/)).toBeVisible();
+  expect(cart.queryByText(/ㄴ 콤비네이션피자/)).toBeNull();
 });

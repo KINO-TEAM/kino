@@ -2,9 +2,11 @@ import { ActionButton } from "@seed-design/react";
 import { useEffect, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
-import type { MenuItem, Order, OrderItemInput, OrderPatch } from "../shared/api/types";
+import type { MenuGroup, MenuItem, Order, OrderItemInput, OrderPatch } from "../shared/api/types";
 import { formatWon } from "../shared/format";
 import { errorMessage, Notice, Stepper } from "../shared/ui";
+import { lineKey } from "./cart";
+import { MenuBoard } from "./MenuBoard";
 import { OptionSheet } from "./OptionSheet";
 import { useQuote } from "./useQuote";
 import "./order-editor.css";
@@ -40,15 +42,18 @@ export function OrderEditor({
   });
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [menuError, setMenuError] = useState("");
-  const [query, setQuery] = useState("");
+  const [groups, setGroups] = useState<MenuGroup[]>([]);
   const [options, setOptions] = useState<{ id: string; index?: number } | null>(null);
   const [stage, setStage] = useState<"edit" | "confirm" | "saving" | "reload">("edit");
   const [problem, setProblem] = useState("");
   useEffect(() => {
     let live = true;
-    api.listMenuItems().then(
-      (items) => {
-        if (live) setMenu(items);
+    Promise.all([api.listMenuItems(), api.listMenuGroups()]).then(
+      ([items, categories]) => {
+        if (live) {
+          setMenu(items);
+          setGroups(categories);
+        }
       },
       (e) => {
         if (live) setMenuError(errorMessage(e));
@@ -112,7 +117,20 @@ export function OrderEditor({
   }
   return (
     <div className="order-edit">
-      <div>
+      {menuError ? (
+        <Notice tone="error">{menuError}</Notice>
+      ) : (
+        <MenuBoard
+          items={menu}
+          groups={groups}
+          locked={locked}
+          pick={(m) => {
+            if (m.option_group_ids.length) setOptions({ id: m.id });
+            else change([...lines, { menu_item_id: m.id, quantity: 1 }]);
+          }}
+        />
+      )}
+      <div className="edit-ticket">
         <h3>{order.order_no}번 주문 메뉴</h3>
         {lines.map((line, index) => {
           const item = menu.find((m) => m.id === line.menu_item_id);
@@ -166,39 +184,6 @@ export function OrderEditor({
           );
         })}
         {!lines.length && <p>메뉴를 한 개 이상 추가해 주세요.</p>}
-        {!locked && (
-          <>
-            <label>
-              메뉴 추가
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="추가할 메뉴 검색"
-              />
-            </label>
-            {menuError && <Notice tone="error">{menuError}</Notice>}
-            <div className="edit-catalog">
-              {menu
-                .filter((m) => m.name.toLowerCase().includes(query.trim().toLowerCase()))
-                .map((m) => (
-                  <button
-                    type="button"
-                    disabled={m.sale_status === "sold_out"}
-                    key={m.id}
-                    onClick={() => {
-                      if (m.option_group_ids.length) setOptions({ id: m.id });
-                      else change([...lines, { menu_item_id: m.id, quantity: 1 }]);
-                    }}
-                  >
-                    {m.name} {m.sale_status === "sold_out" ? "품절" : "+"}
-                  </button>
-                ))}
-            </div>
-          </>
-        )}
-      </div>
-      <div>
         <h3>요청사항</h3>
         {(["store_request", "rider_request", "memo"] as const).map((k) =>
           k === "rider_request" && order.fulfillment_type !== "delivery" ? null : (
@@ -277,14 +262,28 @@ export function OrderEditor({
       {options && (
         <OptionSheet
           menuItemId={options.id}
-          initial={options.index === undefined ? undefined : lines[options.index]}
+          catalog={menu}
+          initial={
+            options.index === undefined
+              ? undefined
+              : { quantity: 1, options: lines[options.index]?.options }
+          }
           onClose={() => setOptions(null)}
-          onAdd={(picks, quantity) => {
-            const next = { menu_item_id: options.id, quantity, options: picks };
+          onAdd={(picks, quantity, item) => {
+            const next = { menu_item_id: item.id, quantity, options: picks };
             change(
               options.index === undefined
                 ? [...lines, next]
-                : lines.map((v, i) => (i === options.index ? next : v)),
+                : lines.flatMap((v, i): OrderItemInput[] => {
+                    if (i !== options.index) return [v];
+                    if (v.quantity === 1) return [next];
+                    if (
+                      lineKey(v.menu_item_id, v.options ?? []) ===
+                      lineKey(next.menu_item_id, next.options)
+                    )
+                      return [v];
+                    return [{ ...v, quantity: v.quantity - 1 }, next];
+                  }),
             );
             setOptions(null);
           }}

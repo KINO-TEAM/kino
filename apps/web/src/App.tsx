@@ -337,6 +337,7 @@ export function App() {
         <button
           type="button"
           className="topbar__new"
+          title="새 주문 (F2)"
           data-kino-target="new"
           onClick={() => (sheets.length && !windowOpen ? setWindowOpen(true) : openSheet())}
         >
@@ -378,6 +379,8 @@ export function App() {
             <OrderListScreen
               key={view.key}
               initialFilter={view.filter}
+              active={!windowOpen && !ringing}
+              onNew={() => openSheet()}
               refreshKey={dataVersion}
               onChanged={bump}
             />
@@ -474,7 +477,7 @@ export function App() {
               </button>
               <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
                 <Icon name="minus" size={16} />
-                현황 보기
+                <span aria-hidden="true">임시 보관 · </span>현황 보기
               </button>
               <button
                 type="button"

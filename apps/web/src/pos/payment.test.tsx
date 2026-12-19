@@ -121,7 +121,7 @@ it.each(["응답으로 성공 확인", "다시 조회해 성공 확인"])(
     if (how === "응답으로 성공 확인") {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     } else {
-      const receipt = within(await screen.findByRole("article"));
+      const receipt = within(await screen.findByRole("dialog", { name: "주문 상세" }));
       await receipt.findByText("받음");
       expect(receipt.queryByRole("button", { name: "카드 받음" })).toBeNull();
       expect(spy).toHaveBeenCalledTimes(1);
@@ -173,7 +173,16 @@ it("주문 목록 응답과 표에 메모·요청 원문을 노출하지 않는�
   await screen.findByText("메모 있음");
   expect(screen.queryByText(/비공개/)).toBeNull();
   await open(order);
+  expect(screen.queryByText(/비공개/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "요청사항 보기" }));
   await screen.findByText("비공개메모");
+  await user.click(screen.getByRole("button", { name: "출력 보기" }));
+  const preview = await screen.findByRole("dialog", { name: "출력 미리보기" });
+  expect(preview).not.toHaveTextContent(/비공개|예시동|010/);
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "주문 상세 닫기" }));
+  await open(order);
+  expect(screen.queryByText(/비공개/)).toBeNull();
 });
 
 it("수금 권한 거절은 상세에 사유를 표시하고 요청을 반복하지 않는다", async () => {
