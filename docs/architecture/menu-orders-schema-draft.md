@@ -1,6 +1,6 @@
 # 메뉴·주문 DB 테이블 설계 초안
 
-2026-12-19 · DB-01 검증과 CAT-01 메뉴 저장소 · 메뉴·주문 담당 오현석. [메뉴·주문 계약](../contracts/menu-orders-v1-draft.md)과 [Python 모델](../../packages/contracts/src/kino_contracts/orders.py), [ADR-005](../decisions/ADR-005-id-money-time.md)를 기준으로 한다. 메뉴는 [CAT-01 저장소](../../packages/business-core/src/restaurant/catalog/repository/catalog.py)와 [Alembic 리비전](../../migrations/versions/20261219_d8b6821ac353_create_catalog.py)이 구현됐다. 주문 테이블은 DB-01의 검증용 초안이다.
+2026-12-19 · DB-01 검증, CAT-01 메뉴 저장소와 ORD-01 주문 저장소 · 메뉴·주문 담당 오현석. [메뉴·주문 계약](../contracts/menu-orders-v1-draft.md)과 [Python 모델](../../packages/contracts/src/kino_contracts/orders.py), [ADR-005](../decisions/ADR-005-id-money-time.md)를 기준으로 한다. 메뉴는 [CAT-01 저장소](../../packages/business-core/src/restaurant/catalog/repository/catalog.py)와 [Alembic 리비전](../../migrations/versions/20261219_d8b6821ac353_create_catalog.py)이 구현됐다. 주문은 아래 4절에서 저장소에 적용한 범위와 남은 초안을 구분한다.
 
 표기: ⚠️ = 기반 PR이나 미결정 항목과 맞춰야 해서 임시로 둔 곳.
 
@@ -137,6 +137,25 @@ erDiagram
 - 복합 외래 키 덕분에 다른 매장의 옵션 그룹을 연결하려 하면 DB가 막는다. 계약의 `422 VALIDATION_FAILED`는 앱이 먼저 검사해서 돌려준다.
 
 ## 4. orders
+
+### ORD-01에서 저장하는 값
+
+[주문 저장소](../../packages/business-core/src/restaurant/orders/repository/orders.py)는 POS에서 사용자가 접수한 주문의 가격 기록을 보존한다. [리비전 42c716727c9d](../../migrations/versions/20261219_42c716727c9d_create_order_snapshots.py)는 `d8b6821ac353` 다음에 네 테이블을 만든다. 아래 상세 표는 후속 기능까지 포함한 설계다.
+
+| 테이블                      | 적용 범위                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `orders.orders`             | 매장, 주문 ID, 영업일과 번호, 접수·생성·수정 시각과 한국 시간, 사용자, 버전, 항목 합과 최종 금액. 현재는 `pos`·`accepted`·`user`만 받는다. |
+| `orders.order_items`        | 주문 당시 메뉴 ID·이름·기본가·옵션 포함 단가·수량·금액과 순서. 같은 메뉴라도 별도 줄로 보존한다.                                           |
+| `orders.order_item_options` | 선택 순서, 그룹과 옵션의 ID·이름, 계산 방식·추가금·수량. POS 스냅샷에는 메뉴·그룹·옵션 ID가 필수다.                                        |
+| `orders.order_adjustments`  | 할인과 요금을 양수 또는 0으로 저장하고 종류에 따라 합산하거나 차감한다.                                                                    |
+
+**저장과 조회.** [가격 계산](../../packages/business-core/src/restaurant/orders/domain/snapshots.py)은 서버에서 확정한 항목을 사용한다. 반반 피자의 `max` 그룹은 가장 비싼 추가금 한 번만, `sum`은 추가금에 옵션 수량을 곱한 합을 반영한다. 항목 합계에 요금을 더하고 할인을 뺀 결과가 음수면 거부한다. 저장소는 현재 매장과 주문 스냅샷의 매장 ID가 일치하는지 검사한다. 메뉴를 직접 조회하지 않으며 저장된 이름·가격·영업일로만 과거 주문을 다시 읽는다.
+
+**번호 발급.** 주문의 UUID는 영구 식별자다. 화면 번호는 매장과 영업일마다 1부터 시작한다. 접수 시각과 매장 마감 시각을 [영업일 규칙](../../packages/business-core/src/restaurant/orders/domain/business_date.py)에 넣고 해당 매장 ID의 해시와 영업일로 PostgreSQL 트랜잭션 잠금을 얻는다. 기본 격리 수준 `READ COMMITTED`에서 다음 SQL 문장으로 마지막 번호를 조회한다. 매장·영업일·번호 유일 제약이 중복을 최종 차단한다. 잠금은 외부 트랜잭션이 끝날 때 풀리며 롤백한 주문은 번호를 소비하지 않는다.
+
+**저장 경계.** 네 테이블에 매장 행 보안과 앱의 SELECT·INSERT 권한을 적용한다. 한 주문의 쓰기를 SAVEPOINT로 묶고 호출자가 바깥 트랜잭션을 커밋한다. 메뉴 소속·가격·판매 상태·옵션 허용 여부를 확인하는 서비스와 멱등성·감사·Outbox는 [D13](../decisions/open-questions.md) 결정 후 ORD-02에서 연결한다. 고객·배달 정보, 연락처, 결제·미수, 메모, 외부 주문과 수정은 이번 리비전에서 다루지 않는다.
+
+**복구.** [통합 테스트](../../packages/business-core/tests/orders/test_repository_integration.py)에서만 이전 리비전 복귀와 재적용을 실행한다. 네 테이블을 잠근 뒤 하나라도 데이터가 있으면 삭제를 거부한다. 장애 시 새 쓰기를 중단하고 DB를 보존한 채 앱을 되돌린다.
 
 ### orders
 

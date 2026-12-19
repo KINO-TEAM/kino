@@ -2,6 +2,7 @@
 
 import restaurant.access.repository.models  # noqa: F401
 import restaurant.catalog.repository.models  # noqa: F401
+import restaurant.orders.repository.models  # noqa: F401
 import restaurant.shared.db.write_models  # noqa: F401
 from alembic import context
 from pydantic import SecretStr
