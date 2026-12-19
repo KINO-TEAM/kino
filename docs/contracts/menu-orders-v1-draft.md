@@ -451,10 +451,10 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | `IDEMPOTENCY_KEY_REQUIRED`       | 400     | 쓰기 요청에 키 없음                                                         |
 | `IDEMPOTENCY_KEY_REUSED`         | 422     | 같은 키에 다른 본문                                                         |
 | `IDEMPOTENCY_IN_PROGRESS`        | 409     | 같은 키 요청이 아직 처리 중이거나 커밋 여부를 아직 모름                     |
-| `IDEMPOTENCY_KEY_EXPIRED`        | 409     | 보존 기간이 지난 키(제안)                                                   |
-| `IDEMPOTENCY_RESULT_UNAVAILABLE` | 409     | 이미 처리됐지만 저장된 응답을 줄 수 없음(제안)                              |
+| `IDEMPOTENCY_KEY_EXPIRED`        | 409     | 보존 기간이 지난 키                                                         |
+| `IDEMPOTENCY_RESULT_UNAVAILABLE` | 409     | 이미 처리됐지만 저장된 응답을 줄 수 없음                                    |
 | `WRITE_UNAVAILABLE`              | 503     | 입력 해시 설정 누락으로 저장을 시작하지 않음. 설정 확인 후 같은 키로 재시도 |
-| `WRITE_NOT_COMMITTED`            | 503     | 저장되지 않은 것을 확인함(제안)                                             |
+| `WRITE_NOT_COMMITTED`            | 503     | 저장되지 않은 것을 확인함                                                   |
 | `CHANGE_UNCONFIRMED`             | 503     | 키 없는 수정·삭제의 저장 여부를 모름(제안)                                  |
 | `MENU_ITEM_NOT_FOUND`            | 404/422 | 단건 조회는 404, 주문 항목에 있으면 422                                     |
 | `MENU_ITEM_SOLD_OUT`             | 409     | 주문 항목에 품절 메뉴                                                       |
@@ -464,7 +464,7 @@ POS 메뉴 관리·손님 관리 화면에서 나온 제안이다. 리뷰 전이
 | `OPTION_SELECTION_INVALID`       | 422     | 주문 항목의 옵션 선택이 규칙에 어긋남                                       |
 | `OPTION_SOLD_OUT`                | 409     | 주문 항목에 품절 옵션                                                       |
 
-"제안" 코드는 기반 PR 3의 공통 쓰기가 구분하는 상황이다. HTTP 연결은 기반 PR 4에서 하고 그때 확정한다. 화면은 이렇게 다룬다.
+메뉴 등록에서는 멱등 키 만료·결과 재생 불가·미커밋 오류를 위 상태로 반환한다. 키가 없거나 여러 개이거나 형식이 맞지 않으면 400 IDEMPOTENCY_KEY_REQUIRED다. 키 없는 변경의 처리 결과가 불명확한 경우는 수정 API 연결 전까지 제안으로 남긴다.
 
 - `IDEMPOTENCY_KEY_EXPIRED`, `IDEMPOTENCY_RESULT_UNAVAILABLE`: 이미 처리됐을 수 있다. 새 키로 다시 보내지 말고 목록·상세 조회로 먼저 확인한다.
 - `WRITE_NOT_COMMITTED`: 같은 키와 같은 본문으로 다시 보내도 된다.

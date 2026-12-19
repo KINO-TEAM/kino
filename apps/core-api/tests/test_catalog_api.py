@@ -199,6 +199,7 @@ def test_duplicate_keys_or_foreign_scope_are_refused(catalog):
         path, json=ITEM, headers=[("Idempotency-Key", "a"), ("Idempotency-Key", "b")]
     )
     assert repeated.status_code == 400
+    assert repeated.json()["code"] == "IDEMPOTENCY_KEY_REQUIRED"
     forged = client.post(
         path, json=dict(ITEM, store_id=str(uuid4())), headers={"Idempotency-Key": "b"}
     )
@@ -256,6 +257,14 @@ def test_no_hash_key_is_read_only(catalog, migrated_database, members):
 
 def test_option_quantity_and_sort_boundaries(catalog):
     client, root = catalog
+    assert (
+        client.post(
+            root + "/menu-groups",
+            json={"name": "피자", "sort_order": 3},
+            headers={"Idempotency-Key": "unexpected-field"},
+        ).status_code
+        == 422
+    )
     for quantity in [-1, 11, 2**31]:
         option = dict(OPTION["options"][0], max_quantity=quantity)
         r = client.post(
