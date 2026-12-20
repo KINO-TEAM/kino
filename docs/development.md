@@ -191,9 +191,13 @@ devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 u
 
 Playwright는 로컬 연습 서버가 실행 중일 때 확인한다. `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev`로 시작한다. 같은 포트를 쓰는 다른 Worktree가 없는지 먼저 확인한다. 서버는 격리된 headless 세션을 사용한다. 허용 주소는 보안 경계가 아니다. 실매장·결제 페이지를 열지 않는다.
 
-기본 역할은 Codex 구현과 [Claude 검증](../.claude/agents/kino-verifier.md)이다. Claude는 파일·문서·GitHub 조회와 화면 관찰을 맡는다. 파일 쓰기와 셸은 차단하며 테스트 실행은 Codex 또는 CI가 맡는다. [ADR-009](decisions/ADR-009-ai-roles.md)에 따라 역할을 바꾸기로 했다면 검증 프로필 그대로 구현을 요청하지 말고 별도 구현 환경을 선택한다. 개인 설정, 조직 정책과 기존 동일 이름의 MCP가 우선할 수 있다. 이 설정은 OS 수준의 격리가 아니다.
+기본 역할은 Codex 구현과 [Claude 검증](../.claude/agents/kino-verifier.md)이다. Claude는 파일·문서·GitHub 조회와 화면 관찰을 맡는다. 파일 쓰기와 셸은 차단하며 테스트 실행은 Codex 또는 CI가 맡는다. [ADR-009](decisions/ADR-009-ai-roles.md)에 따라 역할을 바꾸기로 했다면 개발자가 직접 새 터미널에서 `claude --agent kino-implementer`로 [구현 세션](../.claude/agents/kino-implementer.md)을 시작한다. 이때 변경은 기본 승인 절차를 따르고 독립 리뷰는 Codex가 맡는다. 기존 개인 설정이 셸·편집을 차단하는 경우에는 해당 제한이 유지된다. 개인 설정, 조직 정책과 기존 동일 이름의 MCP가 우선할 수 있다. 이 설정은 OS 수준의 격리가 아니다.
 
 `./kino check`는 두 설정의 일치와 검증 권한을 오프라인으로 검사한다. 실제 로그인과 네트워크 연결은 위 절차로 확인한다.
+
+### 기타 개발 도구
+
+Claude에서 개인별로 서버를 끄려면 `/mcp`를 사용한다. 로컬 허용 주소는 .mcp.json과 .codex/config.toml 및 대응 검사에서 함께 갱신한다.
 
 Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
 

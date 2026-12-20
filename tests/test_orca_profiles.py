@@ -53,11 +53,24 @@ def test_reviewer_has_observation_tools_only():
     agent = (ROOT / ".claude/agents/kino-verifier.md").read_text()
     tools = next(line for line in agent.splitlines() if line.startswith("tools: "))
     permissions = settings["permissions"]
-    assert permissions["defaultMode"] == "dontAsk"
+    assert "permissionMode: dontAsk" in agent
+    assert "defaultMode" not in permissions
+    blocked = next(line for line in agent.splitlines() if line.startswith("disallowedTools: "))
+    assert {
+        "Read(./.env*)",
+        "Read(~/.ssh/**)",
+        "Read(**/*.pem)",
+        "Read(**/*.key)",
+        "Read(./.claude/settings.local.json)",
+    } <= set(permissions["deny"])
+    assert "Bash" not in permissions["deny"]
     assert {"Write", "Edit", "NotebookEdit", "Bash", "PowerShell", "Agent"} <= set(
-        permissions["deny"]
+        blocked.split(": ")[1].split(", ")
     )
     allowed = set(permissions["allow"])
+    assert "Read" not in allowed
+    allowed.remove("Read(./**)")
+    allowed.add("Read")
     assert set(tools[7:].split(", ")) == allowed | {"ToolSearch"}
     assert {
         "Read",
@@ -82,3 +95,10 @@ def test_reviewer_has_observation_tools_only():
         "mcp__playwright__browser_close",
         "mcp__playwright__browser_console_messages",
     }
+
+
+def test_implementation_requires_explicit_profile():
+    profile = (ROOT / ".claude/agents/kino-implementer.md").read_text()
+    assert "name: kino-implementer" in profile
+    assert "permissionMode: default" in profile
+    assert "disallowedTools:" not in profile
