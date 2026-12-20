@@ -1295,3 +1295,39 @@ def test_atomic_version_check_allows_one_winner(change, world, migrator_engine, 
     assert sum(isinstance(result, writes.Receipt) for result in outcomes) == 1
     assert [r.code for r in outcomes if isinstance(r, writes.Rejection)] == ["VERSION_CONFLICT"]
     assert counts(migrator_engine, world) == [int(operation == "update"), 0, 1, 0]
+
+
+def test_app_cannot_prune_expired_even_for_own_store(case, world, app_engine, migrator_engine):
+    """App role must not acquire the worker's DELETE privilege (BASE-07)."""
+    _, _, run = case
+    run()
+    stores, users = world
+    with Session(app_engine) as session:
+        assert session.scalar(text("SELECT current_user")) == "kino_app"
+        session.execute(
+            text("SELECT set_config('kino.user_id',:u,true),set_config('kino.store_id',:s,true)"),
+            {"u": str(users[0]), "s": str(stores[0])},
+        )
+        assert (
+            session.scalar(
+                text(
+                    "SELECT count(*) FROM shared.idempotency_records "
+                    "WHERE store_id=:s AND expires_at<=:at"
+                ),
+                {"s": stores[0], "at": writes.expires_at(NOW)},
+            )
+            == 1
+        )
+        assert not session.scalar(
+            text("SELECT has_table_privilege(current_user, 'shared.idempotency_records','DELETE')")
+        )
+        with pytest.raises(DBAPIError) as denied:
+            session.execute(
+                text(
+                    "DELETE FROM shared.idempotency_records WHERE store_id=:store "
+                    "AND actor_id=:actor"
+                ),
+                {"store": stores[0], "actor": users[0]},
+            )
+        assert denied.value.orig.sqlstate == "42501"
+    assert counts(migrator_engine, world) == [1, 1, 1, 1]
