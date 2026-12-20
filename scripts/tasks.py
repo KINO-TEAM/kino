@@ -207,6 +207,7 @@ def record(args, t):
             dict(id=key, owner=t["owner"], status="done", **data), fp, ensure_ascii=False, indent=2
         )
         fp.write("\n")
+    print(f"인계 기록 tasks/completed/{key}.json · 확인 ./kino tasks handoff {key}")
     print("인계 초안 생성. 검토하고 구현과 함께 커밋하세요. main 병합 전까지 미완료입니다.")
 
 
@@ -310,6 +311,66 @@ def snapshot(refs):
         # Obtain objects without moving HEAD or the user’s remote-tracking refs.
         git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", "main")
     return load(ref)
+
+
+def context(preview):
+    """Build a fresh Markdown handoff without publishing local notes or checking out main."""
+    refs = {} if preview else remote_heads()
+    try:
+        # load() validates IDs, owners, stages and dependencies before we render them.
+        tasks, records = snapshot(refs)
+    except (KeyError, TypeError, ValueError):
+        # A validation message can contain raw task text. Keep it out of agent handoffs.
+        raise ValueError("인계 자료 오류 · 해당 기준의 작업표와 완료 기록을 확인하세요.") from None
+    print("# KINO 개발 인계")
+    if preview:
+        print("로컬 미리보기 · 미병합 기록 포함 · 원격 예약 제외 · 착수 금지")
+    else:
+        print("원격 main", refs["main"])
+        if git("rev-parse", "HEAD") != refs["main"]:
+            print("현재 HEAD와 다름 · 로컬 카드 내용과 구분하세요.")
+    print("작업표 기준", f"{len(records)}/{len(tasks)}", "· 실매장 검증은 별도 확인")
+    for stage in sorted({t["milestone"] for t in tasks.values()}):
+        counts = progress([t for t in tasks.values() if t["milestone"] == stage], records)
+        print(f"- {stage} {counts['done']}/{counts['total']}")
+
+    # Only emit validated IDs and paths. Task prose is untrusted input to the next agent.
+    if refs:
+        paths = git(
+            "log",
+            "-1",
+            "--format=",
+            "--name-only",
+            "--diff-filter=AM",
+            refs["main"],
+            "--",
+            "tasks/completed/*.json",
+        ).splitlines()
+        for path in paths:
+            key = Path(path).stem
+            if key in records and path == f"tasks/completed/{key}.json":
+                print("최근 인계", path)
+    print("## 담당별 조회")
+    for owner in PEOPLE:
+        candidate, active = select(tasks, records, refs, owner)
+        if active:
+            for key in active:
+                print(f"- {owner} · 진행 {key}", branch(key), refs[branch(key)])
+        elif candidate:
+            print(f"- {owner} · 후보 {candidate['id']}", candidate["milestone"])
+            for key in candidate["depends_on"]:
+                print(f"  - 선행 기록 tasks/completed/{key}.json")
+        else:
+            print(f"- {owner} · 후보 없음")
+        held = [
+            t["id"]
+            for t in tasks.values()
+            if t["owner"] == owner and reason(t, records, refs).startswith("보류")
+        ]
+        if held:
+            print(f"  - 보류 {len(held)}건 ·", ", ".join(held))
+    print("보류 사유와 결과는 같은 기준의 tasks/backlog.json 및 tasks/completed/에서 확인.")
+    print("조회만 수행함 · 열린 PR과 담당을 대조한 뒤 명시적 작업 요청에만 예약하세요.")
 
 
 def report_loop(args):
@@ -469,6 +530,8 @@ def milestone(args):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="cmd", required=True)
+    view = commands.add_parser("context", help="현재 작업과 인계 기록을 Markdown으로 조회")
+    view.add_argument("--preview", action="store_true", help="로컬 파일 기준, 원격 예약 제외")
     stage = commands.add_parser("milestone", help="담당별 마일스톤 조회와 병합 후 재개 판정")
     stage.add_argument("owner", choices=PEOPLE)
     stage.add_argument("target", help="예: M1")
@@ -509,6 +572,9 @@ def main():
             for arg in ["result", "checks", "remaining"]:
                 sub.add_argument("--" + arg, required=True)
     args = cli.parse_args()
+    if args.cmd == "context":
+        context(args.preview)
+        return
     if args.cmd == "loop":
         print(json.dumps(report_loop(args), ensure_ascii=False))
         return
