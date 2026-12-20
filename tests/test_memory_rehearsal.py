@@ -24,6 +24,7 @@ def repository(rows):
 
 def test_no_repository_or_stopped_memory_preserves_questions_and_evidence(monkeypatch):
     memory = repository([RULE])
+    assert suggest(SCOPE, OPTIONS, NOW, memory).choices == (ALT, BASE)
     memory.stop()
 
     def unexpected(*args, **kwargs):
@@ -55,7 +56,7 @@ def test_confirmation_changes_only_ranking_never_grants_permission_approval_or_o
         {"scope": replace(SCOPE, item=EXTRA)},
         {"source": None},
         {"source": UUID(int=333)},
-        {"confirmed_by": OTHER},
+        pytest.param({"confirmed_by": OTHER}, id="source-reviewer-mismatch-only"),
         {"confirmed_by": None},
         {"confirmed_at": None},
         {"confirmed_at": NOW + HOUR},
@@ -91,22 +92,18 @@ def test_mixed_stores_and_readers_are_filtered_before_ranking():
     assert memory.audit(replace(SCOPE, reader=OTHER)) == ()
 
 
-def test_misrouted_evidence_and_unknown_source_never_promote_candidates(monkeypatch):
+def test_misrouted_evidence_never_promotes_candidates(monkeypatch):
     memory = repository([RULE])
     foreign = replace(RULE, scope=replace(SCOPE, store=B))
     monkeypatch.setattr(memory, "_read", lambda scope: (foreign,))
     assert suggest(SCOPE, OPTIONS, NOW, memory) == OPTIONS
 
 
-def test_ai01_does_not_infer_a_selection_or_read_memory_by_default(monkeypatch):
+def test_ai01_asks_for_missing_selection_without_calling_tools():
     from unittest.mock import Mock
 
     from agent_runtime.intent import Focus, Line, Plan, Session, evaluate
 
-    def unexpected(*args, **kwargs):
-        pytest.fail("implicit memory lookup")
-
-    monkeypatch.setattr(Memory, "_read", unexpected)
     focus = Focus("draft", 1, "sheet", (Line("x", 1), Line("y", 2)), None)
     session = Session("A", "operator", focus)
     tools = Mock()
@@ -136,3 +133,28 @@ def test_reusing_a_known_source_cannot_substitute_different_content_or_extend_ex
 def test_source_match_alone_is_insufficient(change):
     row = replace(RULE, **change)
     assert suggest(SCOPE, OPTIONS, NOW, Memory([row], sources={SOURCE: row})) == OPTIONS
+
+
+def test_ranking_is_a_stable_permutation_that_cannot_change_requirements_or_authority():
+    from collections import Counter
+    from itertools import product
+
+    memory = repository([RULE])
+    for size in range(6):
+        for choices in product((ALT, BASE, EXTRA), repeat=size):
+            for write, approved in product((False, True), repeat=2):
+                before = CandidateSet(choices, ("size", "dough"), write, approved)
+                after = suggest(SCOPE, before, NOW, memory)
+                assert Counter(after.choices) == Counter(choices)
+                assert replace(after, choices=choices) == before
+                assert [c for c in choices if c != ALT] == [c for c in after.choices if c != ALT]
+                assert suggest(SCOPE, after, NOW, memory) == after
+
+
+def test_without_injection_no_store_is_constructed_or_queried(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("unexpected implicit store")
+
+    monkeypatch.setattr(Memory, "__init__", unexpected)
+    monkeypatch.setattr(Memory, "preference", unexpected)
+    assert suggest(SCOPE, OPTIONS, NOW) == OPTIONS

@@ -1,5 +1,7 @@
 """OPS-02 test double. No default store, policy engine, transport or model tools.
 The host injects synthetic read scopes and an independent source registry.
+A matching reviewer is only a provenance check. D04 reviewer authority is out of scope.
+Retaining evidence during a pause is a fixture assumption, not a retention policy.
 """
 
 from collections.abc import Iterable, Mapping
