@@ -118,12 +118,16 @@ class Drill:
     def log(self) -> tuple[Comparison, ...]:
         return tuple(self._log)
 
+    @property
+    def excluded_count(self) -> int:
+        return sum(entry.reasons == ("measurement",) for entry in self._log)
+
     def compare(self, pair: Pair) -> Comparison:
         if self._state != "comparison":
             raise RuntimeError("comparison stopped")
         result = _compare(pair)
         self._log.append(result)
-        if result.reasons:
+        if result.reasons and result.reasons != ("measurement",):
             self._state = "hold"
         return result
 
@@ -158,7 +162,7 @@ if __name__ == "__main__":
         drill = Drill()
         result = drill.compare(pair)
         print(name, drill.state, result.reasons or result.delta)
-        if result.reasons:
+        if drill.state == "hold":
             # Script the acknowledgement for this paper exercise only.
             drill.return_to_legacy(checked=True)
             print("  simulated handoff", drill.state, "records", len(drill.log))

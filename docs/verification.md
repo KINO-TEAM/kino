@@ -137,7 +137,7 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 
 - 한 시행마다 공통 사례 번호와 각 장부의 주문 키를 따로 연결한다. 서로 다른 시스템의 내부 ID가 같다고 가정하지 않는다. 고객 연락처·주소·요청 원문은 기록하지 않는다.
 - 경과 시간은 대기와 정정을 포함한 초 단위로 잰다. 클릭·탭·명령 키는 한 번씩, 한 필드의 연속 타이핑은 한 번으로 센다. 이미 입력한 값을 같은 업무에서 다시 입력한 횟수도 전체 입력 중 별도 표시한다.
-- 먼저 건수와 주문별 내용을 대조한다. 일치한 시행에서만 KINO 값에서 기존 POS 값을 뺀다. 업무별로 짝을 맞춰 차이의 중앙값과 전체 시행 수를 제시한다. 실패·제외 건수와 이유를 별도 공개한다. 시간 차이로 금액 차이를 상쇄하지 않는다.
+- 먼저 건수와 주문별 내용을 대조한다. 일치한 시행에서만 KINO 값에서 기존 POS 값을 뺀다. 업무별로 짝을 맞춰 차이의 중앙값과 전체 시행 수를 제시한다. 실패·제외 건수와 이유를 별도 공개한다. 주문이 일치하고 측정값만 잘못됐으면 해당 시행을 통계에서 제외하고 비교를 계속한다. 예행에서는 음수, 정수 외 입력, 전체 입력보다 많은 재입력이 이에 해당한다. `Drill.excluded_count`는 이런 건만 세고 `Drill.log`에 이유와 측정값을 남긴다. 주문 차이까지 있으면 중단 건으로만 센다. 시간 차이로 금액 차이를 상쇄하지 않는다.
 
 ### 예행 결과와 재현
 
@@ -145,7 +145,12 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 
 ```sh
 ./kino check
-.venv/bin/python -B -m fixtures.field_rehearsal
+(
+  set -e
+  before=$(shasum -a 256 .env.example compose.yaml)
+  .venv/bin/python -B -m fixtures.field_rehearsal
+  printf '%s\n' "$before" | shasum -c -
+)
 .venv/bin/python -m pytest -q tests/test_field_rehearsal.py
 ```
 
@@ -157,12 +162,12 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 
 각 예시는 독립 실행했다. 보류한 일곱 경우는 모두 모의 확인 후 기존 POS만 사용하는 상태로 끝났다. 명령행은 확인 동작을 대본대로 실행한다. [회귀 테스트](../tests/test_field_rehearsal.py)는 확인을 생략한 복귀와 중단 후 비교 재개를 거절하고, 주문별 금액 차이가 상쇄된 경우도 검출한다. 기록은 같은 프로세스에서만 유지한다.
 
-테스트는 파일 열기·쓰기, 소켓, 하위 프로세스의 주요 호출을 차단하고 프로세스 환경 값이 같은지 대조했다. 별도 실행 전후 저장소의 `.env.example`과 `compose.yaml` 해시가 일치했다. 운영 설정과 장치에는 접근하지 않았다.
+테스트는 `open` 계열, `Path.write_text/write_bytes`, `socket.socket`, `subprocess.Popen`, `os.system` 호출을 차단하고 프로세스 환경 값이 같은지 대조했다. 별도 실행 전후 저장소의 `.env.example`과 `compose.yaml` 해시가 일치했다. 운영 설정과 장치에는 접근하지 않았다.
 
 ### 중단과 수동 복귀 절차 제안
 
 1. 중복, 금액 차이 또는 확인 불가가 발생하면 KINO 쪽 비교와 새 입력을 멈춘다. 전환은 보류한다.
-2. 담당자가 기존 POS 장부의 매장·영업일·번호와 KINO 저장 키를 대조한다. 응답 유실 시 [첫 주문 복구 절차](../tasks/completed/MVP-01.json)에 따라 기존 키로 확인한다. 확인 전에는 새 키로 재접수하거나 결제·출력을 반복하지 않는다.
+2. 담당자가 기존 POS 장부의 매장·영업일·번호와 KINO 저장 키를 대조한다. 응답 유실 시 앞의 [실패 시 대응](#실패-시-대응) 절에 따라 기존 키로 확인한다. 확인 전에는 새 키로 재접수하거나 결제·출력을 반복하지 않는다.
 3. 기존 POS를 단일 접수 창구로 유지한다. 불일치 건은 별도로 남겨 중복 처리하지 않는다. 두 장부의 건수·금액·옵션 차이, 확인자, 확인 시각과 미확인 건을 기록한다.
 4. 원인 수정과 같은 사례 재검사 후 별도로 재개 여부를 결정한다. 예행 성공만으로 현장 시험이나 전환을 시작하지 않는다.
 

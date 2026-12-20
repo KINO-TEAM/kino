@@ -67,7 +67,7 @@ def test_no_samples_never_counts_as_a_match():
     assert trial.compare(pair).reasons and trial.state == "hold"
 
 
-def test_drill_does_not_write_files_change_environment_or_contact_devices(monkeypatch):
+def test_representative_io_guards_and_environment_snapshot(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("unexpected external effect")
 
@@ -105,8 +105,20 @@ def test_return_requires_a_hold_and_explicit_confirmation():
 @pytest.mark.parametrize("bad", [Timing(-1, 2, 1), Timing(5, 2, 3), Timing(True, 2, 1)])
 def test_incomplete_measurement_is_excluded_from_performance_comparison(bad):
     pair = replace(CASES["match"], kino=bad)
-    result = Drill().compare(pair)
-    assert "measurement" in result.reasons and result.delta is None
+    trial = Drill()
+    result = trial.compare(pair)
+    assert result.reasons == ("measurement",) and result.delta is None
+    assert trial.state == "comparison"
+    assert trial.compare(CASES["match"]).delta is not None
+    assert trial.excluded_count == 1
+
+
+def test_invalid_measurement_never_suppresses_an_order_discrepancy():
+    trial = Drill()
+    result = trial.compare(replace(CASES["amount"], legacy=Timing(-1, 2, 1)))
+    assert result.reasons == ("amount", "measurement")
+    assert result.delta is None and trial.state == "hold"
+    assert trial.excluded_count == 0
 
 
 def test_same_amount_and_key_do_not_hide_wrong_store_or_day():
