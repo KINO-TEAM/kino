@@ -180,7 +180,26 @@ devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 u
 
 [harness/tools.json](../harness/tools.json)이 허용 도구 기록이다. 팀 기본 MCP는 [.mcp.json](../.mcp.json)의 세 서버뿐이다. 새 서버는 목적·버전·권한·네트워크·환경변수 이름·검증 명령을 리뷰한다. 비밀값은 개인 환경에만 둔다. 공유 Skills는 [목록](../harness/skills/README.md)에서 필요한 것만 읽는다.
 
-팀 기본으로 켜는 개발용 MCP는 GitHub(읽기 전용, repos·issues·pull_requests·actions), Context7(문서 조회), Playwright(로컬 화면 검증, 프로필 저장 안 함)다. 비밀값은 저장소에 넣지 않고 각자 환경변수로 준다: `GITHUB_PAT`(KINO-TEAM/kino 읽기 전용 fine-grained 토큰, 필수), `CONTEXT7_API_KEY`(선택). 처음 저장소에서 Claude Code를 열면 프로젝트 MCP 승인 창이 뜨므로 승인하고, `/mcp`로 세 서버가 연결됐는지 본다. 개인적으로 끄려면 `/mcp`에서 비활성화한다(커밋하지 않음). Playwright 허용 주소는 앱 포트가 정해지면 .mcp.json에서 함께 고친다. Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
+### Orca에서 처음 연결하기
+
+1. 이 변경이 들어 있는 브랜치에서 Worktree를 만든다. 기존 폴더는 변경을 보존한 채 해당 커밋을 먼저 반영한다. 저장소 루트에서 `./kino bootstrap`과 `./kino doctor`를 실행한다. 두 CLI와 Chrome은 각 컴퓨터에 설치하고 Codex와 Claude Code에 각자 로그인한다. Windows에서는 WSL2 내부에 준비한다.
+2. 개인 비밀 관리자를 통해 Orca가 여는 셸에 `GITHUB_PAT`를 제공한다. KINO-TEAM/kino만 선택하고 Contents, Issues, Pull requests, Actions 읽기 권한만 준다. `CONTEXT7_API_KEY`는 선택이다. 저장소의 .env에 넣지 않는다. gh 로그인만으로 공유 HTTP 설정에 인증이 전달되지는 않는다.
+3. 새 터미널에서 저장소 루트를 열고 신뢰할 설정인지 확인한다. Codex는 [프로젝트 설정](../.codex/config.toml), Claude는 [.mcp.json](../.mcp.json)과 [검증 설정](../.claude/settings.json)을 읽는다. 요청되는 프로젝트 신뢰·서버 승인은 각자 확인한다. 별도 홈 설정 복사나 전역 MCP 등록은 필요 없다. 기존 세션은 다시 시작한다.
+4. `codex mcp list`로 등록을, `claude mcp list`로 연결을 본다. 각 세션에서 아래 요청으로 실제 호출 결과를 확인한다. GitHub 조회가 실패하면 토큰 범위와 조직 승인, 중복된 개인 서버 설정을 확인한다. 키 값은 출력하지 않는다.
+
+> Context7에서 FastAPI Depends 문서를 찾고 GitHub에서 KINO-TEAM/kino main 최신 커밋을 한 건 조회해 줘. Playwright로 http://127.0.0.1:5173/ 제목을 확인한 뒤 닫아 줘. 다른 도구로 대체하지 말고 실패도 보고해 줘.
+
+Playwright는 로컬 연습 서버가 실행 중일 때 확인한다. `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev`로 시작한다. 같은 포트를 쓰는 다른 Worktree가 없는지 먼저 확인한다. 서버는 격리된 headless 세션을 사용한다. 허용 주소는 보안 경계가 아니다. 실매장·결제 페이지를 열지 않는다.
+
+기본 역할은 Codex 구현과 [Claude 검증](../.claude/agents/kino-verifier.md)이다. Claude는 파일·문서·GitHub 조회와 화면 관찰을 맡는다. 파일 쓰기와 셸은 차단하며 테스트 실행은 Codex 또는 CI가 맡는다. [ADR-009](decisions/ADR-009-ai-roles.md)에 따라 역할을 바꾸기로 했다면 개발자가 직접 새 터미널에서 `claude --agent kino-implementer`로 [구현 세션](../.claude/agents/kino-implementer.md)을 시작한다. 이때 변경은 기본 승인 절차를 따르고 독립 리뷰는 Codex가 맡는다. 기존 개인 설정이 셸·편집을 차단하는 경우에는 해당 제한이 유지된다. 검증 세션에서 .env.example도 읽지 않는다. 작업표 실행이나 병합 후 Notion 갱신 등 별도 권한이 필요한 업무는 담당자가 명시적으로 구현 세션에서 수행한다. 개인 설정, 조직 정책과 기존 동일 이름의 MCP가 우선할 수 있다. 이 설정은 OS 수준의 격리가 아니다.
+
+`./kino check`는 두 설정의 일치와 검증 권한을 오프라인으로 검사한다. 실제 로그인과 네트워크 연결은 위 절차로 확인한다.
+
+### 기타 개발 도구
+
+Claude에서 개인별로 서버를 끄려면 `/mcp`를 사용한다. 로컬 허용 주소는 .mcp.json과 .codex/config.toml 및 대응 검사에서 함께 갱신한다.
+
+Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
 
 컨텍스트 절약용 Claude Code 플러그인 context-mode(v2.2.20 고정)는 [.claude/settings.json](../.claude/settings.json)으로 팀 기본 활성화한다. 팀원 PC(윈도우는 WSL2 안)에는 Node 24.15 이상이 필요하고, 처음 한 번 설치 명령을 실행한다([절차](../harness/skills/README.md#agent-plugins-project-default)). 하네스와 CI는 이 플러그인에 의존하지 않고, 유료 Gateway는 쓰지 않는다.
 
