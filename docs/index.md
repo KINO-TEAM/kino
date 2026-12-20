@@ -1,5 +1,7 @@
 # Knowledge map
 
+[개발 문맥](context/PROJECT.md) · [현재 단계 확인](context/CURRENT.md) · [작업 인계](context/HANDOFF.md) · [실행 경계](context/CONSTRAINTS.md)
+
 [목표와 완료 기준](goals.md) · [단계와 의존성](roadmap.md) · [출시 준비 계획](superpowers/plans/2026-12-20-release-readiness.md) · [구현 근거](project-status.md) · [담당별 다음 작업과 인계](../tasks/README.md)
 
 | 작업                            | 먼저 읽을 정본                                             |
