@@ -67,6 +67,7 @@ class Ledger:
 
     def dispatch(self, slot: Slot, now: datetime, simulate: Callable[[Slot], str]) -> Run | None:
         key = slot.normalized()
+        # Late execution and approval expiry are outside this synthetic scenario.
         start = _utc(now)
         with self._lock:
             approval = self._approved.get(key)
