@@ -23,6 +23,8 @@ Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. 
 
 ## AI 비서 실행 흐름
 
+[매장 세계관과 업무 맥락](store-assistant.md)에서 POS 선택, Core 사실, 지침 조립, 기억 철회와 반복 제안의 실행 경계를 정리한다.
+
 [ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에서 LangGraph 채택을 결정했다. 나머지 흐름은 설계안이다. LangGraph로 작업 단계와 사람 확인 후 재개를 관리할 예정이다. 도구 실행 시 Core가 권한·승인·최신 상태를 검사한다. [ADR-017](../decisions/ADR-017-release-operations.md)의 권한과 건별 확인 기준을 적용한다. 운영 목표는 AWS 서울의 ECS Fargate·RDS PostgreSQL·Cognito·S3·CloudWatch다.
 
 [컨텍스트 설계안](agent-context.md)은 POS의 선택 정보와 Core의 최신 상태를 대조해 대상을 정하는 방법을 다룬다. [의도 해석 지침과 평가 사례](agent-intent.md)는 같은 발화가 화면에 따라 달라지는 경우와 입력 길이 비교 방법을 제안한다.

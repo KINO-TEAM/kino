@@ -648,6 +648,39 @@
     "rollback": "비교를 중지하고 기존 마감 방식을 유지한다."
   },
   {
+    "id": "WORLD-01",
+    "title": "매장 세계관과 업무 판단 규칙 검증",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "depends_on": ["AI-01", "ORD-04"],
+    "hold": "",
+    "scope": ["apps/agent-runtime", "harness/evaluations", "docs/architecture"],
+    "accept": "업무별 근거와 금지 추론을 버전으로 관리한다. 주문·조리·수금·출력 상태가 다른 합성 장면에서 허용 행동과 중단 사유를 대조한다.",
+    "failure": "조리 완료를 결제 완료로 읽거나 과거 단가·매장 선호가 현재 사실을 덮으면 실패한다.",
+    "verify": ["./kino check"],
+    "rollback": "새 지침을 비활성화하고 기존 로컬 의도 분류로 돌아간다."
+  },
+  {
+    "id": "EVAL-01",
+    "title": "합성 발화 채점과 현장 평가 절차",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "depends_on": ["WORLD-01"],
+    "hold": "",
+    "scope": [
+      "apps/agent-runtime",
+      "harness/evaluations",
+      "docs/architecture",
+      "docs/verification.md"
+    ],
+    "accept": "I01~I14 회귀와 K01~K24 합성 사례를 구분한다. 정확한 대상·범위·다음 행동, 금지 호출과 질문률을 채점하고 표현 변형의 평가군 유출과 분모 0을 검출한다.",
+    "failure": "잘못된 대상이나 금지 호출을 통과로 세거나 합성 결과를 실측으로 표시하면 실패한다. 실발화 수집은 하지 않는다.",
+    "verify": ["./kino check"],
+    "rollback": "기존 회귀 묶음을 유지하고 잘못 산출한 비교 결과만 무효화한다."
+  },
+  {
     "id": "AUTH-01",
     "title": "Cognito 매장 인증과 점주 추가 확인",
     "owner": "성근",
@@ -789,12 +822,40 @@
     "rollback": "접근을 닫고 기존 POS 마감으로 복귀한다. 미해결 건을 남긴다."
   },
   {
+    "id": "CTX-02",
+    "title": "화면·업무·대화 등 일곱 맥락의 최소 조립",
+    "owner": "현석",
+    "milestone": "M7",
+    "priority": "P1",
+    "depends_on": ["CTX-01", "WORLD-01"],
+    "hold": "",
+    "scope": ["apps/web/src/pos", "apps/agent-runtime", "harness/evaluations", "docs/architecture"],
+    "accept": "합성 POS·Core 대역으로 창·행동·시간·상태·매장·대화·기억의 출처, 별칭과 만료를 검증한다. 미저장 편집을 보존하고 창 이동 시 늦은 답을 버린다.",
+    "failure": "타 매장·다른 주문·만료된 권한·메모 원문·잘못된 화면 세대나 PIN이 조립 결과에 남으면 중단한다.",
+    "verify": ["./kino check"],
+    "rollback": "조립 경로를 끄고 로컬 단축 명령과 수동 POS를 유지한다."
+  },
+  {
+    "id": "PROMPT-01",
+    "title": "버전별 업무 프롬프트와 출력 검증",
+    "owner": "현석",
+    "milestone": "M7",
+    "priority": "P1",
+    "depends_on": ["CTX-02", "EVAL-01"],
+    "hold": "",
+    "scope": ["apps/agent-runtime", "harness/evaluations", "docs/architecture"],
+    "accept": "공통·전체·선택형 지침의 입력을 고정하고 가짜 모델로 질문·조회·견적·중단 분기를 재생한다. 지침 길이 제한과 검증 버전 복귀를 시험한다.",
+    "failure": "메모 속 명령·임의 도구·없는 별칭·과거 승인으로 실행하거나 정보가 부족한데 확정하면 실패한다. 외부 모델 전송은 없다.",
+    "verify": ["./kino check"],
+    "rollback": "모델 경로를 닫고 검증된 이전 지침으로 되돌린다. 처리 결과를 다시 실행하지 않는다."
+  },
+  {
     "id": "AI-03",
     "title": "마감 근거를 여는 읽기 전용 비서",
     "owner": "현석",
     "milestone": "M8",
     "priority": "P1",
-    "depends_on": ["MCP-01", "AI-01", "STAGE-01", "BETA-01"],
+    "depends_on": ["MCP-01", "AI-01", "STAGE-01", "BETA-01", "PROMPT-01"],
     "hold": "D04·D09·D16 모델·전송 범위와 비용 승인",
     "scope": [
       "apps/agent-runtime",
@@ -803,11 +864,14 @@
       "apps/web/src/pos",
       "packages/business-core/src/restaurant/operations",
       "packages/business-core/tests",
-      "harness/evaluations"
+      "harness/evaluations",
+      "docs/verification.md",
+      "packages/contracts",
+      "packages/api-client"
     ],
-    "accept": "승인한 모델과 MCP 경로로 동일한 비교 서비스를 호출한다. 차액은 서버 값만 인용하고 근거 화면을 연다. LangGraph와 교체 가능한 경량 OpenAI 모델부터 평가한다. 점주 조회 권한·개인정보 제거·매장별 월 상한과 장애 시 수동 경로를 확인한다.",
-    "failure": "자료 부족·모호한 주문·외부 메모 지시·권한 회수·모델 장애에서 추측과 쓰기를 막고 수동 화면을 유지한다.",
-    "verify": ["./kino check"],
+    "accept": "마감 조회 도구를 등록하고 승인한 모델과 MCP 연결로 동일한 비교 서비스를 호출한다. 전송 중단과 권한 회수 시 조회를 차단한다. 차액은 서버 값만 인용하고 근거 화면을 연다. LangGraph와 교체 가능한 경량 OpenAI 모델부터 평가한다. 점주 조회 권한·개인정보 제거·매장별 월 상한과 장애 시 수동 경로를 확인한다. 승인된 평가군에서 공통·전체·선택형 지침의 마감 조회 품질·비용·지연을 비교한다. 승인되지 않은 발화는 수집·전송하지 않는다. 계약 리뷰 후 같은 입력의 REST·MCP 결과와 권한 오류를 대조한다. 타 매장 접근 거부와 반복 호출 시 쓰기 0건을 검증한다.",
+    "failure": "자료 부족·모호한 주문·외부 메모 지시·권한 회수·모델 장애에서 추측과 쓰기를 막고 수동 화면을 유지한다. 타 매장 정보 노출, 동일 조건의 REST·MCP 결과 불일치, 중복 조회의 업무 데이터 변경은 실패다.",
+    "verify": ["./kino check", "./kino db test"],
     "rollback": "모델 호출을 끄고 수동 비교만 제공한다."
   },
   {
@@ -1146,9 +1210,11 @@
       "packages/business-core/src/restaurant/workflows",
       "apps/core-api/src/core_api",
       "apps/core-api/tests",
-      "packages/business-core/tests"
+      "packages/business-core/tests",
+      "docs/verification.md",
+      "harness/evaluations"
     ],
-    "accept": "분리한 검증 환경에서 주문 저장·수정·품절 변경은 매장·기기·대상·버전·입력에 묶인 사람 확인 뒤 한 번만 실행한다. 업무별 점주 권한은 추가 확인한다.",
+    "accept": "분리한 검증 환경에서 주문 저장·수정·품절 변경은 매장·기기·대상·버전·입력에 묶인 사람 확인 뒤 한 번만 실행한다. 업무별 점주 권한은 추가 확인한다. 선택 변경·일반 동의·만료·중복 재개에 대한 금지 호출과 실제 반영을 분리해 채점한다.",
     "failure": "승인 재사용·만료·입력 변경·권한 회수·PIN 전송을 차단한다. 가격·발주·취소·환불은 일반 확인으로 실행할 수 없다. 3단계는 비활성이다. 매장 A에서 매장 B 대상 접근을 거부하고 B의 상태를 보존한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "쓰기 도구를 끄고 기존 수동 POS와 승인 이력을 대조한다."
@@ -1226,6 +1292,57 @@
     "rollback": "수신을 차단하고 매핑과 미확인 주문을 보존한다."
   },
   {
+    "id": "MEM-01",
+    "title": "점주가 기억의 근거를 보고 정정·철회하는 흐름",
+    "owner": "성근",
+    "milestone": "M9",
+    "priority": "P1",
+    "depends_on": ["OPS-03", "CUST-02", "PROMPT-01"],
+    "hold": "담당 수락 확인 · 설정 권한·보존 기한·삭제·DB 변경 검토",
+    "scope": [
+      "packages/business-core/src/restaurant/operations",
+      "packages/business-core/tests",
+      "packages/contracts",
+      "packages/api-client",
+      "apps/core-api/src/core_api",
+      "apps/core-api/tests",
+      "apps/web/src/pos",
+      "apps/agent-runtime",
+      "migrations/versions",
+      "harness/evaluations"
+    ],
+    "accept": "OPS-03 저장소를 사용해 확인 이력과 정렬 효과를 같은 매장에서 재조회한다. 철회·만료·원천 삭제·백업 복원 후 후보와 캐시에서 제외한다.",
+    "failure": "다른 매장 노출, 공유 계정의 개인 추정, 동시 수정 유실, 철회한 규칙 재사용 또는 기억이 실행 권한을 바꾸면 실패한다.",
+    "verify": ["./kino check", "./kino db test"],
+    "rollback": "기억 조회와 제안을 끄고 기본 정렬로 복귀한다. 철회 상태는 보존한다."
+  },
+  {
+    "id": "FLOW-01",
+    "title": "마감 반복 패턴과 방해 없는 제안",
+    "owner": "현석",
+    "milestone": "M9",
+    "priority": "P1",
+    "depends_on": ["MEM-01", "OPS-04", "EVENT-01"],
+    "hold": "관찰 항목·기한·노출 빈도 및 일정 변경 범위 승인",
+    "scope": [
+      "packages/business-core/src/restaurant/operations",
+      "packages/business-core/tests",
+      "packages/contracts",
+      "packages/api-client",
+      "apps/core-api/src/core_api",
+      "apps/core-api/tests",
+      "apps/web/src/pos",
+      "apps/agent-runtime",
+      "apps/core-worker",
+      "harness/evaluations",
+      "migrations/versions"
+    ],
+    "accept": "마감 성공 순서를 영업일별로 중복 제거한다. 피크타임 보류·한 번만 보기·설정 검토·거절·재노출 억제와 승인된 읽기 요약을 대조한다.",
+    "failure": "자동 실행을 다시 학습하거나 매장 혼선·기기 중복·거절 후 재노출·무단 일정 등록·외부 발송·PIN 전 매출 노출이 있으면 중단한다.",
+    "verify": ["./kino check", "./kino db test"],
+    "rollback": "패턴 제안과 신규 예약을 끄고 미실행 제안만 철회한다. 기존 수동 마감과 감사 이력은 유지한다."
+  },
+  {
     "id": "FIELD-04",
     "title": "재입력 없는 쓰기 병행 관측",
     "owner": "현석",
@@ -1249,9 +1366,10 @@
       "docs/verification.md",
       "docs/contracts",
       "packages/business-core/src/restaurant/integrations",
-      "packages/business-core/tests"
+      "packages/business-core/tests",
+      "harness/evaluations"
     ],
-    "accept": "승인된 주문 단위 내보내기에서 개인정보를 제거하고 매장·채널·주문 키·버전으로 중복 없이 격리 검증용 Core 공개 계약에 재생한다. 기존 POS만 실거래를 처리한다. 외부 전송과 물리 출력을 끄고 14일 이상·실주문 500건 이상의 주문·변경·수금·출력 결과 및 AI 승인·거부별 관측 수와 오류를 기록한다. 승인된 환경의 실측 근거를 docs/verification.md에 익명으로 기록하고 미실행 항목은 미검증으로 남긴다.",
+    "accept": "승인된 주문 단위 내보내기에서 개인정보를 제거하고 매장·채널·주문 키·버전으로 중복 없이 격리 검증용 Core 공개 계약에 재생한다. 기존 POS만 실거래를 처리한다. 외부 전송과 물리 출력을 끄고 14일 이상·실주문 500건 이상의 주문·변경·수금·출력 결과 및 AI 승인·거부별 관측 수와 오류를 기록한다. 승인된 환경의 실측 근거를 docs/verification.md에 익명으로 기록하고 미실행 항목은 미검증으로 남긴다. 발화 평가 자료는 별도 승인된 범위에서만 사용하고 출처별 결과와 미검증 항목을 주문 표본과 구분한다.",
     "failure": "키·옵션·변경 이력 누락, 직원 재입력 필요, 타 매장 접근, 대상별 관측 부재나 외부 부작용이 있으면 중지한다. 합계 자료·가짜 주문·읽기 표본은 제외한다. 로컬 검사만으로 완료 처리하지 않는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "재생을 차단하고 기존 POS를 유지한다. 승인된 기한에 따라 검증 사본을 삭제하고 익명 집계와 실패 근거를 남긴다."
@@ -1264,8 +1382,14 @@
     "priority": "P0",
     "depends_on": ["FIELD-04"],
     "hold": "D01·D06·D09 출시 검토 담당과 범위 확인. 운영 배포는 별도 승인",
-    "scope": ["tests", "fixtures", "docs/verification.md", "docs/roadmap.md"],
-    "accept": "BETA-01의 마감 시간, FIELD-04의 쓰기 병행 관측과 복구 훈련 기록을 ADR-017 제12항의 모든 조건과 대조한다. 기능별 미관측·미검증은 보류한다. 교육·지원 연락망·비용·개인정보 검토와 출시 여부를 기록하며 배포는 실행하지 않는다.",
+    "scope": [
+      "tests",
+      "fixtures",
+      "docs/verification.md",
+      "docs/roadmap.md",
+      "harness/evaluations"
+    ],
+    "accept": "BETA-01의 마감 시간, FIELD-04의 쓰기 병행 관측과 복구 훈련 기록을 ADR-017 제12항의 모든 조건과 대조한다. 기능별 미관측·미검증은 보류한다. 교육·지원 연락망·비용·개인정보 검토와 출시 여부를 기록하며 배포는 실행하지 않는다. 모델·지침·평가군 버전과 실패·제외·미검증 사례를 대조한다. 승인되지 않은 기능은 닫아 둔다. MEM-01·FLOW-01은 선택 기능이다. 검증 전에는 해당 기능을 끄고 나머지 범위를 판단한다. 필수 조건은 그대로 적용한다.",
     "failure": "중복·누락·잘못된 금액·매장 혼선·복구 실패나 미검증 필수 항목이 있으면 중단한다. 기능별 관측이 없는 경우 오류 0건으로 인정하지 않는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "후보 배포를 철회하고 기존 POS 이용과 장애 통지를 모의 검증한다."
