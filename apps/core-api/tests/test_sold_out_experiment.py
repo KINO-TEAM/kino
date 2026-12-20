@@ -424,3 +424,42 @@ def test_disconnected_after_commit_stops_until_result_known(lab):
     lab.disconnect = False
     assert graph.resume() == "APPLIED"
     assert lab.calls.count(APPLY) == 1 and len(lab.record.history) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"status": "READY"},
+        {"status": "PENDING"},
+        {"status": "APPLIED"},
+        {"status": "APPLIED", "version": True},
+    ],
+)
+def test_inconclusive_apply_reply_requires_reconciliation(lab, bad):
+    calls = []
+
+    def channel(params):
+        calls.append(params["name"])
+        if params["name"] == APPLY:
+            return {
+                "isError": False,
+                "structuredContent": bad,
+                "content": [{"type": "text", "text": json.dumps(bad)}],
+            }
+        return lab.tool(params)
+
+    graph = SoldOutRehearsal(lab.offer.operation, channel)
+    assert graph.start() == "PENDING"
+    lab.decide(lab.session, lab.offer, True)
+    assert graph.resume() == "MANUAL"
+    assert calls[-2:] == [APPLY, RESULT]
+    assert graph.resume() == "MANUAL"
+    assert calls.count(APPLY) == 1 and not lab.record.history
+
+
+def test_approved_before_start_has_no_waiting_checkpoint(lab):
+    lab.decide(lab.session, lab.offer, True)
+    graph = lab.graph()
+    assert graph.start() == "READY"
+    assert graph.resume() == "MANUAL"
+    assert APPLY not in lab.calls

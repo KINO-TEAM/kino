@@ -25,7 +25,7 @@
 
 테스트 전용 REST의 `POST /experiments/sold-out/{operation_id}`는 apply에, 같은 경로의 `GET`은 result에 대응한다. 본문과 쿼리 인자는 없다. result는 현재 상태를 읽기만 한다. 승인 완료 후 아직 실행 전이면 `READY`이고 apply만 반영할 수 있다.
 
-실행 성공은 `status=APPLIED`와 양의 정수 버전을 함께 확인한 경우에만 표시한다. 200 자체는 성공 근거가 아니다. 409는 전송 장애와 구별되는 업무 상태이며 result와 apply 모두 같은 표를 사용한다. 통신 장애나 해석할 수 없는 응답은 그래프에서 결과를 대조하고, 처리 여부가 불명확하면 `MANUAL`로 중단한다.
+실행 성공은 `status=APPLIED`와 양의 정수 버전을 함께 확인한 경우에만 표시한다. 200 자체는 성공 근거가 아니다. 409는 전송 장애와 구별되는 업무 상태이며 result와 apply 모두 같은 표를 사용한다. 시작 전에 승인된 작업은 상태만 조회한다. 그래프에 대기 기록이 없으면 미반영 작업을 자동 실행하지 않는다. 실행 응답이 PENDING·READY인 경우, 통신 장애나 해석할 수 없는 응답은 그래프에서 결과를 대조하고, 처리 여부가 불명확하면 `MANUAL`로 중단한다.
 
 모의 REST는 JSON 객체에 `status`를 반환한다. `APPLIED`일 때만 양의 정수 `version`도 반환한다. 모의 도구는 동일 JSON의 텍스트를 `content`에 담고 200이면 `isError=false`와 같은 객체의 `structuredContent`를, 나머지는 `isError=true`를 반환한다. 호출 구조 오류는 MCP-01과 같다.
 

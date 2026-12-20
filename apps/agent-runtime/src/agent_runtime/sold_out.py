@@ -92,7 +92,7 @@ class SoldOutRehearsal:
         if state["status"] != "READY" or state["operation_id"] != self._id:
             return {"status": "MANUAL"}
         status = self._request("sold_out_apply_v1")
-        if status == "MANUAL":
+        if status in {"MANUAL", "READY", "PENDING"}:
             status = self._read()
             if status in {"PENDING", "READY"}:
                 status = "MANUAL"
