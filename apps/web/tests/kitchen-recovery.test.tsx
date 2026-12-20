@@ -23,6 +23,7 @@ function source() {
   return {
     load,
     subscribe,
+    now: vi.fn(() => "2026-12-20T03:10:00Z"),
     handlers,
     send(notice: Notice) {
       act(() => handlers.forEach((fn) => fn(notice)));
@@ -94,7 +95,7 @@ it("끊긴 상태와 다른 매장의 응답은 최신으로 표시하지 않는
   await screen.findByText("45번 · 순번 1");
   feed.load.mockRejectedValueOnce(new Error("synthetic"));
   feed.send({ store: "A", online: true, id: "loss" });
-  await screen.findByText("연결 끊김 · 마지막 조회");
+  await screen.findByText("연결 끊김 · 마지막 조회 12:10");
   expect(feed.handlers.size).toBe(0);
   feed.load.mockResolvedValue(newer);
   rerender(<KitchenRehearsal source={feed} store="B" />);
@@ -133,4 +134,14 @@ it("기존 POS 연습 앱은 모의 주방 구독을 사용하지 않는다", as
   await screen.findByRole("button", { name: "새 주문" });
   expect(screen.queryByRole("region", { name: "주방 티켓 예행" })).not.toBeInTheDocument();
   expect(KitchenRehearsal).not.toHaveBeenCalled();
+});
+
+it("빈 목록도 마지막 수신 시각을 보존한다", async () => {
+  const feed = source();
+  feed.load.mockResolvedValue({ store: "A", tickets: [] });
+  render(<KitchenRehearsal source={feed} store="A" />);
+  await screen.findByText("표시할 티켓이 없습니다");
+  feed.now.mockReturnValue("2026-12-20T03:15:00Z");
+  feed.send({ store: "A", online: false });
+  expect(screen.getByRole("status")).toHaveTextContent("연결 끊김 · 마지막 조회 12:10");
 });

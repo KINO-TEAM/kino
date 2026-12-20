@@ -1,5 +1,6 @@
 // ADR-016 KDS-02. Test-only projection of the last signal per synthetic ticket.
 // All symbols and notifications are injected in memory. No transport or new kitchen states.
+import { formatTime } from "../src/shared/format";
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useState } from "react";
 
@@ -11,6 +12,7 @@ export type Notice = { store: string } & ({ online: false } | { online: true; id
 type Props = {
   store: string;
   source: {
+    now: () => string;
     load: (store: string) => Promise<Snapshot>;
     subscribe: (notify: (hint: Notice) => void) => () => void;
   };
@@ -21,6 +23,7 @@ export function KitchenRehearsal(props: Props) {
 }
 
 function TicketList({ store, source }: Props) {
+  const [updated, setUpdated] = useState<string>();
   const [tickets, setTickets] = useState<Snapshot["tickets"]>([]);
   const [connection, setConnection] = useState<"loading" | "stale" | "fresh">("loading");
   const [attempt, retry] = useState(0);
@@ -50,6 +53,7 @@ function TicketList({ store, source }: Props) {
           disconnect();
           return;
         }
+        setUpdated(formatTime(source.now()));
         setTickets(snapshot.tickets);
         setConnection("fresh");
       } catch {
@@ -76,8 +80,8 @@ function TicketList({ store, source }: Props) {
       <h2>주방 티켓</h2>
       <p role="status">
         {connection === "stale"
-          ? tickets.length
-            ? "연결 끊김 · 마지막 조회"
+          ? updated
+            ? "연결 끊김 · 마지막 조회 " + updated
             : "연결 끊김"
           : connection === "loading"
             ? "조회 중"
@@ -86,6 +90,7 @@ function TicketList({ store, source }: Props) {
       {connection === "stale" && (
         <ActionButton onClick={() => retry((n) => n + 1)}>다시 연결</ActionButton>
       )}
+      {connection === "fresh" && !tickets.length && <p>표시할 티켓이 없습니다</p>}
       <ul>
         {tickets.map(({ order, seq }) => (
           <li key={order}>
