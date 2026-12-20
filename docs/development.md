@@ -20,6 +20,16 @@
 
 `python3 harness/orca_review.py status`로 실행 여부를 확인한다. Ctrl+C로 멈추면 다음 Orca 실행까지 중단된다. 수동 재시작은 Orca 터미널에서 `~/.local/share/kino-orca/review-loop/start`를 실행한다. `python3 harness/orca_review.py uninstall`은 자동 시작을 해제하고 감시기를 정지시킨다. 설치본과 상태 로그는 `~/.local/share/kino-orca/review-loop/`에 남는다. 재시작 시 진행 중인 검증은 이어받지 않는다.
 
+## Development Orchestrator
+
+각자 자신의 clone에서 이 하네스가 포함된 버전을 열고 `./kino bootstrap`, `./kino doctor`와 위의 Orca 자동 검증 설치를 한 번 수행한다. 로컬 Orca에 기본 checkout을 등록하고 Codex Native Chat, Claude Code CLI와 GitHub CLI에 본인 계정으로 로그인한다. origin은 KINO-TEAM/kino이며 Git push와 PR 생성 권한이 필요하다. Docker는 로컬 개발용으로만 사용한다. Windows 호스트와 WSL 사이의 원격 제어는 지원하지 않는다.
+
+관리자 Codex 채팅에서 “주문 내역에 상태 필터를 추가해줘”처럼 기능을 설명한다. [관리자 스킬](../harness/skills/kino-orchestrator/SKILL.md)이 요청을 분석하고 계획 작성, 실행, 최종 인수 확인과 PR 게시까지 맡는다. 자동 탐색이 안 되면 `$kino-orchestrator`로 지정한다. 계획만 원하거나 게시를 원하지 않으면 요청에 명시한다.
+
+- 실행은 origin/main에서 시작한다. 기존 개발 쌍을 점유하지 않고 단계마다 새 로컬 작업 브랜치를 사용한다. 작업자는 서버·DB를 시작하지 않는다. Claude Code의 도구 없는 정적 리뷰는 관리자가 직접 호출한다. 일반 감시기와 중복 호출하지 않는다. 각 단계는 작업별 리뷰 통과 후 통합 브랜치에 커밋되고 마지막에 전체 검사와 별도 로컬 DB 검사를 실행한다.
+- 자동 배정 범위는 apps, packages, tests, docs, migrations, fixtures 하위의 제품 변경이다. 저장소 설정·CI·하네스 자체의 변경은 일반 Git 작업 절차를 따른다. 경로 검사는 보안 샌드박스가 아니다. 자동 게시 전에 관리자가 전체 변경과 사용자 시나리오를 확인한다. 승인과 병합은 사람의 별도 결정이다.
+- 상태는 Git 공용 디렉터리의 kino-runs에 사용자별로 저장된다. `./kino orchestrate status`는 목록, `./kino orchestrate status ID`는 상세 상태를 출력한다. 동시에 한 clone에서 한 관리자 명령만 실행한다. 실행 결과와 프롬프트에는 민감정보를 넣지 않는다. 중단 시 작업과 로그를 임의로 버리지 않는다. 통합 DB는 검사 후 내리고 볼륨과 작업 폴더는 검토할 수 있게 남긴다.
+
 ## 두 Worktree 병렬 개발
 
 컴퓨터별로 하나의 로컬 clone에서 한 쌍을 관리한다. 각자 위의 Orca 자동 검증을 설치한다. 이전 설치본은 작업 종료 후 다시 설치한다. 도구·인증·DB를 공유하거나 동료의 .env를 복사하지 않는다. 두 작업의 선후 관계를 먼저 정하고 같은 계약, 마이그레이션, 공통 파일이 필요하면 해당 변경을 먼저 합친다. 자동으로 업무를 분해하지 않는다.

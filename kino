@@ -4,6 +4,10 @@ KINO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # Launcher only: project tests run on uv-managed Python from .python-version.
 for candidate in "${KINO_PYTHON:-}" python3.12 python3; do
   if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1; then
+    if [ "${1:-}" = orchestrate ]; then
+      shift
+      exec "$candidate" "$KINO_ROOT/harness/orchestrate.py" "$@"
+    fi
     if [ "${1:-}" = parallel ]; then
       shift
       exec "$candidate" "$KINO_ROOT/harness/parallel.py" "$@"

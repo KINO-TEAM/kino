@@ -7,6 +7,8 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 
 다음 작업·계획·인계 조회에는 [작업표 관리](harness/skills/kino-project-manager/SKILL.md)를 읽는다. 담당자 작업 한 건의 실행을 요청받으면 [작업 실행](harness/skills/kino-task-runner/SKILL.md)과 [공통 절차](tasks/README.md)를 따른다. 목표 단계까지 여러 PR을 이어가거나 재개하는 요청에는 [마일스톤 실행](harness/skills/kino-milestone-runner/SKILL.md)을 사용한다. 조회만으로 착수하지 않는다.
 
+Orca 관리자 Codex에게 기능 구현을 요청하면 [Development Orchestrator](harness/skills/kino-orchestrator/SKILL.md)로 작업 분해부터 검증과 PR 생성까지 수행한다. 조회·계획·작업표 실행은 위 절차를 유지한다. `[KINO_WORKER]` 작업자는 지정 범위만 변경하고 재위임, 커밋, 푸시, PR 생성을 하지 않는다.
+
 ## Read progressively
 
 1. [지식 지도](docs/index.md)에서 작업에 필요한 정본만 선택한다.
