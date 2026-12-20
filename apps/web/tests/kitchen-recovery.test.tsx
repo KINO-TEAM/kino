@@ -38,12 +38,14 @@ it("누락된 두 순번은 다시 연결하면서 목록을 읽어 복구한다
   const { unmount } = render(<KitchenRehearsal source={feed} store="A" />);
   await screen.findByText("45번 · 순번 1");
   feed.send({ store: "A", online: false });
+  expect(feed.handlers.size).toBe(0);
   expect(screen.getByRole("status")).toHaveTextContent("연결 끊김");
   feed.load.mockResolvedValue(newer);
   feed.send({ store: "A", online: true, id: "missed" });
   expect(feed.load).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "다시 연결" }));
   await screen.findByText("45번 · 순번 3");
+  expect(feed.handlers.size).toBe(1);
   expect(screen.getByText("46번 · 순번 1")).toBeVisible();
   expect(screen.queryByText("45번 · 순번 1")).not.toBeInTheDocument();
   expect(feed.load).toHaveBeenCalledTimes(2);
@@ -93,14 +95,23 @@ it("끊긴 상태와 다른 매장의 응답은 최신으로 표시하지 않는
   feed.load.mockRejectedValueOnce(new Error("synthetic"));
   feed.send({ store: "A", online: true, id: "loss" });
   await screen.findByText("연결 끊김 · 마지막 조회");
+  expect(feed.handlers.size).toBe(0);
   feed.load.mockResolvedValue(newer);
   rerender(<KitchenRehearsal source={feed} store="B" />);
   expect(screen.queryAllByRole("listitem")).toHaveLength(0);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("연결 끊김"));
+  expect(feed.handlers.size).toBe(0);
   feed.load.mockResolvedValue({ store: "B", tickets: [{ order: 51, seq: 1 }] });
   await user.click(screen.getByRole("button", { name: "다시 연결" }));
   await screen.findByText("51번 · 순번 1");
+  expect(feed.handlers.size).toBe(1);
   expect(screen.queryByText("45번 · 순번 3")).not.toBeInTheDocument();
+  const previous = [...feed.handlers][0]!;
+  feed.load.mockResolvedValue(initial);
+  rerender(<KitchenRehearsal source={feed} store="A" />);
+  await screen.findByText("45번 · 순번 1");
+  expect(feed.handlers.has(previous)).toBe(false);
+  expect(feed.handlers.size).toBe(1);
 });
 
 it("기존 POS 연습 앱은 모의 주방 구독을 사용하지 않는다", async () => {

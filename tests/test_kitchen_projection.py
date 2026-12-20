@@ -19,6 +19,7 @@ def test_screen_samples_follow_the_last_recorded_signal_per_order():
 
     def current():
         latest = [ticket.history[-1] for ticket in board.snapshot()]
+        latest.sort(key=lambda signal: orders[signal.order])
         assert all(signal.store == store for signal in latest)
         return {"store": "A", "tickets": [{"order": orders[s.order], "seq": s.seq} for s in latest]}
 
