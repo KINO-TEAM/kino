@@ -15,7 +15,9 @@ class Movement:
 
 
 class Ledger:
-    """No worker, production order hook, or policy relating kitchen states to quantities."""
+    """Single inverse per input is an invariant of this ADR-016 sample only.
+
+    This fixture cannot specify partial returns, cancellation or production timing."""
 
     def __init__(self, store: UUID, opening: int, plan: list[Movement]):
         if type(opening) is not int or opening < 0:

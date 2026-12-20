@@ -2,11 +2,13 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
 from restaurant.shared.idempotency import InputHasher, Receipt
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.sql import visitors
 
 from fixtures.kitchen_rehearsal import Board, Signal
 from fixtures.movement_rehearsal import Ledger, Movement
@@ -82,21 +84,69 @@ def test_duplicate_delivery_and_reversal_are_serialized():
     assert ledger.balance == 1000 and ledger.history == (a, b)
 
 
+def test_two_replays_with_distinct_event_ids_cannot_reverse_the_same_sample_twice():
+    # Two test snapshots disagree about the identifier of their second signal.
+    first, _, a, b, _ = scenario()
+    other = replace(b, signal=replace(b.signal, event=uuid4()))
+    second = Board(a.signal.store, {(None, a.signal.value), (a.signal.value, b.signal.value)})
+    assert second.accept(a.signal) and second.accept(other.signal)
+    ledger = Ledger(a.signal.store, 1000, [a, b, other])
+    assert ledger.apply(first, a)
+    gate = Barrier(2)
+
+    def attempt(pair):
+        gate.wait(timeout=5)
+        return ledger.apply(*pair)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(attempt, [(first, b), (second, other)])).count(True) == 1
+    assert ledger.history in ((a, b), (a, other))
+    assert ledger.balance == 1000
+
+
 @pytest.mark.integration
-def test_core_order_has_no_inventory_event_or_test_consumer(synthetic_order, migrator_engine):
+def test_observed_core_writes_and_outbox_exclude_inventory(
+    synthetic_order, migrator_engine, app_engine, monkeypatch
+):
+    # SQLAlchemy DML only. No assertion about unobserved SQL, triggers or external workers.
     service, item = synthetic_order
-    ledger = Ledger(service.store_id, 1000, [])
-    outcome = service.create(
-        {"items": [{"menu_item_id": str(item), "quantity": 1}]},
-        key=str(uuid4()),
-        correlation_id=uuid4(),
-        hasher=InputHasher(active=1, keys={1: b"w" * 32}),
-    )
+    writes = set()
+
+    def capture(conn, clause, multiparams, params, execution_options):
+        for node in visitors.iterate(clause):
+            if getattr(node, "is_dml", False):
+                writes.add(node.table.fullname)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("the real acceptance path called the test inventory ledger")
+
+    monkeypatch.setattr(Ledger, "apply", forbidden)
+    event.listen(app_engine, "before_execute", capture)
+    try:
+        outcome = service.create(
+            {"items": [{"menu_item_id": str(item), "quantity": 1}]},
+            key=str(uuid4()),
+            correlation_id=uuid4(),
+            hasher=InputHasher(active=1, keys={1: b"w" * 32}),
+        )
+    finally:
+        event.remove(app_engine, "before_execute", capture)
     assert isinstance(outcome, Receipt) and not outcome.replayed
     with migrator_engine.connect() as db:
         emitted = db.scalars(
-            text("SELECT type FROM shared.outbox_events WHERE store_id=:store"),
-            {"store": service.store_id},
+            text(
+                "SELECT type FROM shared.outbox_events "
+                "WHERE store_id=:store AND aggregate_id=:order"
+            ),
+            {"store": service.store_id, "order": outcome.body["id"]},
         ).all()
     assert emitted == ["orders.order.placed"]
-    assert ledger.history == () and ledger.balance == 1000
+    assert {"orders.orders", "orders.order_items"} <= writes
+    assert writes <= {
+        "orders.orders",
+        "orders.order_items",
+        "shared.outbox_events",
+        "shared.audit_entries",
+        "shared.write_guards",
+        "shared.idempotency_records",
+    }
