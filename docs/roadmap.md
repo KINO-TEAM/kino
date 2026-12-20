@@ -15,7 +15,7 @@
 
 - 현석은 [DB-01](https://github.com/KINO-TEAM/kino/issues/39)에서 임시 DB로 제약을 검증했다. CAT-01에서 저장소를 만들고 메뉴 API와 주문 저장소로 이어갔다.
 - 성근은 [BASE-04](https://github.com/KINO-TEAM/kino/issues/38)에서 공통 오류와 추적 ID, 타입 생성·검증을 맡았다. [ADR-013](decisions/ADR-013-python-api-contracts.md)에 따라 현석이 GEN-01과 POS-01에서 도메인 계약과 POS를 연결했다.
-- ORD-02는 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 함께 처리한다. 재고 처리 등 [D13](decisions/open-questions.md)의 나머지 운영 결정은 모의 실험 후 검토한다.
+- ORD-02는 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 함께 처리했다. 재고 처리 등 [D13](decisions/open-questions.md)의 나머지 운영 결정은 모의 실험 후 검토한다.
 
 [작업표](../tasks/backlog.json) · [조회와 실행](../tasks/README.md)
 

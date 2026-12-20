@@ -211,7 +211,7 @@
       "apps/core-api/src/core_api/rest",
       "apps/web/src/pos"
     ],
-    "accept": "[ADR-016 로컬 검증] If-Match와 견적을 확인하고 기존 ID·번호·단가를 보존한다. 수량 추가·도우 변경·원복 시 98,600→104,600→98,600원 사례를 검증한다. 합성 매장의 조리 시작 전 미수 주문으로 검증한다. 결과가 불명확하면 상세로 먼저 대조한다.",
+    "accept": "[ADR-016 로컬 검증] If-Match와 견적을 확인하고 기존 ID·번호·단가를 보존한다. 수량 추가·도우 변경·원복 시 98,600→104,600→98,600원 사례를 검증한다. 합성 매장의 조리 시작 전 미수 주문으로 검증한다. 결과가 불명확하면 상세로 먼저 대조한다. 별도 테스트 입력으로 접수 직후임을 확인할 때만 허용하고 상태가 없거나 불명확하면 거절한다.",
     "failure": "오래된 버전·수금 후 합계 변경·다른 주문 줄·중복 재개를 거부한다. 기본 REST 앱에서 수정 경로를 열지 않고 테스트 앱에서만 수정됨을 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "기존 주문은 보존하고 수정 기능만 닫는다."
@@ -226,7 +226,7 @@
     "hold": "",
     "scope": ["apps/core-api/src/core_api/rest", "apps/web/src/pos", "packages/contracts"],
     "accept": "[ADR-016 로컬 검증] 등록 주소를 이번 주문에서 바꿔도 명부가 유지되고 새 번호 등록은 별도 선택이다. 합성 연락처만 쓰고 열람·삭제와 보관 경계를 주문과 명부로 나눠 검증한다.",
-    "failure": "원문 로그, 다른 매장 손님 검색, 명부 자동 생성을 막는다. 가짜 명부를 주입하지 않은 기본 앱에서 연락처 쓰기 0건을 검사한다.",
+    "failure": "원문 로그, 다른 매장 손님 검색, 명부 자동 생성을 막는다. 가짜 명부를 주입하지 않은 기본 앱에서 명부 쓰기 0건을 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "명부 쓰기를 닫고 이미 접수한 주문은 유지한다."
   },
@@ -253,8 +253,8 @@
     "depends_on": ["BASE-05"],
     "hold": "",
     "scope": ["packages/business-core/tests", "tests"],
-    "accept": "[ADR-016 로컬 검증] 기한 전 기록을 보호하고 정리 역할의 최소 권한을 가짜 데이터로 검증한다. 로컬 임시 DB에서 합성 기록으로만 실험한다.",
-    "failure": "업무 계정 삭제와 다른 매장 정리를 차단한다. 테스트 DB 밖에서는 정리 실행을 거절하는지 검사한다.",
+    "accept": "[ADR-016 로컬 검증] 기한 전 기록을 보호하고 정리 역할의 최소 권한을 가짜 데이터로 검증한다. 로컬 임시 DB에서 합성 기록으로만 실험한다. 기존 shared/db/cleanup.py를 격리 DB에서 검사하며 운영 역할이나 마이그레이션을 추가하지 않는다.",
+    "failure": "업무 계정 삭제와 다른 매장 정리를 차단한다. 테스트 전용 역할에 필요한 정책이 없으면 기존 함수가 실패하는지 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "정리 작업을 중단하고 기존 기록을 보존한다."
   },
@@ -313,7 +313,7 @@
     "depends_on": ["MVP-01"],
     "hold": "",
     "scope": ["apps/core-api/src/core_api/mcp", "apps/core-api/tests", "docs/contracts"],
-    "accept": "[ADR-016 로컬 검증] 동일 공개 서비스를 거쳐 허용한 메뉴 필드만 반환한다. 로컬 읽기 전용 메뉴 조회만 등록한다. 실제 인증 정보는 모델에 보내지 않는다.",
+    "accept": "[ADR-016 로컬 검증] 동일 공개 서비스를 거쳐 허용한 메뉴 필드만 반환한다. 로컬 읽기 전용 메뉴 조회만 등록한다. 실제 인증 정보는 모델에 보내지 않는다. 구현 전에 입력·출력과 오류·권한 계약을 검토한다.",
     "failure": "다른 매장·권한 없는 조회와 범용 SQL 입력을 거부한다. 기본 앱에 실험용 도구가 등록되지 않음을 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "메뉴 조회 도구 등록을 해제하고 기존 REST 경로를 유지한다."
@@ -327,7 +327,7 @@
     "depends_on": ["AI-01", "MCP-01"],
     "hold": "",
     "scope": ["apps/agent-runtime", "apps/core-api/src/core_api/mcp"],
-    "accept": "[ADR-016 로컬 검증] 가짜 사장 계정에서 확인 대기 중 POS 접수를 유지하고 중복 재개 시 한 번만 반영한다. 가짜 사장 계정으로만 품절 한 건을 확인한다. 실제 쓰기는 비활성화한다.",
+    "accept": "[ADR-016 로컬 검증] 가짜 사장 계정에서 확인 대기 중 POS 접수를 유지하고 중복 재개 시 테스트 앱의 가짜 저장소에 한 번만 반영한다. 가짜 사장 계정으로만 품절 한 건을 확인한다. 기본 앱에는 쓰기 도구를 등록하지 않는다.",
     "failure": "거절·만료·권한 회수·버전 변경 시 반영 0건이다. 기본 도구 목록에서 쓰기가 불가능한지 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "쓰기 도구를 끄고 대기 승인을 만료한다. 이미 반영한 변경은 이력으로 대조한다."
@@ -340,8 +340,8 @@
     "priority": "P1",
     "depends_on": ["MVP-01"],
     "hold": "",
-    "scope": ["packages/contracts", "packages/business-core/src/restaurant/kitchen"],
-    "accept": "[ADR-016 로컬 검증] 같은 주문에서 한 장만 생성하고 허용한 단계 전이를 기록한다. 조리 시작 전 취소와 단계별 거부를 모의 검증한다.",
+    "scope": ["packages/business-core/tests", "fixtures"],
+    "accept": "[ADR-016 로컬 검증] 테스트 전용 티켓을 주문당 한 장 만든다. 대기→조리→완료와 대기→취소만 모의하고 전이 이력을 확인한다. 운영 상태 정의는 제외한다.",
     "failure": "중복·역순 전이를 거부한다. 테스트 이벤트 없이 실제 접수 경로에서 모의 티켓이 생기지 않는지 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "티켓 생성을 멈추고 기존 티켓과 미처리 주문을 대조한다."
@@ -355,7 +355,7 @@
     "depends_on": ["KDS-01"],
     "hold": "",
     "scope": ["apps/web/src", "apps/core-api/src/core_api"],
-    "accept": "[ADR-016 로컬 검증] 재연결 후 최신 티켓을 재조회하고 중복 알림을 제거한다. 로컬 연결과 재조회로 검증한다. 운영 전송 방식은 미정이다.",
+    "accept": "[ADR-016 로컬 검증] 재연결 후 최신 티켓을 재조회하고 중복 알림을 제거한다. 로컬 연결과 재조회로 검증한다. 운영 전송 방식은 미정이다. 테스트 전용 티켓을 입력으로 사용한다.",
     "failure": "이벤트를 누락시켜도 주문이 사라지지 않는다. 연습 화면 밖에서는 모의 구독이 시작되지 않는지 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "실시간 구독을 끄고 티켓 목록을 다시 조회한다."
@@ -368,8 +368,8 @@
     "priority": "P2",
     "depends_on": ["MVP-01"],
     "hold": "",
-    "scope": ["packages/contracts", "packages/business-core/src/restaurant/inventory"],
-    "accept": "[ADR-016 로컬 검증] 메뉴별 재료 수량과 단위 변환 예시를 검증한다. 합성 레시피로 부족한 경우를 구분한다.",
+    "scope": ["packages/business-core/tests", "fixtures"],
+    "accept": "[ADR-016 로컬 검증] 메뉴별 재료 수량과 단위 변환 예시를 검증한다. 합성 레시피로 부족한 경우를 구분한다. 운영 단위 계약과 부족 차단 정책은 제외한다.",
     "failure": "지원하지 않는 단위와 음수 수량을 거부한다. 테스트용 부족 판정이 주문 접수를 막지 않는지 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "단위 계약 변경을 되돌리고 기존 레시피와 단위 값을 보존한다."
@@ -382,8 +382,8 @@
     "priority": "P2",
     "depends_on": ["INV-01", "KDS-01"],
     "hold": "",
-    "scope": ["packages/business-core/src/restaurant/inventory"],
-    "accept": "[ADR-016 로컬 검증] 확정된 전이마다 한 번만 재고가 변한다. 모의 전이와 복구를 검증한다. 실제 매장 재고에 연결하지 않는다.",
+    "scope": ["packages/business-core/tests", "fixtures"],
+    "accept": "[ADR-016 로컬 검증] 테스트 장부에서만 대기 시 예약, 대기 취소 시 예약 해제, 조리 시작 시 예약분 차감, 완료 시 추가 차감 없음을 각각 한 번씩 검증한다. 운영 차감은 제외한다.",
     "failure": "중복 소비·임의 복구를 차단한다. 모의 소비자를 기본 워커에 연결하지 않고 실제 주문 경로의 재고 변경 0건을 검사한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "이벤트 소비를 중단하고 원장 대조 후 중복분만 보정한다."
