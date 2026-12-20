@@ -1,4 +1,5 @@
 import json
+import sys
 import threading
 
 import pytest
@@ -80,3 +81,26 @@ def test_parallel_budget(monkeypatch, tmp_path):
     monkeypatch.setenv("VITEST_MAX_WORKERS", "36")
     monkeypatch.setattr(parallel.sp, "run", run)
     parallel.bounded_check(tmp_path, ["./kino", "check"])
+
+
+def test_unregistered_pair_status_and_probe(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(parallel, "common", lambda _: tmp_path)
+    monkeypatch.setattr(parallel.os, "umask", lambda _: None)
+    monkeypatch.setattr(sys, "argv", ["parallel", "status"])
+    parallel.main()
+    assert "No registered pair" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["parallel", "probe"])
+    with pytest.raises(SystemExit) as error:
+        parallel.main()
+    assert error.value.code == 2
+    assert "./kino parallel create" in capsys.readouterr().err
+    assert not (tmp_path / "kino-pair.json").exists()
+
+
+def test_empty_pair_record_is_not_unregistered(tmp_path, monkeypatch):
+    monkeypatch.setattr(parallel, "common", lambda _: tmp_path)
+    monkeypatch.setattr(parallel.os, "umask", lambda _: None)
+    monkeypatch.setattr(sys, "argv", ["parallel", "status"])
+    (tmp_path / "kino-pair.json").write_text("[]")
+    with pytest.raises(RuntimeError, match="Incomplete pair"):
+        parallel.main()

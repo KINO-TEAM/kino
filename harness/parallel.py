@@ -308,7 +308,15 @@ def main():
                 f.seek(0)
                 json.dump(lanes, f)
                 f.flush()
-    lanes = json.loads(store.read_text())
+    try:
+        record = store.read_text()
+    except FileNotFoundError:
+        message = "No registered pair. Use ./kino parallel create --help to set one up."
+        if args.action == "status":
+            print(message)
+            return
+        parser.error(message)
+    lanes = json.loads(record)
     if (
         len(lanes) != 2
         or [x["slot"] for x in lanes] != [1, 2]
