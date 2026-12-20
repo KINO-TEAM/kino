@@ -2,13 +2,13 @@
 
 ## 새 세션이 확인할 상태
 
-`./kino tasks context`는 현재 브랜치를 바꾸지 않고 조회 시점의 원격 main 커밋, 단계별 완료 기록 수, 최근 인계 경로, 담당별 진행 브랜치와 SHA 또는 다음 후보, 보류 ID를 출력한다. [실시간 작업표](../../tasks/README.md)와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)을 대조한다. 명령은 카드나 PR을 만들지 않는다.
+`./kino tasks context`는 현재 브랜치를 바꾸지 않고 조회 시점의 원격 main 커밋, 단계별 완료 기록 수, 최근 인계 경로, 담당별 진행 브랜치와 SHA 또는 다음 후보, 보류 ID를 출력한다. [작업 절차](../../tasks/README.md)와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)을 대조한다. 명령은 카드나 PR을 만들지 않는다.
 
 - 원격 조회가 실패하면 에러를 보고한다. 오프라인 검토에만 `./kino tasks context --preview`를 쓴다. 미병합 기록이 포함되며 진행 브랜치를 볼 수 없다.
 - HEAD가 표시된 main과 다르면 로컬의 `show`나 `handoff`가 다른 내용을 보여 줄 수 있다. `git show <표시된 SHA>:tasks/backlog.json`과 같은 커밋의 인계 파일을 읽는다. 현재 작업을 덮어쓰지 않는다.
 - 진행 브랜치가 보이면 해당 PR의 최신 커밋과 실패부터 대조한다. 다른 이름의 PR·포크·미공개 작업은 명령이 모두 찾아내지 못한다. 담당과 요청이 확인된 뒤에만 [예약 절차](../../tasks/README.md)를 따른다.
 
-## 시작 기준점 · 2026-12-20
+## PR #82 병합 시점의 스냅샷 · 2026-12-20
 
 [PR #82](https://github.com/KINO-TEAM/kino/pull/82)가 [077c645](https://github.com/KINO-TEAM/kino/commit/077c64560f5935c0ef71134af07bbcc8f07c4682)에 병합됐다. 이 시점의 M1~M5 완료 기록은 30건이고 후속 계획은 M6~M9 총 41건이다. [FIELD-01](../../tasks/completed/FIELD-01.json)은 합성 예행이다. 실매장 관측은 당시 0건이었다. 이후 진행은 위 조회 결과와 새 검증 기록을 우선한다.
 

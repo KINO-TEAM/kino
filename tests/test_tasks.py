@@ -574,7 +574,7 @@ def test_context_distinguishes_drafts_claims_and_main(repo):
     main = run(repo, "git", "rev-parse", "HEAD").strip()
     before = cli(repo, "context")
     assert main in before and "현석 · 후보 TEST-01" in before
-    assert "성근 · 후보 TEST-02" in before and "TEST-04" in before
+    assert "성근 · 후보 TEST-02" in before and "보류 1건 · TEST-04" in before
     assert "M1 0/4" in before
     cli(repo, "claim", "현석", "TEST-01")
     draft = cli(
@@ -617,9 +617,29 @@ def test_context_never_falls_back_to_local_without_origin(repo):
 
 def test_context_surfaces_holds_and_no_new_claim(repo):
     path = repo / "tasks/backlog.json"
-    row = task("TEST-05", hold="담당 수락 확인")
+    row = task("TEST-05", hold="담당 수락 확인\nUNTRUSTED_NOTE")
     path.write_text(json.dumps([row]))
     text = cli(repo, "context", "--preview")
-    assert "현석 · 후보 없음" in text and "TEST-05" in text and "보류" in text
+    assert "현석 · 후보 없음" in text and "보류 1건 · TEST-05" in text
+    assert "UNTRUSTED_NOTE" not in text
     assert "성근 · 후보 없음" in text
     assert not (repo / "tasks/completed").exists()
+
+
+def test_context_requires_main_even_when_other_branches_exist(repo):
+    remote = repo.parent / "origin.git"
+    run(repo, "git", "push", "origin", "HEAD:other")
+    run(remote, "git", "symbolic-ref", "HEAD", "refs/heads/other")
+    run(repo, "git", "push", "origin", "--delete", "main")
+    error = cli(repo, "context", success=False)
+    assert "원격 main이 없습니다" in error and "후보" not in error
+
+
+@pytest.mark.parametrize("field", ["id", "milestone", "depends_on", "owner"])
+def test_context_rejects_invalid_metadata_without_reprinting_it(repo, field):
+    row = task()
+    value = "TEST-01\nUNTRUSTED_NOTE"
+    row[field] = [value] if field == "depends_on" else value
+    (repo / "tasks/backlog.json").write_text(json.dumps([row]))
+    error = cli(repo, "context", "--preview", success=False)
+    assert "UNTRUSTED_NOTE" not in error and "후보" not in error

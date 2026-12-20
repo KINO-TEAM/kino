@@ -316,7 +316,12 @@ def snapshot(refs):
 def context(preview):
     """Build a fresh Markdown handoff without publishing local notes or checking out main."""
     refs = {} if preview else remote_heads()
-    tasks, records = snapshot(refs)
+    try:
+        # load() validates IDs, owners, stages and dependencies before we render them.
+        tasks, records = snapshot(refs)
+    except (KeyError, TypeError, ValueError):
+        # A validation message can contain raw task text. Keep it out of agent handoffs.
+        raise ValueError("인계 자료 오류 · 해당 기준의 작업표와 완료 기록을 확인하세요.") from None
     print("# KINO 개발 인계")
     if preview:
         print("로컬 미리보기 · 미병합 기록 포함 · 원격 예약 제외 · 착수 금지")
