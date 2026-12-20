@@ -1,0 +1,17 @@
+# Project-scoped. Keep in sync with .mcp.json (tested in CI).
+[mcp_servers.github]
+url = "https://api.githubcopilot.com/mcp/"
+bearer_token_env_var = "GITHUB_PAT"
+http_headers = { "X-MCP-Readonly" = "true", "X-MCP-Toolsets" = "repos,issues,pull_requests,actions" }
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp@4.9.9"]
+env_vars = ["CONTEXT7_API_KEY"]
+startup_timeout_sec = 60
+
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@0.0.87", "--isolated", "--allowed-origins",
+  "http://localhost:5173;http://127.0.0.1:5173;http://localhost:8000;http://127.0.0.1:8000", "--headless"]
+startup_timeout_sec = 60

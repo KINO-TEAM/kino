@@ -38,6 +38,8 @@ Kino는 자체 POS GUI를 검증한 뒤 기존 POS를 대체하는 Restaurant OS
 
 ## 역할 분담
 
+[Orca 기본 설정](docs/development.md#orca에서-처음-연결하기)은 Codex 구현과 Claude Code 검증이다. 검증 프로필에서는 코드 수정과 셸 실행이 차단된다.
+
 [ADR-009](docs/decisions/ADR-009-ai-roles.md)에 따라 각 개발자가 PR마다 구현 도구와 리뷰 도구를 선택한다. Codex와 Claude Code 중 하나가 구현하고 다른 하나가 리뷰한다. 현재 요청과 PR 본문의 역할을 확인하고, 도구 이름이나 작성자 계정만으로 역할을 추정하지 않는다. 두 도구 모두 작업 대상의 하위 AGENTS.md와 [공유 스킬 목록](harness/skills/README.md)에서 변경 범위에 해당하는 지침을 읽는다. 구현과 리뷰에 같은 계약·테스트 기준을 적용한다.
 
 - **구현 담당**은 요청 범위를 확인하고 코드·테스트·문서를 작성한다. 검증 결과와 남은 제한을 PR에 정리하고 리뷰 지적을 재현해 수정한다.

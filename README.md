@@ -4,6 +4,8 @@
 
 공통 기반과 Python 계약, 연습용 POS가 있습니다. 메뉴·주문용 테이블과 실제 저장·조회 API 연결은 다음 작업입니다. [진행 근거](docs/project-status.md) · [로드맵](docs/roadmap.md) · [두 도구에서 작업 시작](tasks/README.md) · [마일스톤 실행](tasks/milestones.md)
 
+[Orca에서 Codex·Claude Code 연결하기](docs/development.md#orca에서-처음-연결하기) · 새 Worktree에도 프로젝트 설정이 포함됩니다. 개인 로그인과 GitHub 읽기 토큰은 각자 준비합니다.
+
 ## 시작하기
 
 Python 3.10 이상(실행용, `python3.12`를 먼저 찾고 `KINO_PYTHON`으로 지정 가능)과 Node.js 24 (npm 포함), Git이 필요합니다. 프로젝트 테스트용 Python 3.12는 bootstrap이 따로 설치합니다. macOS/Linux 기준(Windows는 아래 참고):
