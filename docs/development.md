@@ -155,7 +155,7 @@ curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/s
 
 ### AWS 검증 환경과 로컬 분리
 
-ECS Fargate·RDS·Cognito·S3·CloudWatch와 GitHub Actions의 환경별 접근·복구 설계는 AWS-01에서 다룬다. 로컬 명령은 그대로 유지한다. 검증용 배포는 STAGE-01에서 승인된 대상에만 시행하며 운영 배포는 별도 승인한다.
+[AWS-01 서울 환경 설계](architecture/aws-seoul.md)에서 환경별 접근 권한, 월 비용 가정, 긴급 차단과 격리 복원 기준을 확인한다. 로컬 명령은 그대로 유지한다. 검증용 배포는 STAGE-01에서 승인된 대상에만 시행하며 운영 배포는 별도 승인한다.
 
 ## Web (POS 화면)
 
