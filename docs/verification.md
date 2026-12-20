@@ -78,9 +78,10 @@ Working tree based on `ee459349`, after an independent review and its fixes. Syn
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
 
-## Pending
+## 검증 범위
 
-Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
+메뉴·주문 API와 화면의 로컬 검증은 아래 MVP-01에 기록했다. 운영 인증, 실시간 KDS, 장애 복구, 실제 영수증 출력과 실매장 검증은 [구현 근거](project-status.md)와 [출시 계획](roadmap.md)에서 구분한다.
+
 Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementation and review tools, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
 
 ## 주문 저장 부하 기준선 (BASE-08, 2026-12-20)

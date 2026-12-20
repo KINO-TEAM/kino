@@ -8,13 +8,14 @@
 
 | 할 일                                 | Codex                     | Claude Code               | 원본                                           |
 | ------------------------------------- | ------------------------- | ------------------------- | ---------------------------------------------- |
+| 미사용 코드·문서·스킬 진단과 정리     | `$kino-cleanup`           | `/kino-cleanup`           | [저장소 정리](kino-cleanup/SKILL.md)           |
 | 기능 요청부터 검증·PR까지             | `$kino-orchestrator`      | `/kino-orchestrator`      | [관리자](kino-orchestrator/SKILL.md)           |
 | 다음 작업·막힘·진행 현황              | `$kino-project-manager`   | `/kino-project-manager`   | [작업표](kino-project-manager/SKILL.md)        |
 | 마일스톤별 연속 실행·재개             | `$kino-milestone-runner`  | `/kino-milestone-runner`  | [단계 실행](kino-milestone-runner/SKILL.md)    |
 | 작업 하나 예약·구현·PR 인계           | `$kino-task-runner`       | `/kino-task-runner`       | [실행](kino-task-runner/SKILL.md)              |
 | 기능 범위·PR 순서                     | `$kino-feature-plan`      | `/kino-feature-plan`      | [계획](kino-feature-plan/SKILL.md)             |
 | 주문 생성 계약과 클라이언트·Mock 비교 | `$kino-api-sync`          | `/kino-api-sync`          | [계약 대조](kino-api-sync/SKILL.md)            |
-| Alembic 변경과 복구 확인              | `$kino-db-migration`      | `/kino-db-migration`      | [마이그레이션](kino-db-migration/SKILL.md)     |
+| DB 변경·Alembic 복구 확인             | `$kino-db-migration`      | `/kino-db-migration`      | [마이그레이션](kino-db-migration/SKILL.md)     |
 | 연습 주문과 비서 창 검증              | `$kino-pos-e2e`           | `/kino-pos-e2e`           | [브라우저 검사](kino-pos-e2e/SKILL.md)         |
 | LangGraph 승인·재개 설계              | `$kino-agent-builder`     | `/kino-agent-builder`     | [비서](kino-agent-builder/SKILL.md)            |
 | PR 지적 재현·수정·검증                | `$kino-review-fix`        | `/kino-review-fix`        | [리뷰 반영](kino-review-fix/SKILL.md)          |
@@ -39,17 +40,15 @@
 ## 공통 작업 규칙
 
 - [Adapter 변경](adapter-change/SKILL.md)
-- [개발 환경 준비](dev-setup/SKILL.md)
+- [개발 환경 준비](../../docs/development.md#environment)
 - [계약 변경](contract-change/SKILL.md)
 - [Git 작업 흐름](git-workflow/SKILL.md)
-- [DB 변경](database-change/SKILL.md)
 - [결정 기록](decision-record/SKILL.md)
 - [화면 변경](frontend-change/SKILL.md)
 - [멱등성·감사 기록](idempotency-audit/SKILL.md)
 - [MCP Tool 변경](mcp-tool-change/SKILL.md)
-- [속성 기반 테스트](property-testing/SKILL.md)
 - [매장 격리 검증](tenant-isolation-check/SKILL.md)
-- [테스트 작성](test-writing/SKILL.md)
+- [테스트 작성과 속성 기반 테스트](test-writing/SKILL.md)
 - [화면 디자인 기준](ui-style/SKILL.md)
 - [POS 화면 배치](pos-screen/SKILL.md)
 - [새 모듈](new-module/SKILL.md)
