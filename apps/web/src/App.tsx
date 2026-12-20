@@ -21,6 +21,7 @@ import { useNow } from "./shared/useNow";
 import { CustomerDialog } from "./pos/CustomerDialog";
 import { CustomerScreen } from "./pos/CustomerScreen";
 import { MenuAdminScreen } from "./pos/MenuAdminScreen";
+import type { OrderFocus } from "./pos/assistantFocus";
 import { KinoDock } from "./pos/KinoDock";
 import { OrderListScreen, type Filter } from "./pos/OrderListScreen";
 import { type Intake, OrderScreen } from "./pos/OrderScreen";
@@ -278,6 +279,8 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   const bump = () => setDataVersion((n) => n + 1);
   const [ringing, setRinging] = useState<string | null>(null);
   // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
+  const [focus, setFocus] = useState<OrderFocus | null>(null);
+  const publishFocus = localStore || api.local ? undefined : setFocus;
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -395,6 +398,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
         {screen === "list" && (
           <div className="screen__pane" inert={windowOpen}>
             <OrderListScreen
+              publishFocus={publishFocus}
               key={view.key}
               initialFilter={view.filter}
               active={!windowOpen && !ringing}
@@ -510,6 +514,8 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
               {sheets.map((sh) => (
                 <div key={sh.id} className="owin__sheet" hidden={sh.id !== active}>
                   <OrderScreen
+                    publishFocus={publishFocus}
+                    sheetId={sh.id}
                     intake={sh.intake}
                     menuVersion={menuVersion}
                     active={windowOpen && !ringing && sh.id === active}
@@ -545,8 +551,10 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
           </p>
         )}
       </main>
-      {!localStore && (
+      {!localStore && !api.local && (
         <KinoDock
+          key={ringing ? "incoming" : windowOpen ? "draft" : screen}
+          focus={focus}
           orderOpen={windowOpen}
           navigate={(dest) => {
             if (dest === "new") {

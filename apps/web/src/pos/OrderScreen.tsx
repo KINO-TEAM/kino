@@ -1,6 +1,7 @@
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
+import { LineTarget, useOrderFocus, type OrderFocus, type PublishFocus } from "./assistantFocus";
 import { MenuBoard } from "./MenuBoard";
 
 import { ApiError, NetworkError } from "../shared/api/client";
@@ -54,7 +55,9 @@ export interface Intake {
 }
 
 export function OrderScreen({
+  publishFocus,
   onOrderPlaced,
+  sheetId = 0,
   intake = null,
   menuVersion = 0,
   active = true,
@@ -63,11 +66,13 @@ export function OrderScreen({
   onPending,
 }: {
   onOrderPlaced: (order: PlacedOrder) => void;
+  sheetId?: number;
   intake?: Intake | null;
   /** 메뉴 관리에서 고치면 올라간다. 메뉴판을 다시 불러온다. */
   menuVersion?: number;
   /** 보이는 주문서만 F키를 받는다. */
   active?: boolean;
+  publishFocus?: PublishFocus;
   /** 창 탭 이름(손님 이름). */
   onLabel?: (label: string | null) => void;
   onClose?: () => void;
@@ -380,6 +385,13 @@ export function OrderScreen({
   const fkeysRef = useRef(fkeys);
   fkeysRef.current = api.local ? fkeys.filter((k) => k.key === "F8") : fkeys;
   const keyBlocked = Boolean(dialog || optionFor || locked || !active);
+  const [selectedLine, selectLine] = useState<CartLine | null>(null);
+  const target = useMemo<OrderFocus | null>(() => {
+    if (keyBlocked) return null;
+    const i = selectedLine ? cart.indexOf(selectedLine) : -1;
+    return { surface: "draft", sheet: sheetId, line: i < 0 ? null : i + 1 };
+  }, [keyBlocked, cart, selectedLine, sheetId, request, menuVersion]);
+  const assistant = useOrderFocus(target, publishFocus);
   const submitRef = useRef<() => void>(() => {});
   submitRef.current = () => {
     if (canSubmit) void placeOrder();
@@ -641,7 +653,17 @@ export function OrderScreen({
                 const name = priced?.name ?? item?.name ?? "";
                 return (
                   <li key={line.key} className="line">
-                    <span className="line__name">{name}</span>
+                    {assistant ? (
+                      <LineTarget
+                        name={name}
+                        index={index}
+                        disabled={keyBlocked}
+                        selected={selectedLine === line}
+                        toggle={() => selectLine(selectedLine === line ? null : line)}
+                      />
+                    ) : (
+                      <span className="line__name">{name}</span>
+                    )}
                     <Stepper
                       size="sm"
                       label={name}

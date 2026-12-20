@@ -1,4 +1,4 @@
-import { render, screen, within, waitFor } from "@testing-library/react";
+import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
@@ -33,7 +33,7 @@ it("매출 답변을 띄운 후 새 주문을 열면 답변이 닫힌다", async
   await user.click(screen.getByRole("button", { name: "오늘 매출" }));
   await screen.findByText(/오늘 주문 1건/);
   await user.click(screen.getByRole("button", { name: "새 주문" }));
-  expect(screen.getByText(/오늘 주문 1건/)).not.toBeVisible();
+  expect(screen.queryByText(/오늘 주문 1건/)).toBeNull();
 });
 
 it("미수 목록으로 이동하고 수금 지시는 전송하지 않는다", async () => {
@@ -78,4 +78,92 @@ it("피자가 기본이며 캐릭터를 바꿔도 최소화한 창과 설정에 
   expect(screen.getByAltText("포키")).toBeVisible();
   expect(JSON.parse(localStorage.getItem("kino.pos.settings.v2")!).character).toBe("poki");
   localStorage.removeItem("kino.pos.settings.v2");
+});
+
+async function askMore(user: ReturnType<typeof userEvent.setup>) {
+  const launch = screen.getByRole("button", { name: "키노 비서 열기" });
+  if (launch.getAttribute("aria-expanded") !== "true") await user.click(launch);
+  await user.type(screen.getByLabelText("키노에게 명령"), "이거 한 판 더{Enter}");
+}
+
+it("같은 발화라도 장부의 첫 주문을 추측하지 않고 직접 선택한 접수 줄만 가리킨다", async () => {
+  const { api, user } = await start();
+  const edit = vi.spyOn(api, "updateOrder");
+  const create = vi.spyOn(api, "createOrder");
+  await askMore(user);
+  expect(await screen.findByText(/주문서나 접수한 주문을 먼저/)).toBeVisible();
+  await user.click(screen.getByRole("row", { name: /^1 / }));
+  const detail = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
+  const pick = await detail.findByRole("button", { name: /비서 대상 1번 줄/ });
+  await askMore(user);
+  expect(await screen.findByText(/접수한 주문에서 메뉴 줄을/)).toBeVisible();
+  await user.click(pick);
+  await askMore(user);
+  expect(await screen.findByText(/접수한 주문 1번 줄.*견적/)).toBeVisible();
+  expect(edit).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it("새 주문서 탭마다 선택을 분리하고 다른 탭으로 이동하면 이전 답변을 지운다", async () => {
+  const { user } = await start();
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+  await user.click(screen.getByRole("button", { name: /^피클 추가/ }));
+  await user.click(screen.getByRole("button", { name: /비서 대상 1번 줄/ }));
+  await askMore(user);
+  expect(await screen.findByText(/새 주문서 1번 줄.*직접/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /^핫소스 추가/ }));
+  await user.click(screen.getByRole("button", { name: /비서 대상 2번 줄/ }));
+  expect(screen.queryByText(/새 주문서 1번 줄/)).toBeNull();
+  await askMore(user);
+  expect(await screen.findByText(/새 주문서 2번 줄.*직접/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "주문서 하나 더 열기" }));
+  expect(screen.queryByText(/새 주문서 2번 줄/)).toBeNull();
+  expect(screen.queryByText(/새 주문서 1번 줄/)).toBeNull();
+  await askMore(user);
+  expect(await screen.findByText(/새 주문서에서 메뉴 줄을/)).toBeVisible();
+});
+
+it("매출 조회 중 주문서를 열었다 닫아도 늦은 답변을 새 창에 쓰지 않는다", async () => {
+  const { user, api } = await start();
+  const page = await api.listOrders();
+  let release!: (value: typeof page) => void;
+  const pending = new Promise<typeof page>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(api, "listOrders").mockReturnValueOnce(pending);
+  await user.click(screen.getByRole("button", { name: "오늘 매출" }));
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  await user.click(screen.getByRole("button", { name: /닫기 F12/ }));
+  await act(async () => {
+    release(page);
+    await pending;
+  });
+  await user.click(screen.getByRole("button", { name: "키노 비서 열기" }));
+  expect(screen.queryByText(/오늘 주문 1건|매출을 확인하고/)).toBeNull();
+});
+
+it("로컬 Core 화면에서는 비서와 줄 선택을 제공하지 않는다", async () => {
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: createMockServer().fetch,
+  });
+  render(
+    <ApiProvider value={api}>
+      <SettingsProvider>
+        <App localStore="A" />
+      </SettingsProvider>
+    </ApiProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+  await user.click(screen.getByRole("button", { name: /^피클 추가/ }));
+  expect(
+    within(screen.getByRole("complementary", { name: "현재 주문" })).getByText("피클 추가"),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "키노 비서 열기" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /비서 대상/ })).toBeNull();
 });
