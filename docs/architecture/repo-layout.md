@@ -118,6 +118,8 @@ apps/<app>/tests/     🔧 진입점 테스트 (예: core-api health, PR 22)
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A 기반(박성근)      | `apps/core-api/` 뼈대(main·dependencies·health), `restaurant/shared/`(db·멱등 키·감사 기록), `restaurant/access/`, `migrations/` 설정. 다음 후보: `apps/core-worker/`, 배포 설정(D06 뒤) |
 | B 메뉴·주문(오현석) | `restaurant/catalog/`, `restaurant/orders/`, `apps/core-api/src/core_api/rest/`의 메뉴·주문 라우터, 이후 `apps/web/` POS 화면                                                            |
-| 미정                | kitchen, inventory, operations, integrations, workflows, agent-runtime, 리뷰·발주                                                                                                        |
+| 1차 분담 당시 미정  | kitchen, inventory, operations, integrations, workflows, agent-runtime, 리뷰·발주                                                                                                        |
 
 `migrations/versions/` 아래 migration 파일은 테이블을 만드는 사람이 쓴다(메뉴·주문 테이블은 B). 담당이 겹치는 파일은 교차 리뷰한다.
+
+후속 개발의 카드별 담당은 [ADR-016](../decisions/ADR-016-local-validation.md)에 따른다. 이 분담은 모듈 전체의 운영 권한을 부여하지 않는다.

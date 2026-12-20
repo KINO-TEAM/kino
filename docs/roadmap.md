@@ -1,6 +1,6 @@
 # 개발 순서
 
-[첫 목표](goals.md)와 1차 분담은 합의됐다. 이후의 세부 순서, 카드 크기와 우선순위는 실행을 위한 제안이다. 일정과 미정 담당자를 확정하지 않는다. 카드에 적힌 선행 관계와 보류 사유가 실제 선택 기준이다.
+[첫 목표](goals.md)와 1차 분담은 합의됐다. 이후의 세부 순서, 카드 크기와 우선순위는 실행을 위한 제안이다. 후속 16건의 담당과 로컬 검증 범위는 [ADR-016](decisions/ADR-016-local-validation.md)에 따른다. 일정은 미정이다. 카드에 적힌 선행 관계와 보류 사유가 실제 선택 기준이다.
 
 | 단계                     | 주요 작업                                                          | 다음 단계 판단 근거                                                                                            |
 | ------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -11,10 +11,14 @@
 | M4 운영 보조             | OPS-01·02, EXT-01, RCP-01                                          | 가짜 외부 주문 중복 방지, 가짜 영수증 재발급, 기억 출처와 업무 이력을 확인한다.                                |
 | M5 현장 준비             | FIELD-01                                                           | 병행 측정 계획과 중단·수동 복귀 연습을 검토한다. 실제 전환은 별도 결정한다.                                    |
 
-## 나란히 시작하는 두 경로
+## M1에서 진행한 두 경로
 
-- 현석은 [DB-01](https://github.com/KINO-TEAM/kino/issues/39)에서 임시 DB로 제약을 검증한다. CAT-01에서 저장소를 만들고 메뉴 API와 주문 저장소로 이어간다.
-- 성근은 [BASE-04](https://github.com/KINO-TEAM/kino/issues/38)에서 공통 오류와 추적 ID, 타입 생성·검증을 맡는다. [ADR-013](decisions/ADR-013-python-api-contracts.md)에 따라 현석이 GEN-01과 POS-01에서 도메인 계약과 POS를 연결한다.
-- ORD-02는 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 함께 처리한다. 재고 처리 등 나머지 [D13](decisions/open-questions.md) 결정과 담당 미정 카드는 계속 보류한다.
+- 현석은 [DB-01](https://github.com/KINO-TEAM/kino/issues/39)에서 임시 DB로 제약을 검증했다. CAT-01에서 저장소를 만들고 메뉴 API와 주문 저장소로 이어갔다.
+- 성근은 [BASE-04](https://github.com/KINO-TEAM/kino/issues/38)에서 공통 오류와 추적 ID, 타입 생성·검증을 맡았다. [ADR-013](decisions/ADR-013-python-api-contracts.md)에 따라 현석이 GEN-01과 POS-01에서 도메인 계약과 POS를 연결했다.
+- ORD-02는 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 함께 처리했다. 재고 처리 등 [D13](decisions/open-questions.md)의 나머지 운영 결정은 모의 실험 후 검토한다.
 
 [작업표](../tasks/backlog.json) · [조회와 실행](../tasks/README.md)
+
+## M1 이후
+
+[첫 주문 검증](../tasks/completed/MVP-01.json)까지 M1 12건을 마쳤다. M2의 [BASE-06](../tasks/completed/BASE-06.json)과 [BASE-08](../tasks/completed/BASE-08.json)도 완료했다. [첫 주문 통합 검사](../apps/core-api/tests/test_first_order.py)에서 저장과 재조회를 확인한다. 현석은 POS 문맥과 비서, 주문·고객, 외부 주문·영수증과 현장 예행을, 성근은 기반 정리와 주방·재고·운영을 맡는다. 합성 검증 결과만으로 실제 매장에 전환하지 않는다.
