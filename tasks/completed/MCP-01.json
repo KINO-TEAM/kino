@@ -1,0 +1,9 @@
+{
+  "id": "MCP-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "로컬 프로세스에만 메뉴 단건 조회를 제공한다. REST와 같은 CatalogService.detail에서 권한을 확인하고 메뉴 ID·이름·가격·판매 상태·버전만 반환한다.",
+  "checks": "구현 전 모듈 부재로 실패 확인 후 ./kino check Python 609개와 웹 117개, ./kino db test 격리 PostgreSQL 376개 통과. 두 매장의 REST 대조, 동일 토큰으로 소속 해제 전후, SQL·컨텍스트 주입 거절, 앱 미등록과 가짜 검증기의 권한 오류 응답을 검사했다.",
+  "remaining": "기본 앱과 실제 비서에 등록하지 않았다. 네트워크·전송·연결 수립은 미검증이며 로컬 호출 객체를 제거하면 REST만 유지된다."
+}
