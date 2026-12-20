@@ -64,7 +64,7 @@
 
 [tools.json](../tools.json)의 커밋과 [FastAPI](vendor/fastapi/SOURCE.md), [Anthropic](vendor/anthropics/SOURCE.md), [LangChain](vendor/langchain/SOURCE.md), [Samber](vendor/samber/SOURCE.md)의 라이선스를 확인한다. 업데이트할 때는 원본 차이와 실행 파일을 검토하고, 출처·고정 커밋·폴더 해시를 함께 갱신한다. [테스트](../../tests/test_shared_skills.py)는 정렬된 각 파일의 상대 경로(UTF-8), NUL, SHA-256 원시 바이트를 순서대로 이어 SHA-256을 계산한다. 원본 예제는 제품 코드와 분리하며 설치 과정에서 실행하지 않는다.
 
-아래 두 스킬은 필요할 때 개인 환경에 설치한다. Supabase 전용 기능은 D06 결정 후 검토한다.
+아래 두 스킬은 필요할 때 개인 환경에 설치한다. 운영 DB는 ADR-017의 RDS PostgreSQL을 기준으로 한다.
 
 | Skill                            | 언제                                   | 주의                                                     |
 | -------------------------------- | -------------------------------------- | -------------------------------------------------------- |

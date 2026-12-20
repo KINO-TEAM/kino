@@ -15,6 +15,8 @@ flowchart LR
   Core --> DB[(PostgreSQL)]
   Worker --> DB
   Mock[Mock Adapter] --> API
+  Bridge[Windows KINO Bridge · 계획] -->|등록 기기 인증| API
+  Bridge --> Printers[승인된 매장 프린터]
 ```
 
 Core API와 Worker는 같은 Business Core와 릴리스 버전을 사용한다. Runtime은 별도 실행 자원·권한을 갖고 DB에 직접 연결하지 않는다. 기존 POS·실배달 플랫폼·결제는 현재 연결되어 있지 않다.
