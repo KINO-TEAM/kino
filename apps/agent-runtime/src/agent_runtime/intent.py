@@ -166,5 +166,5 @@ def evaluate(
             graph.add_edge("read", END)
             answer = graph.compile().invoke({})
             return answer["plan"] if valid() else Plan("stale")
-    except (TimeoutError, ConnectionError):
+    except (TimeoutError, ConnectionError, PermissionError):
         return Plan("manual")
