@@ -8,6 +8,18 @@
 
 일반 셸의 깨진 pnpm 대신 `.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs`를 현재 Node로 실행한다. 모든 CLI는 저장소 루트를 자동 탐지한다. 전역 PATH, 셸 profile, 운영 환경은 수정하지 않는다. 지원 환경은 macOS, Linux, Windows의 WSL2(Ubuntu)다. 네이티브 Windows(PowerShell, Git Bash/MSYS)는 지원하지 않는다. 최종 기준은 Linux CI다.
 
+## Orca 자동 검증 (선택)
+
+각자 로컬 Orca에 KINO-TEAM/kino 기본 체크아웃을 열고 Codex Native Chat과 Claude Code CLI에 로그인한다. Claude에 변경분을 보내도 되는 개발용 저장소에서만 사용한다. macOS는 LaunchAgent, Linux는 systemd 사용자 타이머가 필요하다. Orca CLI와 Git이 같은 로컬 경로를 볼 수 있어야 한다. Windows 호스트와 WSL 간 원격 연결은 지원하지 않는다.
+
+1. 신뢰하는 하네스 버전에서 컴퓨터별로 한 번 `python3 harness/orca_review.py install`을 실행한다. 삭제할 Worktree 안의 가상환경 대신 계속 유지할 Python 3.10 이상을 사용한다. Orca와 Claude CLI가 PATH에 있어야 한다(macOS 기본 Orca와 Kino 로컬 Claude도 탐색). 설치본 갱신은 기존 감시기를 Ctrl+C로 끝내고 같은 명령을 다시 실행한다.
+2. Orca가 열려 있으면 약 15초 내에 기본 체크아웃에 **Kino Auto Review** 터미널이 하나 열린다. 새 로컬 Worktree는 약 30초 내에 탐색한다. 터미널에 해당 경로의 '준비'가 표시된 뒤 작업한다. 같은 Worktree에서 동시에 다른 작업을 하지 않는다.
+3. Codex Native Chat에 `[자동검증] 주문 취소 시 표시 오류를 수정하고 테스트해줘. 검증 전에는 커밋하거나 푸시하지 마.`처럼 요청한다. 접두사가 없는 요청은 검증하지 않는다. 자동 검증은 첫 구현 요청의 Git 작업을 제어하지 않는다.
+4. 감시기는 로컬 Kino 채팅에서 마지막 요청과 완료 상태를 확인한다. Claude Code에 시작 기준 이후 Git 변경분(새 파일 포함)을 전달한다. 기존 미추적 파일은 제외한다. 도구와 MCP 사용을 끈 정적 리뷰이며 양쪽 계정 사용량이 발생한다. 민감 경로와 알려진 키 패턴을 차단하지만 개인정보를 완전히 판별할 수 없으므로 실매장 데이터는 넣지 않는다.
+5. P1은 원래 채팅에 재현·수정·테스트를 요청하고 최대 3회 재검증한다. 같은 파일·줄 반복, P0, 시작 전 추적 파일 수정, 기준점 누락, 60파일 또는 10만 자 초과, 바이너리, 검증 오류는 중단한다. P2는 보고만 한다. PASS는 CI나 제품 검증을 대체하지 않는다.
+
+`python3 harness/orca_review.py status`로 실행 여부를 확인한다. Ctrl+C로 멈추면 다음 Orca 실행까지 중단된다. 수동 재시작은 Orca 터미널에서 `~/.local/share/kino-orca/review-loop/start`를 실행한다. `python3 harness/orca_review.py uninstall`은 자동 시작을 해제하고 감시기를 정지시킨다. 설치본과 상태 로그는 `~/.local/share/kino-orca/review-loop/`에 남는다. 재시작 시 진행 중인 검증은 이어받지 않는다.
+
 ## Windows (WSL2)
 
 윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. Windows 쪽 Python, Node, Git for Windows는 필요 없다.
