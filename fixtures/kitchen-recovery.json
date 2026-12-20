@@ -1,0 +1,10 @@
+{
+  "initial": { "store": "A", "tickets": [{ "order": 45, "seq": 1 }] },
+  "newer": {
+    "store": "A",
+    "tickets": [
+      { "order": 45, "seq": 3 },
+      { "order": 46, "seq": 1 }
+    ]
+  }
+}
