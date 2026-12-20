@@ -30,6 +30,7 @@
 | 주문 Python 모델            | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
 | 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
 | 개발용 메뉴 시드            | [fixtures/seed](../fixtures/seed/README.md)                |
+| 후속 16건 담당과 모의 검증  | [ADR-016](decisions/ADR-016-local-validation.md)           |
 | 제품 AI 비서 프레임워크     | [ADR-012](decisions/ADR-012-langgraph-agent-runtime.md)    |
 | 비서 컨텍스트 설계안        | [문맥 구성과 실행 경계](architecture/agent-context.md)     |
 | 비서 의도 해석·평가         | [업무 지침과 비교 사례](architecture/agent-intent.md)      |

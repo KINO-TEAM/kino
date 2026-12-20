@@ -15,8 +15,10 @@
 | D11 | 영수증 이력 소유권·외부 결제 확인         | 영수증 구현 전    | 주문/결제 책임 구분                                                                                                                                                           |
 | D12 | 브랜드 색 확정                            | 실매장 화면 전    | 부품 라이브러리(SEED)·글꼴(Pretendard)은 [ADR-007](ADR-007-ui-library-font.md). [POS B안](ADR-011-pos-preview.md) 색은 임시값                                                 |
 | D13 | 모듈 간 트랜잭션 범위                     | 일부 결정         | [ADR-015](ADR-015-order-transaction.md) 주문 생성의 메뉴 확인·저장·멱등·감사·Outbox는 함께 커밋하고 외부 호출은 이후에 실행한다. 재고·주방 등은 미정                          |
-| D14 | 첫 구현 기능·개발 순서·팀원별 담당        | 결정됨(합의 범위) | 첫 목표·큰 순서·1차 담당은 [ADR-006](ADR-006-backend-stack-and-owners.md). 단계별 세부 기능·일정은 미정이며 정할 때 기준은 [ADR-004](ADR-004-goal-priority.md)                |
+| D14 | 첫 구현 기능·개발 순서·팀원별 담당        | 결정됨(합의 범위) | [ADR-006](ADR-006-backend-stack-and-owners.md) 1차 분담과 [ADR-016](ADR-016-local-validation.md) 후속 16건 담당·실험 범위. 일정은 미정                                        |
 | D15 | 발주의 MVP 포함 여부·구현 시점            | 재고 구현 후 검토 | 전체 범위엔 포함, 시점 미정                                                                                                                                                   |
-| D16 | 제품 AI 비서 실행 프레임워크              | 결정됨            | [ADR-012](ADR-012-langgraph-agent-runtime.md)로 LangGraph 채택. 승인 범위는 D04, 보존 정책은 D09에서 검토                                                                     |
+| D16 | 제품 AI 비서 실행 프레임워크              | 결정됨            | [ADR-012](ADR-012-langgraph-agent-runtime.md)로 LangGraph 채택. D04·D09 외에 모델·버전, MCP 구현, 체크포인트 저장 경계, 화면 전송과 다중 에이전트 도입은 별도 검토            |
 
 결정되면 관련 정본과 필요 시 ADR을 같은 PR에서 갱신한다. 구현 편의를 위해 미결정 항목을 조용히 닫지 않는다.
+
+[ADR-016](ADR-016-local-validation.md)의 가짜 매장 실험은 위 운영 정책을 확정하지 않는다.
