@@ -16,7 +16,7 @@ class _Progress(TypedDict):
     status: str
 
 
-def _decode(reply: dict) -> str:
+def _decode(reply: dict, expected: int) -> str:
     [block] = reply["content"]
     data = json.loads(block["text"])
     status = data["status"]
@@ -43,7 +43,7 @@ def _decode(reply: dict) -> str:
         if status == "APPLIED" and set(data) == {"status", "version"}:
             version = data["version"]
             other = reply["structuredContent"]["version"]
-            if type(version) is int and type(other) is int and version > 0:
+            if type(version) is int and type(other) is int and version == expected:
                 return status
         if status in {"PENDING", "READY"} and set(data) == {"status"}:
             return status
@@ -53,7 +53,10 @@ def _decode(reply: dict) -> str:
 class SoldOutRehearsal:
     """One operation per host-bound graph. The resume signal carries no authority."""
 
-    def __init__(self, operation: UUID, call: Callable[[dict], dict]):
+    def __init__(self, operation: UUID, call: Callable[[dict], dict], *, preview_version: int):
+        if type(preview_version) is not int or preview_version < 1:
+            raise ValueError("invalid preview version")
+        self._expected = preview_version + 1
         self._id = str(operation)
         self._call = call
         self._config = {"configurable": {"thread_id": self._id}}
@@ -69,7 +72,9 @@ class SoldOutRehearsal:
 
     def _request(self, tool: str) -> str:
         try:
-            return _decode(self._call({"name": tool, "arguments": {"operation_id": self._id}}))
+            return _decode(
+                self._call({"name": tool, "arguments": {"operation_id": self._id}}), self._expected
+            )
         except Exception:
             # A transport fault cannot prove that the change failed.
             return "MANUAL"

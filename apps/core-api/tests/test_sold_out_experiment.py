@@ -124,7 +124,10 @@ def test_unknown_or_untrusted_result_never_reissues_write(lab):
                 "content": [{"type": "text", "text": json.dumps(body)}],
             }
 
-        assert SoldOutRehearsal(lab.offer.operation, fake).resume() == "MANUAL"
+        assert (
+            SoldOutRehearsal(lab.offer.operation, fake, preview_version=lab.offer.version).resume()
+            == "MANUAL"
+        )
 
 
 def test_same_key_changed_input_and_different_store_cannot_replay_success(lab):
@@ -253,7 +256,9 @@ class Lab:
         self.pause = self.lose_reply = self.disconnect = False
 
     def graph(self):
-        return SoldOutRehearsal(self.original.operation, self.tool)
+        return SoldOutRehearsal(
+            self.original.operation, self.tool, preview_version=self.original.version
+        )
 
     def decide(self, principal, shown, allow):
         with self.lock:
@@ -416,7 +421,7 @@ def test_disconnected_after_commit_stops_until_result_known(lab):
             raise TimeoutError
         return reply
 
-    graph = SoldOutRehearsal(lab.offer.operation, channel)
+    graph = SoldOutRehearsal(lab.offer.operation, channel, preview_version=lab.offer.version)
     graph.start()
     lab.decide(lab.session, lab.offer, True)
     assert graph.resume() == "MANUAL"
@@ -432,6 +437,9 @@ def test_disconnected_after_commit_stops_until_result_known(lab):
         {"status": "READY"},
         {"status": "PENDING"},
         {"status": "APPLIED"},
+        {"status": "APPLIED", "version": 0},
+        {"status": "APPLIED", "version": -1},
+        {"status": "APPLIED", "version": 999},
         {"status": "APPLIED", "version": True},
     ],
 )
@@ -448,7 +456,7 @@ def test_inconclusive_apply_reply_requires_reconciliation(lab, bad):
             }
         return lab.tool(params)
 
-    graph = SoldOutRehearsal(lab.offer.operation, channel)
+    graph = SoldOutRehearsal(lab.offer.operation, channel, preview_version=lab.offer.version)
     assert graph.start() == "PENDING"
     lab.decide(lab.session, lab.offer, True)
     assert graph.resume() == "MANUAL"
