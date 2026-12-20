@@ -188,3 +188,15 @@ def test_main_change_blocks_push(run, monkeypatch):
     with pytest.raises(RuntimeError, match="main advanced"):
         run.publish(run.data["head"], "test")
     assert not git(orch.ROOT, "ls-remote", "origin")
+
+
+def test_pr_body_only_marks_executed_checks(run):
+    run.execute()
+    body = orch.pr_body(run.data, "로컬 검증 결과")
+    assert [line for line in body.splitlines() if line.startswith("- [x]")] == [
+        f"- [x] `./kino check` 통과 ({run.data['head']})",
+        "- [x] `./kino db test` 통과 (하네스 로컬 DB 통합 테스트)",
+    ]
+    assert "- [ ] 미결정 정책을 임의로 확정하지 않음" in body
+    assert "- [ ] 민감정보·운영 자격 증명 없음" in body
+    assert "로컬 검증 결과" in body

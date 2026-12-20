@@ -75,7 +75,7 @@ check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고
 
 ## Local database (Docker)
 
-로컬 개발 DB는 Docker Compose로 띄우는 PostgreSQL 17이다([ADR-003](decisions/ADR-003-local-dev-database.md)). 개발자 PC 전용이며 운영 DB, 실매장 데이터, 공유 원격 DB와 연결하지 않는다. Supabase 채택 여부(D06)는 아직 미결이라 Supabase 전용 기능(인증, Storage, Realtime)은 쓰지 않는 일반 PostgreSQL이다. 이미지 버전은 [compose.yaml](../compose.yaml)과 [harness/toolchain.json](../harness/toolchain.json)의 `postgres`가 같아야 하며 `./kino check`가 확인한다.
+로컬 개발 DB는 Docker Compose로 띄우는 PostgreSQL 17이다([ADR-003](decisions/ADR-003-local-dev-database.md)). 개발자 PC 전용이며 운영 DB, 실매장 데이터, 공유 원격 DB와 연결하지 않는다. 운영은 [ADR-017](decisions/ADR-017-release-operations.md)에서 AWS 서울의 RDS PostgreSQL로 정했다. 이미지 버전은 [compose.yaml](../compose.yaml)과 [harness/toolchain.json](../harness/toolchain.json)의 `postgres`가 같아야 하며 `./kino check`가 확인한다.
 
 ### Docker 설치
 
@@ -101,7 +101,7 @@ check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고
 
 접속 정보는 `127.0.0.1:54329`, DB `kino_dev`이고 비밀번호는 각자 `.env`에 있다(커밋 금지, 기기마다 다름). 기존 `.env`에 새 비밀번호 이름이 없으면 `./kino db up`이 기존 줄은 그대로 두고 뒤에 추가한다. 포트가 겹치면 `.env`의 `KINO_DB_PORT`를 바꾼다. 포트는 127.0.0.1에만 열려 같은 네트워크의 다른 기기에서 접속할 수 없다. 팀원끼리 DB를 공유하지 않고 각자 PC에 따로 둔다.
 
-`./kino` 명령은 `.env`의 값만 쓰고 주소는 항상 `127.0.0.1`이다. 셸에 export된 `KINO_DB_*`나 `PGHOSTADDR` 같은 PostgreSQL 변수는 무시한다. `.venv/bin/alembic`을 직접 실행할 때도 로컬이 아닌 주소나 접속 대상을 바꾸는 변수(`PGHOSTADDR`, `PGSERVICE` 등)가 있으면 접속 전에 멈춘다. 운영 DB에 migration을 적용하는 방법은 D06에서 정한다.
+`./kino` 명령은 `.env`의 값만 쓰고 주소는 항상 `127.0.0.1`이다. 셸에 export된 `KINO_DB_*`나 `PGHOSTADDR` 같은 PostgreSQL 변수는 무시한다. `.venv/bin/alembic`을 직접 실행할 때도 로컬이 아닌 주소나 접속 대상을 바꾸는 변수(`PGHOSTADDR`, `PGSERVICE` 등)가 있으면 접속 전에 멈춘다. 운영 DB 변경은 별도 배포 절차로 검토한다.
 
 Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db test`가 실패하고 FastAPI `TestClient` 테스트가 멈춘다. 코드 문제가 아니므로 일반 터미널이나 샌드박스 밖 실행을 승인해 돌린다.
 
@@ -113,7 +113,7 @@ Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db te
 | `kino_migrator` | Alembic               | DB 소유자. superuser·BYPASSRLS 아님                               |
 | `kino_app`      | API 서버, 통합 테스트 | migration이 GRANT한 것만. 테이블·스키마 생성 불가, BYPASSRLS 아님 |
 
-[scripts/db_roles.sql](../scripts/db_roles.sql)이 계정을 만들고, `up`·`migrate`·`test`·`reset` 때마다 다시 적용한다. 적용할 때 두 계정에 남아 있는 역할 멤버십도 모두 회수한다. 운영에서 앱에 migration 계정을 주지 않는 것은 D06에서 배포 방식을 정할 때 적용한다.
+[scripts/db_roles.sql](../scripts/db_roles.sql)이 계정을 만들고, `up`·`migrate`·`test`·`reset` 때마다 다시 적용한다. 적용할 때 두 계정에 남아 있는 역할 멤버십도 모두 회수한다. 운영에서도 앱과 migration 역할을 분리한다.
 
 `./kino`는 실행하는 프로그램마다 필요한 값만 환경변수로 넘긴다. 셸에 있던 `KINO_*` 값(`KINO_PYTHON` 제외)과 `UV_ENV_FILE`은 넘기지 않고, Compose가 `.env`를 스스로 읽는 동작도 끈다.
 
@@ -145,9 +145,9 @@ curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/s
 
 토큰은 12시간 동안 쓸 수 있고 각자 `.env`의 `KINO_DEV_AUTH_SECRET`으로 서명한다. 이름이 없으면 `./kino`가 채운다. 개발용 인증은 `./kino api`가 띄우는 개발 전용 서버([scripts/dev_api.py](../scripts/dev_api.py))에서만 켜진다. 일반 서버(`core_api.main:create_app`)는 `KINO_ENV`가 `.env`나 셸에 있어도 인증이 필요한 요청을 모두 401로 거부한다.
 
-### Supabase로 바꿀 때
+### AWS 검증 환경과 로컬 분리
 
-D06에서 Supabase를 채택하면 로컬 DB를 [Supabase CLI](https://supabase.com/docs/guides/local-development)의 `supabase start`(역시 Docker 사용, PostgreSQL 17)로 바꾸는 것을 검토한다. 그때 `compose.yaml` 대신 `supabase/config.toml`을 두고, `./kino db` 명령 이름은 그대로 두어 팀원 사용법이 바뀌지 않게 한다. 버전을 17로 맞춘 것도 이 전환을 쉽게 하기 위해서다. 운영 DB 구성은 이 절의 범위가 아니다.
+ECS Fargate·RDS·Cognito·S3·CloudWatch와 GitHub Actions의 환경별 접근·복구 설계는 AWS-01에서 다룬다. 로컬 명령은 그대로 유지한다. 검증용 배포는 STAGE-01에서 승인된 대상에만 시행하며 운영 배포는 별도 승인한다.
 
 ## Web (POS 화면)
 
@@ -221,7 +221,7 @@ VS Code를 권장한다. `.vscode/extensions.json`의 추천 확장(EditorConfig
 
 ### Not now
 
-devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 uv·`.node-version` 고정이 같은 역할을 해서 이중 관리가 된다. 로컬 DB는 devcontainer 없이 Docker Compose로 붙였다([ADR-003](decisions/ADR-003-local-dev-database.md)). devcontainer는 D06 결정 뒤 다시 검토한다.
+devcontainer와 mise/.tool-versions는 쓰지 않는다. macOS·WSL2 표준과 uv·`.node-version` 고정이 같은 역할을 해서 이중 관리가 된다. 로컬 DB는 devcontainer 없이 Docker Compose로 붙였다([ADR-003](decisions/ADR-003-local-dev-database.md)). devcontainer 도입은 별도 검토한다.
 
 ## Done
 
@@ -250,7 +250,7 @@ Playwright는 로컬 연습 서버가 실행 중일 때 확인한다. `node .too
 
 Claude에서 개인별로 서버를 끄려면 `/mcp`를 사용한다. 로컬 허용 주소는 .mcp.json과 .codex/config.toml 및 대응 검사에서 함께 갱신한다.
 
-Supabase MCP는 D06 결정 후 개발 프로젝트에만 `read_only=true`로 연결한다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
+AWS 운영 결정에 따라 Supabase MCP를 공통 구성에 추가하지 않는다. 운영 DB·실매장 데이터에 연결하는 MCP와 Discord용 커뮤니티 MCP는 승인하지 않는다(공식 서버 없음, 봇 토큰 권한이 넓음). 외부 Skills는 [목록](../harness/skills/README.md#external-skills-personal-install-pinned)의 고정 버전만 쓴다.
 
 컨텍스트 절약용 Claude Code 플러그인 context-mode(v2.2.20 고정)는 [.claude/settings.json](../.claude/settings.json)으로 팀 기본 활성화한다. 팀원 PC(윈도우는 WSL2 안)에는 Node 24.15 이상이 필요하고, 처음 한 번 설치 명령을 실행한다([절차](../harness/skills/README.md#agent-plugins-project-default)). 하네스와 CI는 이 플러그인에 의존하지 않고, 유료 Gateway는 쓰지 않는다.
 

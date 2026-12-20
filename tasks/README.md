@@ -2,6 +2,10 @@
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [개발 태스크](https://app.notion.com/p/437cbd71715a80249bc1f943ea399a80)
 
+## 새 세션에서 복원하기
+
+[개발 문맥](../docs/context/PROJECT.md)을 읽고 `./kino tasks context`로 원격 main의 진행률·최근 인계·기존 브랜치와 담당별 후보를 확인한다. 로컬 검토용 `--preview`는 원격 예약을 제외하고 미병합 기록을 포함한다. [인계 절차](../docs/context/HANDOFF.md)에서 검증 전용 세션과 중단 시 처리 방법을 확인한다.
+
 ## 요청 예시
 
 | 용도       | Codex                                                                                  | Claude Code                                                                            |
