@@ -1,6 +1,7 @@
 import { PizzaRig } from "./PizzaRig";
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useRef, useState } from "react";
+import { additionHint, type OrderFocus } from "./assistantFocus";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import { formatWon } from "../shared/format";
 import { characters, useSettings } from "../shared/settings";
@@ -34,8 +35,12 @@ function command(input: string) {
 
 export function KinoDock({
   navigate,
+  surface,
+  focus,
   orderOpen,
 }: {
+  surface: string;
+  focus: OrderFocus | null;
   orderOpen: boolean;
   navigate: (dest: Destination) => void;
 }) {
@@ -43,6 +48,21 @@ export function KinoDock({
   const [input, setInput] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
+  const epoch = useRef(0);
+  // A new draft revision must invalidate pending answers. Reading the same order version again need not.
+  const selection =
+    focus?.surface === "order"
+      ? JSON.stringify([focus.order, focus.version, focus.item, focus.line])
+      : focus;
+  // Each selection or session change invalidates all older replies, even A → B → A.
+  useLayoutEffect(() => {
+    setInput("");
+    setReply("");
+    setBusy(false);
+    return () => {
+      epoch.current++;
+    };
+  }, [api, selection, surface, orderOpen]);
   const [settings] = useSettings();
   const current = characters.find((c) => c.id === settings.character) ?? characters[0];
   const [open, setOpen] = useState(false);
@@ -143,6 +163,11 @@ export function KinoDock({
     const intent = command(value);
 
     setInput("");
+    if (/^(이거)?(한판|하나)더(해줘|추가해줘)?$/.test(value.replace(/[\s?!.,]/g, ""))) {
+      setOpen(true);
+      setReply(additionHint(focus));
+      return;
+    }
     if (!intent) {
       setOpen(true);
       setReply(
@@ -151,20 +176,23 @@ export function KinoDock({
       return;
     }
     if (intent === "sales") {
+      const request = ++epoch.current;
       setOpen(true);
       setBusy(true);
       setReply("오늘 매출을 확인하고 있어요…");
       visit("sales");
       try {
         const { summary: s } = await api.listOrders();
+        if (request !== epoch.current) return;
 
         setReply(
           `오늘 주문 ${s.order_count}건 · 합계 ${formatWon(s.total)} (미수 포함)\n미수 ${s.unpaid.order_count}건 · ${formatWon(s.unpaid.total)}`,
         );
       } catch {
+        if (request !== epoch.current) return;
         setReply("매출을 불러오지 못했어요. 잠시 후 다시 조회해 주세요.");
       } finally {
-        setBusy(false);
+        if (request === epoch.current) setBusy(false);
       }
     } else {
       setOpen(false);
@@ -235,6 +263,7 @@ export function KinoDock({
       </button>
       <section
         className="buddy-panel"
+        data-order-focus={focus?.surface}
         ref={panel}
         hidden={!open}
         aria-label="키노 비서 창"
@@ -294,7 +323,10 @@ export function KinoDock({
             </div>
           </div>
           <div className="buddy-message" role="status">
-            {reply || "오늘 매출을 조회하거나 미수 주문을 찾아드릴게요."}
+            {reply ||
+              (focus
+                ? "주문 내역에서 메뉴 이름을 누른 다음 ‘한 판 더’라고 입력해 보세요."
+                : "오늘 매출을 조회하거나 미수 주문을 찾아드릴게요.")}
           </div>
         </div>
         <div className="buddy-input">

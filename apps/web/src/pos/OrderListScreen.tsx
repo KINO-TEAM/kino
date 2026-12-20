@@ -10,7 +10,8 @@ import {
   DialogBody,
   DialogBackdrop,
 } from "@seed-design/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { LineTarget, useOrderFocus, type OrderFocus, type PublishFocus } from "./assistantFocus";
+import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type {
   Order,
@@ -116,6 +117,7 @@ function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
 }
 
 export function OrderListScreen({
+  publishFocus,
   initialFilter = "all",
   onNew,
   active = true,
@@ -125,6 +127,7 @@ export function OrderListScreen({
   initialFilter?: Filter;
   onNew?: () => void;
   active?: boolean;
+  publishFocus?: PublishFocus;
   refreshKey?: number;
   onChanged?: () => void;
 }) {
@@ -212,6 +215,20 @@ export function OrderListScreen({
     paying || !!pendingMethod || paymentCheck === "checking" || paymentCheck === "unknown";
   const canEdit = !api.local && !!detail && detail.id === selected && !editBlocked;
   const editing = editRequested && canEdit;
+  const [selectedItem, selectItem] = useState<string | null>(null);
+  const inspectable = active && !editRequested && !editBlocked && !preview && search === null;
+  const target = useMemo<OrderFocus | null>(() => {
+    if (!inspectable || !detail || detail.id !== selected) return null;
+    const i = selectedItem ? detail.items.findIndex((item) => item.id === selectedItem) : -1;
+    return {
+      surface: "order",
+      order: detail.id,
+      version: detail.version,
+      line: i < 0 ? null : i + 1,
+      item: detail.items[i]?.id ?? null,
+    };
+  }, [inspectable, detail, selectedItem, selected]);
+  const assistant = useOrderFocus(target, publishFocus);
 
   function showOrder(id: Uuid | null, edit = false) {
     if (paying) return;
@@ -229,6 +246,7 @@ export function OrderListScreen({
       }
       return;
     }
+    selectItem(null);
     setEditRequested(edit);
 
     setPendingMethod(null);
@@ -822,11 +840,23 @@ export function OrderListScreen({
                     <h3>주문 내역</h3>
                     <table className="rtable">
                       <tbody>
-                        {detail.items.map((item) => (
+                        {detail.items.map((item, index) => (
                           <tr key={item.id}>
                             <td>
                               <div className="rtable__item">
-                                <span className="rtable__name">{item.name}</span>
+                                {assistant ? (
+                                  <LineTarget
+                                    name={item.name}
+                                    index={index}
+                                    disabled={!target}
+                                    selected={selectedItem === item.id}
+                                    toggle={() =>
+                                      selectItem(selectedItem === item.id ? null : item.id)
+                                    }
+                                  />
+                                ) : (
+                                  <span className="rtable__name">{item.name}</span>
+                                )}
                                 <span className="num rtable__qty">×{item.quantity}</span>
                                 <span className="num rtable__amount">
                                   {formatWon(item.line_total)}
