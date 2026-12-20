@@ -212,6 +212,12 @@ def probe(lanes):
             raise RuntimeError("Check the web proxy, seed and worktree isolation")
 
 
+def bounded_check(path, command):
+    # A full Vitest pool per checkout exhausts memory while both POS servers run.
+    env = {**os.environ, "VITEST_MAX_WORKERS": "2"}
+    sp.run(command, cwd=path, env=env, check=True)
+
+
 def integrate(lanes):
     # Overlay both checked scopes on a clean checkout without touching either index.
     with tempfile.TemporaryDirectory(prefix="kino-combined-") as tmp:
@@ -237,7 +243,7 @@ def integrate(lanes):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(src, target)
         for command in ("bootstrap", "check"):
-            sp.run(["./kino", command], cwd=dest, check=True)
+            bounded_check(dest, ["./kino", command])
 
 
 def dispatch_ready(lanes):
@@ -337,7 +343,7 @@ def main():
         if a & b:
             raise RuntimeError(f"Conflict: {a & b}")
         for command in (["./kino", "check"], ["./kino", "db", "test"]):
-            both(lambda x, cmd=command: sp.run(cmd, cwd=x["path"], check=True), lanes)
+            both(lambda x, cmd=command: bounded_check(x["path"], cmd), lanes)
     elif args.action == "dispatch":
         dispatch_ready(lanes)
         if not args.task:

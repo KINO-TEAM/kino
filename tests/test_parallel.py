@@ -70,3 +70,13 @@ def test_review_two_trees_concurrently(monkeypatch):
     monkeypatch.setattr(orca_review, "state", {})
     monkeypatch.setattr(orca_review, "process", lambda _: ready.wait())
     orca_review.tick()
+
+
+def test_parallel_budget(monkeypatch, tmp_path):
+    def run(cmd, cwd, env, check):
+        assert env["VITEST_MAX_WORKERS"] == "2"
+        assert check and cwd == tmp_path
+
+    monkeypatch.setenv("VITEST_MAX_WORKERS", "36")
+    monkeypatch.setattr(parallel.sp, "run", run)
+    parallel.bounded_check(tmp_path, ["./kino", "check"])
