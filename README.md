@@ -28,4 +28,4 @@ cd kino
 - [결정이 필요한 사항](docs/decisions/open-questions.md)
 - [검증 범위와 결과](docs/verification.md)
 
-백엔드는 [ADR-006](docs/decisions/ADR-006-backend-stack-and-owners.md), 계약 생성은 [ADR-013](docs/decisions/ADR-013-python-api-contracts.md)을 따릅니다. Supabase와 실시간 전송 방식은 검증 후 결정합니다.
+백엔드는 [ADR-006](docs/decisions/ADR-006-backend-stack-and-owners.md), 계약 생성은 [ADR-013](docs/decisions/ADR-013-python-api-contracts.md)을 따릅니다. 운영 환경은 [ADR-017](docs/decisions/ADR-017-release-operations.md)에 따라 AWS 서울로 정했습니다. 주방 실시간 전송 방식은 검증 후 결정합니다.

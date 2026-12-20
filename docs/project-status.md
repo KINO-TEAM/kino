@@ -1,5 +1,9 @@
 # 구현 기준선
 
+2026-12-20 [후속 계획](roadmap.md) 기준 M1~M5의 완료 기록은 30건이다. [검증 보고](verification.md)는 합성 예행까지 다룬다. M6~M9는 계획 단계다.
+
+## 이전 기준선
+
 2026-12-19 [main 2e5f64b](https://github.com/KINO-TEAM/kino/commit/2e5f64b)에서 확인한 도입 전 상태다. 이후 진행은 최신 main의 `./kino tasks board`와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)에서 확인한다. 새 작업표의 완료 수는 과거 PR을 포함하지 않는다.
 
 | 범위           | 병합 근거                                                                                                                                                                                                                                                                 | 아직 남은 일                                                                                                           |
@@ -9,4 +13,4 @@
 | POS            | [#24](https://github.com/KINO-TEAM/kino/pull/24), [#29](https://github.com/KINO-TEAM/kino/pull/29), [#31](https://github.com/KINO-TEAM/kino/pull/31), [#34](https://github.com/KINO-TEAM/kino/pull/34)의 연습 화면과 주문 편집·가격 보존                                  | 실 DB 연결, 재접속과 장애 회귀 검증                                                                                    |
 | 개발 도구·비서 | [#33](https://github.com/KINO-TEAM/kino/pull/33)의 공유 스킬과 POS의 비서 UI                                                                                                                                                                                              | [#32](https://github.com/KINO-TEAM/kino/pull/32) 설계는 기준일에 검토 중이다. LangGraph 실행과 도구 승인은 미검증이다. |
 
-[#21](https://github.com/KINO-TEAM/kino/pull/21)은 이전 인계 제안이다. 이후 병합 근거를 우선한다. [M1의 첫 두 작업](roadmap.md)을 시작하기 전에 기존 작업의 범위와 최신 SHA를 확인한다.
+[#21](https://github.com/KINO-TEAM/kino/pull/21)은 이전 인계 제안이다. 이후 병합 근거를 우선한다. [M1의 첫 두 작업](roadmap.md)을 시작하기 전의 기록이다.
