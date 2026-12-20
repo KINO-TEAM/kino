@@ -13,6 +13,7 @@ KINO는 음식점 사장님의 반복 업무를 줄이는 매장 비서와 POS�
 | 피자 옵션·반반·세트와 주문 수정 시 원래 가격 유지  | [제품 범위](../product.md) · [주문 수정 결정](../decisions/ADR-014-order-edits-and-contacts.md)                   |
 | 마감 비교 입력·검증 사례와 M6~M9 순서              | [출시 계획](../superpowers/plans/2026-12-20-release-readiness.md)                                                 |
 | 매장 로그인·점주 PIN·AI 승인·재고·프린터·복구 목표 | [운영 결정 12개](../decisions/ADR-017-release-operations.md)                                                      |
+| 매장 세계관·반복 업무·발화 검증                    | [비서 설계](../architecture/store-assistant.md) · [평가](../architecture/assistant-evaluation.md)                 |
 | 제품 속 비서가 화면과 주문 문맥을 해석하는 방법    | [LangGraph 결정](../decisions/ADR-012-langgraph-agent-runtime.md) · [비서 설계](../architecture/agent-context.md) |
 | 개발자의 다음 작업·검사·재개                       | [작업표](../../tasks/backlog.json) · [실행 절차](../../tasks/README.md) · [인계](HANDOFF.md)                      |
 
