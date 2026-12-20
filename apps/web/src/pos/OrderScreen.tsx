@@ -385,12 +385,16 @@ export function OrderScreen({
   const fkeysRef = useRef(fkeys);
   fkeysRef.current = api.local ? fkeys.filter((k) => k.key === "F8") : fkeys;
   const keyBlocked = Boolean(dialog || optionFor || locked || !active);
-  const [selectedLine, selectLine] = useState<CartLine | null>(null);
+  const [selectedLine, selectLine] = useState<string | null>(null);
+  const selectedIndex = cart.findIndex((line) => line.key === selectedLine);
+  useEffect(() => {
+    if (selectedIndex < 0) selectLine(null);
+  }, [selectedIndex]);
   const target = useMemo<OrderFocus | null>(() => {
     if (keyBlocked) return null;
-    const i = selectedLine ? cart.indexOf(selectedLine) : -1;
+    const i = selectedIndex;
     return { surface: "draft", sheet: sheetId, line: i < 0 ? null : i + 1 };
-  }, [keyBlocked, cart, selectedLine, sheetId, request, menuVersion]);
+  }, [keyBlocked, selectedIndex, sheetId, request, menuVersion]);
   const assistant = useOrderFocus(target, publishFocus);
   const submitRef = useRef<() => void>(() => {});
   submitRef.current = () => {
@@ -658,8 +662,8 @@ export function OrderScreen({
                         name={name}
                         index={index}
                         disabled={keyBlocked}
-                        selected={selectedLine === line}
-                        toggle={() => selectLine(selectedLine === line ? null : line)}
+                        selected={selectedLine === line.key}
+                        toggle={() => selectLine(selectedLine === line.key ? null : line.key)}
                       />
                     ) : (
                       <span className="line__name">{name}</span>

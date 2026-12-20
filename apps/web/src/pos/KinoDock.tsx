@@ -35,9 +35,11 @@ function command(input: string) {
 
 export function KinoDock({
   navigate,
+  surface,
   focus,
   orderOpen,
 }: {
+  surface: string;
   focus: OrderFocus | null;
   orderOpen: boolean;
   navigate: (dest: Destination) => void;
@@ -47,6 +49,11 @@ export function KinoDock({
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
+  // A new draft revision must invalidate pending answers. Reading the same order version again need not.
+  const selection =
+    focus?.surface === "order"
+      ? JSON.stringify([focus.order, focus.version, focus.item, focus.line])
+      : focus;
   // Each selection or session change invalidates all older replies, even A → B → A.
   useLayoutEffect(() => {
     setInput("");
@@ -55,7 +62,7 @@ export function KinoDock({
     return () => {
       epoch.current++;
     };
-  }, [api, focus, orderOpen]);
+  }, [api, selection, surface, orderOpen]);
   const [settings] = useSettings();
   const current = characters.find((c) => c.id === settings.character) ?? characters[0];
   const [open, setOpen] = useState(false);

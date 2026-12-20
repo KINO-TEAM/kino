@@ -553,7 +553,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
       </main>
       {!localStore && !api.local && (
         <KinoDock
-          key={ringing ? "incoming" : windowOpen ? "draft" : screen}
+          surface={ringing ? "incoming" : windowOpen ? "draft" : screen}
           focus={focus}
           orderOpen={windowOpen}
           navigate={(dest) => {

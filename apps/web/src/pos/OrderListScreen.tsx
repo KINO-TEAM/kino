@@ -215,11 +215,11 @@ export function OrderListScreen({
     paying || !!pendingMethod || paymentCheck === "checking" || paymentCheck === "unknown";
   const canEdit = !api.local && !!detail && detail.id === selected && !editBlocked;
   const editing = editRequested && canEdit;
-  const [selectedItem, selectItem] = useState<Order["items"][number] | null>(null);
+  const [selectedItem, selectItem] = useState<string | null>(null);
   const inspectable = active && !editRequested && !editBlocked && !preview && search === null;
   const target = useMemo<OrderFocus | null>(() => {
     if (!inspectable || !detail || detail.id !== selected) return null;
-    const i = selectedItem ? detail.items.indexOf(selectedItem) : -1;
+    const i = selectedItem ? detail.items.findIndex((item) => item.id === selectedItem) : -1;
     return {
       surface: "order",
       order: detail.id,
@@ -246,6 +246,7 @@ export function OrderListScreen({
       }
       return;
     }
+    selectItem(null);
     setEditRequested(edit);
 
     setPendingMethod(null);
@@ -848,8 +849,10 @@ export function OrderListScreen({
                                     name={item.name}
                                     index={index}
                                     disabled={!target}
-                                    selected={selectedItem === item}
-                                    toggle={() => selectItem(selectedItem === item ? null : item)}
+                                    selected={selectedItem === item.id}
+                                    toggle={() =>
+                                      selectItem(selectedItem === item.id ? null : item.id)
+                                    }
                                   />
                                 ) : (
                                   <span className="rtable__name">{item.name}</span>

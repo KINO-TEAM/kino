@@ -167,3 +167,64 @@ it("로컬 Core 화면에서는 비서와 줄 선택을 제공하지 않는다",
   expect(screen.queryByRole("button", { name: "키노 비서 열기" })).toBeNull();
   expect(screen.queryByRole("button", { name: /비서 대상/ })).toBeNull();
 });
+
+it("수량을 바꿔도 같은 줄을 선택하고 제거 후 재추가하면 다시 선택한다", async () => {
+  const { user } = await start();
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  await user.click(await screen.findByRole("button", { name: /음료 & 소스/ }));
+  const add = () =>
+    user.click(
+      within(screen.getByRole("region", { name: "메뉴" })).getByRole("button", {
+        name: /^피클 추가/,
+      }),
+    );
+  await add();
+  const line = () => screen.getByRole("button", { name: /비서 대상 1번 줄/ });
+  await user.click(line());
+  await add();
+  expect(line()).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: /피클 추가 하나 빼기/ }));
+  await user.click(screen.getByRole("button", { name: /피클 추가 하나 빼기/ }));
+  await add();
+  expect(line()).toHaveAttribute("aria-pressed", "false");
+});
+
+it("api.local 자체로도 비서 선택과 입력을 닫는다", async () => {
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    local: true,
+    token: "dev",
+    fetch: createMockServer().fetch,
+  });
+  render(
+    <ApiProvider value={api}>
+      <SettingsProvider>
+        <App />
+      </SettingsProvider>
+    </ApiProvider>,
+  );
+  await screen.findByRole("button", { name: "새 주문" });
+  expect(screen.queryByRole("button", { name: "키노 비서 열기" })).toBeNull();
+});
+
+it("탭을 왕복하면 늦은 매출 응답은 지우고 비서 창 자체는 유지한다", async () => {
+  const { api, user } = await start();
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  const page = await api.listOrders();
+  let release!: (value: typeof page) => void;
+  const pending = new Promise<typeof page>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(api, "listOrders").mockReturnValueOnce(pending);
+  await user.click(screen.getByRole("button", { name: "오늘 매출" }));
+  const panel = screen.getByRole("region", { name: "키노 비서 창" });
+  await user.click(screen.getByRole("button", { name: "주문서 하나 더 열기" }));
+  await user.click(screen.getByRole("tab", { name: "주문서 1" }));
+  await act(async () => {
+    release(page);
+    await pending;
+  });
+  expect(screen.getByRole("region", { name: "키노 비서 창" })).toBe(panel);
+  expect(screen.queryByText(/오늘 주문 1건|매출을 확인하고/)).toBeNull();
+});
