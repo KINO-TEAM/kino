@@ -40,12 +40,6 @@ function read(): Settings {
   }
 }
 
-/** 열 수에 맞춘 줄 수. 글자가 커지면 한 줄을 덜 둔다. */
-export function tileRows(settings: Settings): number {
-  const base = settings.tileCols === 6 ? 7 : settings.tileCols === 5 ? 6 : 5;
-  return settings.textSize === "normal" ? base : base - 1;
-}
-
 type Ctx = [Settings, (patch: Partial<Settings>) => void];
 const SettingsContext = createContext<Ctx>([DEFAULT_SETTINGS, () => {}]);
 
@@ -57,8 +51,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     root.dataset.kinoText = settings.textSize;
     root.dataset.seedColorMode = settings.theme === "dark" ? "dark-only" : "light-only";
     root.dataset.seedUserColorScheme = settings.theme;
-    root.style.setProperty("--tile-cols", String(settings.tileCols));
-    root.style.setProperty("--tile-rows", String(tileRows(settings)));
     try {
       window.localStorage.setItem(KEY, JSON.stringify(settings));
     } catch {

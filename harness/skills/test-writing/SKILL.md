@@ -23,7 +23,7 @@ TDD를 강제하지 않는 것: 화면 배치·디자인(눈으로 확인 후 �
 
 ## 속성 기반 테스트
 
-[Hypothesis](https://hypothesis.readthedocs.io/)로 검사할 때는 구현을 반복 계산하는 대신 직렬화 왕복, 원장 합계 보존, 중복 요청 결과 동일성처럼 확정된 성질을 먼저 적는다. 도메인에 맞는 전략으로 빈 목록·중복·경계값을 생성하고 금액은 정해진 정밀도와 반올림을 지킨다. 상태 전이는 DB 없이 `RuleBasedStateMachine`과 `invariant`로 검사한다. 과도한 필터링과 임의 시드 의존을 피하고, 실패하면 최소 반례를 검토해 실제 결함은 `@example`로 고정한다.
+[Hypothesis](https://hypothesis.readthedocs.io/)로 검사할 때는 구현을 반복 계산하는 대신 직렬화 왕복, 원장 합계 보존, 중복 요청 결과 동일성처럼 확정된 성질을 먼저 적는다. 도메인에 맞는 전략으로 빈 목록·중복·경계값을 생성하고 소수 금액은 `Decimal`로 정해진 정밀도와 반올림을 지킨다. 상태 전이는 DB 없이 `RuleBasedStateMachine`과 `invariant`로 검사한다. `assume`이나 `filter`로 버리는 값이 많으면 전략을 좁힌다. 비싼 테스트만 `max_examples`를 조정한다. 실패하면 최소 반례를 검토해 실제 결함은 `@example`로 고정한다.
 
 ## 작성 규칙
 
