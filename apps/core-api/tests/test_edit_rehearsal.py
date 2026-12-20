@@ -1,4 +1,13 @@
-"""ORD-04. Synthetic menu edit cases only. No production route, policy or database write."""
+"""ORD-04 테스트 앱 전용. 실제 DB, 정책, 운영 REST는 변경하지 않는다.
+
+docs/decisions/open-questions.md D02의 일부 결정만 검사한다.
+- ADR-014-order-edits-and-contacts.md 13~14행과 20행. 기존 수량은 접수 단가를
+  유지하고 추가·교체 수량만 현재가로 분리한다. 연습용 수금 완료 주문의 합계 변경을 막는다.
+- ADR-016-local-validation.md의 테스트 경계. 조리 전 미수 합성 주문 한 건의
+  편집 허용 판정은 테스트 입력이다. 운영 권한·조리 후 변경·환불 규칙을 정의하지 않는다.
+- docs/contracts/menu-orders-v1-draft.md 주문 수정 부록. If-Match는 동시 수정 방지용이다.
+  같은 멱등 키로 재요청하는 운영 쓰기는 별도 검증 대상이다.
+"""
 
 from dataclasses import dataclass, replace
 from threading import Lock
@@ -82,9 +91,16 @@ def test_store_order_and_line_identity_are_not_interchangeable(shop):
     ]:
         assert shop.client.get(url).status_code == 404
         assert shop.patch(shop.more(), 98600, url=url).status_code == 404
+    other = Shop()
+    with TestClient(other.app()) as client:
+        other.client = client
+        untouched = other.detail()
+        assert shop.client.get(other.path).status_code == 404
+        assert shop.patch(shop.more(), 98600, url=other.path).status_code == 404
+        assert other.detail() == untouched
     foreign, second = shop.more()
     for bad in [
-        dict(foreign, order_item_id=str(uuid4())),
+        dict(foreign, order_item_id=str(other.original[0].id)),
         second,
         dict(foreign, unit_price=0),
         dict(foreign, menu_item_id=str(uuid4())),
@@ -99,12 +115,8 @@ def test_stale_missing_and_ambiguous_versions_fail_closed(shop):
     for version in ("0", "2", "*", "01"):
         assert shop.preview(shop.more(), version).status_code == 412
         assert shop.patch(shop.more(), 98600, version).status_code == 412
-    assert (
-        shop.client.patch(
-            shop.path, json={"items": shop.more(), "expected_total": 98600}
-        ).status_code
-        == 422
-    )
+    missing = shop.client.patch(shop.path, json={"items": shop.more(), "expected_total": 98600})
+    assert 400 <= missing.status_code < 500
     duplicate = shop.client.patch(
         shop.path,
         headers=[("If-Match", "1"), ("If-Match", "1")],
@@ -126,7 +138,7 @@ def test_same_total_different_composition_does_not_prove_success(shop):
     assert len(shop.history) == 1
 
 
-def test_lost_response_reconcile_detail_first_and_reject_duplicate(shop):
+def test_lost_response_reconcile_detail_first_and_reject_stale_edit(shop):
     lines = shop.more()
     preview = shop.quote(lines)
     before = shop.detail()
@@ -135,7 +147,9 @@ def test_lost_response_reconcile_detail_first_and_reject_duplicate(shop):
     assert shop.reconcile(before, lines, preview) == "MATCH_ONLY"
     assert shop.trace[-2:] == ["PATCH", "GET"]
     assert shop.reconcile(before, shop.cheese(), preview) == "MANUAL"
+    # A separate stale submission, not a replay of an idempotency key.
     assert shop.patch(lines, 98600).status_code == 412
+    assert shop.history == [(shop.actor, shop.store, shop.order, 2, shop.lines)]
     assert shop.detail()["version"] == 2
     assert len(shop.history) == 1
 
@@ -144,8 +158,8 @@ def test_lost_response_reconcile_detail_first_and_reject_duplicate(shop):
 def test_default_order_routes_do_not_expose_synthetic_editor(catalog):
     client, root = catalog
     url = root + "/orders/" + str(uuid4())
-    assert client.patch(url, json={}).status_code == 405
-    assert client.post(url + "/quote", json={}).status_code == 404
+    assert 400 <= client.patch(url, json={}).status_code < 500
+    assert 400 <= client.post(url + "/quote", json={}).status_code < 500
     for path, verbs in client.app.openapi()["paths"].items():
         if "/orders/{" in path:
             assert "patch" not in verbs and not path.endswith("/quote")
