@@ -2,7 +2,9 @@
 
 ## Proposed order flow
 
-StoreAccess 트랜잭션 시작 → 매장·권한 확인 → 멱등 잠금과 기록 확인 → SAVEPOINT 안에서 메뉴 확인과 주문 저장 → 재고 처리 → 주방 티켓 → 감사 로그/Outbox → 커밋 → Worker 알림 → KDS 최신 조회.
+[ADR-015](../decisions/ADR-015-order-transaction.md)의 주문 생성 경계는 StoreAccess 트랜잭션 시작 → 매장·권한 확인 → 멱등 잠금과 기록 확인 → SAVEPOINT 안에서 메뉴 확인과 주문 저장 → 감사 로그·Outbox·멱등 결과 → 커밋이다.
+
+후속 설계안은 커밋 이후 Worker가 이벤트를 전달하고 주방·재고 소비자가 중복을 걸러 처리한 뒤 KDS가 최신 상태를 조회하는 흐름이다. D13에서 검토하기 전에는 재고 처리·주방 티켓 저장을 주문 생성 트랜잭션에 추가하지 않는다.
 
 [ADR-017](../decisions/ADR-017-release-operations.md)에 따라 접수 시 예약하고 조리 시작 시 소비한다. 부족하면 경고하고 자동 품절은 끈다. 모듈 간 트랜잭션의 구체적인 범위는 D13에서 검토한다. 함께 성공해야 하는 내부 변경만 원자화한다. 외부 API·LLM·화면 전송을 DB 트랜잭션에 넣지 않는다.
 

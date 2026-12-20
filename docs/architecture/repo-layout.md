@@ -12,7 +12,7 @@ kino/
 │   ├── core-api/                  🔧 FastAPI 서버. REST와 MCP 입구 (PR 22)
 │   ├── core-worker/               ⏳ 백그라운드: Outbox 전달·정기 작업·배달앱 주문 가져오기
 │   ├── agent-runtime/             ⏳ AI 직원. LLM 호출, DB 연결 없음, Core에는 MCP로만
-│   ├── kino-bridge/               ⏳ PRINT-01에서 검증할 Windows 매장 장치 앱. 출력 대기열과 결과 대조
+│   ├── kino-bridge/               ⏳ BRIDGE-01에서 경계를 정의하고 PRINT-01에서 검증할 Windows 매장 장치 앱. 출력 대기열과 결과 대조
 │   └── web/                       ✅ POS·KDS·사장님 폰 화면. 반응형 앱 하나 (지금은 POS 주문 MVP + Mock)
 ├── packages/
 │   ├── business-core/             ✅ 업무 규칙과 데이터(Python, restaurant 패키지)
