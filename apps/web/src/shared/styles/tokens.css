@@ -66,13 +66,8 @@
   --buddy-panel-height: 29rem;
   --buddy-size: 3.75rem;
   --line: var(--seed-color-stroke-neutral-muted);
-
-  /* 상품 타일 격자 기본값(설정 창에서 바꾼다) */
-  --tile-cols: 5;
-  --tile-rows: 6;
 }
 
-/* 글자 크기(오케이포스식 사용자 설정). 타일 열·줄 수는 설정 창이 --tile-cols·--tile-rows로 정한다 */
 :root[data-kino-text="large"] {
   --seed-font-size-multiplier: 1.15;
   --order-panel-w: 430px;
@@ -129,7 +124,6 @@
 }
 
 :root {
-  --ledger-note-width: clamp(5rem, 7vw, 9rem);
   --workspace-width: 88rem;
   --workspace-height: 54rem;
   --window-shadow: 0 12px 36px rgb(0 0 0 / 32%);

@@ -2,7 +2,13 @@
 
 ## Environment
 
-실행용 Python 3.10 이상, Node 24와 npm, Git을 먼저 설치한다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. `./kino bootstrap`은 로컬 도구·의존성을 설치한다. `./kino doctor`는 버전·lockfile·Git 상태를 진단한다. `./kino check`는 동결 설치 확인, Ruff, DB가 필요 없는 pytest, 문서/의존 검사, Prettier, 웹 타입 검사와 테스트를 실행한다. PostgreSQL 통합 테스트는 `./kino db test`로 따로 돌리며 CI에서는 `database` job이 실행한다. `./kino api`는 Core API를 `127.0.0.1:8000`에 띄운다(`/health/live`, `/health/ready`, API 문서 `/docs`). `./kino format`은 포맷만 수정한다.
+Git, Python 3.10 이상, Node 24.x(24.15 이상)와 npm을 설치한다. Windows는 [WSL2 절차](#windows-wsl2)를 따른다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. 저장소 루트에서 다음 순서로 준비한다.
+
+1. `./kino bootstrap`으로 로컬 도구와 의존성을 설치하고 저장소의 비밀값 검사 훅(`.githooks`)을 설정한다.
+2. `./kino doctor`로 버전·lockfile·Git 상태를 확인한다.
+3. `./kino check`로 동결 설치, Ruff, DB가 필요 없는 pytest, 문서·의존 검사, Prettier, 웹 타입 검사와 테스트를 실행한다. PostgreSQL 통합 테스트는 `./kino db test`로 따로 실행하며 CI에서는 `database` job이 담당한다.
+
+도구 인증은 [Orca 연결](#orca에서-처음-연결하기), 편집기 설정은 [Editor](#editor)를 참고한다. `./kino api`는 Core API를 `127.0.0.1:8000`에 띄운다(`/health/live`, `/health/ready`, API 문서 `/docs`). `./kino format`은 포맷만 수정한다.
 
 버전 정본: Python은 .python-version, Node는 .node-version, uv/pnpm은 harness/toolchain.json 및 package.json 일치 검사. 잠금 파일 uv.lock/pnpm-lock.yaml은 커밋한다. 버전 업데이트는 설정·잠금·CI 검증을 같은 PR에서 변경한다.
 
@@ -65,7 +71,7 @@ check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고
 
 1. 관리자 PowerShell에서 `wsl --install`(기본 Ubuntu) 실행 후 재부팅하고, Ubuntu를 열어 Linux 사용자를 만든다. `wsl -l -v`에서 VERSION이 2인지 확인하고, 1이면 `wsl --set-version Ubuntu 2`(오래된 WSL은 먼저 `wsl --update`). 가상화 오류가 나면 BIOS/UEFI 가상화와 Windows 기능 "Linux용 Windows 하위 시스템", "가상 머신 플랫폼"을 켠다. 이후 명령은 모두 Ubuntu 셸에서 실행한다.
 2. 기본 도구: `sudo apt update && sudo apt install -y git curl ca-certificates python3 python3-pip`.
-3. Node 24.15 이상(npm 포함). 예: `curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs`, 확인은 `node --version`.
+3. Node 24.x(24.15 이상, npm 포함). 예: `curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt install -y nodejs`, 확인은 `node --version`.
 4. Git 사용자(`git config --global user.name`, `user.email`)와 GitHub 인증을 WSL 안에서 설정한다. Windows 자격 증명은 공유되지 않는다. `sudo apt install -y gh && gh auth login && gh auth setup-git` 또는 SSH 키(`ssh-keygen -t ed25519`) 등록.
 5. 저장소는 반드시 Linux 홈에 클론한다: `cd ~ && git clone https://github.com/KINO-TEAM/kino.git && cd kino`. `/mnt/c/...` 아래는 느리고 실행 권한·파일 감시가 깨진다.
 6. `./kino bootstrap`, `./kino doctor`, `./kino check`. doctor가 네이티브 Windows면 오류, WSL1이나 `/mnt/c` 아래면 경고를 낸다.
@@ -131,7 +137,7 @@ Codex 샌드박스 안에서는 Docker와 소켓을 쓸 수 없어 `./kino db te
 
 ### Schema and seed
 
-migration은 [migrations/](../migrations/env.py)에 있다. 매장·사용자·소속은 `access`, 멱등 기록·감사·Outbox는 `shared` 스키마에 있다. 공통 쓰기 기록이 남아 있으면 해당 downgrade가 중단된다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/database-change/SKILL.md)을 따른다. 가짜 매장 2개는 [dev-access.sql](../fixtures/seed/dev-access.sql)에 있다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
+migration은 [migrations/](../migrations/env.py)에 있다. 매장·사용자·소속은 `access`, 멱등 기록·감사·Outbox는 `shared` 스키마에 있다. 공통 쓰기 기록이 남아 있으면 해당 downgrade가 중단된다. 새 테이블을 만드는 방법은 [공통 기반 사용법](../packages/business-core/README.md)과 [DB 변경 Skill](../harness/skills/kino-db-migration/SKILL.md)을 따른다. 가짜 매장 2개는 [dev-access.sql](../fixtures/seed/dev-access.sql)에 있다. seed에는 실매장 데이터나 실제 개인정보를 넣지 않는다.
 
 ### 개발용 인증
 
@@ -151,11 +157,11 @@ ECS Fargate·RDS·Cognito·S3·CloudWatch와 GitHub Actions의 환경별 접근�
 
 ## Web (POS 화면)
 
-`apps/web`은 POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다(React + TypeScript + Vite, pnpm 워크스페이스 `@kino/web`). 지금은 POS 주문 화면 MVP만 있고, 실제 Core API 대신 계약 경로를 흉내 내는 가짜 백엔드(Mock)로 돈다.
+`apps/web`은 POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다(React + TypeScript + Vite, pnpm 워크스페이스 `@kino/web`). POS는 기본 연습 모드에서 Mock을 쓴다. 로컬 Core로 주문을 저장하려면 [개발용 인증](#개발용-인증)을 준비하고 `/?core`에서 매장을 고르고 개발용 토큰을 입력한다.
 
 - 실행: `./kino bootstrap` 뒤 `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev` → http://127.0.0.1:5173
 - 검사: `./kino check`가 `@kino/web`의 `check`(타입 검사 + Vitest)를 함께 돈다.
-- 화면은 가격·옵션 규칙을 계산하지 않고 서버(지금은 Mock) 응답만 보여 준다. 자세한 규칙은 [apps/web/README.md](../apps/web/README.md).
+- 화면은 가격·옵션 규칙을 계산하지 않고 서버 응답만 보여 준다. 자세한 규칙은 [apps/web/README.md](../apps/web/README.md).
 
 ## Collaboration
 

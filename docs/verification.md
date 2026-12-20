@@ -78,9 +78,10 @@ Working tree based on `ee459349`, after an independent review and its fixes. Syn
 
 GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for initial commit `25fee24`. [Run evidence](https://github.com/KINO-TEAM/kino/actions/runs/49561959342).
 
-## Pending
+## 검증 범위
 
-Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
+메뉴·주문 API와 화면의 로컬 검증은 아래 MVP-01에 기록했다. 이 결과로 운영 인증, 실시간 KDS, 장애 복구, 실제 AI 업무 실행, 실물 영수증 출력이나 실매장 동작은 검증하지 않았다. [구현 근거](project-status.md)와 [출시 계획](roadmap.md)을 함께 확인한다.
+
 Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementation and review tools, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
 
 ## 주문 저장 부하 기준선 (BASE-08, 2026-12-20)
@@ -176,3 +177,12 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 - [실험 기록](../tasks/completed/README.md)에서 로컬 주문 저장·재조회와 모의 작업을 구분한다. [주문 변경](../tasks/completed/ORD-04.json), [정기 업무](../tasks/completed/OPS-01.json), [매장 기억](../tasks/completed/OPS-02.json)은 운영 경로 검증이 남았다.
 - [외부 주문](../tasks/completed/EXT-01.json)과 [영수증](../tasks/completed/RCP-01.json)은 메모리 실험이다. 실제 연동 경로와 장치, 재시작 뒤 중복 방지, 주방·재고 정합성을 검증해야 한다.
 - 현장 비교와 수동 복귀 실측, 백업 복원과 장애 시 허용 손실·복구 시간, 권한·고객정보·AI 승인 기준을 별도로 합의하고 검증해야 한다. 결제와 운영 배포는 별도 승인 대상이다.
+
+## POS 스타일 정리 검증 (2026-12-20, macOS)
+
+기준 커밋 `8d75a39`의 공통 스타일에서 제거한 클래스 36개를 각각 `git grep -n -F`로 웹 TS·TSX에서 찾고 동적으로 조합한 클래스와 아이콘 이름도 확인했다. 같은 이름의 데이터 필드와 속성은 있지만 삭제 대상 클래스를 렌더링하는 경로와 `help`·`cart` 아이콘 호출은 찾지 못했다.
+
+- [메뉴판](../apps/web/src/pos/MenuBoard.tsx)은 [현재 스타일](../apps/web/src/pos/workspace.css)의 `menu-board`, `menu-bar`, `size-bar`, `menu-grid`, `menu-key`를 쓴다. 품절은 버튼의 `disabled`로 처리한다. 메뉴 관리의 `data-sold-out`은 별도다. 검색과 빈 결과에 쓰는 `menu-search`와 `board__empty`는 남겼다. 열 수 설정은 `useGridFit`에 전달되며 예전 행·열 CSS 변수를 읽는 곳은 없다.
+- [주문](../apps/web/src/pos/OrderScreen.tsx)은 `ticket__pay`와 `fkeys`, [장부](../apps/web/src/pos/OrderListScreen.tsx)는 `otable__who`와 `ledger-note`를 쓴다. [상단 바](../apps/web/src/App.tsx)는 `topbar__store`와 연습 모드 메뉴를 쓴다. 동적으로 생성하는 수량 조절기 클래스도 보존했다.
+
+Playwright로 Chrome 연습 모드에서 1280×800, 같은 시각, 동작 줄이기 조건으로 비교했다. 보통과 크게 각각 장부 → 주문 상세 → 새 주문의 R 메뉴 → 반반피자 옵션을 확인했다. 8쌍 모두 요소 위치·크기가 같았고 시계 영역을 가린 캡처의 RGB 차이는 0픽셀이었다. 주문 수정 취소와 비서 창 열기·닫기도 통과했다. 아주 큰 글자, 실기기와 실제 저장 모드는 이 비교에서 제외했다.
