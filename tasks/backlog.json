@@ -483,7 +483,7 @@
     "milestone": "M6",
     "priority": "P0",
     "depends_on": ["FIELD-01"],
-    "hold": "담당 수락 확인",
+    "hold": "",
     "scope": ["docs/architecture", "docs/development.md", "docs/verification.md"],
     "accept": "ECS Fargate·FastAPI, RDS PostgreSQL 14일 자동 백업과 PITR, Cognito·S3·CloudWatch·GitHub Actions의 환경별 권한·비용·차단·복귀 경로를 문서로 검증한다.",
     "failure": "운영 비밀값·공용 자격 증명·자동 운영 배포나 유료 자원 생성이 필요하면 중단한다.",
