@@ -63,7 +63,7 @@
       "purpose": "Drive local POS GUI/KDS screens for frontend-change verification",
       "source": "https://github.com/microsoft/playwright-mcp",
       "pinnedVersion": "@playwright/mcp@0.0.87",
-      "scopes": "--isolated; --allowed-origins localhost/127.0.0.1 ports 5173 (web) and 8000 (api), update when app ports are fixed; no real store accounts or payment pages. Origin list is a convenience guard, not a security boundary",
+      "scopes": "--isolated; --allowed-origins localhost/127.0.0.1 ports 5173-5175 (web) and 8000-8002 (api); no real store accounts or payment pages. Origin list is a convenience guard, not a security boundary",
       "networkAccess": "localhost only",
       "secretEnvironmentNames": [],
       "verificationCommand": "Open the local web app and take a snapshot",

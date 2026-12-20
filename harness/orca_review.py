@@ -10,6 +10,7 @@ import shutil
 import subprocess as sp
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 if __package__:
@@ -419,10 +420,16 @@ def process(a):
 
 def tick():
     ls = agents()
-    for a in ls:
-        if a["agent"] == "codex":
-            process(a)
+
+    # Different worktrees may review concurrently. Keep one writer per worktree.
+    def process_tree(path):
+        for agent in ls:
+            if agent["agent"] == "codex" and agent["worktreeId"] == path:
+                process(agent)
+
     paths = {a["worktreeId"] for a in ls if a["agent"] == "codex"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(process_tree, paths))
     if time.time() - state.get("scan", 0) > 30:
         rows = trees()
         state["trees"] = [

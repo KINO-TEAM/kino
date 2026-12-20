@@ -20,6 +20,35 @@
 
 `python3 harness/orca_review.py status`로 실행 여부를 확인한다. Ctrl+C로 멈추면 다음 Orca 실행까지 중단된다. 수동 재시작은 Orca 터미널에서 `~/.local/share/kino-orca/review-loop/start`를 실행한다. `python3 harness/orca_review.py uninstall`은 자동 시작을 해제하고 감시기를 정지시킨다. 설치본과 상태 로그는 `~/.local/share/kino-orca/review-loop/`에 남는다. 재시작 시 진행 중인 검증은 이어받지 않는다.
 
+## 두 Worktree 병렬 개발
+
+컴퓨터별로 하나의 로컬 clone에서 한 쌍을 관리한다. 각자 위의 Orca 자동 검증을 설치한다. 이전 설치본은 작업 종료 후 다시 설치한다. 도구·인증·DB를 공유하거나 동료의 .env를 복사하지 않는다. 두 작업의 선후 관계를 먼저 정하고 같은 계약, 마이그레이션, 공통 파일이 필요하면 해당 변경을 먼저 합친다. 자동으로 업무를 분해하지 않는다.
+
+```sh
+git fetch origin main
+./kino parallel create --name pos-week --scope apps/web,tests/ui packages/business-core,tests/core
+./kino parallel serve
+```
+
+- 기본 시작점은 origin/main이다. 하네스를 포함한 신뢰하는 로컬 커밋은 --base HEAD로 지정할 수 있다. 새 이름을 사용한다. scope는 두 작업의 허용 경로를 공백으로 나누고 각 작업 안에서는 쉼표로 구분한다. 경로가 겹치면 시작하지 않는다. 이 검사는 보안 샌드박스가 아니다.
+- 첫 설치는 공유 Git 훅 설정 때문에 순차 실행한다. DB 마이그레이션과 가상 매장 시드는 동시에 실행한다. 첫 번째는 웹 5174, API 8001, PostgreSQL 54330이고 두 번째는 웹 5175, API 8002, PostgreSQL 54331이다. 기존 포트가 사용 중이면 생성 전에 중단한다. parallel check와 integrate의 Vitest 동시 실행 수는 작업별 2개로 제한한다. 각 DB는 별도 Compose 프로젝트와 볼륨을 쓴다. 원시 docker compose 대신 각 작업 폴더의 ./kino db 명령을 사용한다.
+- 별도 터미널에서 아래 명령을 실행한다. probe는 실제 Core 프록시를 통해 자신의 개발 토큰은 허용되고 상대 토큰은 거절되는지 확인한다. 브라우저는 http://127.0.0.1:5174/?core 와 http://127.0.0.1:5175/?core 를 사용한다.
+- 두 경로 모두 Kino Auto Review에 '준비'가 표시된 뒤 dispatch를 한 번만 실행한다. 각 Codex Native Chat이 독립적으로 진행된다. 자동 검증은 변경분이 있을 때만 실행된다. 실행 응답이 끊기면 기존 탭과 상태를 먼저 확인한다. 두 채팅에서 검증이 끝난 뒤 check와 integrate를 실행한다.
+
+```sh
+./kino parallel status
+./kino parallel probe
+./kino parallel dispatch --task 'POS 메뉴 표시 테스트 보강' '주문 도메인 경계 테스트 보강'
+./kino parallel check
+./kino parallel integrate
+```
+
+check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고 두 작업의 ./kino check 및 ./kino db test를 병렬 실행한다. integrate는 별도 임시 clone에 두 작업의 파일 변경을 합쳐 DB 없는 검사를 실행한다. 결과를 커밋하거나 병합하지 않는다. 공유 계약 변경, 최신 main 재검증과 PR 승인은 별도로 처리한다.
+
+- serve는 Ctrl+C로 종료하고 ./kino parallel down으로 두 DB를 중지한다. up은 같은 쌍을 다시 준비한다. release는 DB를 중지하고 등록을 보관해 다음 쌍을 허용한다. 브랜치, 작업 폴더와 볼륨은 유지된다. 이전 쌍과 새 쌍을 동시에 실행하지 않는다.
+- 상태는 Git 공용 디렉터리의 kino-pair.json과 각 경로의 .env.lane에 저장된다. 생성 도중 중단되면 git worktree list와 등록 파일을 대조한다. 등록이 완전하면 up으로 재시도한다. 불완전하면 기존 생성 내역을 확인하고 등록 파일을 별도 이름으로 보관한 뒤 새 이름으로 생성한다.
+- Orca가 같은 로컬 경로를 볼 수 없는 Linux/WSL2에서는 create에 --git을 추가해 Git Worktree로 실행한다. 이 경우 dispatch 대신 두 작업 폴더에서 직접 작업한다. 기존 개발 환경의 Docker·Node·Python 요구 사항이 동일하게 적용된다.
+
 ## Windows (WSL2)
 
 윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. Windows 쪽 Python, Node, Git for Windows는 필요 없다.

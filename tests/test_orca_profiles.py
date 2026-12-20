@@ -29,7 +29,9 @@ def test_clients_share_pinned_servers_and_local_browser():
     args = codex["playwright"]["args"]
     assert "--isolated" in args and "--headless" in args
     assert set(args[args.index("--allowed-origins") + 1].split(";")) == {
-        f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 8000)
+        f"http://{host}:{port}"
+        for host in ("localhost", "127.0.0.1")
+        for port in (5173, 8000, 5174, 8001, 5175, 8002)
     }
     github = codex["github"]
     assert github["url"] == claude["github"]["url"] == "https://api.githubcopilot.com/mcp/"

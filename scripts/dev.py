@@ -173,6 +173,27 @@ def ensure_env(root: Path, token=secrets.token_urlsafe) -> list[str]:
     return missing
 
 
+def configure_lane(root: Path) -> None:
+    """Never let a parallel target silently use the default Compose project."""
+    global API_PORT
+    marker = root / ".env.lane"
+    env = read_env(root / ".env")
+    if not marker.exists() and "KINO_PARALLEL_SLOT" not in env:
+        return
+    lane = json.loads(marker.read_text())
+    slot = lane["slot"]
+    if (
+        slot not in (1, 2)
+        or env.get("KINO_PARALLEL_SLOT") != str(slot)
+        or env.get("KINO_DB_PORT") != str(54329 + slot)
+        or lane["path"] != str(root)
+        or not re.fullmatch("kino-lane-[0-9a-f]{16}", lane["project"])
+    ):
+        raise RuntimeError("Invalid parallel Worktree config")
+    COMPOSE.extend(["-p", lane["project"]])
+    API_PORT = str(8000 + slot)
+
+
 def db_settings(root: Path) -> dict[str, str]:
     return {**DB_DEFAULTS, **{k: v for k, v in read_env(root / ".env").items() if v}}
 
@@ -467,6 +488,8 @@ def main() -> None:
     for name in os.environ.keys() - inherited_environment().keys():
         del os.environ[name]
     warnings = check_platform()
+    if args.command in ("db", "api", "token"):
+        configure_lane(ROOT)
     if args.command == "db":
         database(args.action, args.yes, sys.platform, kernel_release())
         return
