@@ -179,8 +179,8 @@ def rename_customer(access, user, store_id, customer_id, version, name, correlat
 
 권한은 예시다. 손님 수정 권한은 업무 PR에서 정한다.
 
-- 버전 비교는 handler가 UPDATE·DELETE 조건으로 한다. 공통 코드는 버전이 빠진 요청만 거부한다. 먼저 읽고 비교한 뒤 따로 고치면 그 사이 바뀐 값을 덮어쓴다.
-- 계약에 `If-Match`가 없는 업무(옵션 품절)만 `versioned=False`로 선언한다. 같은 요청이 두 번 오면 감사 기록과 이벤트도 두 번 남는다.
+- 버전 비교는 handler가 UPDATE·DELETE 조건으로 한다. 공통 코드는 ChangeRequest 생성 시점과 execute_change 진입 시점에 버전이 없는 요청을 거부한다. WHERE 조건은 각 업무의 실제 DB 동시 요청 테스트에서 검증한다. 먼저 읽고 비교한 뒤 따로 고치면 그 사이 바뀐 값을 덮어쓴다.
+- 버전 없는 기존 옵션 품절 예외는 `catalog.option.sale_status.update`에만 허용한다. `versioned=False`일 때 입력은 option_group_id와 option_id(표준 UUID 문자열), sale_status(on_sale 또는 sold_out) 세 필드뿐이다. 다른 수정·삭제의 예외 선언은 거부한다. 이 제한은 옵션 수정 API나 동시 충돌 정책을 확정하지 않는다. 같은 요청이 두 번 오면 감사 기록과 이벤트도 두 번 남는다.
 - 커밋 확인이 끊기면 `ChangeUnconfirmed`다. 저장한 응답이 없어 성공인지 알 수 없으므로 다시 조회해 판단한다.
 
 ### 응답 버전 바꾸기

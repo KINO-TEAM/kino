@@ -11,6 +11,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "harness/skills"
 TEAM = {
+    "kino-milestone-runner",
+    "kino-task-runner",
+    "kino-project-manager",
     "kino-feature-plan",
     "kino-api-sync",
     "kino-db-migration",

@@ -9,12 +9,15 @@ import type {
   MenuItem,
   MenuItemDetail,
   MenuItemPatch,
+  MenuItemCreate,
+  MenuGroupPatch,
+  OrderUpdated,
   OptionGroup,
   SaleStatus,
   Order,
   OrderCreateRequest,
   OrderCreated,
-  OrderEditItem,
+  OrderEditQuoteRequest,
   OrderEditQuote,
   OrderListQuery,
   OrderPage,
@@ -46,6 +49,7 @@ export class NetworkError extends Error {
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface ApiClientOptions {
+  local?: boolean;
   baseUrl: string;
   storeId: Uuid;
   token: string;
@@ -53,23 +57,19 @@ export interface ApiClientOptions {
 }
 
 export interface ApiClient {
+  readonly local?: boolean;
   listMenuGroups(): Promise<MenuGroup[]>;
   createMenuGroup(name: string, idempotencyKey: string): Promise<MenuGroup>;
   updateMenuGroup(
     id: Uuid,
     version: number,
-    body: { name?: string; sort_order?: number },
+    body: Pick<MenuGroupPatch, "name" | "sort_order">,
   ): Promise<MenuGroup>;
   deleteMenuGroup(id: Uuid, version: number): Promise<void>;
   listMenuItems(): Promise<MenuItem[]>;
   getMenuItem(id: Uuid): Promise<MenuItemDetail>;
   createMenuItem(
-    body: {
-      name: string;
-      price: { amount: number; currency: "KRW" };
-      menu_group_id?: Uuid | null;
-      option_group_ids?: Uuid[];
-    },
+    body: Pick<MenuItemCreate, "name" | "price" | "menu_group_id" | "option_group_ids">,
     idempotencyKey: string,
   ): Promise<MenuItem>;
   updateMenuItem(id: Uuid, version: number, body: MenuItemPatch): Promise<MenuItem>;
@@ -77,8 +77,12 @@ export interface ApiClient {
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
   createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<OrderCreated>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
-  quoteOrderEdit(id: Uuid, version: number, items: OrderEditItem[]): Promise<OrderEditQuote>;
-  updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<Pick<Order, "id" | "version">>;
+  quoteOrderEdit(
+    id: Uuid,
+    version: number,
+    items: OrderEditQuoteRequest["items"],
+  ): Promise<OrderEditQuote>;
+  updateOrder(id: Uuid, version: number, body: OrderPatch): Promise<OrderUpdated>;
   getOrder(id: Uuid): Promise<Order>;
   recordPayment(
     id: Uuid,
@@ -113,7 +117,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       throw new NetworkError(error);
     }
     if (response.status === 204) return undefined as T;
-    const body: unknown = await response.json();
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      throw new NetworkError(error);
+    }
     if (!response.ok) throw new ApiError(body as Problem);
     return body as T;
   }
@@ -132,6 +141,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   return {
+    local: options.local,
     listMenuGroups: () => listAll<MenuGroup>("/menu-groups"),
     createMenuGroup: (name, idempotencyKey) =>
       request<MenuGroup>("/menu-groups", {
@@ -179,7 +189,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
       }),
     listOrders: (query = {}) => {
       const params = new URLSearchParams({ limit: "100" });
-      for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+      for (const [key, value] of Object.entries(query))
+        if (value != null && value !== "") params.set(key, String(value));
       return request<OrderPage>(`/orders?${params}`);
     },
     quoteOrderEdit: (id, version, items) =>
@@ -189,7 +200,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         body: JSON.stringify({ items }),
       }),
     updateOrder: (id, version, body) =>
-      request<Pick<Order, "id" | "version">>(`/orders/${id}`, {
+      request<OrderUpdated>(`/orders/${id}`, {
         method: "PATCH",
         headers: { "If-Match": String(version) },
         body: JSON.stringify(body),

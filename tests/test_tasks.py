@@ -1,0 +1,570 @@
+"""Check task selection against a private, local Git remote."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(cwd, *args, success=True):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_AUTHOR_NAME="Test",
+        GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test",
+        GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+    proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=env)
+    if success is None:
+        return proc.returncode
+    assert (proc.returncode == 0) == success, proc.stdout + proc.stderr
+    return proc.stdout + proc.stderr
+
+
+def cli(path, *args, **kwargs):
+    return run(path, sys.executable, "scripts/tasks.py", *args, **kwargs)
+
+
+def task(key="TEST-01", owner="현석", needs=(), priority="P1", hold=""):
+    return dict(
+        id=key,
+        title="메뉴 목록",
+        owner=owner,
+        depends_on=list(needs),
+        priority=priority,
+        milestone="M1",
+        scope=["apps/web"],
+        accept="새로 열어도 보임",
+        failure="교차 거부",
+        verify=["./kino check"],
+        rollback="기능 PR 되돌리기",
+        hold=hold,
+    )
+
+
+@pytest.fixture
+def repo(tmp_path):
+    remote = tmp_path / "origin.git"
+    run(tmp_path, "git", "init", "--bare", "-b", "main", str(remote))
+    work = tmp_path / "one"
+    run(tmp_path, "git", "clone", str(remote), str(work))
+    (work / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/tasks.py", work / "scripts")
+    (work / "tasks").mkdir()
+    rows = [
+        task(),
+        task("TEST-02", "성근", priority="P0"),
+        task("TEST-03", needs=["TEST-01"], priority="P0"),
+        task("TEST-04", priority="P0", hold="D02"),
+    ]
+    (work / "tasks/backlog.json").write_text(json.dumps(rows))
+    run(work, "git", "add", ".")
+    run(work, "git", "commit", "-m", "init")
+    run(work, "git", "push", "origin", "main")
+    return work
+
+
+def test_current_plan_and_board():
+    run(ROOT, "./kino", "tasks", "check")
+    board = run(ROOT, "./kino", "tasks", "board", "--preview")
+    for row in json.loads((ROOT / "tasks/backlog.json").read_text()):
+        assert row["id"] in board
+
+
+def test_simultaneous_claim(repo):
+    other = repo.parent / "two"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = list(
+            pool.map(
+                lambda path: cli(path, "claim", "현석", "TEST-01", success=None), [repo, other]
+            )
+        )
+    assert codes.count(0) == 1
+    winner = [repo, other][codes.index(0)]
+    assert (
+        run(winner, "git", "rev-parse", "HEAD").strip()
+        == run(repo, "git", "ls-remote", "origin", "refs/heads/feat/kino-test-01").split()[0]
+    )
+
+
+def test_second_owner_and_reviewer(repo):
+    cli(repo, "claim", "성근", "TEST-02")
+    cli(
+        repo,
+        "record",
+        "TEST-02",
+        "--tool",
+        "claude",
+        "--result",
+        "검증",
+        "--checks",
+        "테스트",
+        "--remaining",
+        "없음",
+    )
+    assert "독립 리뷰 Codex" in cli(repo, "handoff", "TEST-02")
+    cli(repo, "check", "--pr=feat/kino-test-01", success=False)
+
+
+def test_reserve_once_and_unlock_on_main_only(repo):
+    other = repo.parent / "two"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    assert "TEST-01" in cli(repo, "next", "현석")
+    cli(repo, "claim", "성근", "TEST-01", success=False)
+    cli(repo, "claim", "현석", "TEST-03", success=False)
+    cli(repo, "claim", "현석", "TEST-01")
+    cli(other, "claim", "현석", "TEST-01", success=False)
+    assert "TEST-02" in cli(other, "next", "성근")
+    cli(repo, "check", "--pr", "feat/kino-test-01", success=False)
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "가짜 메뉴 확인",
+        "--checks",
+        "./kino check 통과",
+        "--remaining",
+        "실매장 미검증",
+    )
+    cli(repo, "check", "--pr", "feat/kino-test-01")
+    assert "Claude Code" in cli(repo, "handoff", "TEST-01")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "work")
+    run(repo, "git", "push", "origin", "HEAD")
+    assert "TEST-03 M1 P0 현석 대기 TEST-01" in cli(other, "board")
+    assert "TEST-03" not in cli(other, "next", "현석")
+    run(other, "git", "pull", "--ff-only", "origin", "feat/kino-test-01")
+    run(other, "git", "push", "origin", "main")
+    assert "TEST-03" in cli(other, "next", "현석")
+
+
+def test_claim_refuses_stale_main_and_dirty_checkout(repo):
+    (repo / "tasks/backlog.json").write_text("[]")
+    cli(repo, "claim", "현석", "TEST-01", success=False)
+    run(repo, "git", "restore", "tasks")
+    run(repo, "git", "commit", "--allow-empty", "-m", "ahead")
+    cli(repo, "board", success=False)
+    cli(repo, "claim", "현석", "TEST-01", success=False)
+    assert not run(repo, "git", "ls-remote", "origin", "refs/heads/feat/kino-test-01")
+
+
+@pytest.mark.parametrize(
+    "problem", ["duplicate", "missing", "cycle", "owner", "proof", "hold", "issue"]
+)
+def test_plan_rejects_invalid_state(repo, problem):
+    path = repo / "tasks/backlog.json"
+    data = json.loads(path.read_text())
+    if problem == "duplicate":
+        data.append(task())
+    if problem == "missing":
+        data[0]["depends_on"] = ["NONE-01"]
+    if problem == "cycle":
+        data[0]["depends_on"] = ["TEST-03"]
+    if problem == "owner":
+        data[0]["owner"] = "미정"
+    if problem == "proof":
+        data[0]["accept"] = " "
+    if problem == "issue":
+        data[0]["issue"] = data[1]["issue"] = 39
+    if problem == "hold":
+        data[0]["hold"] = None
+    path.write_text(json.dumps(data))
+    cli(repo, "check", success=False)
+
+
+def test_proof_must_be_new_and_limited_to_one_matching_branch(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "검증",
+        "--checks",
+        "통과",
+        "--remaining",
+        "없음",
+    )
+    cli(repo, "check", "--pr=feat/kino-test-01")
+    cli(repo, "check", "--pr=docs/wrong", success=False)
+    folder = repo / "tasks/completed"
+    first = json.loads((folder / "TEST-01.json").read_text())
+    extra = folder / "TEST-03.json"
+    extra.write_text(json.dumps(dict(first, id="TEST-03")))
+    cli(repo, "check", "--pr=feat/kino-test-01", success=False)
+    extra.unlink()
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "one")
+    base = run(repo, "git", "rev-parse", "HEAD").strip()
+    cli(repo, "check", "--pr=feat/kino-test-01", "--base", base, success=False)
+    cli(repo, "check", "--pr=docs/ok", "--base", base)
+    (folder / "TEST-01.json").write_text(json.dumps(dict(first, status="blocked")))
+    cli(repo, "check", success=False)
+
+
+def test_waiting_and_held_records_rejected(repo):
+    assert "알 수 없는 작업" in cli(repo, "show", "NONE-01", success=False)
+    for key in ("TEST-03", "TEST-04"):
+        run(repo, "git", "switch", "-c", "feat/kino-" + key.lower())
+        assert "보류" in cli(
+            repo,
+            "record",
+            key,
+            "--tool",
+            "codex",
+            "--result",
+            "x",
+            "--checks",
+            "y",
+            "--remaining",
+            "z",
+            success=False,
+        )
+
+
+def test_implementation_cannot_change_plan_or_previous_proofs(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "검증",
+        "--checks",
+        "통과",
+        "--remaining",
+        "없음",
+    )
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[3]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    cli(repo, "check", "--pr=feat/kino-test-01", success=False)
+    run(repo, "git", "restore", "tasks/backlog.json")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "first")
+    base = run(repo, "git", "rev-parse", "HEAD").strip()
+    proof = repo / "tasks/completed/TEST-01.json"
+    proof.write_text(proof.read_text().replace("검증", "변경"))
+    assert "기존 완료" in cli(repo, "check", "--pr=docs/changes", "--base", base)
+    proof.unlink()
+    assert "기존 완료" in cli(repo, "check", "--pr=docs/changes", "--base", base)
+
+
+def test_plan_change_flags_decisions_for_review(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[3]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    assert "TEST-04" in cli(repo, "check", "--pr=docs/plan")
+
+
+def stage(repo, owner="현석", target="M1", *options):
+    return json.loads(cli(repo, "milestone", owner, target, "--json", *options))
+
+
+def test_stage_only_claims_in_scope_and_respects_existing_work(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows.append(dict(task("NEXT-01", priority="P0"), milestone="M2"))
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "commit", "-am", "second stage")
+    run(repo, "git", "push", "origin", "main")
+    assert "NEXT-01" in cli(repo, "next", "현석")
+    report = stage(repo)
+    assert (report["state"], report["next"]) == ("ready", "TEST-01")
+    assert report["team"] == {"done": 0, "total": 4}
+    assert report["personal"] == {"done": 0, "total": 3}
+    assert report["blocked"]["TEST-04"] == "보류 D02"
+    assert stage(repo, "성근")["next"] == "TEST-02"
+    cli(repo, "claim", "현석", "NEXT-01", "--milestone", "M1", success=False)
+    cli(repo, "claim", "현석", "TEST-01", "--milestone", "M1")
+    assert stage(repo)["state"] == "active"
+    assert stage(repo, "현석", "M2")["state"] == "busy"
+    assert stage(repo, "현석", "M2")["next"] is None
+    assert stage(repo, "성근")["next"] == "TEST-02"
+    cli(repo, "milestone", "현석", "M2", "--after", "TEST-01", success=False)
+    cli(repo, "milestone", "성근", "M1", "--after", "TEST-01", success=False)
+
+
+def test_stage_continues_from_main_without_touching_current_branch(repo):
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    cli(repo, "claim", "현석", "TEST-01", "--milestone", "M1")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "ok",
+        "--checks",
+        "unit",
+        "--remaining",
+        "none",
+    )
+    assert "milestone 현석 M1 --after TEST-01" in cli(repo, "handoff", "TEST-01")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "implement")
+    run(repo, "git", "push", "origin", "HEAD")
+    assert stage(repo, "현석", "M1", "--after", "TEST-01")["state"] == "pending"
+    assert stage(other)["next"] is None
+    assert stage(repo, "현석", "M1", "--preview")["preview"]
+    run(other, "git", "fetch", "origin")
+    run(other, "git", "merge", "--squash", "origin/feat/kino-test-01")
+    run(other, "git", "commit", "-m", "merged first")
+    run(other, "git", "push", "origin", "main")
+    scratch = repo / "tasks/backlog.json"
+    scratch.write_text("local edits")
+    report = stage(repo, "현석", "M1", "--after", "TEST-01", "--wait", "1")
+    assert report["next"] == "TEST-03" and report["personal"]["done"] == 1
+    assert report["main"] == run(other, "git", "rev-parse", "HEAD").strip()
+    assert scratch.read_text() == "local edits"
+    assert run(repo, "git", "branch", "--show-current").strip() == "feat/kino-test-01"
+    cli(repo, "claim", "현석", "TEST-03", "--milestone", "M1", success=False)
+    cli(other, "claim", "현석", "TEST-03", "--milestone", "M1")
+    assert stage(repo)["active"] == ["TEST-03"]
+
+
+def test_stage_never_reclaims_a_missing_branch_on_resume(repo):
+    cli(repo, "claim", "현석", "TEST-01")
+    run(repo, "git", "push", "origin", "--delete", "feat/kino-test-01")
+    out = stage(repo, "현석", "M1", "--after", "TEST-01")
+    assert out["state"] == "missing" and out["next"] is None
+    for options in [
+        ("--wait", "2"),
+        ("--after", "TEST-01", "--wait", "-1"),
+        ("--preview", "--after", "TEST-01"),
+    ]:
+        cli(repo, "milestone", "현석", "M1", *options, success=False)
+    cli(repo, "milestone", "현석", "M9", success=False)
+
+
+def test_stage_distinguishes_policy_dependencies_and_team_completion(repo):
+    path = repo / "tasks/backlog.json"
+    rows = [task("MY-01", needs=["OTHER-01"]), task("OTHER-01", "성근")]
+    path.write_text(json.dumps(rows))
+
+    def preview(owner):
+        return stage(repo, owner, "M1", "--preview")
+
+    assert preview("현석")["state"] == "waiting"
+    rows[0]["hold"] = "D13"
+    path.write_text(json.dumps(rows))
+    assert preview("현석")["state"] == "blocked"
+    rows[0]["owner"] = "미정"
+    path.write_text(json.dumps(rows))
+    assert preview("현석")["state"] == "unassigned"
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    for row in reversed(rows):
+        row["owner"] = "현석" if row["id"] == "MY-01" else "성근"
+        row["hold"] = ""
+        path.write_text(json.dumps(rows))
+        proof = dict(
+            id=row["id"],
+            owner=row["owner"],
+            status="done",
+            tool="claude",
+            result="ok",
+            checks="ok",
+            remaining="none",
+        )
+        (folder / (row["id"] + ".json")).write_text(json.dumps(proof))
+        if row["id"] == "OTHER-01":
+            assert preview("성근")["state"] == "owner_done"
+    assert preview("성근")["state"] == "complete"
+
+
+def test_stage_names_the_indirect_policy_blocker(repo):
+    path = repo / "tasks/backlog.json"
+    path.write_text(
+        json.dumps(
+            [
+                task("MY-01", needs=["MY-02"]),
+                task("MY-02", needs=["PLAN-01"]),
+                dict(task("PLAN-01", "미정", hold="D13"), milestone="M2"),
+            ]
+        )
+    )
+    out = stage(repo, "현석", "M1", "--preview")
+    assert out["state"] == "blocked"
+    assert out["roots"] == {"PLAN-01": {"owner": "미정", "reason": "보류 D13"}}
+
+
+@pytest.mark.parametrize("update", ["merge", "push"])
+def test_stage_wait_ignores_unrelated_main(repo, monkeypatch, capsys, update):
+    import runpy
+    import time
+
+    cli(repo, "claim", "성근", "TEST-02", "--milestone", "M1")
+    cli(
+        repo,
+        "record",
+        "TEST-02",
+        "--tool",
+        "claude",
+        "--result",
+        "ok",
+        "--checks",
+        "unit",
+        "--remaining",
+        "none",
+    )
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "proof")
+    run(repo, "git", "push", "origin", "HEAD")
+
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    calls = 0
+
+    def merge_on_poll(seconds):
+        nonlocal calls
+        calls += 1
+        assert 0 < seconds <= 15 and calls <= 2
+        if calls == 1:
+            run(other, "git", "commit", "--allow-empty", "-m", "unrelated work")
+            run(other, "git", "push", "origin", "main")
+        elif update == "merge":
+            run(other, "git", "merge", "--squash", "origin/feat/kino-test-02")
+            run(other, "git", "commit", "-m", "merge after unrelated change")
+            run(other, "git", "push", "origin", "main")
+        else:
+            run(repo, "git", "commit", "--allow-empty", "-m", "revision")
+            run(repo, "git", "push", "origin", "HEAD")
+
+    monkeypatch.setattr(time, "sleep", merge_on_poll)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tasks.py", "milestone", "성근", "M1", "--after", "TEST-02", "--wait", "30", "--json"],
+    )
+    runpy.run_path(str(repo / "scripts/tasks.py"), run_name="__main__")
+    result = json.loads(capsys.readouterr().out)
+    assert calls == 2
+    if update == "merge":
+        assert result["state"] == "owner_done" and result["team"] == {"done": 1, "total": 4}
+    else:
+        assert (
+            result["state"] == "pending"
+            and result["wait_result"] == "head_changed"
+            and result["next"] is None
+        )
+
+
+def test_remote_proof_symlink_fails_closed(repo):
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    (folder / "TEST-01.json").symlink_to("../backlog.json")
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "invalid proof")
+    run(repo, "git", "push", "origin", "main")
+    assert "인계 파일 형식 오류" in cli(repo, "milestone", "현석", "M1", success=False)
+
+
+def loop_status(repo, *args, through="M1"):
+    return json.loads(cli(repo, "loop", "--through", through, "--owner", "현석", *args))
+
+
+def publish_plan(repo, rows):
+    (repo / "tasks/backlog.json").write_text(json.dumps(rows))
+    run(repo, "git", "add", "tasks")
+    run(repo, "git", "commit", "-m", "plan")
+    run(repo, "git", "push", "origin", "main")
+
+
+def test_loop_scopes_owners_and_never_reclaims_missing_work(repo):
+    both = ("--owner", "성근")
+    assert loop_status(repo)["next"]["id"] == "TEST-01"
+    assert loop_status(repo, *both)["next"]["id"] == "TEST-02"
+    cli(repo, "claim", "현석", "TEST-01")
+    previous = ("--after", "TEST-01")
+    result = loop_status(repo, *previous)
+    assert result["state"] == "pending" and result["next"] is None
+    assert list(result["heads"]) == ["TEST-01"]
+    assert loop_status(repo, *both, *previous)["next"]["owner"] == "성근"
+    run(repo, "git", "push", "origin", "--delete", "feat/kino-test-01")
+    result = loop_status(repo, *both, *previous)
+    assert result["state"] == "missing" and result["next"] is None
+    cli(repo, "loop", "--owner", "현석", "--through", "M1", "--after", "TEST-02", success=False)
+
+
+def test_loop_uses_published_stages_and_reports_unassigned(repo):
+    rows = [
+        task(),
+        dict(task("TEST-02", priority="P0"), milestone="M2"),
+        task("TEST-03", "미정", hold="D02"),
+    ]
+    publish_plan(repo, rows)
+    (repo / "tasks/backlog.json").write_text("[]")
+    assert loop_status(repo, through="M2")["next"]["id"] == "TEST-01"
+    rows[0]["hold"] = "D13"
+    publish_plan(repo, rows)
+    status = loop_status(repo)
+    assert status["state"] == "blocked" and status["next"] is None
+    assert status["holds"] == {"TEST-01": "D13", "TEST-03": "D02"}
+    assert status["unassigned"] == ["TEST-03"]
+    assert loop_status(repo, through="M2")["next"]["id"] == "TEST-02"
+    cli(repo, "loop", "--owner", "현석", "--through", "M3", success=False)
+
+
+def test_loop_distinguishes_scope_and_release_evidence(repo):
+    rows = [task(), task("TEST-02", "성근")]
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    for row in rows:
+        proof = dict(
+            id=row["id"],
+            owner=row["owner"],
+            status="done",
+            tool="codex",
+            result="ok",
+            checks="ok",
+            remaining="none",
+        )
+        (folder / (row["id"] + ".json")).write_text(json.dumps(proof))
+        publish_plan(repo, rows)
+        status = loop_status(repo, "--after", "TEST-01")
+        assert status["next"] is None
+        if row["id"] == "TEST-01":
+            assert status["state"] == "scope_done"
+    assert status["state"] == "verification_required"
+    assert status["stages"] == {"M1": {"done": 2, "total": 2}}
+
+
+def test_loop_checks_active_branches_beyond_target(repo):
+    publish_plan(repo, [task(), dict(task("TEST-02"), milestone="M3")])
+    cli(repo, "claim", "현석", "TEST-02", "--milestone", "M3")
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    for status in (loop_status(repo), loop_status(repo, "--after", "TEST-02", through="M3")):
+        assert status["heads"] == {"TEST-02": head}
+        assert status["state"] == "pending" and status["next"] is None
+    cli(repo, "loop", "--owner", "현석", "--through", "M1", "--after", "TEST-02", success=False)
+
+
+def test_loop_distinguishes_no_owner_and_external_dependency(repo):
+    publish_plan(repo, [task("TEST-02", "성근")])
+    assert loop_status(repo)["state"] == "unassigned"
+    publish_plan(repo, [task(needs=["TEST-02"]), task("TEST-02", "성근", hold="D02")])
+    result = loop_status(repo)
+    assert result["state"] == "blocked"
+    assert result["roots"] == {"TEST-02": {"owner": "성근", "reason": "보류 D02"}}

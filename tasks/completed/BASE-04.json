@@ -1,0 +1,9 @@
+{
+  "id": "BASE-04",
+  "owner": "성근",
+  "status": "done",
+  "tool": "codex",
+  "result": "공통 Problem과 추적 UUID를 연결하고 Python 계약에서 OpenAPI와 TypeScript를 생성한다. CI는 재생성 결과와 타입을 검사한다.",
+  "checks": "추적·오류 테스트 7건의 변경 전 실패와 수정 후 통과를 확인했다. ./kino contracts 재실행 시 두 파일의 SHA-256이 일치했다. 생성물 두 개를 각각 변경하면 stale 검사에 실패했고 잘못된 금액 대입은 TS2322로 거부됐다. 복구 후 ./kino check Python 527건·웹 101건과 계약 생성 및 타입 검사 통과. DB 통합 338건은 로컬 기본 검사에서 제외했다.",
+  "remaining": "DB 스키마·권한·운영 설정 변경 없음. 복구 시 PR 전체를 되돌리고 수기 POS 타입을 유지한다. GEN-01 메뉴·주문 등록과 POS-01 타입 전환은 후속이다."
+}

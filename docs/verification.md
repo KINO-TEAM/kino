@@ -82,3 +82,41 @@ GitHub Actions on a clean Ubuntu runner: bootstrap and all checks passed for ini
 
 Menu/order API and GUI, menu/order tables, a real login provider, real-time KDS, recovery, AI behavioral executions, receipts and live-store verification: not implemented/tested.
 Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementation and review tools, squash only). GitHub-side settings (branch protection, squash-only, secret scanning/push protection) are applied by a repository admin in GitHub settings and are not verified by the harness. CODEOWNERS: not configured.
+
+## 주문 저장 부하 기준선 (BASE-08, 2026-12-20)
+
+- [검사 코드](../packages/business-core/tests/workflows/test_order_load_integration.py)는 `./kino db test`의 로컬 `kino_test`에서만 실행한다. 매번 새 합성 매장, 사용자, 메뉴를 만들고 종료 시 제거한다. 작업자 4개로 5회씩 두 조건을 측정하고 충돌 묶음마다 같은 키로 한 번 더 결과를 대조한다. 총 45회이며 외부 서비스 호출은 없다.
+- Mac의 격리된 PostgreSQL 17에서 처음 측정한 결과다. 시작 장벽 직후부터 OrderService가 결과 또는 진행 중 오류를 반환할 때까지의 시간을 오름차순으로 정렬해 10번째와 19번째를 사용했다. 각 조건의 20건만 시간에 포함한다.
+
+| 조건                | 중앙값에 해당하는 10번째 | 95백분위 | 진행 중 | 처음 저장 |
+| ------------------- | -----------------------: | -------: | ------: | --------: |
+| 매번 다른 키        |                 22.91 ms | 57.53 ms |       0 |        20 |
+| 묶음 안에서 같은 키 |                  4.05 ms | 11.96 ms |      15 |         5 |
+
+주문·항목·성공 기록·감사·발송 예약 각 25건, 중복 0건이었다. 같은 키 요청은 대부분 잠금 경합으로 먼저 돌아오므로 두 행을 처리량 순위로 비교할 수 없다. 실행 시점에 따라 경합 대신 성공 응답 재생이 일어날 수 있다. 지금은 공통 쓰기 경계를 유지한다. 이 측정은 운영 성능 기준이 아니며 병목 위치도 확정하지 않는다. 주문량을 늘리기 전에 실제 목표 지연을 정하고 주문 번호 대기와 SQL 실행 시간을 따로 측정한다.
+
+## 첫 포장 주문 검증 (MVP-01, 2026-12-20 KST)
+
+격리된 Mac 개발 환경에서 로컬 Core, PostgreSQL 17과 Chrome을 사용했다. 외부 모델과 실매장 서비스는 연결하지 않았다.
+
+- [Core 통합 검사](../apps/core-api/tests/test_first_order.py)는 `./kino db test`에서 실행된다. 가짜 매장 A의 필수 옵션 누락을 거절한 뒤 23,900원 메뉴에 1,000원 옵션을 붙여 접수했다. 메뉴와 옵션 이름 및 단가를 바꾸고 새 앱 연결에서 확인했다. 새 견적은 33,000원, 기존 상세와 동일 키 응답은 24,900원이었다. 주문 ID·번호·줄의 옵션·영업일 합계가 유지됐고 장부에는 한 건만 남았다. 두 매장에 소속된 사용자도 B에서 A 주문을 읽거나 A 메뉴를 주문할 수 없었다.
+- [화면 회귀 검사](../apps/web/src/pos/local-order.test.tsx)는 중복 클릭, 응답 유실과 본문 절단, 이탈 취소, 재시도 후 잠금 해제 및 저장 전 거절을 검증한다. [연결 검사](../apps/web/src/shared/api/local-session.test.tsx)는 다른 매장 인증을 거절하면 토큰 입력을 지우고 장부를 열지 않는지 확인한다.
+- [브라우저 검사](../tests/pos_core_smoke.py)는 개발 매장 A에 단품 메뉴 한 개와 포장 주문 한 건을 남긴다. 저장 응답을 한 번 끊고 같은 키로 재확인한다. Chrome의 새 브라우저 문맥에서 한 행과 같은 ID·번호·금액을 확인하고 매장 B에서 조회되지 않는지 검사한다. 가격 변경은 위의 격리 DB 검사에서만 수행한다.
+
+### 브라우저 검사 재현
+
+다른 서비스가 없는 별도 로컬 환경과 [합성 매장 시드](../apps/web/README.md)를 사용한다. Chrome이 설치된 상태에서 루트의 `./kino api`와 웹 서버를 각각 별도 터미널에서 실행한다. 두 서버가 직접 실행한 로컬 개발 서버인지 확인한다. 세 번째 터미널에서는 저장소 루트에서 마지막 명령을 실행한다.
+
+```sh
+(cd apps/web && node_modules/.bin/vite --host 127.0.0.1 --port 5139 --strictPort)
+.tools/uv/bin/uv run --locked --isolated --only-group pos-e2e python tests/pos_core_smoke.py --write-local-fixtures
+```
+
+### 실패 시 대응
+
+- 첫 요청에서 [키 처리부](../apps/core-api/src/core_api/rest/keyed.py)가 저장 설정을 확인하고 업무 실행 전에 거부할 때만 `WRITE_UNAVAILABLE`을 보낸다. `WRITE_NOT_COMMITTED`는 [공통 쓰기 서비스](../packages/business-core/src/restaurant/access/service/writes.py)가 같은 DB에서 잠금 해제 후 성공 기록이 없음을 확인했을 때 보낸다. 이때는 주문서를 고칠 수 있다.
+- 첫 접수의 응답을 잃었다면 뒤이은 요청의 거절만으로 첫 접수가 실패했다고 판단하지 않는다. 같은 주문서의 키와 입력을 유지한다. 일반 서버 오류, 본문 절단과 진행 중 응답도 확인 대상이다. 경고를 무시하고 창을 닫으면 키는 복구되지 않는다.
+
+새 접수를 멈추고 해당 매장과 영업일 장부에서 번호·총액·주문 ID를 먼저 확인한다. 응답만 잃었다면 열린 주문서에서 같은 키로 다시 확인한다. 키를 잃었으면 주문을 다시 입력하기 전에 저장 기록을 대조한다. 접수 여부를 확인하지 못한 상태에서 새 키로 재접수하지 않는다. 문제가 해결될 때까지 Core 연결을 끄고 연습 모드를 별도로 연다. 검증용 주문을 운영 데이터와 합치지 않는다.
+
+이 결과는 로컬 포장 주문에 한정된다. 배달·홀·실결제·프린터·재고·주방·외부 앱·실제 AI 모델·운영 복구와 매장 실기기는 검증 범위 밖이다.

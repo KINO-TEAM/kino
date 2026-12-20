@@ -212,6 +212,7 @@ source = { editable = "apps/core-api" }
 dependencies = [
     { name = "fastapi" },
     { name = "kino-business-core" },
+    { name = "kino-contracts" },
     { name = "uvicorn" },
 ]
 
@@ -219,6 +220,7 @@ dependencies = [
 requires-dist = [
     { name = "fastapi", specifier = "==0.168.1" },
     { name = "kino-business-core", editable = "packages/business-core" },
+    { name = "kino-contracts", editable = "packages/contracts" },
     { name = "uvicorn", specifier = "==0.58.0" },
 ]
 

@@ -4,7 +4,7 @@ POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다([레포 폴
 
 - 흐름: 메뉴 고르기 → 옵션 고르기 → 장바구니 담기 → 주문 접수 → 주문 목록·상세
 - 데이터: 피자뉴스 개발용 시드([`fixtures/seed/pizzanews-menu.json`](../../fixtures/seed/README.md))
-- 백엔드: 가짜(Mock). 새로고침하면 주문이 사라진다. 화면 상단에 "연습 모드"로 표시한다.
+- 백엔드: 기본은 연습 모드다. 새로고침하면 연습 주문이 사라진다. 로컬 Core는 별도로 연결한다.
 
 ## 실행
 
@@ -15,9 +15,18 @@ node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev   # http://127.0.0.1
 
 `./kino check`가 이 앱의 타입 검사와 테스트(`pnpm --filter @kino/web run check`)를 함께 돈다.
 
+## 로컬 Core 연결
+
+1. 별도 로컬 개발 환경에서 `./kino db up`, `./kino db migrate`, `./kino db seed`를 차례로 실행한다. `./kino api`로 개발 서버를 127.0.0.1의 8000번 포트에 띄운다.
+2. 위의 웹 개발 서버를 함께 실행하고 [로컬 Core](http://127.0.0.1:5173/?core)를 연다. 매장 A는 `./kino token owner`, 매장 B는 `./kino token other-owner` 결과를 비밀번호 입력칸에 붙여 넣는다. 로컬 합성 데이터만 사용한다.
+3. 메뉴 관리에서 메뉴를 등록한 뒤 새 주문에서 포장으로 접수한다. 손님·수금·주문 수정·AI 명령은 이 모드에서 지원하지 않는다. 응답이 끊기면 주문서를 닫지 말고 같은 접수 버튼을 다시 누른다. 새로고침했거나 매장을 바꿨다면 재접수 전에 장부부터 확인한다.
+4. 매장 변경이나 새로고침은 입력 중인 주문서와 앱 메모리의 키·인증을 비운다. 같은 매장에 다시 연결하면 개발 DB에 남은 주문이 표시된다. [연습 모드](http://127.0.0.1:5173/)는 명시적으로 돌아갈 때만 열린다.
+
+개발 서버가 로컬 Core로 요청을 전달한다. 토큰은 URL이나 웹 저장소에 쓰지 않는다. Core 연결 오류가 나면 연습 데이터로 대체하지 않는다.
+
 ## API 타입 전환
 
-[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 계약 모델에서 OpenAPI를 거쳐 TypeScript 타입을 생성한다. 박성근이 기반 PR 4에서 공통 생성 경로와 CI 검증을 추가한다. 해당 PR 병합 후 메뉴·주문 타입이 준비되면 오현석이 별도 PR에서 POS와 연습 API를 `packages/api-client`의 생성 타입으로 전환하고 중복 정의를 제거한다. 그전까지 기존 수기 타입을 사용한다.
+[ADR-013](../../docs/decisions/ADR-013-python-api-contracts.md)에 따라 Python 계약 모델에서 OpenAPI를 거쳐 TypeScript 타입을 생성한다. POS와 연습 API는 [생성한 타입](../../packages/api-client/schema.ts)을 [공통 모듈](src/shared/api/types.ts)에서 가져온다. 생성 전에 임의로 계약 타입을 수정하지 않는다. 고객 명부와 수금 등 아직 Python 계약이 없는 연습용 타입만 남겨 둔다. [컴파일 검사](src/shared/api/wire.check.ts)로 생성 응답과 주문 수정 견적 등이 어긋나는지 확인한다.
 
 ## 폴더
 
@@ -27,9 +36,9 @@ src/
 ├── pos/                  POS 주문 화면 (OrderScreen, OrderListScreen, OrderEditor, ReceiptPreview)
 │                         메뉴·옵션 (MenuBoard, OptionSheet, pizzaChoices, cart)
 └── shared/
-    ├── api/types.ts      계약 초안의 임시 수기 타입 (ADR-013)
+    ├── api/types.ts      생성 타입과 고객·수금 제안 (ADR-013)
     ├── api/client.ts     계약 경로를 부르는 HTTP 클라이언트. fetch만 바꾸면 실제 서버로
-    ├── api/mock/         가짜 백엔드(Mock). 실제 API가 붙으면 지운다
+    ├── api/mock/         연습 모드와 테스트용 가짜 서버
     ├── styles/tokens.css SEED 위에 덮어쓰는 KINO 토큰(브랜드 색·밀도·글자 크기)
     └── Logo.tsx          KINO 로고 시안
 ```
@@ -45,7 +54,7 @@ src/
 - 연습 모드의 등록·수금 응답은 업무별로 구분해 메모리에 저장한다. 주문 생성은 [OrderCreated](../../packages/contracts/orders.md)의 8개 필드만 돌려준다. 성공한 주문은 같은 키와 본문으로 재시도하면 처음 응답을 재생한다. 품절 등으로 실패하면 입력 해시만 남겨 같은 입력을 재검사한다. 주문 항목과 메모는 상세에서 조회한다.
 - 남은 일: 손님 수정의 응답을 잃은 뒤 다시 저장하면 이미 올라간 버전 때문에 `412 VERSION_CONFLICT`가 난다. 값은 이미 저장된 상태다. 다시 조회해 비교하는 화면은 실제 API 연결 때 함께 만든다(`CHANGE_UNCONFIRMED`와 같은 처리).
 - Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
-- 실제 Core API로 바꾸기: `main.tsx`에서 `fetch`를 `window.fetch`로, `baseUrl`·`storeId`·`token`을 실제 값으로 바꾼다. 인증·매장 문맥은 access 모듈과 [D06](../../docs/decisions/open-questions.md) 뒤에 정한다.
+- 로컬 연결은 위의 개발 서버와 가짜 매장 전용이다. 실제 인증·배포 조건은 D06에서 별도로 결정한다.
 - 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
 - 글자 크기(보통·크게·아주 크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`와 실제 상품 영역의 크기에 따라 열과 행 수를 조절한다.
 - 전체 메뉴 검색은 품절 숨김 설정을 반영해 모든 분류와 크기에서 메뉴 이름을 찾는다. 검색 중에는 일치하는 크기별로 가격을 표시하고 건수를 센다. 검색어를 지우면 기존 분류와 크기로 돌아가며, 분류를 누르면 검색을 종료한다. 옵션 표시는 옵션 그룹이 있다는 뜻이다. 필수 여부는 옵션 창에서 확인한다.

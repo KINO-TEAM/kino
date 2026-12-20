@@ -267,7 +267,7 @@ function PracticeWindow({
 
 type Sheet = { id: number; intake: Intake | null; label: string };
 
-export function App() {
+export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   const api = useApi();
   const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
   const [screen, setScreen] = useState<Screen>("list");
@@ -285,6 +285,7 @@ export function App() {
   const [windowOpen, setWindowOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const nextId = useRef(1);
+  const pendingOrders = useRef(new Set<number>());
 
   function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
     const id = nextId.current++;
@@ -295,6 +296,14 @@ export function App() {
   }
 
   function closeSheet(id: number) {
+    if (
+      pendingOrders.current.has(id) &&
+      !window.confirm(
+        "저장 여부를 확인하지 못했어요. 닫으면 같은 키로 재시도할 수 없어요. 그래도 닫을까요?",
+      )
+    )
+      return;
+    pendingOrders.current.delete(id);
     setSheets((prev) => {
       const rest = prev.filter((s) => s.id !== id);
       if (active === id) setActive(rest.at(-1)?.id ?? null);
@@ -332,7 +341,9 @@ export function App() {
       <header className="topbar">
         <span className="topbar__brand">
           <Logo height={18} />
-          <span className="topbar__store">{MOCK_STORE_NAME}</span>
+          <span className="topbar__store">
+            {localStore ? "로컬 Core · 매장 " + localStore : MOCK_STORE_NAME}
+          </span>
         </span>
         <button
           type="button"
@@ -345,28 +356,35 @@ export function App() {
           {sheets.length && !windowOpen ? `주문서 ${sheets.length}장 열기` : "새 주문"}
         </button>
         <nav className="topbar__nav" aria-label="화면">
-          {nav.map((n) => (
-            <button
-              key={n.id}
-              data-kino-target={n.id}
-              type="button"
-              className="topnav"
-              aria-current={screen === n.id && !windowOpen ? "page" : undefined}
-              onClick={() => {
-                setScreen(n.id);
-                setWindowOpen(false);
-              }}
-            >
-              {n.label}
-              {n.id === "list" && today && today.summary.order_count > 0 && (
-                <span className="topnav__count">{today.summary.order_count}</span>
-              )}
-            </button>
-          ))}
+          {nav
+            .filter((n) => !localStore || n.id !== "customers")
+            .map((n) => (
+              <button
+                key={n.id}
+                data-kino-target={n.id}
+                type="button"
+                className="topnav"
+                aria-current={screen === n.id && !windowOpen ? "page" : undefined}
+                onClick={() => {
+                  setScreen(n.id);
+                  setWindowOpen(false);
+                }}
+              >
+                {n.label}
+                {n.id === "list" && today && today.summary.order_count > 0 && (
+                  <span className="topnav__count">{today.summary.order_count}</span>
+                )}
+              </button>
+            ))}
         </nav>
         <span className="topbar__right">
           <TodayWindow page={today} />
-          <PracticeWindow onChanged={bump} onRing={setRinging} />
+          {localStore && (
+            <a className="topnav" href="/?core">
+              매장 변경
+            </a>
+          )}
+          {!localStore && <PracticeWindow onChanged={bump} onRing={setRinging} />}
           <SettingsWindow />
           <time className="topbar__clock" dateTime={now.toISOString()}>
             {formatTime(now.toISOString())}
@@ -502,8 +520,13 @@ export function App() {
                         ),
                       )
                     }
+                    onPending={(pending) => {
+                      if (pending) pendingOrders.current.add(sh.id);
+                      else pendingOrders.current.delete(sh.id);
+                    }}
                     onClose={() => closeSheet(sh.id)}
                     onOrderPlaced={(order) => {
+                      pendingOrders.current.delete(sh.id);
                       bump();
                       setToast(
                         `접수 완료 · ${order.order_no}번 ${FULFILLMENT_LABEL[order.fulfillment_type]} · ${formatWon(order.total)}`,
@@ -522,22 +545,24 @@ export function App() {
           </p>
         )}
       </main>
-      <KinoDock
-        orderOpen={windowOpen}
-        navigate={(dest) => {
-          if (dest === "new") {
-            openSheet();
-            return;
-          }
-          setWindowOpen(false);
-          if (dest === "menus" || dest === "customers") {
-            setScreen(dest);
-            return;
-          }
-          setView((prev) => ({ filter: dest, key: prev.key + 1 }));
-          setScreen("list");
-        }}
-      />
+      {!localStore && (
+        <KinoDock
+          orderOpen={windowOpen}
+          navigate={(dest) => {
+            if (dest === "new") {
+              openSheet();
+              return;
+            }
+            setWindowOpen(false);
+            if (dest === "menus" || dest === "customers") {
+              setScreen(dest);
+              return;
+            }
+            setView((prev) => ({ filter: dest, key: prev.key + 1 }));
+            setScreen("list");
+          }}
+        />
+      )}
       {ringing && (
         <CustomerDialog
           key={ringing}

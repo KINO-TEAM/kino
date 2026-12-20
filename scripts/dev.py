@@ -216,7 +216,12 @@ def dev_auth() -> dict[str, str]:
 
 
 def api_environment() -> dict[str, str]:
-    return {**local_environment(APP_PASSWORD), **dev_auth()}
+    key = "KINO_DEV_INPUT_SECRET"
+    return {
+        **local_environment(APP_PASSWORD),
+        **dev_auth(),
+        key: read_env(ROOT / ".env").get(key, ""),
+    }
 
 
 def token_environment() -> dict[str, str]:
@@ -435,9 +440,12 @@ def sync() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["tasks"]:
+        os.execv(sys.executable, [sys.executable, str(ROOT / "scripts/tasks.py"), *sys.argv[2:]])
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Task board: ./kino tasks --help")
     parser.add_argument(
-        "command", choices=["bootstrap", "doctor", "check", "format", "db", "api", "token"]
+        "command",
+        choices=["bootstrap", "contracts", "doctor", "check", "format", "db", "api", "token"],
     )
     parser.add_argument(
         "action",
@@ -517,11 +525,17 @@ def main() -> None:
         run([*pnpm(), "run", "format"])
         return
     sync()
+    if args.command == "contracts":
+        run([*uv(), "run", "--locked", "python", "scripts/contracts.py"])
+        return
+    run([*uv(), "run", "--locked", "python", "scripts/contracts.py", "--check"])
+    run([*pnpm(), "exec", "tsc", "--noEmit", "--project", "packages/api-client"])
     for command in (
         ["ruff", "check", "."],
         ["ruff", "format", "--check", "."],
         ["pytest", "-q", "-m", "not integration"],
         ["python", "harness/check.py"],
+        ["python", "scripts/tasks.py", "check"],
         ["python", "harness/secret_scan.py", "--all"],
     ):
         run([*uv(), "run", "--locked", *command])

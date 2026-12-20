@@ -1,6 +1,8 @@
 """Alembic 실행 환경. migration 계정(kino_migrator)으로만 접속한다."""
 
 import restaurant.access.repository.models  # noqa: F401
+import restaurant.catalog.repository.models  # noqa: F401
+import restaurant.orders.repository.models  # noqa: F401
 import restaurant.shared.db.write_models  # noqa: F401
 from alembic import context
 from pydantic import SecretStr

@@ -1,4 +1,4 @@
-"""인증·매장·역할 오류의 HTTP 응답. 제품 API가 아직 없어 테스트용 라우터를 붙인다."""
+"""인증·매장·역할 오류의 HTTP 응답. 역할별 거부 응답을 테스트용 라우터에서 확인한다."""
 
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -52,6 +52,7 @@ def assert_problem(response, status: int, code: str) -> None:
     body = response.json()
     assert (body["status"], body["code"]) == (status, code)
     assert {"type", "title", "detail"} <= set(body)
+    assert body["correlation_id"] == response.headers["x-correlation-id"]
 
 
 def unreachable() -> DatabaseSettings:
@@ -92,6 +93,7 @@ def local_development(monkeypatch, **changes: str) -> None:
     values = {
         "KINO_ENV": "development",
         "KINO_DEV_AUTH_SECRET": SECRET,
+        "KINO_DEV_INPUT_SECRET": "x" * 40,
         "KINO_DB_HOST": "127.0.0.1",
         "KINO_DB_PORT": "1",
         "KINO_DB_APP_PASSWORD": "unused",
@@ -126,6 +128,8 @@ def test_only_the_development_server_accepts_dev_tokens(monkeypatch):
 @pytest.mark.parametrize(
     ("changes", "error"),
     [
+        ({"KINO_DEV_INPUT_SECRET": SECRET}, SettingsError),
+        ({"KINO_DEV_INPUT_SECRET": "short"}, SettingsError),
         ({"KINO_ENV": ""}, SettingsError),
         ({"KINO_ENV": "production"}, SettingsError),
         ({"KINO_DEV_AUTH_SECRET": "short"}, SettingsError),
@@ -138,47 +142,6 @@ def test_the_development_server_does_not_start_elsewhere(monkeypatch, changes, e
     local_development(monkeypatch, **changes)
     with pytest.raises(error):
         create_dev_app()
-
-
-@pytest.fixture
-def members(migrator_engine):
-    ids = {name: uuid4() for name in ("store", "other", "owner", "staff", "both")}
-    with migrator_engine.begin() as connection:
-        connection.execute(
-            text(
-                "INSERT INTO access.stores (id, name, created_at)"
-                " VALUES (:a, 'A', now()), (:b, 'B', now())"
-            ),
-            {"a": ids["store"], "b": ids["other"]},
-        )
-        for user in ("owner", "staff", "both"):
-            connection.execute(
-                text(
-                    "INSERT INTO access.users (id, display_name, created_at) VALUES (:u, :n, now())"
-                ),
-                {"u": ids[user], "n": user},
-            )
-        # both는 첫 매장의 사장이면서 다른 매장의 직원이다.
-        for store, user, role in (
-            ("store", "owner", "owner"),
-            ("store", "staff", "staff"),
-            ("store", "both", "owner"),
-            ("other", "both", "staff"),
-        ):
-            connection.execute(
-                text(
-                    "INSERT INTO access.memberships (store_id, user_id, role, created_at)"
-                    " VALUES (:s, :u, :r, now())"
-                ),
-                {"s": ids[store], "u": ids[user], "r": role},
-            )
-    yield ids
-    with migrator_engine.begin() as connection:
-        for table, column in (("memberships", "store_id"), ("stores", "id"), ("users", "id")):
-            connection.execute(
-                text(f"DELETE FROM access.{table} WHERE {column} = ANY(:ids)"),
-                {"ids": list(ids.values())},
-            )
 
 
 @pytest.mark.integration
@@ -198,7 +161,9 @@ def test_member_reaches_only_their_store_and_role(migrated_database, members):
         ]
     for response in others:
         assert_problem(response, 404, "STORE_NOT_FOUND")
-    assert others[0].json() == others[1].json()
+    first, second = (response.json() for response in others)
+    assert first.pop("correlation_id") != second.pop("correlation_id")
+    assert first == second
 
 
 @pytest.mark.integration

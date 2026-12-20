@@ -1,0 +1,568 @@
+"""KINO task board. Only claim pushes a new ref. No commands from the backlog are executed."""
+
+import argparse
+import json
+import re
+import secrets
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TASKS = ROOT / "tasks"
+PEOPLE = ("현석", "성근")
+TOOLS = {"codex": "Codex", "claude": "Claude Code"}
+PREFIX = "feat/kino-"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def present(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def branch(key):
+    return PREFIX + key.lower()
+
+
+def evidence(ref):
+    if ref is None:
+        for file in sorted((TASKS / "completed").glob("*.json")):
+            require(not file.is_symlink(), f"인계 파일 링크 금지 {file.name}")
+            yield file.stem, json.loads(file.read_text(encoding="utf-8"))
+        return
+    # Read blobs only. Never execute or check out the remote branch.
+    for line in git("ls-tree", "-r", ref, "--", "tasks/completed").splitlines():
+        meta, path = line.split("\t", 1)
+        if re.fullmatch(r"tasks/completed/[^/]+[.]json", path):
+            mode, kind, oid = meta.split()
+            require(mode.startswith("100") and kind == "blob", f"인계 파일 형식 오류 {path}")
+            yield Path(path).stem, json.loads(git("cat-file", "blob", oid))
+
+
+def load(ref=None):
+    raw = (
+        (TASKS / "backlog.json").read_text(encoding="utf-8")
+        if ref is None
+        else git("show", f"{ref}:tasks/backlog.json")
+    )
+    rows = json.loads(raw)
+    require(isinstance(rows, list) and rows, "작업 목록이 비었습니다.")
+    tasks = {}
+    issues = set()
+    for row in rows:
+        require(isinstance(row, dict), "작업 형식을 확인하세요.")
+        key = row["id"]
+        require(re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key) and key not in tasks, f"ID 오류 {key}")
+        for field in ["title", "accept", "failure", "rollback", "milestone"]:
+            require(present(row[field]), f"{key} 필수 항목 {field}")
+        for field in ["scope", "verify", "depends_on"]:
+            values = row[field]
+            require(
+                isinstance(values, list)
+                and all(map(present, values))
+                and len(set(values)) == len(values),
+                f"{key} 목록 오류 {field}",
+            )
+        require(row["scope"] and "./kino check" in row["verify"], f"{key} 범위/검증 누락")
+        require(row["priority"] in ("P0", "P1", "P2", "P3"), f"{key} 우선순위 오류")
+        require(re.fullmatch(r"M[0-9]", row["milestone"]), f"{key} 단계 오류")
+        require(
+            isinstance(row["hold"], str) and row["hold"] == row["hold"].strip(),
+            f"{key} 보류 사유 오류",
+        )
+        require(
+            row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
+        )
+        if "issue" in row:
+            number = row["issue"]
+            require(
+                type(number) is int and number > 0 and number not in issues, f"{key} 이슈 번호 오류"
+            )
+            issues.add(number)
+        tasks[key] = row
+    visited = set()
+
+    def visit(key, path):
+        require(key in tasks, f"알 수 없는 선행 작업 {key}")
+        require(key not in path, f"순환 의존 {key}")
+        if key not in visited:
+            for parent in tasks[key]["depends_on"]:
+                visit(parent, path | {key})
+            visited.add(key)
+
+    for key in tasks:
+        visit(key, set())
+    records = {}
+    for key, item in evidence(ref):
+        require(key in tasks and item["id"] == key, f"인계 ID 오류 {key}")
+        require(
+            not tasks[key]["hold"] and item["owner"] == tasks[key]["owner"],
+            f"{key} 보류 또는 담당 오류",
+        )
+        require(
+            item.get("status") == "done"
+            and item["tool"] in TOOLS
+            and all(present(item[f]) for f in ("result", "checks", "remaining")),
+            f"{key} 인계 누락",
+        )
+        records[key] = item
+    for key in records:
+        require(set(tasks[key]["depends_on"]) <= records.keys(), f"{key} 선행 증거 누락")
+    return tasks, records
+
+
+def remote_heads():
+    refs = {}
+    for line in git("ls-remote", "--heads", "origin").splitlines():
+        sha, name = line.split()
+        refs[name.removeprefix("refs/heads/")] = sha
+    require("main" in refs, "원격 main이 없습니다.")
+    return refs
+
+
+def remote():
+    """Use the exact main snapshot. A feature checkout cannot release its own dependencies."""
+    refs = remote_heads()
+    require(
+        refs["main"] == git("rev-parse", "HEAD"),
+        "최신 origin/main 작업 폴더가 필요합니다. 로컬 검토는 --preview",
+    )
+    require(
+        not git("status", "--porcelain", "--", "tasks", "scripts/tasks.py"),
+        "작업표 또는 도구에 로컬 변경이 있습니다.",
+    )
+    return refs
+
+
+def reason(t, records, refs):
+    if t["id"] in records:
+        return "완료"
+    if branch(t["id"]) in refs:
+        return "진행 " + branch(t["id"])
+    if t["hold"]:
+        return "보류 " + t["hold"]
+    needs = [p for p in t["depends_on"] if p not in records]
+    return "대기 " + ", ".join(needs) if needs else "가능"
+
+
+def select(tasks, records, refs, owner, milestone=None):
+    mine = [t for t in tasks.values() if t["owner"] == owner]
+    active = [t["id"] for t in mine if reason(t, records, refs).startswith("진행")]
+    if active:
+        return None, active
+    ready = [
+        t
+        for t in mine
+        if (milestone is None or t["milestone"] == milestone) and reason(t, records, refs) == "가능"
+    ]
+    return min(ready, key=lambda t: (t["priority"], t["milestone"], t["id"]), default=None), []
+
+
+def show(t):
+    print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
+    if "issue" in t:
+        print("이슈", f"#{t['issue']}")
+    print("선행", ", ".join(t["depends_on"]) or "없음", "· 보류", t["hold"] or "없음")
+    print("범위", ", ".join(t["scope"]))
+    print("통과", t["accept"])
+    print("실패", t["failure"])
+    print("검사", ", ".join(t["verify"]))
+    print("복구", t["rollback"])
+
+
+def reserve(t, base):
+    name = branch(t["id"])
+    require(
+        name not in git("branch", "--format=%(refname:short)").splitlines(),
+        "기존 로컬 브랜치를 확인하세요.",
+    )
+    require(not git("status", "--porcelain"), "깨끗한 작업 폴더에서 시작하세요.")
+    # Each contender must push a distinct SHA. Identical tips could both report 'up to date'.
+    message = f"chore(tasks): {t['id']} {t['owner']} 시작 {secrets.token_hex(6)}"
+    commit = git("commit-tree", git("rev-parse", base + "^{tree}"), "-p", base, "-m", message)
+    ref = "refs/heads/" + name
+    git("push", "--force-with-lease=" + ref + ":", "origin", f"{commit}:{ref}")
+    print("원격 확보", name, commit)
+    git("switch", "-c", name, commit)
+    git("branch", "--set-upstream-to=origin/" + name, name)
+
+
+def record(args, t):
+    key = t["id"]
+    require(git("branch", "--show-current") == branch(key), "작업 전용 브랜치에서만 기록하세요.")
+    data = {k: getattr(args, k) for k in ("tool", "result", "checks", "remaining")}
+    require(all(present(v) for v in data.values()), "실제 결과·검사·제한을 모두 기록하세요.")
+    folder = TASKS / "completed"
+    folder.mkdir(exist_ok=True)
+    with (folder / f"{key}.json").open("x", encoding="utf-8") as fp:
+        json.dump(
+            dict(id=key, owner=t["owner"], status="done", **data), fp, ensure_ascii=False, indent=2
+        )
+        fp.write("\n")
+    print("인계 초안 생성. 검토하고 구현과 함께 커밋하세요. main 병합 전까지 미완료입니다.")
+
+
+def handoff(t, records, tasks):
+    show(t)
+    entry = records.get(t["id"])
+    if entry:
+        impl = entry["tool"]
+        print("구현", TOOLS[impl], "· 독립 리뷰", TOOLS["claude" if impl == "codex" else "codex"])
+        print("결과", entry["result"], "\n검증", entry["checks"], "\n남은 제한", entry["remaining"])
+    else:
+        print("완료 증거 없음. 진행 중인 PR과 남은 실패 사례부터 확인하세요.")
+    print("직접 후속 후보", *[k for k, v in tasks.items() if t["id"] in v["depends_on"]])
+    print("후속 착수 여부는 병합 후 최신 main에서 next로 확인하세요.")
+    print(
+        "마일스톤 재개 확인",
+        "./kino tasks milestone",
+        t["owner"],
+        t["milestone"],
+        "--after",
+        t["id"],
+    )
+
+
+def review_changes(name, base, tasks):
+    # Permit explicit corrections in planning PRs. Keep the executing agent's target fixed.
+    protected = name.startswith(PREFIX)
+    changes = git(
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=MDT",
+        base,
+        "--",
+        "tasks/completed/*.json",
+    )
+    if changes:
+        require(not protected, "작업 PR에서 기존 완료 기록을 수정하거나 삭제할 수 없습니다.")
+        print("::warning::기존 완료 기록 변경 · 정정 또는 회귀 근거와 후속 작업을 검토하세요.")
+    path = "tasks/backlog.json"
+    if not git("ls-tree", "--name-only", base, "--", path):
+        return
+    old = {row["id"]: row for row in json.loads(git("show", f"{base}:{path}"))}
+    for key in sorted(old.keys() | tasks.keys()):
+        before = old.get(key, {})
+        after = tasks.get(key, {})
+        if before == after:
+            continue
+        require(not protected, "계획 변경은 구현과 분리해 주세요.")
+        if any(before.get(field) != after.get(field) for field in ("hold", "depends_on", "owner")):
+            # Only emit validated identifiers in workflow commands.
+            if re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key):
+                print(f"::warning::{key} 담당·선행·보류 변경 · 결정 근거와 ADR을 확인하세요.")
+
+
+def check_pr(name, base, tasks, records):
+    review_changes(name, base, tasks)
+    # PR runs use the merge checkout and its actual base parent. Include local untracked proofs too.
+    before = git("ls-tree", "-r", "--name-only", base, "--", "tasks/completed")
+    previous = {
+        Path(path).stem
+        for path in before.splitlines()
+        if re.fullmatch(r"tasks/completed/[^/]+[.]json", path)
+    }
+    added = records.keys() - previous
+    if name.startswith(PREFIX):
+        require(
+            len(added) == 1 and branch(next(iter(added))) == name,
+            "해당 작업의 새 완료 기록 한 건만 허용합니다. 중단 시 초안 PR로 남기세요.",
+        )
+    else:
+        require(not added, "완료 기록은 해당 작업 브랜치에서만 추가할 수 있습니다.")
+
+
+def progress(rows, records):
+    return {"done": sum(t["id"] in records for t in rows), "total": len(rows)}
+
+
+def prerequisites(mine, tasks, records, refs):
+    # Report the actionable cause even if the immediate dependency is also waiting.
+    roots = {}
+    todo = [t["id"] for t in mine]
+    seen = set()
+    while todo:
+        key = todo.pop()
+        if key in seen or key in records:
+            continue
+        seen.add(key)
+        task = tasks[key]
+        status = reason(task, records, refs)
+        if status.startswith("대기"):
+            todo.extend(task["depends_on"])
+        else:
+            roots[key] = {"owner": task["owner"], "reason": status}
+    return roots
+
+
+def snapshot(refs):
+    ref = refs.get("main")
+    if ref:
+        # Obtain objects without moving HEAD or the user’s remote-tracking refs.
+        git("fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", "main")
+    return load(ref)
+
+
+def report_loop(args):
+    refs = remote_heads()
+    tasks, records = snapshot(refs)
+    stages = sorted({t["milestone"] for t in tasks.values() if t["milestone"] <= args.through})
+    require(args.through in stages, "종료 마일스톤을 확인하세요.")
+    team = [t for t in tasks.values() if t["milestone"] in stages]
+    mine = [t for t in team if t["owner"] in args.owner]
+    scoped = {t["id"] for t in mine}
+    require(set(args.after) <= scoped, "이전 작업의 담당자와 단계를 확인하세요.")
+    heads = {}
+    choices = []
+    for owner in sorted(set(args.owner)):
+        for stage in stages:
+            candidate, active = select(tasks, records, refs, owner, stage)
+            if active:
+                heads.update({key: refs[branch(key)] for key in active})
+                break
+            if candidate:
+                choices.append(candidate)
+                break
+    missing = sorted(set(args.after) - records.keys() - heads.keys())
+    overall = progress(team, records)
+    personal = progress(mine, records)
+    action = None
+    if missing:
+        state = "missing"
+    elif overall["done"] == overall["total"]:
+        state = "verification_required"
+    elif not mine:
+        state = "unassigned"
+    elif personal["done"] == personal["total"]:
+        state = "scope_done"
+    elif choices:
+        state = "ready"
+        first = min(choices, key=lambda t: (t["milestone"], t["priority"], t["id"]))
+        action = {k: first[k] for k in ("id", "owner", "milestone")}
+    elif heads:
+        state = "pending"
+    else:
+        state = "blocked"
+    return {
+        "main": refs["main"],
+        "state": state,
+        "next": action,
+        "heads": heads,
+        "missing": missing,
+        "team": overall,
+        "scope": personal,
+        "stages": {m: progress([t for t in team if t["milestone"] == m], records) for m in stages},
+        "roots": prerequisites(mine, tasks, records, refs),
+        "holds": {t["id"]: t["hold"] for t in team if t["hold"] and t["id"] not in records},
+        "unassigned": [t["id"] for t in team if t["owner"] == "미정" and t["id"] not in records],
+    }
+
+
+def report_stage(args, refs):
+    ref = refs.get("main")
+    tasks, records = snapshot(refs)
+    team = [t for t in tasks.values() if t["milestone"] == args.target]
+    require(team, "해당 마일스톤에 작업이 없습니다.")
+    mine = [t for t in team if t["owner"] == args.owner]
+    personal = progress(mine, records)
+    overall = progress(team, records)
+    candidate, active = select(tasks, records, refs, args.owner, args.target)
+    reasons = {t["id"]: reason(t, records, refs) for t in team}
+    blocked = {k: v for k, v in reasons.items() if v.startswith(("보류", "대기"))}
+    roots = prerequisites(mine, tasks, records, refs)
+    after = args.after
+    if after:
+        require(any(t["id"] == after for t in mine), "이전 작업의 담당자와 마일스톤을 확인하세요.")
+    if after and after not in records:
+        state = "pending" if after in active else "missing"
+    elif overall["done"] == overall["total"]:
+        state = "complete"
+    elif not mine:
+        state = "unassigned"
+    elif personal["done"] == personal["total"]:
+        state = "owner_done"
+    elif active:
+        state = "active" if all(key in reasons for key in active) else "busy"
+    elif candidate:
+        state = "ready"
+    elif any(not root["reason"].startswith("보류") for root in roots.values()):
+        state = "waiting"
+    else:
+        state = "blocked"
+    return {
+        "owner": args.owner,
+        "milestone": args.target,
+        "preview": args.preview,
+        "main": ref,
+        "team": overall,
+        "personal": personal,
+        "state": state,
+        "active": active,
+        "heads": {k: refs[branch(k)] for k in active},
+        "after": after,
+        "next": candidate["id"] if state == "ready" else None,
+        "blocked": blocked,
+        "roots": roots,
+        "tasks": reasons,
+    }
+
+
+def milestone(args):
+    require(
+        0 <= args.wait <= 900 and (not args.wait or args.after),
+        "--wait는 --after와 함께 0~900초만 허용합니다.",
+    )
+    require(not (args.preview and args.after), "미리보기에서 병합을 판정할 수 없습니다.")
+    deadline = time.monotonic() + args.wait
+    refs = {} if args.preview else remote_heads()
+
+    result = report_stage(args, refs)
+    if args.wait:
+        result["wait_result"] = "resolved"
+        while result["state"] == "pending":
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                result["wait_result"] = "timeout"
+                break
+            time.sleep(min(15, remaining))
+            current = remote_heads()
+            changed = current.get(branch(args.after)) != refs.get(branch(args.after))
+            if changed or current["main"] != refs["main"]:
+                refs = current
+                result = report_stage(args, refs)
+                if changed and result["state"] == "pending":
+                    result["wait_result"] = "head_changed"
+                    break
+                result["wait_result"] = "resolved"
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False))
+        return
+    if args.wait:
+        print("대기 결과", result["wait_result"])
+    if args.preview:
+        print("미리보기 · 로컬 기록 포함, 원격 미확인. 예약 금지")
+    print(args.target, args.owner, result["state"], result["main"] or "")
+    for label, counts in [("담당", result["personal"]), ("팀", result["team"])]:
+        print(label, counts["done"], "/", counts["total"])
+    if result["next"]:
+        print("다음", result["next"])
+    for key, head in result["heads"].items():
+        print("진행", key, branch(key), head)
+    for key, reason_text in result["tasks"].items():
+        print(key, reason_text)
+    for key, root in result["roots"].items():
+        if key not in result["tasks"]:
+            print("외부 선행", key, root["owner"], root["reason"])
+    if result["state"] == "missing":
+        print("이전 작업의 브랜치와 병합 증거가 없습니다. 재예약 전에 PR을 확인하세요.")
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(dest="cmd", required=True)
+    stage = commands.add_parser("milestone", help="담당별 마일스톤 조회와 병합 후 재개 판정")
+    stage.add_argument("owner", choices=PEOPLE)
+    stage.add_argument("target", help="예: M1")
+    stage.add_argument("--preview", action="store_true")
+    stage.add_argument("--json", action="store_true")
+    stage.add_argument("--after", help="이전 작업의 main 완료 기록 확인")
+    stage.add_argument(
+        "--wait",
+        type=int,
+        default=0,
+        help="이전 작업의 새 커밋이나 완료 기록을 기다릴 초 (최대 900)",
+    )
+    loop = commands.add_parser(
+        "loop", help="원격 작업표에서 승인된 담당과 단계의 다음 후보 한 건 조회"
+    )
+    loop.add_argument("--owner", choices=PEOPLE, action="append", required=True)
+    loop.add_argument("--through", required=True, help="조회할 마지막 단계")
+    loop.add_argument(
+        "--after", action="append", default=[], help="이전 작업 ID. 여러 번 지정 가능"
+    )
+    check = commands.add_parser("check")
+    check.add_argument("--pr", default="")
+    check.add_argument("--base", default="origin/main")
+    for cmd in ["board", "next", "claim", "show", "record", "handoff"]:
+        sub = commands.add_parser(cmd)
+        if cmd in ["board", "next"]:
+            sub.add_argument(
+                "--preview", action="store_true", help="현재 파일 기준 예측. 원격 점유 제외"
+            )
+        if cmd in ["next", "claim"]:
+            sub.add_argument("owner", choices=PEOPLE)
+        if cmd not in ["board", "next"]:
+            sub.add_argument("id")
+        if cmd == "claim":
+            sub.add_argument("--milestone", help="선택과 예약을 해당 단계에 한정")
+        if cmd == "record":
+            sub.add_argument("--tool", required=True, choices=TOOLS)
+            for arg in ["result", "checks", "remaining"]:
+                sub.add_argument("--" + arg, required=True)
+    args = cli.parse_args()
+    if args.cmd == "loop":
+        print(json.dumps(report_loop(args), ensure_ascii=False))
+        return
+    if args.cmd == "milestone":
+        milestone(args)
+        return
+    tasks, records = load()
+    if args.cmd == "check":
+        if args.pr:
+            check_pr(args.pr, args.base, tasks, records)
+        print(f"OK: {len(tasks)} tasks, {len(records)} records")
+        return
+    if args.cmd in ("show", "record", "handoff"):
+        require(args.id in tasks, f"알 수 없는 작업 ID {args.id}")
+        t = tasks[args.id]
+        if args.cmd == "show":
+            show(t)
+        elif args.cmd == "record":
+            require(reason(t, records, {}) == "가능", "보류·대기·이미 기록된 항목입니다.")
+            record(args, t)
+        else:
+            handoff(t, records, tasks)
+        return
+    if getattr(args, "preview", False):
+        refs = {}
+        print("미리보기 · 현재 파일만 사용. 원격 확인 전 착수 금지")
+    else:
+        refs = remote()
+    if args.cmd == "board":
+        for k, t in tasks.items():
+            print(
+                k,
+                t["milestone"],
+                t["priority"],
+                t["owner"],
+                reason(t, records, refs),
+                "·",
+                t["title"],
+            )
+        return
+    t, active = select(tasks, records, refs, args.owner, getattr(args, "milestone", None))
+    if active:
+        print("기존 브랜치와 PR을 먼저 확인하세요.", *active)
+    if args.cmd == "claim":
+        require(t and t["id"] == args.id, "현재 착수 가능한 최우선 작업이 아닙니다.")
+        reserve(t, refs["main"])
+    if t:
+        show(t)
+    else:
+        print("신규 착수 없음. board에서 대기 사유를 확인하세요.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as e:
+        raise SystemExit(f"tasks: {e}") from None
