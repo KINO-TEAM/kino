@@ -17,3 +17,4 @@ dist/
 # 개인 지침
 /CLAUDE.local.md
 /AGENTS.override.md
+/.claude/settings.local.json
