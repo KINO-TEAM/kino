@@ -26,6 +26,7 @@
 | 데스크톱 POS 연습 화면 제안 | [ADR-011](decisions/ADR-011-pos-preview.md)                |
 | 공통 기반 사용법            | [Business Core 안내](../packages/business-core/README.md)  |
 | 메뉴·주문 API 초안          | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
+| 비서 도구 로컬 실험         | [도구 계약](contracts/local-assistant-tools.md)            |
 | 메뉴·옵션 Python 모델       | [POS 대조표](../packages/contracts/README.md)              |
 | 주문 Python 모델            | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
 | 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
