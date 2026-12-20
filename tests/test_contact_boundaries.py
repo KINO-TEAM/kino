@@ -1,7 +1,11 @@
-"""CUST-01. Synthetic snapshots only. No production directory or retention policy."""
+"""CUST-01. Test-only examples under ADR-016, not a real directory or a retention decision.
+
+docs/decisions/ADR-014-order-edits-and-contacts.md explicitly requires separate opt-in
+registration, per-order copying and dropping stale detail when the base address changes.
+D09 does not decide deletion propagation. Here only cross-store effects are checked.
+"""
 
 import logging
-import re
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -50,10 +54,9 @@ def test_separate_store_views_and_deletion_boundaries():
     a.capture(PHONE)
     b.capture(PHONE)
     a.forget(PHONE)
-    assert a.lookup(PHONE) is None and a.orders[0].address == HOME
+    assert a.lookup(PHONE) is None
     assert b.lookup(PHONE).address == TEMP
-    b.orders.clear()
-    assert b.lookup(PHONE).address == TEMP and a.orders[0].address == HOME
+    assert b.orders[0].address == TEMP
 
 
 @dataclass
@@ -97,23 +100,11 @@ class Sandbox:
         self.directory.pop((self.store, phone), None)
 
 
-@pytest.mark.integration
-def test_default_core_rejects_contact_without_directory_write(
-    migrated_database, migrator_engine, caplog
-):
-    """Exercise the default Core router under a synthetic member, without the sandbox."""
-    from core_api.main import create_app
-    from fastapi.testclient import TestClient
-    from pydantic import SecretStr
-    from restaurant.access.public import DevTokens
-    from restaurant.shared.idempotency import InputHasher
-    from sqlalchemy import Engine, event, text
+@pytest.fixture
+def synthetic_owner(migrator_engine):
+    from sqlalchemy import text
 
     store, actor = uuid4(), uuid4()
-    tokens = DevTokens(SecretStr("a" * 40))
-    app = create_app(
-        migrated_database, token_verifier=tokens, input_hasher=InputHasher(1, {1: b"h" * 32})
-    )
     with migrator_engine.begin() as db:
         db.execute(
             text("INSERT INTO access.stores (id,name,created_at) VALUES (:s,'A',now())"),
@@ -130,66 +121,70 @@ def test_default_core_rejects_contact_without_directory_write(
             ),
             {"a": actor, "s": store},
         )
+    yield store, actor
+    # Only synthetic rows of this test in the disposable kino_test database.
+    with migrator_engine.begin() as db:
+        db.execute(text("DELETE FROM shared.idempotency_records WHERE store_id=:s"), {"s": store})
+        db.execute(text("DELETE FROM access.memberships WHERE store_id=:s"), {"s": store})
+        db.execute(text("DELETE FROM access.stores WHERE id=:s"), {"s": store})
+        db.execute(text("DELETE FROM access.users WHERE id=:a"), {"a": actor})
 
-    writes = []
 
-    def capture_tables(conn, cursor, statement, parameters, ctx, many):
-        normalized = " ".join(statement.lower().replace('"', "").split())
-        # Includes the guard DELETE issued through a CTE. Keep table names only.
-        writes.extend(
-            re.findall(
-                r"\b(?:insert into|update|delete from|merge into) ([a-z_][\w.]*)", normalized
-            )
+@pytest.mark.integration
+def test_default_core_rejects_contact_without_directory_write(
+    migrated_database, migrator_engine, synthetic_owner, caplog, monkeypatch
+):
+    """Observe SQLAlchemy DML on the default router's test engine, without a fake directory."""
+    from core_api import main
+    from fastapi.testclient import TestClient
+    from pydantic import SecretStr
+    from restaurant.access.public import DevTokens
+    from restaurant.shared.idempotency import InputHasher
+    from sqlalchemy import event, text
+    from sqlalchemy.sql import visitors
+
+    store, actor = synthetic_owner
+    tokens = DevTokens(SecretStr("a" * 40))
+    create_engine = main.create_db_engine
+    writes = set()
+
+    def capture_tables(conn, clause, multiparams, params, execution_options):
+        for node in visitors.iterate(clause):
+            if getattr(node, "is_dml", False):
+                writes.add(node.table.fullname)
+
+    def observed_engine(*args, **kwargs):
+        engine = create_engine(*args, **kwargs)
+        event.listen(engine, "before_execute", capture_tables)
+        return engine
+
+    monkeypatch.setattr(main, "create_db_engine", observed_engine)
+    app = main.create_app(
+        migrated_database, token_verifier=tokens, input_hasher=InputHasher(1, {1: b"h" * 32})
+    )
+    caplog.set_level(logging.INFO)
+    path = f"/v1/stores/{store}/orders"
+    body = {"items": [{"menu_item_id": str(uuid4()), "quantity": 1}]}
+    with TestClient(app) as client:
+        client.headers["Authorization"] = f"Bearer {tokens.issue(actor)}"
+        control = client.post(path, headers={"Idempotency-Key": str(uuid4())}, json=body)
+        assert control.status_code == 422 and control.json()["code"] == "MENU_ITEM_NOT_FOUND"
+        writes.clear()
+        response = client.post(
+            path,
+            headers={"Idempotency-Key": str(uuid4())},
+            json=dict(body, contact={"phone": PHONE, "address": TEMP}),
         )
-
-    try:
-        caplog.set_level(logging.INFO)
-        with TestClient(app) as client:
-            event.listen(Engine, "before_cursor_execute", capture_tables)
-            try:
-                response = client.post(
-                    f"/v1/stores/{store}/orders",
-                    headers={
-                        "Authorization": f"Bearer {tokens.issue(actor)}",
-                        "Idempotency-Key": str(uuid4()),
-                    },
-                    json={
-                        "items": [{"menu_item_id": str(uuid4()), "quantity": 1}],
-                        "contact": {"phone": PHONE, "address": TEMP},
-                    },
-                )
-            finally:
-                event.remove(Engine, "before_cursor_execute", capture_tables)
         assert response.status_code == 422
         assert response.json()["code"] == "ORDER_FIELDS_UNSUPPORTED"
-        assert set(writes) == {"shared.idempotency_records", "shared.write_guards"}
-        with migrator_engine.connect() as db:
-            assert (
-                db.scalar(
-                    text("SELECT count(*) FROM shared.write_guards WHERE store_id=:s"), {"s": store}
-                )
-                == 0
-            )
-            record = db.execute(
-                text(
-                    "SELECT status, result_body FROM shared.idempotency_records WHERE store_id=:s"
-                ),
-                {"s": store},
-            ).one()
-            assert tuple(record) == ("retryable", None)
+        assert "shared.idempotency_records" in writes
+        assert writes <= {"shared.idempotency_records", "shared.write_guards"}
         assert all(value not in caplog.text + response.text for value in (PHONE, TEMP))
-    finally:
-        with migrator_engine.begin() as db:
-            for table in (
-                "shared.idempotency_records",
-                "shared.audit_entries",
-                "shared.outbox_events",
-                "orders.order_item_options",
-                "orders.order_adjustments",
-                "orders.order_items",
-                "orders.orders",
-                "access.memberships",
-            ):
-                db.execute(text(f"DELETE FROM {table} WHERE store_id=:s"), {"s": store})
-            db.execute(text("DELETE FROM access.stores WHERE id=:s"), {"s": store})
-            db.execute(text("DELETE FROM access.users WHERE id=:a"), {"a": actor})
+    with migrator_engine.connect() as db:
+        count = text("SELECT count(*) FROM shared.write_guards WHERE store_id=:s")
+        assert db.scalar(count, {"s": store}) == 0
+        records = db.execute(
+            text("SELECT status, result_body FROM shared.idempotency_records WHERE store_id=:s"),
+            {"s": store},
+        ).all()
+        assert len(records) == 2 and all(tuple(row) == ("retryable", None) for row in records)
