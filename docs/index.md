@@ -1,43 +1,44 @@
 # Knowledge map
 
-[목표와 완료 기준](goals.md) · [단계와 의존성](roadmap.md) · [구현 근거](project-status.md) · [담당별 다음 작업과 인계](../tasks/README.md)
+[목표와 완료 기준](goals.md) · [단계와 의존성](roadmap.md) · [출시 준비 계획](superpowers/plans/2026-12-20-release-readiness.md) · [구현 근거](project-status.md) · [담당별 다음 작업과 인계](../tasks/README.md)
 
-| 작업                        | 먼저 읽을 정본                                             |
-| --------------------------- | ---------------------------------------------------------- |
-| 제품 기능·범위 확인         | [제품 기획](product.md)                                    |
-| 실행 환경·의존 방향         | [아키텍처](architecture/overview.md)                       |
-| 모듈 책임·소유 데이터       | [도메인](architecture/domains.md)                          |
-| 폴더 자리·모듈 계층         | [레포 폴더 구조](architecture/repo-layout.md)              |
-| 주문·취소·상태 전이         | [런타임](architecture/runtime.md)                          |
-| 권한·장애·데이터 격리       | [보안과 복구](architecture/security-reliability.md)        |
-| 결정 배경                   | [기본 ADR](decisions/ADR-001-baseline.md)                  |
-| 팀 작업 규칙                | [ADR-002](decisions/ADR-002-team-workflow.md)              |
-| PR별 구현·리뷰 도구 선택    | [ADR-009](decisions/ADR-009-ai-roles.md)                   |
-| 로컬 개발 DB                | [ADR-003](decisions/ADR-003-local-dev-database.md)         |
-| 목표 우선순위               | [ADR-004](decisions/ADR-004-goal-priority.md)              |
-| API 계약·POS 타입 생성      | [ADR-013](decisions/ADR-013-python-api-contracts.md)       |
-| 주문 생성 트랜잭션          | [ADR-015](decisions/ADR-015-order-transaction.md)          |
-| 주문 수정·연락처            | [ADR-014](decisions/ADR-014-order-edits-and-contacts.md)   |
-| ID·금액·시간 규칙           | [ADR-005](decisions/ADR-005-id-money-time.md)              |
-| 백엔드 스택·1차 담당        | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md)   |
-| 화면 부품 라이브러리·글꼴   | [ADR-007](decisions/ADR-007-ui-library-font.md)            |
-| 매장 권한·격리              | [ADR-008](decisions/ADR-008-access-and-store-isolation.md) |
-| 공통 쓰기·멱등 기록         | [ADR-010](decisions/ADR-010-shared-writes.md)              |
-| 데스크톱 POS 연습 화면 제안 | [ADR-011](decisions/ADR-011-pos-preview.md)                |
-| 공통 기반 사용법            | [Business Core 안내](../packages/business-core/README.md)  |
-| 메뉴·주문 API 초안          | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
-| 비서 도구 로컬 실험         | [도구 계약](contracts/local-assistant-tools.md)            |
-| 외부 주문·영수증 예행       | [로컬 어댑터](contracts/local-adapters.md)                 |
-| 메뉴·옵션 Python 모델       | [POS 대조표](../packages/contracts/README.md)              |
-| 주문 Python 모델            | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
-| 메뉴·주문 DB 설계 초안      | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
-| 개발용 메뉴 시드            | [fixtures/seed](../fixtures/seed/README.md)                |
-| 후속 16건 담당과 모의 검증  | [ADR-016](decisions/ADR-016-local-validation.md)           |
-| 제품 AI 비서 프레임워크     | [ADR-012](decisions/ADR-012-langgraph-agent-runtime.md)    |
-| 비서 컨텍스트 설계안        | [문맥 구성과 실행 경계](architecture/agent-context.md)     |
-| 비서 의도 해석·평가         | [업무 지침과 비교 사례](architecture/agent-intent.md)      |
-| 불확실한 정책               | [미결정 목록](decisions/open-questions.md)                 |
-| 설치·PR·검증                | [개발 가이드](development.md)                              |
-| 현재 검사 증거              | [검증 보고](verification.md)                               |
+| 작업                            | 먼저 읽을 정본                                             |
+| ------------------------------- | ---------------------------------------------------------- |
+| 제품 기능·범위 확인             | [제품 기획](product.md)                                    |
+| 실행 환경·의존 방향             | [아키텍처](architecture/overview.md)                       |
+| 모듈 책임·소유 데이터           | [도메인](architecture/domains.md)                          |
+| 폴더 자리·모듈 계층             | [레포 폴더 구조](architecture/repo-layout.md)              |
+| 주문·취소·상태 전이             | [런타임](architecture/runtime.md)                          |
+| 권한·장애·데이터 격리           | [보안과 복구](architecture/security-reliability.md)        |
+| 결정 배경                       | [기본 ADR](decisions/ADR-001-baseline.md)                  |
+| 팀 작업 규칙                    | [ADR-002](decisions/ADR-002-team-workflow.md)              |
+| PR별 구현·리뷰 도구 선택        | [ADR-009](decisions/ADR-009-ai-roles.md)                   |
+| 로컬 개발 DB                    | [ADR-003](decisions/ADR-003-local-dev-database.md)         |
+| 목표 우선순위                   | [ADR-004](decisions/ADR-004-goal-priority.md)              |
+| API 계약·POS 타입 생성          | [ADR-013](decisions/ADR-013-python-api-contracts.md)       |
+| 주문 생성 트랜잭션              | [ADR-015](decisions/ADR-015-order-transaction.md)          |
+| 주문 수정·연락처                | [ADR-014](decisions/ADR-014-order-edits-and-contacts.md)   |
+| ID·금액·시간 규칙               | [ADR-005](decisions/ADR-005-id-money-time.md)              |
+| 백엔드 스택·1차 담당            | [ADR-006](decisions/ADR-006-backend-stack-and-owners.md)   |
+| 화면 부품 라이브러리·글꼴       | [ADR-007](decisions/ADR-007-ui-library-font.md)            |
+| 매장 권한·격리                  | [ADR-008](decisions/ADR-008-access-and-store-isolation.md) |
+| 공통 쓰기·멱등 기록             | [ADR-010](decisions/ADR-010-shared-writes.md)              |
+| 데스크톱 POS 연습 화면 제안     | [ADR-011](decisions/ADR-011-pos-preview.md)                |
+| 공통 기반 사용법                | [Business Core 안내](../packages/business-core/README.md)  |
+| 메뉴·주문 API 초안              | [계약 초안 v1](contracts/menu-orders-v1-draft.md)          |
+| 비서 도구 로컬 실험             | [도구 계약](contracts/local-assistant-tools.md)            |
+| 외부 주문·영수증 예행           | [로컬 어댑터](contracts/local-adapters.md)                 |
+| 메뉴·옵션 Python 모델           | [POS 대조표](../packages/contracts/README.md)              |
+| 주문 Python 모델                | [주문 생성·조회 계약](../packages/contracts/orders.md)     |
+| 메뉴·주문 DB 설계 초안          | [테이블 설계](architecture/menu-orders-schema-draft.md)    |
+| 개발용 메뉴 시드                | [fixtures/seed](../fixtures/seed/README.md)                |
+| 후속 16건 담당과 모의 검증      | [ADR-016](decisions/ADR-016-local-validation.md)           |
+| 제품 AI 비서 프레임워크         | [ADR-012](decisions/ADR-012-langgraph-agent-runtime.md)    |
+| 비서 컨텍스트 설계안            | [문맥 구성과 실행 경계](architecture/agent-context.md)     |
+| 비서 의도 해석·평가             | [업무 지침과 비교 사례](architecture/agent-intent.md)      |
+| 매장 운영 12개 결정과 출시 기준 | [ADR-017](decisions/ADR-017-release-operations.md)         |
+| 불확실한 정책                   | [미결정 목록](decisions/open-questions.md)                 |
+| 설치·PR·검증                    | [개발 가이드](development.md)                              |
+| 현재 검사 증거                  | [검증 보고](verification.md)                               |
 
 제품 사실은 product, 현재 설계는 architecture, 선택 근거는 ADR, 실제 계약은 향후 contracts 패키지가 정본이다. OpenAPI/TS 생성물을 수동으로 중복 관리하지 않는다. 도메인 문서가 커지면 해당 코드 옆으로 옮기고 이 지도에서 링크한다.

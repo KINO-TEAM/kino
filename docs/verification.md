@@ -123,7 +123,7 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 
 ## 기존 POS와 병행 비교 및 수동 복귀 예행 (FIELD-01, 2026-12-20 KST)
 
-[ADR-016](decisions/ADR-016-local-validation.md)에 따라 합성 포장·미수 주문만 사용했다. 실제 매장 관측은 0건이다. [D01](decisions/open-questions.md)의 현장 표본 수, 시간·입력 목표치, 전환 기준은 아직 정하지 않았다. 이 예행에는 운영 전환 기능이 없다.
+[ADR-016](decisions/ADR-016-local-validation.md)에 따라 합성 포장·미수 주문만 사용했다. 실제 매장 관측은 0건이다. 예행 이후 확정한 [ADR-017](decisions/ADR-017-release-operations.md)의 표본·시간·복구 목표는 실측 전이다. 이 예행에는 운영 전환 기능이 없다.
 
 ### 같은 업무를 비교하는 방법 제안
 

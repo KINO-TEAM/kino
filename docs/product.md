@@ -9,7 +9,7 @@ Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시
 1. 사장님 업무량 감소가 먼저다. MVP 기능 선택과 우선순위는 "사장님이 직접 하던 일이 줄어드는가"로 판단한다.
 2. 매장 운영 최적화와 수익성 개선은 장기 목표다. MVP 범위 밖이며 아래 초기 제외의 "고도 수익 최적화"와 같은 뜻이다.
 
-결정 근거: [ADR-004](decisions/ADR-004-goal-priority.md). 업무량 감소를 무엇으로 잴지(성공 지표)는 [D01](decisions/open-questions.md)에서 정한다.
+결정 근거: [ADR-004](decisions/ADR-004-goal-priority.md). [ADR-017](decisions/ADR-017-release-operations.md)에 따라 한 매장에서 기존 POS와 병행하며 마감 차이 확인 시간을 비교한다. [목표와 출시 기준](goals.md)을 적용한다.
 
 ## Confirmed by user
 
@@ -57,8 +57,8 @@ Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시
 - REST와 MCP는 같은 Application Service를 호출한다.
 - 매장별 권한·데이터 격리, 멱등성, 감사 기록을 지킨다.
 - 내부 거래 처리는 DB 트랜잭션을 우선 검토한다. 주문 생성은 [ADR-015](decisions/ADR-015-order-transaction.md)에 따라 메뉴 확인과 주문 저장을 한 트랜잭션에 묶는다. 그 외 범위는 [D13](decisions/open-questions.md)에 남긴다.
-- AI 실행·승인 정책은 기능을 구현하면서 함께 정한다([D04](decisions/open-questions.md)). 정책이 정해지지 않은 업무는 AI가 자동 실행하지 않고 사람 확인을 거친다. 미결정을 자동 실행 허용으로 해석하지 않는다.
+- AI는 권한 내 조회·분석·초안까지 자동으로 처리한다. 주문 저장·수정·품절 변경은 건별 사람 확인과 각 업무의 추가 권한이 필요하다. 별도 점주 승인 업무와 미지원 범위는 [ADR-017](decisions/ADR-017-release-operations.md)을 따른다.
 
 ## Pending
 
-승인 정책은 구현하면서 논의한다. 영수증 항목/종이 출력/프린터, 재고 차감/취소 규칙, 모듈 간 트랜잭션 범위, 첫 기능과 개발 순서, 발주 시점, 첫 현장 검증 업무와 POS 대체 기준은 [미결정 목록](decisions/open-questions.md)에서 관리한다.
+프린터 기종과 항목, 모듈 간 트랜잭션, 개인정보 보존 기간, 실제 제휴, 발주 시점과 POS 전환 시기는 [결정 목록](decisions/open-questions.md)에서 관리한다.
