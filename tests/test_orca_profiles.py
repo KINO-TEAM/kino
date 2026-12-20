@@ -48,7 +48,8 @@ def test_clients_share_pinned_servers_and_local_browser():
 
 def test_reviewer_has_observation_tools_only():
     settings = read(".claude/settings.json")
-    assert set(settings["enabledMcpjsonServers"]) == set(read(".mcp.json")["mcpServers"])
+    assert not settings.get("enabledMcpjsonServers")
+    assert not settings.get("enableAllProjectMcpServers")
     assert settings["agent"] == "kino-verifier"
     agent = (ROOT / ".claude/agents/kino-verifier.md").read_text()
     tools = next(line for line in agent.splitlines() if line.startswith("tools: "))
@@ -80,8 +81,6 @@ def test_reviewer_has_observation_tools_only():
     } <= allowed
     assert allowed <= {
         "Read",
-        "Grep",
-        "Glob",
         "mcp__context7__resolve-library-id",
         "mcp__context7__query-docs",
         "mcp__github__list_commits",

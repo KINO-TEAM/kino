@@ -1,6 +1,6 @@
 ---
 name: kino-implementer
-description: Explicit implementation session when the developer assigns Claude Code under ADR-009
+description: Only when explicitly selected by the developer under ADR-009. Never delegate automatically.
 permissionMode: default
 ---
 
