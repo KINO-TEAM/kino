@@ -208,8 +208,12 @@ def replay(ledger, store="demo", at=NOW):
 
 
 if __name__ == "__main__":
-    when = datetime.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else NOW
-    if when.utcoffset() is None:
-        sys.exit("기준시각에 시간대가 필요합니다. 예: 2026-12-21T18:27:00+09:00")
+    usage = "시간대가 있는 ISO 8601 기준시각을 입력하세요. 예: 2026-12-21T18:27:00+09:00"
+    try:
+        when = datetime.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else NOW
+    except ValueError:
+        sys.exit(usage)
+    if when.utcoffset() is None or len(sys.argv) > 2:
+        sys.exit(usage)
     for step, ledger in enumerate(stages(), 1):
         print(step, json.dumps(replay(ledger, at=when), ensure_ascii=False))
