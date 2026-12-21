@@ -1,7 +1,7 @@
 import { CancelWindow } from "./cancellation/CancelWindow";
 import { usePractice } from "../shared/practice";
 import { Columns } from "./ledger/Columns";
-import { defaults, range, download, readColumns } from "./ledger/model";
+import { columns, defaults, range, download, readColumns } from "./ledger/model";
 import {
   ActionButton,
   BadgeLabel,
@@ -166,7 +166,7 @@ export function OrderListScreen({
   const [targetOrder, setTargetOrder] = useState<Order | null>(null);
   const cancelled = !!(detail && cancellation?.has(detail.id));
   const [layout, setLayout] = useState(() => readColumns());
-  const visible = layout.filter((c) => c.visible);
+  const visible = (kitchen ? columns : layout).filter((c) => c.visible);
   const amountIndex = visible.findIndex((column) => column.id === 5);
   const totalWidth = visible.reduce((n, c) => n + c.width, 0);
   const [day, setDay] = useState("");
@@ -424,8 +424,8 @@ export function OrderListScreen({
 
   const current =
     page?.items.find((o) => o.id === selected) ??
-    (found?.id === selected ? found : null) ??
-    today?.items.find((o) => o.id === selected);
+    today?.items.find((o) => o.id === selected) ??
+    (found?.id === selected ? found : null);
   const queue = today?.items.filter((o) => o.status === "accepted" && !cancellation?.has(o.id));
   // 같은 주문의 잠금은 showOrder에서 확인한다. 다른 주문에는 이전 수금 대기를 적용하지 않는다.
   const openTicket = (id: Uuid) => showOrder(id, !api.local);

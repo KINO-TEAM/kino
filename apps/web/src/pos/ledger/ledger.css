@@ -7,6 +7,7 @@
   gap: var(--space-2);
 }
 .ledger-controls {
+  column-gap: var(--space-1);
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
@@ -22,7 +23,7 @@
   border-radius: var(--radius);
   min-height: var(--touch-min);
   min-width: var(--touch-min);
-  padding-inline: var(--space-2);
+  padding-inline: var(--space-1);
 }
 .ledger-controls button:enabled:hover,
 .ledger-controls button:active {
@@ -49,12 +50,6 @@
 }
 .ledger-range {
   font-size: var(--text-sm);
-}
-.ledger-controls {
-  column-gap: var(--space-1);
-}
-.ledger-controls :is(input, select, button) {
-  padding-inline: var(--space-1);
 }
 .ledger .otable__sum td {
   white-space: normal;

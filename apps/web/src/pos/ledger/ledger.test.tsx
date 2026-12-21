@@ -138,3 +138,29 @@ it("수정한 메모는 유무만 남고 수금한 주문은 기간 미수에서
   );
   expect(unpaid().some((o) => o.id === target.id)).toBe(false);
 });
+
+it("장부의 메뉴 열을 숨겨도 주방·배달 화면은 기본 메뉴 열을 유지한다", async () => {
+  const mock = createMockServer({ now: () => new Date("2026-12-22T13:00:00Z") });
+  mock.loadDemoOrders();
+  const api = createApiClient({
+    baseUrl: "",
+    storeId: MOCK_STORE_ID,
+    token: "dev",
+    fetch: mock.fetch,
+  });
+  const key = "kino.ledger.columns.v1";
+  const hidden = JSON.stringify(columns.map((c) => ({ ...c, visible: c.id !== 4 })));
+  localStorage.setItem(key, hidden);
+  try {
+    render(
+      <ApiProvider value={api}>
+        <OrderListScreen kitchen />
+      </ApiProvider>,
+    );
+    const table = await screen.findByRole("table");
+    expect(within(table).queryByRole("columnheader", { name: "메뉴 · 옵션" })).toBeInTheDocument();
+    expect(localStorage.getItem(key)).toBe(hidden);
+  } finally {
+    localStorage.removeItem(key);
+  }
+});
