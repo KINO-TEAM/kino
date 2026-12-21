@@ -1,6 +1,6 @@
 import unittest
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fixtures.pizza_replay import NOW, replay, stages, ticket
 
@@ -79,25 +79,30 @@ class PizzaReplay(unittest.TestCase):
         from restaurant.orders import public
         from restaurant.shared.money import Money
 
-        for signal in (self.a, self.b):
+        cases = [
+            (self.a, 101, 1, "18:18", [(1, "R", 2), (2, "스파게티", 1)]),
+            (self.b, 102, 2, "18:26", [(3, "두판세트", 1), (4, "반반", 1)]),
+        ]
+        for signal, key, number, clock, lines in cases:
+            ordered = datetime.fromisoformat(f"2026-12-21T{clock}:00+09:00")
             row = SimpleNamespace(
-                id=signal.aggregate_id,
+                id=UUID(int=key),
                 version=1,
-                order_no=signal.data["order_no"],
-                ordered_at=signal.at,
-                business_date=signal.at.date(),
+                order_no=number,
+                ordered_at=ordered,
+                business_date=ordered.date(),
                 status="accepted",
                 channel="pos",
                 total_amount=Money(30000),
             )
             items = [
                 SimpleNamespace(
-                    menu_item_id=UUID(line["menu_item_id"]),
-                    name=line["name"],
-                    quantity=line["quantity"],
+                    menu_item_id=UUID(int=menu),
+                    name=name,
+                    quantity=count,
                     options=(),
                 )
-                for line in signal.data["items"]
+                for menu, name, count in lines
             ]
             with patch.object(public, "OrderRepository") as repo:
                 repo.return_value.save.return_value = row
@@ -144,6 +149,9 @@ class PizzaReplay(unittest.TestCase):
         from unittest.mock import patch
 
         with patch("fixtures.pizza_replay.RECIPE", ()):
+            new_order = stages()[0][0]
+            self.assertNotEqual(new_order.recipe, self.a.recipe)
+            self.assertIsNone(replay([new_order])["확정"])
             self.assertEqual(replay([self.a, self.edit])["확정"], (1, 1, 12))
 
     def test_cli_reports_invalid_times_without_traceback(self):
@@ -183,3 +191,8 @@ class PizzaReplay(unittest.TestCase):
         ):
             self.assertIsNone(report["확정"])
             self.assertIn("원장 없음", report["이유"])
+
+    def test_delayed_commit_is_invisible_until_commit_time(self):
+        late = replace(self.a, committed_at=NOW + timedelta(minutes=1))
+        self.assertEqual(replay([late, self.b])["확정"], (1, 3, 4))
+        self.assertEqual(replay([late, self.b], at=late.committed_at)["확정"], (2, 5, 13))

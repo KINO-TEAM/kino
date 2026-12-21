@@ -23,6 +23,7 @@ class Signal:
     store: str = "demo"
     committed: bool = True
     recipe: tuple = ()
+    committed_at: datetime | None = None
 
     def outbox(self):
         if self.type != PLACED:
@@ -174,6 +175,8 @@ def replay(ledger, store="demo", at=NOW):
     errors = set()
     for row in ledger:
         if row.store != store or not row.committed or row.at > at or row.type == "people":
+            continue
+        if row.committed_at is not None and row.committed_at > at:
             continue
         if ids.setdefault(row.id, row) != row:
             errors.add(f"{row.id} 이벤트 ID 충돌")
