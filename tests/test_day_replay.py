@@ -92,7 +92,11 @@ def cli(*args):
         capture_output=True,
         text=True,
     )
-    return result.returncode, json.loads(result.stdout)
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise AssertionError(f"exit {result.returncode}: {result.stderr}") from exc
+    return result.returncode, report
 
 
 def test_cli_full_and_point_match():
@@ -177,6 +181,7 @@ def test_total_alone_causes_failure():
     wrong = replace(day.EXPECTED["18:55"], total=(9, 8, 15))
     with patch.dict(day.EXPECTED, {"18:55": wrong}):
         error = day.run()["failure"]
+    assert error["orders"] == []
     assert (error["time"], error["field"], error["expected"], error["actual"]) == (
         "18:55",
         "pizzas",
@@ -195,3 +200,10 @@ def test_context_appears_only_at_observation():
         ("00:00", [*evening, "영업 종료"]),
     ):
         assert [note for _, note in day.run(day.clock(when))["context"]] == notes
+
+
+def test_sync_expiry_does_not_consult_future_orders():
+    with patch.object(day, "source", return_value=[]):
+        only_sync = day.deliver(day.timeline())
+    assert day.snapshot(only_sync, day.clock("10:59")) == day.ZERO
+    assert day.snapshot(only_sync, day.clock("11:00")).total is None

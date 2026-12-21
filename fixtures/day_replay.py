@@ -13,6 +13,7 @@ STORE = "demo"
 SEED = 42
 START = datetime(2026, 12, 18, tzinfo=ZoneInfo("Asia/Seoul"))
 MINUTE = timedelta(minutes=1)
+EMPTY_SYNC_TTL = 5 * MINUTE  # Synthetic example only.
 
 
 def clock(value):
@@ -68,8 +69,7 @@ class EmptySync:
 def timeline():
     rows = source()
     synced = clock("10:55")
-    first_order = min(row.at for row in rows if row.type == pizza.PLACED)
-    return [EmptySync(STORE, synced, synced, first_order), *rows]
+    return [EmptySync(STORE, synced, synced, synced + EMPTY_SYNC_TTL), *rows]
 
 
 @dataclass(frozen=True)
@@ -136,7 +136,7 @@ EXPECTED = {
 
 
 def compare(when, expected, actual, wrong):
-    fields = ("orders", "pizzas", "oldest_minutes")
+    fields = ("order_count", "pizzas", "oldest_minutes")
     pairs = [("numbers", expected.numbers, actual.numbers)]
     if expected.total is None or actual.total is None:
         pairs.append(("total", expected.total, actual.total))
@@ -150,7 +150,7 @@ def compare(when, expected, actual, wrong):
                 field=field,
                 expected=want,
                 actual=got,
-                orders=sorted(set(expected.numbers) ^ set(actual.numbers)) or actual.numbers,
+                orders=sorted(set(expected.numbers) ^ set(actual.numbers)),
                 command=command + (" --wrong" if wrong else ""),
             )
 
