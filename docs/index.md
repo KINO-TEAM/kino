@@ -30,7 +30,8 @@
 | 화면 부품 라이브러리·글꼴            | [ADR-007](decisions/ADR-007-ui-library-font.md)                                                      |
 | 매장 권한·격리                       | [ADR-008](decisions/ADR-008-access-and-store-isolation.md)                                           |
 | 공통 쓰기·멱등 기록                  | [ADR-010](decisions/ADR-010-shared-writes.md)                                                        |
-| 데스크톱 POS 연습 화면 제안          | [ADR-011](decisions/ADR-011-pos-preview.md) · [전화 대기창](../apps/web/phone.md) · [주문 장부](../apps/web/ledger.md)                    |
+| 데스크톱 POS 연습 화면 제안          | [ADR-011](decisions/ADR-011-pos-preview.md) · [전화 대기창](../apps/web/phone.md)                    |
+| 연습용 주문 장부                     | [기간 조회와 내보내기](../apps/web/ledger.md)                                                        |
 | 공통 기반 사용법                     | [Business Core 안내](../packages/business-core/README.md)                                            |
 | 메뉴·주문 API 초안                   | [계약 초안 v1](contracts/menu-orders-v1-draft.md)                                                    |
 | 비서 도구 로컬 실험                  | [도구 계약](contracts/local-assistant-tools.md)                                                      |
