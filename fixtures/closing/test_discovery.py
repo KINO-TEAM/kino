@@ -18,6 +18,9 @@ POS = Order(
     channel="baemin",
     at=datetime(2026, 1, 2, 0, 10, tzinfo=SEOUL),
     cutoff=time(3),
+    independent=True,
+    permitted=True,
+    requires_reentry=False,
     basis="order_total_krw",
     discounts="no_discount",
     cancellations="no_cancellation",
@@ -45,6 +48,14 @@ def test_mock_order_with_distinct_totals_and_no_real_writer(channel):
     assert inbox.receive(app.store, channel, packet) == first
     port.create.assert_called_once()
     assert inbox.receive(UUID(int=2), channel, packet).status == "SCOPE"
+    other_store = UUID(int=2)
+    assert inbox.linked(other_store, channel, app.verified_key) is None
+    assert (
+        inbox.receive(other_store, channel, dict(packet, store_id=str(other_store))).status
+        == "SCOPE"
+    )
+    assert inbox.linked(app.store, channel, app.verified_key) == first.order_id
+    port.create.assert_called_once()
     snapshot = port.create.call_args.args[2]
     other = replace(app, total=snapshot.total, at=snapshot.occurred_at, channel=snapshot.channel)
     assert comparison_scope(pos, other) == "order"
@@ -100,6 +111,9 @@ def test_unspecified_store_rules_do_not_default_to_comparable():
         store=POS.store,
         channel=POS.channel,
         at=POS.at,
+        independent=True,
+        permitted=True,
+        requires_reentry=False,
     )
     assert comparison_scope(POS, row) == "hold"
 
@@ -116,3 +130,82 @@ def test_unverified_code_is_not_an_input_field():
 
 def test_channel_without_key_cannot_use_pos_key():
     assert comparison_scope(POS, replace(APP, verified_key=None)) == "totals"
+
+
+@pytest.mark.parametrize("copied", [True, False])
+def test_same_source_or_reentry_prevents_even_totals(copied):
+    other = replace(APP, verified_key=None)
+    if copied:
+        other = replace(other, source=POS.source)
+    else:
+        other = replace(other, requires_reentry=True)
+    assert comparison_scope(POS, other) == "hold"
+
+
+@pytest.mark.parametrize("field", ["independent", "permitted"])
+@pytest.mark.parametrize("value", [None, False])
+def test_both_sources_must_be_confirmed_in_the_demo(field, value):
+    change = {field: value}
+    assert comparison_scope(replace(POS, **change), APP) == "hold"
+    assert comparison_scope(POS, replace(APP, **change)) == "hold"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(discounts="before_discount"),
+        dict(cancellations="on_cancellation_day"),
+        dict(basis="net_deposit"),
+        dict(channel="yogiyo"),
+        dict(store=UUID(int=2)),
+        dict(at=APP.at.replace(day=3)),
+        dict(cutoff=time(0)),
+        dict(total=None),
+        dict(total=True),
+        dict(total=-1),
+        dict(at=APP.at.replace(tzinfo=None)),
+    ],
+)
+def test_missing_key_never_bypasses_comparison_rules(change):
+    assert comparison_scope(replace(POS, verified_key=None), replace(APP, **change)) == "hold"
+
+
+def test_even_matching_net_deposits_are_not_order_totals():
+    assert (
+        comparison_scope(replace(POS, basis="net_deposit"), replace(APP, basis="net_deposit"))
+        == "hold"
+    )
+
+
+def test_explicit_synthetic_rules_allow_only_like_for_like_precomputed_totals():
+    rules = dict(discounts="after_store_discount", cancellations="partial_on_order_day")
+    pos = replace(POS, **rules, verified_key=None)
+    other = replace(APP, **rules)
+    assert comparison_scope(pos, other) == "totals"
+    assert other.total - pos.total == 400
+    assert comparison_scope(pos, replace(other, discounts="after_platform_coupon")) == "hold"
+    assert comparison_scope(pos, replace(other, cancellations="partial_on_cancel_day")) == "hold"
+
+
+def test_cutoff_is_inclusive_and_applies_after_converting_to_seoul():
+    before = datetime.fromisoformat("2026-01-01T17:59:59+00:00")
+    boundary = datetime.fromisoformat("2026-01-01T18:00:00+00:00")
+    assert comparison_scope(replace(POS, at=before), replace(APP, at=boundary)) == "hold"
+    assert comparison_scope(replace(POS, at=boundary), replace(APP, at=boundary)) == "order"
+
+
+@pytest.mark.parametrize("key", ["unknown-code", " synthetic-S01", "synthetic-S01 "])
+def test_unverified_or_malformed_codes_are_not_order_links(key):
+    assert (
+        comparison_scope(replace(POS, verified_key=key), replace(APP, verified_key=key)) == "hold"
+    )
+
+
+def test_missing_reentry_status_is_not_a_permission():
+    assert comparison_scope(replace(POS, requires_reentry=None), APP) == "hold"
+
+
+@pytest.mark.parametrize("field", ["discounts", "cancellations"])
+def test_same_unknown_adjustment_rule_does_not_allow_totals(field):
+    change = {field: "unknown", "verified_key": None}
+    assert comparison_scope(replace(POS, **change), replace(APP, **change)) == "hold"

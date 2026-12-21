@@ -1,0 +1,9 @@
+{
+  "id": "DISC-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "콜신져 기준 장부와 네 채널 독립 자료 후보의 빈 확인표, 합성 판정 사례 및 PracticeInbox 예행을 정리했다. 복제·재입력·미확인 자료는 비교를 보류하고 키가 없으면 기준이 일치할 때만 합계로 한정했다. 매장·영업일 경계, 할인·취소 귀속과 순입금 구분을 확인했다.",
+  "checks": "기존 24건 통과 후 9건과 3건의 실패를 재현해 보완했다. .venv/bin/python -m pytest -q fixtures/closing/test_discovery.py 50건 통과. 수신함·영업일 포함 84건 통과. ./kino tasks check 통과. 첫 ./kino check에서 기존 POS 접수 중 버튼 테스트 1건 실패. VITEST_MAX_WORKERS=2 ./kino check 재실행에서 Python 801건·하위 20건, 웹 131건 통과.",
+  "remaining": "기본 CI에서 예행 50건은 자동 수집되지 않아 별도 실행했다. 자동 수집 설정은 별도 PR 대상이다. 실제 주문·플랫폼·실자료·현장 효과·운영 격리는 미검증이다. EXT-03 공식 경로 조사와 SOURCE-01의 독립성·접근 권한·사용 승인 검토 전까지 기존 POS 마감을 유지한다. D01·D09 보류를 해제하지 않는다."
+}
