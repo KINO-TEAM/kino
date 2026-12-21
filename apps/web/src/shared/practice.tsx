@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { OrderPage, OrderListQuery, Uuid } from "./api/types";
+import type { Order, OrderPage, OrderListQuery, Uuid } from "./api/types";
 
 type Size = "R" | "L" | "F";
 export interface PizzaSets {
@@ -11,6 +11,7 @@ export interface PizzaSets {
 
 /** 연습 모드(가짜 백엔드)에서만 있는 도구. 실제 서버에서는 null이다. */
 export interface Practice {
+  cancellation?: Cancellation;
   ledger?: (query: LedgerQuery) => OrderPage;
   pizzaSets: PizzaSets;
   loadDemoOrders: () => number;
@@ -32,4 +33,10 @@ export interface LedgerQuery extends Pick<OrderListQuery, "fulfillment_type" | "
   channel: string;
   method: string;
   status: string;
+}
+
+export interface Cancellation {
+  has(id: Uuid): boolean;
+  get(id: Uuid): { reason: string; at: string; history: Order[] } | undefined;
+  cancel(id: Uuid, version: number, reason: string, approved: boolean): void;
 }

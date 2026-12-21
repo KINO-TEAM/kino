@@ -64,7 +64,10 @@ function cell(value: string) {
     "</Data></Cell>"
   );
 }
-export function xml(items: OrderSummary[]) {
+export function xml(
+  items: OrderSummary[],
+  cancellation?: import("../../shared/practice").Cancellation,
+) {
   const rows = [
     [
       "영업일",
@@ -90,8 +93,8 @@ export function xml(items: OrderSummary[]) {
       o.item_lines.map((i) => i.name + " ×" + i.quantity).join(", "),
       String(o.total.amount),
       o.payment_method ? PAYMENT_LABEL[o.payment_method] : "",
-      o.payment_status === "paid" ? "수금" : "미수",
-      o.status === "accepted" ? "접수" : o.status,
+      cancellation?.has(o.id) ? "합계 제외" : o.payment_status === "paid" ? "수금" : "미수",
+      cancellation?.has(o.id) ? "취소" : o.status === "accepted" ? "접수" : o.status,
       o.has_note ? "있음" : "",
     ]),
   ];
@@ -106,9 +109,14 @@ export function xml(items: OrderSummary[]) {
     "</Table></Worksheet></Workbook>"
   );
 }
-export function download(items: OrderSummary[]) {
+export function download(
+  items: OrderSummary[],
+  cancellation?: import("../../shared/practice").Cancellation,
+) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([xml(items)], { type: "application/xml;charset=utf-8" }));
+  a.href = URL.createObjectURL(
+    new Blob([xml(items, cancellation)], { type: "application/xml;charset=utf-8" }),
+  );
   a.download = "kino-mock.xml";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);

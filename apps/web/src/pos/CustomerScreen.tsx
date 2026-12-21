@@ -1,3 +1,4 @@
+import { usePractice } from "../shared/practice";
 import { ActionButton } from "@seed-design/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
@@ -33,6 +34,8 @@ export function CustomerScreen({
   onStartOrder: (customer: Customer) => void;
 }) {
   const api = useApi();
+  const practice = usePractice();
+  const cancellation = api.local ? undefined : practice?.cancellation;
   const [query, setQuery] = useState("");
   const [list, setList] = useState<Customer[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -290,10 +293,18 @@ export function CustomerScreen({
                       {formatWon(o.total)}
                       <span
                         className="recent__pay"
-                        data-unpaid={o.payment_status === "unpaid" || undefined}
+                        data-unpaid={
+                          (!cancellation?.has(o.id) && o.payment_status === "unpaid") || undefined
+                        }
                       >
-                        {o.payment_method ? PAYMENT_LABEL[o.payment_method] : ""}{" "}
-                        {o.payment_status === "paid" ? "받음" : "미수"}
+                        {cancellation?.has(o.id) ? (
+                          "취소"
+                        ) : (
+                          <>
+                            {o.payment_method ? PAYMENT_LABEL[o.payment_method] : ""}{" "}
+                            {o.payment_status === "paid" ? "받음" : "미수"}
+                          </>
+                        )}
                       </span>
                     </span>
                   </li>

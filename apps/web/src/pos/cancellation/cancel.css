@@ -1,0 +1,26 @@
+.owin[data-geometry="cancellation"] {
+  --user-width: 34rem;
+  --user-height: 24rem;
+  --sheet-x: 24vw;
+  z-index: 26;
+}
+.cancel-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+}
+.cancel-body :is(input, select) {
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  border: 1px solid currentColor;
+  min-height: 2.75rem;
+}
+.owin[data-geometry="cancellation"]:not([data-expanded], [data-folded]) {
+  width: var(--sheet-width);
+  height: var(--sheet-height);
+}
