@@ -379,9 +379,11 @@ export function OrderListScreen({
           ? s.unpaid.order_count
           : (s.by_fulfillment.find((b) => b.fulfillment_type === f)?.order_count ?? 0);
 
-  const current = page?.items[index] ?? today?.items.find((o) => o.id === selected);
+  const current =
+    page?.items.find((o) => o.id === selected) ?? today?.items.find((o) => o.id === selected);
   const queue = today?.items.filter((o) => o.status === "accepted");
-  const openTicket = (id: Uuid) => showOrder(id, !api.local && !editBlocked);
+  // 같은 주문의 잠금은 showOrder에서 확인한다. 다른 주문에는 이전 수금 대기를 적용하지 않는다.
+  const openTicket = (id: Uuid) => showOrder(id, !api.local);
   const showDetails = !!selected && (!editRequested || !!detailError || !!api.local || editBlocked);
   useEffect(() => {
     if (!active) {
@@ -675,7 +677,11 @@ export function OrderListScreen({
         <aside className="order-queue" aria-label="오더 대기창" inert={paying || showDetails}>
           <header>
             <h2>
-              오더 대기창 <b>{queue?.length ?? "—"}</b>
+              오더 대기창{" "}
+              <b>
+                {today?.next_cursor ? "최근 " : ""}
+                {queue?.length ?? "—"}
+              </b>
             </h2>
             <button
               type="button"
@@ -687,7 +693,7 @@ export function OrderListScreen({
             </button>
           </header>
           <div className="queue-caption">
-            <span>오늘 접수분{today?.next_cursor ? " · 최근 " + queue?.length + "건" : ""}</span>
+            <span>오늘 접수분{today?.next_cursor ? " · 첫 페이지 기준" : ""}</span>
             <span>최신순</span>
           </div>
           <div className="queue-items">

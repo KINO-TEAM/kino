@@ -9,12 +9,12 @@ import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import { OrderListScreen } from "./OrderListScreen";
 
-function client(latencyMs = 0) {
+function client() {
   return createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
     token: "dev",
-    fetch: createMockServer({ latencyMs }).fetch,
+    fetch: createMockServer({ latencyMs: 0 }).fetch,
   });
 }
 
@@ -23,8 +23,19 @@ const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
 describe("PR 24 리뷰 반영", () => {
   it("주문 접수 중에는 메뉴 담기·수량·요청사항을 바꿀 수 없다", async () => {
     const user = userEvent.setup();
+    const api = client();
+    const createOrder = api.createOrder.bind(api);
+    // 실행 속도와 무관하게 잠금 상태를 확인할 때까지 접수 응답을 보류한다.
+    let finishOrder!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishOrder = resolve;
+    });
+    vi.spyOn(api, "createOrder").mockImplementationOnce(async (...args) => {
+      await pending;
+      return createOrder(...args);
+    });
     render(
-      <ApiProvider value={client(50)}>
+      <ApiProvider value={api}>
         <App />
       </ApiProvider>,
     );
@@ -44,6 +55,7 @@ describe("PR 24 리뷰 반영", () => {
     expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "배달" })).toBeDisabled();
     expect(screen.getByLabelText("가게 요청")).toBeDisabled();
+    finishOrder();
     expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
     // 접수한 주문서는 닫힌다.
     expect(card).not.toBeInTheDocument();

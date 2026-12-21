@@ -1,21 +1,26 @@
 import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { it, expect, vi } from "vitest";
+import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { App } from "../App";
 import { ApiProvider } from "../shared/api/context";
 import { createApiClient } from "../shared/api/client";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import { PracticeContext } from "../shared/practice";
 
-function launch() {
+function setupStore() {
   const mock = createMockServer();
-  mock.loadDemoOrders();
   const api = createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
     token: "dev",
     fetch: mock.fetch,
   });
+  return { mock, api };
+}
+
+function launch(store = setupStore()) {
+  const { mock, api } = store;
   render(
     <ApiProvider value={api}>
       <PracticeContext.Provider value={mock}>
@@ -27,7 +32,9 @@ function launch() {
 }
 
 it("업무 홈에서 장부와 대기창을 열고 같은 주문을 한 번 눌러 수정한다", async () => {
-  const u = launch();
+  const store = setupStore();
+  store.mock.loadDemoOrders();
+  const u = launch(store);
   await u.click(screen.getByRole("button", { name: /주문·판매/ }));
   const rail = await screen.findByRole("complementary", { name: "오더 대기창" });
   const queue = within(rail);
@@ -103,4 +110,56 @@ it("왼쪽 위 모서리를 늘리면 반대 모서리는 고정되고 저장되
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+async function twoTickets() {
+  const store = setupStore();
+  const menu = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
+  const items = [{ menu_item_id: menu.id, quantity: 1 }];
+  await store.api.createOrder({ items, fulfillment_type: "dine_in", table_label: "홀 2" }, "hall");
+  await store.api.createOrder(
+    {
+      items,
+      fulfillment_type: "delivery",
+      contact: {
+        customer_name: "김예시",
+        phone: "01000005678",
+        address: "대전 유성구 봉명동 예시로 1",
+      },
+    },
+    "delivery",
+  );
+  const u = launch(store);
+  await u.click(screen.getByRole("button", { name: /주문·판매/ }));
+  await screen.findByRole("row", { name: /^1 / });
+  return u;
+}
+
+it("필터 밖의 주문도 대기창에서 해당 주문의 가려진 고객 정보만 보이고 저장하면 대기창으로 돌아온다", async () => {
+  const u = await twoTickets();
+  await u.click(screen.getByRole("tab", { name: /홀 1/ }));
+  await waitFor(() => expect(screen.queryByRole("row", { name: /^2 / })).toBeNull());
+  const rail = screen.getByRole("complementary", { name: "오더 대기창" });
+  await u.click(within(rail).getByRole("button", { name: /^2번 주문/ }));
+  const editor = await screen.findByRole("dialog", { name: "#2 주문 수정" });
+  expect(editor).toHaveTextContent("김** 5678 봉명동");
+  expect(editor).not.toHaveTextContent(/김예시|01000005678|예시로|홀 2/);
+  await u.type(within(editor).getByLabelText("주문 메모"), "테스트");
+  await u.click(within(editor).getByText("변경 확인"));
+  await u.click(within(editor).getByText("변경 저장"));
+  await waitFor(() => expect(editor).not.toBeInTheDocument());
+  expect(screen.queryByRole("dialog", { name: "주문 상세" })).toBeNull();
+  expect(screen.getByRole("complementary", { name: "오더 대기창" })).toBe(rail);
+  expect(rail).not.toHaveAttribute("inert");
+});
+
+it("한 주문의 수금 확정 대기가 다른 장부 행의 수정을 막지 않는다", async () => {
+  const u = await twoTickets();
+  const first = screen.getByRole("row", { name: /^1 / });
+  first.focus();
+  await u.keyboard(" ");
+  await u.click(await screen.findByRole("button", { name: "현금 받음" }));
+  await screen.findByRole("button", { name: /1번 .*원 현금 수금 확정/ });
+  await u.click(screen.getByRole("row", { name: /^2 / }));
+  expect(await screen.findByRole("dialog", { name: "#2 주문 수정" })).toBeVisible();
 });
