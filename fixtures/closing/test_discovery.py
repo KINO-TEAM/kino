@@ -47,9 +47,12 @@ def test_mock_order_with_distinct_totals_and_no_real_writer(channel):
     assert first.status == "ACCEPTED"
     assert inbox.receive(app.store, channel, packet) == first
     port.create.assert_called_once()
-    assert inbox.receive(UUID(int=2), channel, packet).status == "SCOPE"
     other_store = UUID(int=2)
+    # 호출 매장과 패킷 매장이 다르다.
+    assert inbox.receive(other_store, channel, packet).status == "SCOPE"
+    # 기존 매장의 연결은 다른 매장에서 조회할 수 없다.
     assert inbox.linked(other_store, channel, app.verified_key) is None
+    # 패킷 매장까지 바꿔도 기존 채널·외부 주문 키를 가져갈 수 없다.
     assert (
         inbox.receive(other_store, channel, dict(packet, store_id=str(other_store))).status
         == "SCOPE"
@@ -239,3 +242,10 @@ def test_demo_has_no_preferred_discount_payer_or_cancellation_date(discounts, ca
     pos, app = replace(POS, **rules), replace(APP, **rules)
     assert comparison_scope(pos, app) == "order"
     assert comparison_scope(replace(pos, verified_key=None), app) == "totals"
+
+
+@pytest.mark.parametrize("cutoff", [time(3, 0, 1), time(3, 0, 0, 1)])
+def test_matching_subminute_cutoffs_are_not_valid_store_settings(cutoff):
+    result = assess(replace(POS, cutoff=cutoff), replace(APP, cutoff=cutoff))
+    assert result.scope == "hold"
+    assert result.reason == "cutoff"

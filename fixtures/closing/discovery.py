@@ -35,10 +35,17 @@ class Order:
     discounts: str | None = None
     cancellations: str | None = None
 
+    def valid_cutoff(self) -> bool:
+        return (
+            isinstance(self.cutoff, time)
+            and self.cutoff.tzinfo is None
+            and self.cutoff.second == 0
+            and self.cutoff.microsecond == 0
+        )
+
     def business_day(self) -> date | None:
         if (
-            not isinstance(self.cutoff, time)
-            or self.cutoff.tzinfo is not None
+            not self.valid_cutoff()
             or not isinstance(self.at, datetime)
             or self.at.utcoffset() is None
         ):
@@ -76,7 +83,7 @@ def assess(pos: Order, other: Order) -> Decision:
         return Decision("hold", "store")
     if pos.channel not in get_args(Channel.__value__) or pos.channel != other.channel:
         return Decision("hold", "channel")
-    if pos.cutoff is None or pos.cutoff != other.cutoff:
+    if not all(row.valid_cutoff() for row in pair) or pos.cutoff != other.cutoff:
         return Decision("hold", "cutoff")
     day = pos.business_day()
     if day is None or day != other.business_day():
