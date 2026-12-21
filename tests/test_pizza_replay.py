@@ -10,7 +10,8 @@ class PizzaReplay(unittest.TestCase):
         self.a, self.b = stages()[0][:2]
         self.edit = stages()[2][-2]
 
-    def test_five_steps(self):
+    def test_five_steps_with_synthetic_recipe_and_remaining_counts(self):
+        # 합성 입력의 결과만 대조한다. D02 취소 허용 여부나 D03 재고 환산을 정하지 않는다.
         reports = [replay(rows) for rows in stages()]
         assert [r["확정"] for r in reports] == [
             (2, 5, 12),
@@ -20,7 +21,7 @@ class PizzaReplay(unittest.TestCase):
             (0, 0, None),
         ]
         for report in reports[3:]:
-            b = report["근거"][1]
+            b = next(row for row in report["근거"] if row["주문"] == str(self.b.aggregate_id))
             assert (b["주방"], b["통지"]) == ("완료", "미확인")
 
     def test_store_commit_and_clock(self):
@@ -80,3 +81,25 @@ class PizzaReplay(unittest.TestCase):
         rows = [self.a, other, replace(self.edit, committed=False)]
         assert replay(rows) == replay([self.a])
         assert replay(rows, store="other")["확정"] is None
+
+    def test_invalid_remaining_quantities_hold_totals(self):
+        for value in [(-1, 1), (3, 1), (True, 1), None, (1.5, 1)]:
+            with self.subTest(value=value):
+                assert replay([self.a, replace(self.edit, data=value)])["확정"] is None
+
+    def test_cancelled_order_cannot_reopen_in_demo(self):
+        late = replace(self.edit, id="late", aggregate_version=4, at=NOW)
+        assert replay(stages()[4] + [late])["확정"] is None
+
+    def test_invalid_ticket_reference_holds_totals(self):
+        assert replay([self.a, ticket(self.a, 1, None)])["확정"] is None
+
+    def test_clock_needs_timezone(self):
+        with self.assertRaisesRegex(ValueError, "시간대"):
+            replay([self.a], at=NOW.replace(tzinfo=None))
+
+    def test_new_recipe_does_not_recalculate_accepted_lines(self):
+        from unittest.mock import patch
+
+        with patch("fixtures.pizza_replay.RECIPE", ()):
+            assert replay([self.a, self.edit])["확정"] == (1, 1, 12)

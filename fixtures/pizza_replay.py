@@ -113,14 +113,27 @@ def inspect_order(key, rows, at):
         raise ValueError("접수 근거 불일치")
     items = payload["items"]
     counts = tuple(i["quantity"] for i in items)
+    if not counts or any(type(n) is not int or n <= 0 for n in counts):
+        raise ValueError("접수 수량 오류")
     for change in orders[1:]:
+        if not counts:
+            raise ValueError("취소 이후 주문 변경")
         if change.type == "cancel":
             counts = ()
-        elif change.type == "edit" and len(change.data) == len(items):
+        elif (
+            change.type == "edit"
+            and isinstance(change.data, tuple)
+            and len(change.data) == len(items)
+        ):
+            if any(
+                type(n) is not int or not 0 <= n <= before
+                for n, before in zip(change.data, counts, strict=True)
+            ):
+                raise ValueError("합성 잔여 수량 오류")
             counts = change.data
         else:
             raise ValueError("수정 줄 불일치")
-    if any(not 1 <= t.data <= len(orders) for t in tickets):
+    if any(type(t.data) is not int or not 1 <= t.data <= len(orders) for t in tickets):
         raise ValueError("티켓 참조 주문 누락")
     ref = tickets[-1].data if tickets else None
     kitchen = "미완료" if not tickets else "완료" if ref == len(orders) else "재확인"
@@ -152,6 +165,8 @@ def inspect_order(key, rows, at):
 
 
 def replay(ledger, store="demo", at=NOW):
+    if at.utcoffset() is None:
+        raise ValueError("기준시각에 시간대가 필요합니다")
     groups = {}
     ids = {}
     errors = set()
@@ -173,7 +188,7 @@ def replay(ledger, store="demo", at=NOW):
             continue
         evidence.append(proof)
         unknown.extend(missing)
-        errors.update(m[-1] for m in missing)
+        errors.update(f"{key} 줄 {m[1]} {m[-1]}" for m in missing)
         total += count
         if age is not None:
             ages.append(age)
@@ -194,5 +209,7 @@ def replay(ledger, store="demo", at=NOW):
 
 if __name__ == "__main__":
     when = datetime.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else NOW
+    if when.utcoffset() is None:
+        sys.exit("기준시각에 시간대가 필요합니다. 예: 2026-12-21T18:27:00+09:00")
     for step, ledger in enumerate(stages(), 1):
         print(step, json.dumps(replay(ledger, at=when), ensure_ascii=False))
