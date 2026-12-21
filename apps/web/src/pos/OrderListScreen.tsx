@@ -117,6 +117,9 @@ function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
 }
 
 export function OrderListScreen({
+  today,
+  kitchen = false,
+  toggleKitchen,
   publishFocus,
   initialFilter = "all",
   onNew,
@@ -124,6 +127,9 @@ export function OrderListScreen({
   refreshKey = 0,
   onChanged,
 }: {
+  today?: OrderPage | null;
+  kitchen?: boolean;
+  toggleKitchen?: () => void;
   initialFilter?: Filter;
   onNew?: () => void;
   active?: boolean;
@@ -256,6 +262,16 @@ export function OrderListScreen({
     setSelected(id);
   }
 
+  function closeEditor(fresh?: Order) {
+    // 대기창이 있는 장부에서는 수정 종료와 함께 주문 선택도 해제한다.
+    if (toggleKitchen) {
+      showOrder(null);
+      return;
+    }
+    setEditRequested(false);
+    if (fresh) setDetail(fresh);
+  }
+
   function refreshOrders() {
     if (onChanged) onChanged();
     else load();
@@ -363,7 +379,12 @@ export function OrderListScreen({
           ? s.unpaid.order_count
           : (s.by_fulfillment.find((b) => b.fulfillment_type === f)?.order_count ?? 0);
 
-  const current = page?.items[index];
+  const current =
+    page?.items.find((o) => o.id === selected) ?? today?.items.find((o) => o.id === selected);
+  const queue = today?.items.filter((o) => o.status === "accepted");
+  // 같은 주문의 잠금은 showOrder에서 확인한다. 다른 주문에는 이전 수금 대기를 적용하지 않는다.
+  const openTicket = (id: Uuid) => showOrder(id, !api.local);
+  const showDetails = !!selected && (!editRequested || !!detailError || !!api.local || editBlocked);
   useEffect(() => {
     if (!active) {
       setReveal(false);
@@ -417,9 +438,15 @@ export function OrderListScreen({
     return () => window.removeEventListener("keydown", onKey, true);
   });
   return (
-    <div className="orders ledger" data-selected={!!selected || undefined}>
+    <div
+      className="orders ledger"
+      data-selected={showDetails || undefined}
+      data-queue={!!toggleKitchen || undefined}
+      data-kitchen={kitchen || undefined}
+    >
       <div className="ledger-tools" inert={paying}>
         <header className="orders__head">
+          <h1>{kitchen ? "주방·배달" : "주문 장부"}</h1>
           <label className="ledger__day">
             영업일
             <input
@@ -462,7 +489,12 @@ export function OrderListScreen({
             <Icon name="search" size={18} />
             주문 찾기
           </ActionButton>
-          <ActionButton variant="neutralWeak" size="small" onClick={load} disabled={loading}>
+          <ActionButton
+            variant="neutralWeak"
+            size="small"
+            onClick={refreshOrders}
+            disabled={loading}
+          >
             <Icon name="refresh" size={16} /> {loading ? "불러오는 중" : "새로고침"}
           </ActionButton>
         </header>
@@ -531,13 +563,15 @@ export function OrderListScreen({
                     }
                     aria-selected={o.id === selected}
                     id={"ledger-row-" + o.id}
-                    onDoubleClick={() => showOrder(o.id, true)}
+                    onDoubleClick={() => openTicket(o.id)}
                     tabIndex={0}
-                    onClick={() => showOrder(o.id)}
+                    onClick={() => (toggleKitchen ? openTicket(o.id) : showOrder(o.id))}
                     onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        showOrder(o.id, event.key === "Enter");
+                        if (event.key === "Enter") openTicket(o.id);
+                        else showOrder(o.id);
                       }
                     }}
                   >
@@ -564,6 +598,11 @@ export function OrderListScreen({
                     </td>
                     <td className="otable__menu">
                       <MenuSummary lines={o.item_lines} />
+                      {o.has_note && (
+                        <div className="ledger-note">
+                          {toggleKitchen ? "요청·메모 있음" : "메모 있음"}
+                        </div>
+                      )}
                     </td>
                     <td className="num otable__amount">
                       {formatWon(o.total)}
@@ -573,7 +612,20 @@ export function OrderListScreen({
                     </td>
                     <td>
                       <StatusBadge status={o.status} />
-                      {o.has_note && <div className="ledger-note">메모 있음</div>}
+                      {toggleKitchen && (
+                        <button
+                          type="button"
+                          className="ledger-detail"
+                          aria-label={o.order_no + "번 상세 보기"}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            showOrder(o.id);
+                          }}
+                        >
+                          상세
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -620,6 +672,66 @@ export function OrderListScreen({
           </div>
         )}
       </section>
+
+      {toggleKitchen && (
+        <aside className="order-queue" aria-label="오더 대기창" inert={paying || showDetails}>
+          <header>
+            <h2>
+              오더 대기창{" "}
+              <b>
+                {today?.next_cursor ? "최근 " : ""}
+                {queue?.length ?? "—"}
+              </b>
+            </h2>
+            <button
+              type="button"
+              onClick={toggleKitchen}
+              aria-label={kitchen ? "주문 장부 돌아가기" : "오더 대기창 크게 보기"}
+            >
+              {kitchen ? "장부 보기" : "크게 보기"}{" "}
+              <Icon name={kitchen ? "restore" : "expand"} size={15} />
+            </button>
+          </header>
+          <div className="queue-caption">
+            <span>오늘 접수분{today?.next_cursor ? " · 첫 페이지 기준" : ""}</span>
+            <span>최신순</span>
+          </div>
+          <div className="queue-items">
+            {!queue ? (
+              <p role="status" className="pad-sm">
+                {today === undefined
+                  ? "오늘 주문을 불러오지 못했어요. 새로고침해 주세요."
+                  : "오늘 주문 확인 중"}
+              </p>
+            ) : !queue.length ? (
+              <p className="pad-sm">오늘 접수한 주문이 없어요.</p>
+            ) : (
+              queue.map((o) => (
+                <button
+                  type="button"
+                  key={o.id}
+                  aria-label={o.order_no + "번 주문 · " + CHANNEL[o.channel] + " · " + kindText(o)}
+                  aria-pressed={o.id === selected}
+                  onClick={() => openTicket(o.id)}
+                >
+                  <span className="queue-no">
+                    <b>{o.order_no}</b>
+                    <small>{formatTime(o.ordered_at)}</small>
+                  </span>
+                  <span className="queue-info">
+                    <small>
+                      {CHANNEL[o.channel]} · {kindText(o)}
+                    </small>
+                    <MenuSummary lines={o.item_lines} />
+                  </span>
+                  <StatusBadge status={o.status} />
+                  {o.has_note && <span className="ledger-note">요청·메모 있음</span>}
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+      )}
 
       {search !== null && (
         <DialogRoot
@@ -682,7 +794,7 @@ export function OrderListScreen({
         </DialogRoot>
       )}
 
-      {selected && (
+      {showDetails && (
         <section
           className="order-inspector"
           role="dialog"
@@ -1005,44 +1117,33 @@ export function OrderListScreen({
                 </div>
               </div>
               {preview && <ReceiptPreview order={detail} close={() => setPreview(false)} />}
-              {editing && (
-                <DialogRoot open>
-                  <DialogBackdrop />
-                  <DialogPositioner>
-                    <DialogContent
-                      className="sheet lookup edit-window"
-                      aria-labelledby="order-edit-title"
-                    >
-                      <DialogHeader className="sheet__header">
-                        <DialogTitle id="order-edit-title">
-                          #{detail.order_no} 주문 수정
-                        </DialogTitle>
-                      </DialogHeader>
-                      <DialogBody className="lookup__body">
-                        {" "}
-                        <OrderEditor
-                          order={detail}
-                          cancel={() => setEditRequested(false)}
-                          finish={(fresh) => {
-                            setEditRequested(false);
-                            if (fresh) {
-                              confirmPayment(api, fresh);
-                              setDetail(fresh);
-                            } else {
-                              setDetail(null);
-                              setReload((n) => n + 1);
-                            }
-                            refreshOrders();
-                          }}
-                        />
-                      </DialogBody>
-                    </DialogContent>
-                  </DialogPositioner>
-                </DialogRoot>
-              )}
             </>
           )}
         </section>
+      )}
+      {editing && detail && (
+        <DialogRoot open>
+          <DialogPositioner className="edit-layer">
+            <DialogContent className="edit-shell" aria-label={"#" + detail.order_no + " 주문 수정"}>
+              <OrderEditor
+                order={detail}
+                contact={current?.contact_masked}
+                cancel={() => closeEditor()}
+                finish={(fresh) => {
+                  if (fresh) {
+                    confirmPayment(api, fresh);
+                    closeEditor(fresh);
+                  } else {
+                    setEditRequested(false);
+                    setDetail(null);
+                    setReload((n) => n + 1);
+                  }
+                  refreshOrders();
+                }}
+              />
+            </DialogContent>
+          </DialogPositioner>
+        </DialogRoot>
       )}
     </div>
   );

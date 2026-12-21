@@ -35,10 +35,12 @@ function command(input: string) {
 
 export function KinoDock({
   navigate,
+  ask = 0,
   surface,
   focus,
   orderOpen,
 }: {
+  ask?: number;
   surface: string;
   focus: OrderFocus | null;
   orderOpen: boolean;
@@ -67,6 +69,9 @@ export function KinoDock({
   const current = characters.find((c) => c.id === settings.character) ?? characters[0];
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (ask) setOpen(true);
+  }, [ask]);
   const panel = useRef<HTMLElement>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);

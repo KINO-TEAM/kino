@@ -67,7 +67,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
     expect(await list.findByText("외 2개")).toBeVisible();
     expect(list.getByText("피클 추가")).toBeVisible();
     expect(list.queryByText("핫소스 추가")).toBeNull();
-    await user.click(list.getByText("피클 추가"));
+    await user.click(list.getByRole("button", { name: "1번 상세 보기" }));
     const detail = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
     expect(await detail.findByText("핫소스 추가")).toBeVisible();
   });
@@ -135,7 +135,7 @@ describe("POS 주문 흐름 (Mock API)", () => {
     // 합계 행(서버 summary)과 주문 줄에 같은 금액이 보인다.
     expect(await within(list).findAllByText("41,800원")).toHaveLength(2);
     expect(within(list).getByText(/ㄴ .*불고기/)).toBeInTheDocument();
-    await user.click(within(list).getByText("반반피자(R)"));
+    await user.click(within(list).getByRole("button", { name: "1번 상세 보기" }));
     const detail = await screen.findByRole("dialog", { name: /주문 상세/ });
     expect(await within(detail).findByText("반반피자(R)")).toBeInTheDocument();
     expect(within(detail).getByText("개당 20,900원")).toBeInTheDocument();
@@ -197,6 +197,9 @@ it("장부의 F2는 요청 창 없이 새 주문을 열고, 등록한 불고기 
   await waitFor(() => expect(screen.getByRole("button", { name: "변경 확인" })).toBeEnabled());
   await click(/^변경 확인$/);
   await click(/^변경 저장$/);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: /주문 수정/ })).toBeNull());
+  expect(screen.queryByRole("dialog", { name: "주문 상세" })).toBeNull();
+  await click(/^1번 상세 보기$/);
   const panel = within(await screen.findByRole("dialog", { name: "주문 상세" }));
   expect(await panel.findByText("53,800원")).toBeVisible();
   expect(panel.getByText("4인셋트")).toBeVisible();

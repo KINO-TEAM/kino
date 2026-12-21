@@ -3,6 +3,10 @@ import type { ReactNode } from "react";
 import { ApiError, NetworkError } from "./api/client";
 
 const ICONS = {
+  move: "M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4",
+  grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  pizza: "M3 3a18 18 0 0 1 18 18L3 3Zm0 0v18h18M3 7a14 14 0 0 1 14 14M7 15h1m3 3h1",
+  arrow: "M6 18 18 6M6 6h12v12",
   send: "M12 20V4m-7 7 7-7 7 7",
   chart: "M4 20h16M6 16v-5m6 5V4m6 12V8",
   bike: "M7 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0m16 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0M4 17l5-8h8M6 6h4m-2 3 5 8h-3m10 0L15 4h-3",

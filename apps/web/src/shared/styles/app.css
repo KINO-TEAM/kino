@@ -2426,13 +2426,6 @@ button:disabled {
 .lookup .receipt__payact button {
   min-height: var(--touch-min);
 }
-.screen:has(.owin:not([hidden]))::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 19;
-  background: var(--workspace-shade);
-}
 .owin__title,
 .owin__btn {
   display: flex;

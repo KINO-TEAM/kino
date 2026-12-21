@@ -26,7 +26,10 @@ import { KinoDock } from "./pos/KinoDock";
 import { OrderListScreen, type Filter } from "./pos/OrderListScreen";
 import { type Intake, OrderScreen } from "./pos/OrderScreen";
 
-type Screen = "list" | "customers" | "menus";
+import { OrderWindow } from "./pos/OrderWindow";
+import { WorkHome, Tile } from "./pos/WorkHome";
+
+type Screen = "home" | "kitchen" | "list" | "customers" | "menus";
 
 /** 위 막대의 메뉴 하나. 누르면 그 아래에 작은 창이 뜬다(SEED Popover). */
 function MenuWindow({
@@ -34,12 +37,14 @@ function MenuWindow({
   icon,
   title,
   width = 360,
+  tile,
   children,
 }: {
   label: ReactNode;
   icon?: ReactNode;
   title: string;
   width?: number;
+  tile?: ReactNode;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,10 +56,14 @@ function MenuWindow({
       onOpenChange={(next: boolean) => setOpen(next)}
     >
       <PopoverTrigger asChild>
-        <button type="button" className="topmenu">
-          {icon}
-          {label}
-          <Icon name="down" size={16} />
+        <button type="button" className={tile ? "task-popup" : "topmenu"}>
+          {tile ?? (
+            <>
+              {icon}
+              {label}
+              <Icon name="down" size={16} />
+            </>
+          )}
         </button>
       </PopoverTrigger>
       <PopoverPositioner>
@@ -108,14 +117,20 @@ function Choice<T extends string | number>({
   );
 }
 
-function SettingsWindow() {
+function SettingsWindow({ tile }: { tile?: ReactNode }) {
   const [settings, update] = useSettings();
   const set =
     <K extends keyof Settings>(key: K) =>
     (value: Settings[K]) =>
       update({ [key]: value } as Partial<Settings>);
   return (
-    <MenuWindow label="설정" icon={<Icon name="gear" size={18} />} title="화면 설정" width={380}>
+    <MenuWindow
+      tile={tile}
+      label="설정"
+      icon={<Icon name="gear" size={18} />}
+      title="화면 설정"
+      width={380}
+    >
       <section className="character-settings">
         <h3>비서 캐릭터</h3>
         <div role="group" aria-label="캐릭터 선택" className="buddy-options">
@@ -179,10 +194,11 @@ function SettingsWindow() {
   );
 }
 
-function TodayWindow({ page }: { page: OrderPage | null }) {
+function TodayWindow({ page, tile }: { page: OrderPage | null | undefined; tile?: ReactNode }) {
   const s = page?.summary;
   return (
     <MenuWindow
+      tile={tile}
       label={
         <span className="topmenu__today" data-kino-target="sales">
           오늘 <strong className="num">{s ? formatWon(s.total) : "—"}</strong>
@@ -193,7 +209,11 @@ function TodayWindow({ page }: { page: OrderPage | null }) {
       width={420}
     >
       {!s ? (
-        <p className="muted">불러오는 중…</p>
+        <p className="muted">
+          {page === undefined
+            ? "오늘 주문 조회에 실패했어요. 장부에서 새로고침해 주세요."
+            : "불러오는 중…"}
+        </p>
       ) : s.order_count === 0 ? (
         <p className="muted">주문 없음</p>
       ) : (
@@ -268,13 +288,16 @@ function PracticeWindow({
 
 type Sheet = { id: number; intake: Intake | null; label: string };
 
-export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
+export function App({
+  localStore,
+  initialScreen = "list",
+}: { localStore?: "A" | "B"; initialScreen?: "home" | "list" } = {}) {
   const api = useApi();
   const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
-  const [screen, setScreen] = useState<Screen>("list");
+  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
-  const [today, setToday] = useState<OrderPage | null>(null);
+  const [today, setToday] = useState<OrderPage | null | undefined>(null);
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
   const [ringing, setRinging] = useState<string | null>(null);
@@ -283,14 +306,14 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   const publishFocus = localStore || api.local ? undefined : setFocus;
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [active, setActive] = useState<number | null>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [ask, setAsk] = useState(0);
   const [windowOpen, setWindowOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const nextId = useRef(1);
   const pendingOrders = useRef(new Set<number>());
 
   function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
+    if (screen === "home" || screen === "kitchen") setScreen("list");
     const id = nextId.current++;
     const intake = customer ? { nonce: id, customer, reorder } : null;
     setSheets((prev) => [...prev, { id, intake, label: customer?.name ?? `주문서 ${id}` }]);
@@ -321,12 +344,12 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // 위 막대의 "오늘" 숫자와 오늘 매출 창. 서버 summary만 쓴다.
+  // 장부의 필터와 독립적으로 업무 홈, 오늘 매출, 오더 대기창에서 같은 응답을 쓴다.
   useEffect(() => {
     let current = true;
     api.listOrders().then(
       (page) => current && setToday(page),
-      () => {},
+      () => current && setToday(undefined),
     );
     return () => {
       current = false;
@@ -334,7 +357,8 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
   }, [api, dataVersion]);
 
   const nav: { id: Screen; label: string }[] = [
-    { id: "list", label: "주문 현황" },
+    { id: "home", label: "업무 홈" },
+    { id: "list", label: "주문 장부" },
     { id: "customers", label: "손님 관리" },
     { id: "menus", label: "메뉴 관리" },
   ];
@@ -348,6 +372,11 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
             {localStore ? "로컬 Core · 매장 " + localStore : MOCK_STORE_NAME}
           </span>
         </span>
+        {!localStore && !api.local && (
+          <button className="topnav phone-order" type="button" onClick={() => setRinging("")}>
+            <Icon name="phone" size={16} /> 전화 주문
+          </button>
+        )}
         <button
           type="button"
           className="topbar__new"
@@ -395,13 +424,34 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
         </span>
       </header>
       <main className="screen">
-        {screen === "list" && (
+        {screen === "home" && (
+          <WorkHome
+            today={today}
+            open={setScreen}
+            ask={localStore || api.local ? undefined : () => setAsk((n) => n + 1)}
+            settings={
+              <SettingsWindow
+                tile={<Tile icon="gear" title="매장 관리" hint="화면 설정 · 캐릭터" />}
+              />
+            }
+            sales={
+              <TodayWindow
+                page={today}
+                tile={<Tile icon="chart" title="매출·마감" hint="주문 합계 · 시간대별 매출" />}
+              />
+            }
+          />
+        )}
+        {(screen === "list" || screen === "kitchen") && (
           <div className="screen__pane" inert={windowOpen}>
             <OrderListScreen
+              today={today}
+              kitchen={screen === "kitchen"}
+              toggleKitchen={() => setScreen(screen === "kitchen" ? "list" : "kitchen")}
               publishFocus={publishFocus}
               key={view.key}
               initialFilter={view.filter}
-              active={!windowOpen && !ringing}
+              active={!windowOpen && ringing === null}
               onNew={() => openSheet()}
               refreshKey={dataVersion}
               onChanged={bump}
@@ -421,43 +471,10 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
 
         {/* 주문서 창. 숨겨도(현황 보기) 쓰던 주문서는 그대로 남는다. */}
         {sheets.length > 0 && (
-          <section
-            className="owin"
-            data-expanded={expanded || undefined}
+          <OrderWindow
+            title="주문서 창"
             hidden={!windowOpen}
-            aria-label="주문서 창"
-          >
-            <header
-              className="owin__bar"
-              onPointerDown={(e) => {
-                if (
-                  expanded ||
-                  e.button !== 0 ||
-                  !e.isPrimary ||
-                  (e.target as HTMLElement).closest("button")
-                )
-                  return;
-                const win = e.currentTarget.parentElement!;
-                drag.current = { x: e.clientX - win.offsetLeft, y: e.clientY - win.offsetTop };
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                const win = e.currentTarget.parentElement!;
-                win.style.setProperty("--sheet-x", `${e.clientX - drag.current.x}px`);
-                win.style.setProperty("--sheet-y", `${e.clientY - drag.current.y}px`);
-              }}
-              onLostPointerCapture={() => {
-                drag.current = null;
-              }}
-              onDoubleClick={(e) => {
-                if (!(e.target as HTMLElement).closest("button")) setExpanded((v) => !v);
-              }}
-            >
-              <span className="owin__title">
-                <Icon name="receipt" size={18} />
-                주문서
-              </span>
+            tabs={
               <div className="owin__tabs" role="tablist" aria-label="열린 주문서">
                 {sheets.map((sh) => (
                   <span
@@ -493,23 +510,25 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
                   <Icon name="plus" size={16} />
                 </button>
               </div>
-              <button type="button" className="owin__btn" onClick={() => setExpanded((v) => !v)}>
-                <Icon name={expanded ? "restore" : "expand"} size={16} />
-                {expanded ? "창으로" : "최대화"}
-              </button>
-              <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
-                <Icon name="minus" size={16} />
-                <span aria-hidden="true">임시 보관 · </span>현황 보기
-              </button>
-              <button
-                type="button"
-                className="owin__btn"
-                onClick={() => active !== null && closeSheet(active)}
-              >
-                <Icon name="close" size={16} />
-                닫기 F12
-              </button>
-            </header>
+            }
+            controls={
+              <>
+                {" "}
+                <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
+                  <Icon name="minus" size={16} />
+                  <span aria-hidden="true">임시 보관 · </span>현황 보기
+                </button>
+                <button
+                  type="button"
+                  className="owin__btn"
+                  onClick={() => active !== null && closeSheet(active)}
+                >
+                  <Icon name="close" size={16} />
+                  닫기 F12
+                </button>
+              </>
+            }
+          >
             <div className="owin__body">
               {sheets.map((sh) => (
                 <div key={sh.id} className="owin__sheet" hidden={sh.id !== active}>
@@ -518,7 +537,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
                     sheetId={sh.id}
                     intake={sh.intake}
                     menuVersion={menuVersion}
-                    active={windowOpen && !ringing && sh.id === active}
+                    active={windowOpen && ringing === null && sh.id === active}
                     onLabel={(label) =>
                       setSheets((prev) =>
                         prev.map((x) =>
@@ -543,7 +562,7 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
                 </div>
               ))}
             </div>
-          </section>
+          </OrderWindow>
         )}
         {toast && (
           <p className="toast" role="status">
@@ -553,7 +572,8 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
       </main>
       {!localStore && !api.local && (
         <KinoDock
-          surface={ringing ? "incoming" : windowOpen ? "draft" : screen}
+          ask={ask}
+          surface={ringing !== null ? "incoming" : windowOpen ? "draft" : screen}
           focus={focus}
           orderOpen={windowOpen}
           navigate={(dest) => {
@@ -571,10 +591,10 @@ export function App({ localStore }: { localStore?: "A" | "B" } = {}) {
           }}
         />
       )}
-      {ringing && (
+      {ringing !== null && (
         <CustomerDialog
           key={ringing}
-          incoming
+          incoming={!!ringing}
           onGuest={(guest) => {
             setRinging(null);
             openSheet(guest);

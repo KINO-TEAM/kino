@@ -155,8 +155,8 @@ export function OptionSheet({
 
   return (
     <DialogRoot open onOpenChange={(open) => !open && onClose()}>
-      <DialogBackdrop />
-      <DialogPositioner>
+      <DialogBackdrop className="option-backdrop" />
+      <DialogPositioner className="option-layer">
         <DialogContent className="sheet pizza-options" aria-labelledby="option-sheet-title">
           <DialogHeader className="sheet__header">
             <DialogTitle id="option-sheet-title" className="sheet__title">
