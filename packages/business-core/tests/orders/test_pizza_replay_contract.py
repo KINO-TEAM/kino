@@ -13,6 +13,7 @@ class PizzaReplayContract(unittest.TestCase):
         from uuid import UUID
 
         from restaurant.orders import public
+        from restaurant.orders.domain.snapshots import OptionSnapshot
         from restaurant.orders.repository import OrderRepository
         from restaurant.shared.money import Money
 
@@ -46,7 +47,16 @@ class PizzaReplayContract(unittest.TestCase):
                     name=name,
                     quantity=count,
                     options=tuple(
-                        SimpleNamespace(name=label, quantity=qty) for label, qty in options
+                        OptionSnapshot(
+                            option_group_id=UUID(int=601),
+                            option_group_name="토핑",
+                            price_rule="sum",
+                            option_id=UUID(int=option_id),
+                            name=label,
+                            price_delta=Money.won(0),
+                            quantity=qty,
+                        )
+                        for option_id, (label, qty) in enumerate(options, start=701)
                     ),
                 )
                 for menu, name, count, options in lines
