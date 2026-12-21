@@ -1,6 +1,8 @@
-# Architecture baseline
+# KINO 실행 구조와 모듈 경계
 
-상태: 하네스 구축을 위한 작업 기준. 기술·업무 후보의 승인을 뜻하지 않는다.
+[Architecture Baseline v1.0](baseline-v1.md)에서 확정 범위·검토안·구현 근거를 구분한다. [ADR-018](../decisions/ADR-018-integrated-store-state.md)의 아홉 상태 모듈은 논리적 구분이다. 아래 그림은 배포와 호출 경계를 설명한다.
+
+기술과 업무 후보의 승인 여부는 해당 ADR을 따른다.
 Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향으로 사용한다.
 
 ```mermaid
