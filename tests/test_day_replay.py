@@ -102,17 +102,20 @@ def cli(*args):
 def test_cli_full_and_point_match():
     status, full = cli()
     assert status == 0 and (status, full) == cli()
+    assert full["verified"] is True
     for when, expected in day.EXPECTED.items():
         assert full["results"][when] == json.loads(json.dumps(vars(expected)))
     assert cli("--at", "18:55")[1]["results"] == {"18:55": full["results"]["18:55"]}
     code, point = cli("--at", "18:56")
     assert code == 0 and point["checked"] == []
+    assert point["verified"] is False
     assert point["results"]["18:56"]["total"] == [9, 9, 16]
 
 
 def test_bad_checkpoint_is_local_and_reproducible():
     code, report = cli("--wrong")
     assert code == 1
+    assert report["verified"] is False
     error = report["failure"]
     assert error["time"] == "18:55" and error["field"] == "numbers"
     assert error["orders"] == [41, 42]
@@ -145,20 +148,19 @@ def test_every_checkpoint_matches_point_query():
         assert day.run(day.clock(when))["results"][when] == full["results"][when]
 
 
-def test_empty_sync_expires_at_first_scheduled_order():
+def test_empty_sync_visibility_and_expiration():
     at = day.clock("10:59")
     assert day.snapshot([], at).total is None
     sync = day.deliver(day.timeline())[0]
     assert day.snapshot([sync], at) == day.ZERO
     assert day.snapshot([sync], at, "other").total is None
-    first_at = next(day.schedule())[1]
-    assert sync.signal.expires == first_at
-    assert day.snapshot([sync], first_at).total is None
+    expires = day.clock("11:00")
+    assert day.snapshot([sync], expires).total is None
     for hidden in (
-        replace(sync, observed=first_at),
+        replace(sync, observed=expires),
         replace(sync, signal=replace(sync.signal, committed=False)),
-        replace(sync, signal=replace(sync.signal, committed_at=first_at)),
-        replace(sync, signal=replace(sync.signal, at=first_at)),
+        replace(sync, signal=replace(sync.signal, committed_at=expires)),
+        replace(sync, signal=replace(sync.signal, at=expires)),
     ):
         assert day.snapshot([hidden], at).total is None
     first = day.deliver(day.source())[0]

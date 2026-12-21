@@ -170,6 +170,7 @@ def run(at=None, wrong=False):
         if key in expected:
             mismatch = compare(key, expected[key], actual, wrong)
             failure = failure or mismatch
+    checked = [k for k in results if k in expected]
     return dict(
         store=STORE,
         seed=SEED,
@@ -177,7 +178,8 @@ def run(at=None, wrong=False):
         zone=str(START.tzinfo),
         context=[(t.isoformat(), note) for t, note in CONTEXT if at is None or t <= at],
         results=results,
-        checked=[k for k in results if k in expected],
+        checked=checked,
+        verified=bool(checked) and failure is None,
         failure=failure,
     )
 
