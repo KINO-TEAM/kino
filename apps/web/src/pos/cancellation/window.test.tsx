@@ -15,7 +15,8 @@ it("직접 입력과 점주 승인 후 별도 확인하고 장부에서 이력�
     token: "dev",
     fetch: mock.fetch,
   });
-  const { id } = (await api.listOrders()).items.find((o) => o.payment_status === "unpaid")!;
+  const before = await api.listOrders();
+  const { id, total } = before.items.find((o) => o.payment_status === "unpaid")!;
   render(
     <ApiProvider value={api}>
       <PracticeContext.Provider value={mock}>
@@ -35,7 +36,14 @@ it("직접 입력과 점주 승인 후 별도 확인하고 장부에서 이력�
   });
   fireEvent.click(approve);
   expect(mock.cancellation.has(id)).toBe(false);
+  const footer = document.querySelector(".otable__sum")!;
+  const amount = (value: number) => value.toLocaleString("ko-KR") + "원";
+  expect(footer).toHaveTextContent(amount(before.summary.total.amount));
   fireEvent.click(screen.getByText(/주문 취소 확정/));
+  // 재조회 응답을 기다리기 전에도 취소 표시와 집계가 일치해야 한다.
+  expect(footer).toHaveTextContent("합계 (취소 제외)");
+  expect(footer).toHaveTextContent(amount(before.summary.total.amount - total.amount));
+  expect(footer).toHaveTextContent(before.summary.order_count - 1 + "건");
   expect(await screen.findByText(/취소 완료 · 합성 사유/)).toBeVisible();
   fireEvent.click(screen.getByText("닫기"));
   fireEvent.change(screen.getByLabelText("주문상태"), { target: { value: "cancelled" } });

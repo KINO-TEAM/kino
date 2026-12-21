@@ -181,10 +181,20 @@ export function OrderListScreen({
     if (!span) return null;
     return { ...FILTER_QUERY[filter], ...criteria, start: span[0], end: span[1] };
   }, [ledger, base, day, period, end, filter, criteria]);
-  const full = useMemo(() => (scope && ledger ? ledger(scope) : null), [ledger, scope]);
+  // Mock의 취소 기록은 같은 객체에서 바뀐다. 재조회 전에 표시와 합계를 함께 갱신한다.
+  const [cancelRevision, setCancelRevision] = useState(0);
+  const full = useMemo(
+    () => (scope && ledger ? ledger(scope) : null),
+    [ledger, scope, cancelRevision],
+  );
   const refined = period !== "day" || Object.values(criteria).some(Boolean);
   const page =
-    ledger && (refined || full?.items.some((o) => cancellation?.has(o.id))) ? full : base;
+    ledger &&
+    (refined ||
+      full?.items.some((o) => cancellation?.has(o.id)) ||
+      base?.items.some((o) => cancellation?.has(o.id)))
+      ? full
+      : base;
   const excludesCancelled = page?.items.some((o) => cancellation?.has(o.id));
   function reset() {
     setCriteria(defaults);
@@ -1339,7 +1349,7 @@ export function OrderListScreen({
           service={cancellation}
           close={() => setTargetOrder(null)}
           refresh={() => {
-            setTargetOrder({ ...targetOrder });
+            setCancelRevision((n) => n + 1);
             refreshOrders();
           }}
         />

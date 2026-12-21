@@ -32,6 +32,7 @@ export interface LedgerQuery extends Pick<OrderListQuery, "fulfillment_type" | "
   text: string;
   channel: string;
   method: string;
+  /** 합성 장부에서만 취소 기록을 별도로 필터링한다. Order.status에는 전송하지 않는다. */
   status: string;
 }
 
