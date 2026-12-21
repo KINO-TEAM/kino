@@ -1319,7 +1319,7 @@ export function OrderListScreen({
                   <ActionButton
                     size="medium"
                     variant="neutralWeak"
-                    disabled={paying}
+                    disabled={paying || cancelled}
                     onClick={() => {
                       setReveal(false);
                       setContactVisible(false);
@@ -1338,7 +1338,9 @@ export function OrderListScreen({
                   </ActionButton>
                 </div>
               </div>
-              {preview && <ReceiptPreview order={detail} close={() => setPreview(false)} />}
+              {preview && !cancelled && (
+                <ReceiptPreview order={detail} close={() => setPreview(false)} />
+              )}
             </>
           )}
         </section>

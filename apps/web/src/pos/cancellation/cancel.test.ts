@@ -49,7 +49,20 @@ it("개정 충돌과 중복 취소, 취소 후 수정·수금을 막고 원본�
     status: "cancelled",
   }).items;
   expect(rows.map((o) => o.id)).toEqual([id]);
-  expect(xml(rows, mock.cancellation)).toContain("취소");
+  const file = xml(rows, mock.cancellation);
+  expect(file).toContain(">취소<");
+  expect(file).toContain(">합계 제외<");
+  expect(file).not.toContain(">미수<");
+  expect(
+    mock
+      .ledger({
+        ...defaults,
+        start: page.business_date,
+        end: page.business_date,
+        payment_status: "unpaid",
+      })
+      .items.some((o) => o.id === id),
+  ).toBe(false);
   mock.clearOrders();
   expect(mock.cancellation.get(id)).toBeUndefined();
 });
