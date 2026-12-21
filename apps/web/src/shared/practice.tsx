@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import type { Uuid } from "./api/types";
+import type { OrderPage, OrderListQuery, Uuid } from "./api/types";
 
 type Size = "R" | "L" | "F";
 export interface PizzaSets {
@@ -11,6 +11,7 @@ export interface PizzaSets {
 
 /** 연습 모드(가짜 백엔드)에서만 있는 도구. 실제 서버에서는 null이다. */
 export interface Practice {
+  ledger?: (query: LedgerQuery) => OrderPage;
   pizzaSets: PizzaSets;
   loadDemoOrders: () => number;
   clearOrders: () => void;
@@ -22,4 +23,13 @@ export const PracticeContext = createContext<Practice | null>(null);
 
 export function usePractice(): Practice | null {
   return useContext(PracticeContext);
+}
+
+export interface LedgerQuery extends Pick<OrderListQuery, "fulfillment_type" | "payment_status"> {
+  start: string;
+  end: string;
+  text: string;
+  channel: string;
+  method: string;
+  status: string;
 }

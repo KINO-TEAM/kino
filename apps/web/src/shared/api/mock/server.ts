@@ -1382,5 +1382,40 @@ export function createMockServer(options: MockServerOptions = {}) {
     orderReceipts.clear();
   }
 
-  return { fetch, loadDemoOrders, clearOrders, demoIncomingCall, pizzaSets };
+  function ledger(q: import("../../practice").LedgerQuery) {
+    const term = q.text.trim().toLowerCase();
+    const digits = /^[0-9 ()+-]+$/.test(term) ? term.replace(/\D/g, "") : "";
+    const matched = orders.filter((o) => {
+      if (
+        o.business_date < q.start ||
+        o.business_date > q.end ||
+        (q.channel && o.channel !== q.channel) ||
+        (q.method && o.payment_method !== q.method) ||
+        (q.status && o.status !== q.status)
+      )
+        return false;
+      if (!term || String(o.order_no) === term.replace(/^#/, "")) return true;
+      const c = o.contact;
+      const masked = maskContact(c);
+      return (
+        (digits && phoneDigits(c?.phone ?? "").includes(digits)) ||
+        [
+          c?.customer_name,
+          masked?.customer_name,
+          [c?.address, c?.address_detail].join(" "),
+          o.table_label,
+          ...o.items.map((i) => i.name),
+        ].some((v) => v?.toLowerCase().includes(term))
+      );
+    });
+    const items = matched
+      .filter(
+        (o) =>
+          (!q.fulfillment_type || q.fulfillment_type === o.fulfillment_type) &&
+          (!q.payment_status || q.payment_status === o.payment_status),
+      )
+      .map(toSummary);
+    return { business_date: q.start, summary: summarize(matched), items, next_cursor: null };
+  }
+  return { ledger, fetch, loadDemoOrders, clearOrders, demoIncomingCall, pizzaSets };
 }
