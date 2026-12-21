@@ -109,6 +109,7 @@ def main(argv=None):
                 compared=counts["PASS"] + counts["FAIL"],
                 pending_counts=pending_counts,
                 first_mismatch=first["at"] if first else None,
+                first_mismatch_command=first["command"] if first else None,
                 first_mismatch_as_of=first["as_of"] if first else None,
                 pending=STAGES,
             ),

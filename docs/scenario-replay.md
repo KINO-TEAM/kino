@@ -36,13 +36,15 @@ day만 다음 장애를 하나씩 받는다. 다른 시나리오는 none만 받�
 
 ## 재현 기준
 
+아래 판수·시각과 보류 항목은 합성 시험의 가정이다. 유사일 표본의 포함·제외, 결제 근거와 방문 처리, 반죽 환산에는 운영 정책 결정을 내리지 않는다. [미결정 목록](decisions/open-questions.md)의 D02·D03·D07·D11·D13과 [통합 상태 설계](decisions/ADR-018-integrated-store-state.md)의 경계를 유지한다.
+
 | 흐름   | 18:50 | 18:55 | 19:00 | 10분간 접수 / 완료 / 취소 |
 | ------ | ----- | ----- | ----- | ------------------------- |
 | flow-a | 6     | 9     | 10    | 7 / 3 / 0                 |
 | flow-b | 14    | 12    | 10    | 3 / 7 / 0                 |
 | flow-c | 14    | 12    | 10    | 0 / 0 / 4                 |
 
-흐름별 각 주문은 한 판이다. 중간 시점의 취소 2건은 합성 가정이다. delay에서는 18:54에 발생한 41번 완료가 19:02에 보인다. 19:00에 11판, 19:02에 10판이며 19:00을 다시 조회해도 11판이다. completeness는 유효한 빈 목록 동기화가 있을 때만 empty_sync다. 나머지 unknown은 수집 범위 전체를 확정할 수 없다는 뜻이다. missing_order에서 관측된 판수를 계산해도 빠진 주문 자체는 검출할 수 없다.
+흐름별 각 주문은 한 판이다. 중간 시점의 취소 2건은 합성 가정이다. delay에서는 18:54에 발생한 41번 완료가 19:02에 보인다. 19:00에 11판, 19:02에 10판이며 19:00을 다시 조회해도 11판이다. completeness는 유효한 빈 목록 동기화가 있을 때만 empty_sync다. 나머지 unknown은 수집 범위 전체를 확정할 수 없다는 뜻이다. missing_order에서 관측된 판수를 계산해도 빠진 주문 자체는 검출할 수 없다. disconnect의 PASS는 단절 직전까지 받은 입력과 판수만 확인한다. 단절 감지와 오래된 정보 표시는 S1 이후에 검증한다.
 
 visit의 visit_orders는 2번 테이블의 방문과 주문을 연결한 입력 기록이다. sides는 이 사례의 추가 주문 수량이다. V12 정리 신호 재전송 뒤 V13 유지와 결제 UNKNOWN, 피자 0판일 때 사이드 1개 대기 여부는 후속 상태 검증 대상이다. thin은 별도의 합성 메뉴로 한 판만 세고 반죽 환산은 하지 않는다. history의 같은 요일 8일 표본은 4, 4, 4, 6, 6, 8, 8, 9판이다. 중앙값 6판과 today의 당일 제외는 S4의 기대 행동이다.
 
@@ -52,7 +54,7 @@ visit의 visit_orders는 2번 테이블의 방문과 주문을 연결한 입력 
 
 counts의 PASS는 관측값 일치, FAIL은 불일치다. PENDING은 수기 기준이 없는 행(예를 들어 helper 19:01), 각 행의 pending 행동 수, 보고서 공통 pending 8단계를 합산한다. 따라서 한 시점에 입력 일치와 판단 보류가 함께 있을 수 있다. 실행 건수와 검증 커밋은 PR 본문에 기록한다. 누락된 주문 탐지, 실매장 격리, 실제 복구나 State Engine 판단을 검증하지 않는다.
 
-compared는 PASS와 FAIL의 합이다. 0이면 시점 조회만 수행했고 기대값과 비교한 행이 없다. 자동 검증에서는 종료 코드와 compared를 함께 확인한다. pending_counts는 기준이 없는 행(rows), 사례별 미구현 행동(actions), 공통 미구현 단계(stages)로 나뉜다.
+compared는 PASS와 FAIL의 합이다. 0이면 시점 조회만 수행했고 기대값과 비교한 행이 없다. 자동 검증에서는 종료 코드와 compared를 함께 확인한다. pending_counts는 기준이 없는 행(rows), 사례별 미구현 행동(actions), 공통 미구현 단계(stages)로 나뉜다. 사례별 행동은 마지막 체크포인트부터 표시한다. 전체 실행에서는 재시작 등 여러 시점을 가진 사례도 각 행동을 한 번만 센다.
 
 inputs와 first_order_weekday_hour는 해당 시각에 전달된 입력과 첫 주문의 요일·시각을 확인한다. 피크 여부나 업무 판단 정확도는 평가하지 않는다.
 
@@ -67,4 +69,4 @@ python -m pytest -q tests/test_scenario_replay.py tests/test_replay_faults.py te
 python -m pytest -q tests/test_day_replay.py tests/test_pizza_replay.py tests/test_kitchen_projection.py packages/business-core/tests/orders/test_pizza_replay_contract*.py
 ```
 
-delay 전용 --wrong은 비교용 기대 합계만 [999, 999, 999]로 교체한다. 여러 날을 비교할 때 최초 오류는 first_mismatch_as_of의 날짜까지 고려한다. 첫 실행의 first_mismatch는 19:00이며 해당 FAIL 행의 command가 두 번째 명령이다. 정상과 보류만 있으면 종료 코드 0과 first_mismatch null, 불일치는 1, 잘못된 조합이나 시각은 2다.
+delay 전용 --wrong은 비교용 기대 합계만 [999, 999, 999]로 교체한다. 여러 날을 비교할 때 최초 오류는 first_mismatch_as_of의 날짜까지 고려한다. first_mismatch_command로 해당 조합과 시각을 바로 재현할 수 있다. 첫 실행의 first_mismatch는 19:00이며 해당 FAIL 행의 command가 두 번째 명령이다. 정상과 보류만 있으면 종료 코드 0과 first_mismatch null, 불일치는 1, 잘못된 조합이나 시각은 2다.

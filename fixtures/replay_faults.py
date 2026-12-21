@@ -172,5 +172,5 @@ def evaluate(name, fault, at, seed=42):
         expected=next((deepcopy(_TABLE[fault][t]) for t in times if day.clock(t) == at), None),
         orders=actual["numbers"].copy(),
         events=[r.id for r in rows],
-        pending=_PENDING.get(fault, {}).copy(),
+        pending=_PENDING.get(fault, {}).copy() if at >= day.clock(times[-1]) else {},
     )

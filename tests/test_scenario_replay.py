@@ -105,3 +105,17 @@ def test_wrong_explains_required_case(capsys, mode):
         cli.main([mode, "--wrong"])
     assert exc.value.code == 2
     assert "--fault delay" in capsys.readouterr().err
+
+
+def test_fault_actions_are_counted_once_after_observation(capsys):
+    report = run(capsys, "--all")
+    restart = [r for r in report["results"] if r["fault"] == "restart"]
+    assert [list(row["pending"]) for row in restart] == [[], [], ["S6"]]
+    assert report["pending_counts"] == {"rows": 0, "actions": 35, "stages": 8}
+    assert report["counts"]["PENDING"] == 43
+    assert run(capsys, "--fault missing_order --at 12:34")["pending_counts"]["actions"] == 0
+
+
+def test_first_failure_command_identifies_the_case(capsys):
+    report = run(capsys, "--fault delay --wrong", 1)
+    assert report["first_mismatch_command"] == report["results"][0]["command"]
