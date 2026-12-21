@@ -92,7 +92,7 @@ it("같은 발화라도 장부의 첫 주문을 추측하지 않고 직접 선�
   const create = vi.spyOn(api, "createOrder");
   await askMore(user);
   expect(await screen.findByText(/주문서나 접수한 주문을 먼저/)).toBeVisible();
-  await user.click(screen.getByRole("row", { name: /^1 / }));
+  await user.click(screen.getByRole("button", { name: "1번 상세 보기" }));
   const detail = within(await screen.findByRole("dialog", { name: /주문 상세/ }));
   const pick = await detail.findByRole("button", { name: /비서 대상 1번 줄/ });
   await askMore(user);

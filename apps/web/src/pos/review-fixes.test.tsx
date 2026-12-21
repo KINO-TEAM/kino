@@ -42,7 +42,8 @@ describe("PR 24 리뷰 반영", () => {
     expect(card).toBeDisabled();
     expect(within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
-    expect(within(cart).getByRole("radio", { name: "배달" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "배달" })).toBeDisabled();
+    expect(screen.getByLabelText("가게 요청")).toBeDisabled();
     expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
     // 접수한 주문서는 닫힌다.
     expect(card).not.toBeInTheDocument();

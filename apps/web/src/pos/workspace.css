@@ -178,10 +178,6 @@
   margin-block: var(--space-1);
 }
 /* 주문 생성과 수정에서 같은 메뉴판 사용 */
-.owin:not([data-expanded]) {
-  --sheet-width: min(96%, var(--workspace-width));
-  --sheet-height: min(96%, var(--workspace-height));
-}
 .pos {
   grid-template-columns: minmax(0, 1fr) min(var(--order-panel-w), 35vw);
 }
@@ -375,24 +371,11 @@
 .extra-toggle {
   flex: none;
 }
-.sheet.lookup.edit-window {
-  width: min(96vw, 82rem);
-}
-.edit-window .order-edit {
-  height: min(77vh, 46rem);
-  grid-template-columns: minmax(0, 1fr) min(34vw, 26rem);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 0;
-  padding: 0;
-}
 .edit-ticket {
   min-height: 0;
   overflow: auto;
   padding: var(--space-4);
   border-left: 1px solid var(--line);
-}
-.edit-window .order-edit footer {
-  padding-inline: var(--space-4);
 }
 .edit-ticket h3 {
   margin-top: var(--space-2);

@@ -11,6 +11,7 @@ import { SettingsProvider } from "./shared/settings";
 import "./shared/styles/tokens.css";
 import "./shared/styles/app.css";
 import "./pos/workspace.css";
+import "./pos/desktop.css";
 
 function practice() {
   const mock = createMockServer({ latencyMs: 120 });
@@ -26,7 +27,7 @@ function practice() {
   return (
     <ApiProvider value={api}>
       <PracticeContext.Provider value={mock}>
-        <App />
+        <App initialScreen={location.hash === "#orders" ? "list" : "home"} />
       </PracticeContext.Provider>
     </ApiProvider>
   );

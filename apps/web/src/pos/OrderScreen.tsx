@@ -449,7 +449,8 @@ export function OrderScreen({
       ) : (
         <MenuBoard {...menu} locked={locked} pick={pick} />
       )}
-      <aside className="ticket" aria-label="현재 주문">
+      <section className="order-contact" aria-label="고객 정보">
+        <h3>고객 정보</h3>
         <div className="kind" role="radiogroup" aria-label="주문 방식">
           {(["delivery", "takeout", "dine_in"] as const).map((k) => (
             <button
@@ -616,6 +617,43 @@ export function OrderScreen({
           )}
         </section>
 
+        {!api.local && (
+          <fieldset disabled={locked} className="quick-notes">
+            <legend>요청사항</legend>
+            <label>
+              가게 요청
+              <textarea
+                rows={2}
+                maxLength={500}
+                placeholder="조리 · 포장 요청"
+                value={requests.store}
+                onChange={(e) => setRequests({ ...requests, store: e.target.value })}
+              />
+            </label>
+            {kind === "delivery" && (
+              <label>
+                배달 요청
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  placeholder="전달 방법"
+                  value={requests.rider}
+                  onChange={(e) => setRequests({ ...requests, rider: e.target.value })}
+                />
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={requests.utensils}
+                onChange={(e) => setRequests({ ...requests, utensils: e.target.checked })}
+              />{" "}
+              수저·포크 필요
+            </label>
+          </fieldset>
+        )}
+      </section>
+      <aside className="ticket" aria-label="현재 주문">
         <header className="ticket__head">
           <h2 className="ticket__title">
             주문서{lineCount > 0 && <span className="ticket__count">{lineCount}개</span>}

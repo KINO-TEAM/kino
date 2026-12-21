@@ -36,10 +36,10 @@ export function MenuBoard({
   const [index, setIndex] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const scale = { normal: 1, large: 1.12, xlarge: 1.28 }[settings.textSize];
-  const height = Math.round(80 * scale);
+  const height = Math.round(62 * scale);
   const fit = useGridFit(ref, {
     maxCols: settings.tileCols,
-    minTileWidth: Math.round(122 * scale),
+    minTileWidth: Math.round(96 * scale),
     tileHeight: height,
     gap: 8,
   });
@@ -113,13 +113,14 @@ export function MenuBoard({
             <button
               key={s}
               type="button"
+              aria-label={s + " " + sizeNames[s]}
               aria-pressed={size === s}
               onClick={() => {
                 setSize(s);
                 setIndex(0);
               }}
             >
-              <b>{s}</b> {sizeNames[s]}
+              <b>{s}</b> <span className="size-label">{sizeNames[s]}</span>
             </button>
           ))}
         <span aria-live="polite">
@@ -155,7 +156,7 @@ export function MenuBoard({
           gridAutoRows: "minmax(" + height + "px, 1fr)",
           gridTemplateRows:
             "repeat(" +
-            Math.min(fit.rows, Math.max(4, Math.ceil(shown.length / fit.cols))) +
+            Math.min(fit.rows, Math.max(1, Math.ceil(shown.length / fit.cols))) +
             ", minmax(" +
             height +
             "px,1fr))",
