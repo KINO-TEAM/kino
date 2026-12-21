@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { waitFor, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { it, expect } from "vitest";
 import { App } from "../../App";
@@ -85,3 +85,42 @@ it("단골의 최근 주문을 다시 담고 같은 전화를 열면 작성 탭�
   ).toHaveLength(1);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it.each(["이번 주문만", "등록 후 주문"])(
+  "같은 번호라도 수신 건 별로 탭 연결을 관리한다 · %s",
+  async (action) => {
+    const store = setupStore();
+    store.mock.demoIncomingCall = () => "010-0000-0001";
+    const user = launch(store);
+    const open = () => user.click(screen.getByRole("button", { name: "전화 대기창" }));
+    const queue = () => within(screen.getByRole("region", { name: "전화 대기창" }));
+    const pick = async (index: number) =>
+      user.click(queue().getAllByRole("button", { name: /010/ })[index]!);
+    const tabs = () =>
+      within(screen.getByRole("tablist", { name: "열린 주문서" })).getAllByRole("tab");
+    await open();
+    await user.click(queue().getByText("가상 전화 수신"));
+    await user.click(queue().getByText("가상 전화 수신"));
+    await pick(1);
+    await user.click(await screen.findByText(action));
+    await screen.findByRole("tablist", { name: "열린 주문서" });
+    await open();
+    await pick(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(tabs()).toHaveLength(1);
+    await open();
+    await pick(0);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    const next = await screen.findByRole("button", {
+      name: action === "이번 주문만" ? action : "이 손님 주문 받기",
+    });
+    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    await waitFor(() => expect(tabs()).toHaveLength(2));
+    await user.click(screen.getByText("닫기 F12"));
+    await open();
+    await pick(0);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  },
+  15000,
+);

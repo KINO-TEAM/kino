@@ -22,7 +22,8 @@ export function useCalls() {
   function update(id: number, patch: Partial<Call>) {
     setCalls((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
-  function receive(phone: string) {
+  function receive(number: string) {
+    const phone = number.replace(/\D/g, "");
     const id = ++next.current;
     const call = { id, phone, time: new Date().toISOString(), name: "조회 중", status: "수신" };
     setCalls((rows) => [call, ...rows]);
