@@ -39,7 +39,18 @@
 
 ## 합성 자료로 확인할 수 있는 범위
 
-저장소 루트에서 `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py`를 실행한다. 기본 CI의 pytest 수집 경로에 포함되지 않아 직접 확인해야 한다.
+[pytest 기본 수집 경로](../../pyproject.toml)에 `fixtures/closing`을 등록했다. 로컬과 CI의 `./kino check`에서 예행 66건을 실행한다. 이 파일만 확인할 때는 저장소 루트에서 `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py`를 실행한다.
+
+CSV 11행은 사람이 읽는 예시다. 아래 대응표는 같은 상황을 별도 합성 입력으로 검사하는지 구분한다. CSV 편집 오류는 자동으로 감지하지 않는다.
+
+| CSV 사례                       | 대응하는 검사 또는 수동 확인 범위                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| 복제·재입력·권한 미확인·순입금 | `test_demo_decision_explains_why_no_comparison_is_possible`에서 중단·보류와 사유 확인                        |
+| 날짜 경계                      | `test_cutoff_is_inclusive_and_applies_after_converting_to_seoul`에서 마감 직전과 정각의 영업일 구분          |
+| 취소 시점                      | `test_explicit_synthetic_rules_allow_only_like_for_like_precomputed_totals`에서 취소 귀속 기준이 다르면 보류 |
+| 키 없음                        | `test_channel_without_key_cannot_use_pos_key`에서 합계로만 제한                                              |
+| 금액 차이                      | `test_mock_order_with_distinct_totals_and_no_real_writer`에서 주문별 비교 가능 여부와 400원 차이 확인        |
+| 키 중복·품목 반복·상쇄         | 수동 전용. 여러 행이나 주문을 함께 판단하는 집계 기능은 이 예행에 없다.                                      |
 
 [예행 검사](../../fixtures/closing/test_discovery.py)는 네 채널의 합성 주문을 기존 [PracticeInbox](../../packages/business-core/src/restaurant/integrations/public.py)에 전달한다. 주문 저장 서비스는 메모리 대역이다. 같은 채널·외부 주문 ID를 재전송해도 한 번만 접수하고, 다른 매장이 그 키로 조회하거나 수신하면 거부하는지 확인한 뒤 [단일 주문 예시](../../fixtures/closing/discovery.py)에서 비교 수준을 구분한다. 이 예시는 제품 API가 아니며 플랫폼 파일을 읽지 않는다.
 

@@ -1,4 +1,4 @@
-"""DISC-01. Run explicitly against synthetic data, never against a store export."""
+"""DISC-01. Use only synthetic data, never a store export."""
 
 from dataclasses import replace
 from datetime import datetime, time
