@@ -133,7 +133,7 @@ def test_unknown_channel_on_both_sides_cannot_identify_one_order(channel):
     assert comparison_scope(replace(POS, channel=channel), replace(APP, channel=channel)) == "hold"
 
 
-def test_unverified_code_is_not_an_input_field():
+def test_synthetic_order_has_no_address_field():
     with pytest.raises(TypeError):
         replace(POS, address="synthetic-S01")
 
