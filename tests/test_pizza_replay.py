@@ -187,3 +187,31 @@ class PizzaReplay(unittest.TestCase):
                 report = replay([self.a, replace(changed, id=event_id)])
                 self.assertIsNone(report["확정"])
                 self.assertIn("내용 충돌", " ".join(report["이유"]))
+
+    def test_checkout_precedes_an_installed_fixtures_package(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as site:
+            external = Path(site, "fixtures")
+            external.mkdir()
+            (external / "__init__.py").write_text("", encoding="utf-8")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    "-c",
+                    "import sys; sys.path[:0] = sys.argv[1:]; "
+                    "from fixtures import pizza_replay; print(pizza_replay.__file__)",
+                    str(root),
+                    site,
+                ],
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(result.stdout.strip()).resolve(), root / "fixtures/pizza_replay.py")
