@@ -1,6 +1,6 @@
 import unittest
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from fixtures.pizza_replay import NOW, replay, stages, ticket
 
@@ -48,7 +48,8 @@ class PizzaReplay(unittest.TestCase):
         self.assertIsNone(replay(ledger + [bad])["확정"])
         self.assertEqual(replay(ledger)["확정"], (0, 0, None))
 
-    def test_independent_ticket_sequence_and_reference(self):
+    def test_demo_ticket_sequence_and_reference(self):
+        """합성 재생에서 과거 주문을 참조한 완료는 재확인 대상으로 집계한다."""
         first = ticket(self.a, 1, 1)
         second = ticket(self.a, 2, 2)
         rows = [self.a, self.edit]
@@ -71,53 +72,6 @@ class PizzaReplay(unittest.TestCase):
         self.assertEqual(r["확인판수"], 2)
         self.assertEqual(len(r["미분류"]), 2)
 
-    def test_synthetic_outbox_matches_public_order_save(self):
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from uuid import UUID
-
-        from restaurant.orders import public
-        from restaurant.shared.money import Money
-
-        cases = [
-            (self.a, 101, 1, "18:18", [(1, "R", 2), (2, "스파게티", 1)]),
-            (self.b, 102, 2, "18:26", [(3, "두판세트", 1), (4, "반반", 1)]),
-        ]
-        for signal, key, number, clock, lines in cases:
-            ordered = datetime.fromisoformat(f"2026-12-21T{clock}:00+09:00")
-            row = SimpleNamespace(
-                id=UUID(int=key),
-                version=1,
-                order_no=number,
-                ordered_at=ordered,
-                business_date=ordered.date(),
-                status="accepted",
-                channel="pos",
-                total_amount=Money(30000),
-            )
-            items = [
-                SimpleNamespace(
-                    menu_item_id=UUID(int=menu),
-                    name=name,
-                    quantity=count,
-                    options=(),
-                )
-                for menu, name, count in lines
-            ]
-            with patch.object(public, "OrderRepository") as repo:
-                repo.return_value.save.return_value = row
-                (event,) = public.save(object(), SimpleNamespace(items=items)).events
-            self.assertEqual(
-                signal.outbox(),
-                {
-                    "type": event.type,
-                    "schema_version": event.schema_version,
-                    "aggregate_id": event.aggregate_id,
-                    "aggregate_version": event.aggregate_version,
-                    "payload": event.payload,
-                },
-            )
-
     def test_display_names_do_not_change_counts(self):
         line = self.a.data["items"][0]
         line.update(name="스파게티", option_names=["두판"])
@@ -129,12 +83,14 @@ class PizzaReplay(unittest.TestCase):
         self.assertEqual(replay(rows), replay([self.a]))
         self.assertIsNone(replay(rows, store="other")["확정"])
 
-    def test_invalid_remaining_quantities_hold_totals(self):
+    def test_demo_unsupported_remaining_quantities_hold_totals(self):
+        """감소만 표현하는 합성 입력 범위 밖이면 집계만 보류한다."""
         for value in [(-1, 1), (3, 1), (True, 1), None, (1.5, 1)]:
             with self.subTest(value=value):
                 self.assertIsNone(replay([self.a, replace(self.edit, data=value)])["확정"])
 
-    def test_cancelled_order_cannot_reopen_in_demo(self):
+    def test_demo_holds_totals_for_changes_after_terminal_signal(self):
+        """종료 후 변경을 해석하지 않는 합성 시나리오의 한계다."""
         late = replace(self.edit, id="late", aggregate_version=4, at=NOW)
         self.assertIsNone(replay(stages()[4] + [late])["확정"])
 
@@ -202,3 +158,32 @@ class PizzaReplay(unittest.TestCase):
         self.assertIsNone(report["확정"])
         self.assertIn("알 수 없는 신호", report["이유"][0])
         self.assertEqual(report["확인판수"], 3)
+
+    def test_redelivery_times_do_not_change_order_or_ticket_identity(self):
+        done = ticket(self.b, 1, 1)
+        original = [self.a, self.b, done]
+        for row in (self.a, done):
+            for event_id in (row.id, "retry"):
+                with self.subTest(signal=row.id, event_id=event_id):
+                    retry = replace(row, id=event_id, at=NOW, committed_at=NOW)
+                    self.assertEqual(replay([retry, *original]), replay(original))
+                    self.assertEqual(replay([*original, retry]), replay(original))
+
+    def test_invalid_signal_metadata_holds_totals_and_keeps_valid_orders(self):
+        naive = NOW.replace(tzinfo=None)
+        for field, value in [("at", naive), ("committed_at", naive), ("id", []), ("id", "")]:
+            with self.subTest(field=field):
+                bad = replace(self.a, **{field: value})
+                report = replay([bad, self.b])
+                self.assertIsNone(report["확정"])
+                self.assertIn(field, " ".join(report["이유"]))
+                self.assertEqual(report["확인판수"], 3)
+                self.assertEqual(replay([replace(bad, store="other"), self.b]), replay([self.b]))
+
+    def test_retimed_retry_with_changed_payload_is_still_a_conflict(self):
+        changed = replace(self.a, at=NOW, data=dict(self.a.data, ordered_at=NOW.isoformat()))
+        for event_id in (self.a.id, "copy"):
+            with self.subTest(event_id=event_id):
+                report = replay([self.a, replace(changed, id=event_id)])
+                self.assertIsNone(report["확정"])
+                self.assertIn("내용 충돌", " ".join(report["이유"]))

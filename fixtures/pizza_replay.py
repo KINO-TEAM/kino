@@ -25,6 +25,17 @@ class Signal:
     recipe: tuple = ()
     committed_at: datetime | None = None
 
+    def content(self):
+        """Delivery ID and timing select observations, not business revisions."""
+        return (
+            self.store,
+            self.aggregate_id,
+            self.type,
+            self.aggregate_version,
+            self.data,
+            self.recipe,
+        )
+
     def outbox(self):
         if self.type != PLACED:
             raise ValueError("test signal")
@@ -95,7 +106,7 @@ def sequence(rows, stream):
         v = row.aggregate_version
         if type(v) is not int or v < 1:
             raise ValueError(f"{stream} 버전 형식 오류")
-        if v in versions and replace(row, id=versions[v].id) != versions[v]:
+        if v in versions and row.content() != versions[v].content():
             raise ValueError(f"{stream} v{v} 내용 충돌")
         versions[v] = row
     for expected, v in enumerate(sorted(versions), 1):
@@ -104,7 +115,8 @@ def sequence(rows, stream):
     return [versions[v] for v in sorted(versions)]
 
 
-def inspect_order(key, rows, at):
+def inspect_demo_order(key, rows, at):
+    """합성 잔여량 감소·종료·재확인만 해석하며 운영 변경을 승인하지 않는다."""
     if any(row.type not in (PLACED, "edit", "cancel", "ticket", "notice") for row in rows):
         raise ValueError("알 수 없는 신호")
     orders = sequence([r for r in rows if r.type in (PLACED, "edit", "cancel")], "주문")
@@ -122,7 +134,7 @@ def inspect_order(key, rows, at):
         raise ValueError("접수 수량 오류")
     for change in orders[1:]:
         if not counts:
-            raise ValueError("취소 이후 주문 변경")
+            raise ValueError("합성 종료 신호 이후 변경은 해석 불가")
         if change.type == "cancel":
             counts = ()
         elif (
@@ -176,13 +188,27 @@ def replay(ledger, store="demo", at=NOW):
     ids = {}
     errors = set()
     for row in ledger:
-        if row.store != store or not row.committed or row.at > at or row.type == "people":
+        if row.store != store or not row.committed or row.type == "people":
             continue
-        if row.committed_at is not None and row.committed_at > at:
+        key = str(row.aggregate_id)
+        if not isinstance(row.at, datetime) or row.at.utcoffset() is None:
+            errors.add(f"{key} at 시간대 또는 형식 오류")
             continue
-        if ids.setdefault(row.id, row) != row:
+        if row.at > at:
+            continue
+        if row.committed_at is not None:
+            if not isinstance(row.committed_at, datetime) or row.committed_at.utcoffset() is None:
+                errors.add(f"{key} committed_at 시간대 또는 형식 오류")
+                continue
+            if row.committed_at > at:
+                continue
+        if not isinstance(row.id, str) or not row.id.strip():
+            errors.add(f"{key} id 형식 오류")
+            continue
+        content = row.content()
+        if ids.setdefault(row.id, content) != content:
             errors.add(f"{row.id} 이벤트 ID 충돌")
-        groups.setdefault(str(row.aggregate_id), []).append(row)
+        groups.setdefault(key, []).append(row)
     if not groups:
         errors.add("원장 없음")
     evidence = []
@@ -191,7 +217,9 @@ def replay(ledger, store="demo", at=NOW):
     total = 0
     for key, rows in sorted(groups.items()):
         try:
-            proof, count, missing, age = inspect_order(key, sorted(rows, key=lambda r: r.id), at)
+            proof, count, missing, age = inspect_demo_order(
+                key, sorted(rows, key=lambda r: r.id), at
+            )
         except (KeyError, TypeError) as exc:
             reason = f"필드 누락 {exc}" if isinstance(exc, KeyError) else f"형식 오류 ({exc})"
             errors.add(f"{key} 입력 {reason}")
