@@ -2,13 +2,11 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import get_args
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from restaurant.integrations.public import Channel
-
 SEOUL = ZoneInfo("Asia/Seoul")
+DEMO_CHANNELS = ("baemin", "coupang_eats", "yogiyo", "ddangyo")
 DEMO_KEYS = frozenset({"synthetic-S01", "synthetic-S02"})
 
 
@@ -81,7 +79,7 @@ def assess(pos: Order, other: Order) -> Decision:
         return Decision("hold", "reentry_unknown")
     if not isinstance(pos.store, UUID) or pos.store != other.store:
         return Decision("hold", "store")
-    if pos.channel not in get_args(Channel.__value__) or pos.channel != other.channel:
+    if pos.channel not in DEMO_CHANNELS or pos.channel != other.channel:
         return Decision("hold", "channel")
     if not all(row.valid_cutoff() for row in pair) or pos.cutoff != other.cutoff:
         return Decision("hold", "cutoff")

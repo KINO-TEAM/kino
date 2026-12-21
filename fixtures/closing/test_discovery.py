@@ -2,11 +2,11 @@
 
 from dataclasses import replace
 from datetime import datetime, time
-from unittest.mock import Mock
+from unittest.mock import create_autospec
 from uuid import UUID
 
 import pytest
-from restaurant.integrations.public import PracticeInbox
+from restaurant.integrations.public import FakeOrderPort, PracticeInbox, Snapshot
 
 from fixtures.closing.discovery import SEOUL, Order, assess, comparison_scope
 
@@ -31,8 +31,14 @@ APP = replace(POS, source="synthetic-channel", total=25300)
 @pytest.mark.parametrize("channel", ["baemin", "coupang_eats", "yogiyo", "ddangyo"])
 def test_mock_order_with_distinct_totals_and_no_real_writer(channel):
     pos, app = (replace(row, channel=channel) for row in (POS, APP))
-    port = Mock()
-    port.create.return_value = UUID(int=3)
+    received = []
+
+    def capture(store: UUID, operation: UUID, order: Snapshot) -> UUID:
+        received.append((store, order))
+        return UUID(int=3)
+
+    port = create_autospec(FakeOrderPort, instance=True, spec_set=True)
+    port.create.side_effect = capture
     inbox = PracticeInbox(port)
     packet = dict(
         store_id=str(app.store),
@@ -59,7 +65,8 @@ def test_mock_order_with_distinct_totals_and_no_real_writer(channel):
     )
     assert inbox.linked(app.store, channel, app.verified_key) == first.order_id
     port.create.assert_called_once()
-    snapshot = port.create.call_args.args[2]
+    [(store, snapshot)] = received
+    assert store == app.store
     other = replace(app, total=snapshot.total, at=snapshot.occurred_at, channel=snapshot.channel)
     assert comparison_scope(pos, other) == "order"
     assert other.total - pos.total == 400

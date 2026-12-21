@@ -195,6 +195,7 @@ Playwright로 Chrome 연습 모드에서 1280×800, 같은 시각, 동작 줄이
 - 2026-12-20 초안의 24건에 이어 출처 가정·재입력·금액·할인·취소와 키 검증을 보강했다. 변경 전에 9건, 미확인 코드와 공백이 섞인 키 검사에서 추가로 3건의 실패를 확인했다. Claude 리뷰 후 중단·보류와 사유 구분에서 14건, 할인 부담·취소일의 대칭 사례에서 3건, 분 미만 마감 시각에서 2건의 실패를 재현하고 수정했다.
 - `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py` 66건 통과. 네 채널에서 같은 주문을 재전송해도 메모리 대역을 한 번만 호출했다. 범위 밖 매장이 같은 채널·외부 주문 ID로 조회하거나 수신하면 거부됐다. 두 매장에 같은 외부 주문을 독립 저장한 검사는 아니다. 마감 직전과 정각을 구분하고, 공통 키가 없을 때도 할인 부담·취소 귀속·영업일·금액 기준이 다르면 합계 비교를 보류했다.
 - `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py packages/business-core/tests/integrations/test_inbox.py packages/business-core/tests/orders/test_business_date.py` 100건 통과. 기본 pytest 수집 목록에 예행 파일은 0건이다. 기본 CI와 별도로 위 명령을 실행한다. 자동 수집 설정은 후속 PR 대상이다.
+- 로컬 기본 `./kino check` 두 차례에서 기존 웹 `review-fixes.test.tsx`의 접수 중 버튼 검사가 각각 1건 실패했다. 원인은 미확인이다. 같은 웹 코드의 main(1c05147) 전체 사본에서 웹 단독 검사는 두 번 모두 131건 통과했고, PR 브랜치에서 `VITEST_MAX_WORKERS=2 ./kino check`는 Python 801건과 하위 사례 20건, 웹 131건 통과했다. [44299d9 기본 설정 CI](https://github.com/KINO-TEAM/kino/actions/runs/50745112589)도 통과했다. 이 CI 수치에 별도 예행 66건은 포함되지 않는다.
 
 ### SOURCE-01 현장 확인 대기
 
