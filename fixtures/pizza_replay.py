@@ -105,6 +105,8 @@ def sequence(rows, stream):
 
 
 def inspect_order(key, rows, at):
+    if any(row.type not in (PLACED, "edit", "cancel", "ticket", "notice") for row in rows):
+        raise ValueError("알 수 없는 신호")
     orders = sequence([r for r in rows if r.type in (PLACED, "edit", "cancel")], "주문")
     tickets = sequence([r for r in rows if r.type == "ticket"], "티켓")
     notices = sequence([r for r in rows if r.type == "notice"], "통지")
@@ -191,7 +193,7 @@ def replay(ledger, store="demo", at=NOW):
         try:
             proof, count, missing, age = inspect_order(key, sorted(rows, key=lambda r: r.id), at)
         except (KeyError, TypeError) as exc:
-            reason = f"필드 누락 {exc}" if isinstance(exc, KeyError) else "형식 오류"
+            reason = f"필드 누락 {exc}" if isinstance(exc, KeyError) else f"형식 오류 ({exc})"
             errors.add(f"{key} 입력 {reason}")
             continue
         except ValueError as exc:

@@ -196,3 +196,9 @@ class PizzaReplay(unittest.TestCase):
         late = replace(self.a, committed_at=NOW + timedelta(minutes=1))
         self.assertEqual(replay([late, self.b])["확정"], (1, 3, 4))
         self.assertEqual(replay([late, self.b], at=late.committed_at)["확정"], (2, 5, 13))
+
+    def test_unknown_signal_cannot_silently_skip_an_edit(self):
+        report = replay([self.a, replace(self.edit, type="edt"), self.b])
+        self.assertIsNone(report["확정"])
+        self.assertIn("알 수 없는 신호", report["이유"][0])
+        self.assertEqual(report["확인판수"], 3)
