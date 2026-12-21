@@ -61,8 +61,8 @@ def placed(label, no, minutes, lines):
         order_id=str(key),
         fulfillment_type="takeout",
         items=[
-            dict(menu_item_id=menu, name=name, quantity=count, option_names=[])
-            for menu, name, count in lines
+            dict(menu_item_id=menu, name=name, quantity=count, option_names=list(names))
+            for menu, name, count, names in lines
         ],
     )
     return Signal(label, key, PLACED, 1, payload, at, recipe=RECIPE)
@@ -81,8 +81,8 @@ def ticket(order, version, confirmed):
 
 
 def stages():
-    a = placed("A", 1, 12, [(R, "R", 2), (PASTA, "스파게티", 1)])
-    b = placed("B", 2, 4, [(PAIR, "두판세트", 1), (HALF, "반반", 1)])
+    a = placed("A", 1, 12, [(R, "R", 2, ("치즈", "치즈", "올리브")), (PASTA, "스파게티", 1, ())])
+    b = placed("B", 2, 4, [(PAIR, "두판세트", 1, ()), (HALF, "반반", 1, ())])
     people = Signal("people2", a.aggregate_id, "people", 1, 2, a.at)
     edit = Signal("partial", a.aggregate_id, "edit", 2, (1, 1), NOW - timedelta(minutes=2))
     done = ticket(b, 1, 1)

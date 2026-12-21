@@ -18,8 +18,14 @@ class PizzaReplayContract(unittest.TestCase):
 
         a, b = stages()[0][:2]
         cases = [
-            (a, 101, 1, "18:18", [(1, "R", 2), (2, "스파게티", 1)]),
-            (b, 102, 2, "18:26", [(3, "두판세트", 1), (4, "반반", 1)]),
+            (
+                a,
+                101,
+                1,
+                "18:18",
+                [(1, "R", 2, [("치즈", 2), ("올리브", 1)]), (2, "스파게티", 1, [])],
+            ),
+            (b, 102, 2, "18:26", [(3, "두판세트", 1, []), (4, "반반", 1, [])]),
         ]
         for signal, key, number, clock, lines in cases:
             ordered = datetime.fromisoformat(f"2026-12-21T{clock}:00+09:00")
@@ -39,9 +45,11 @@ class PizzaReplayContract(unittest.TestCase):
                     menu_item_id=UUID(int=menu),
                     name=name,
                     quantity=count,
-                    options=(),
+                    options=tuple(
+                        SimpleNamespace(name=label, quantity=qty) for label, qty in options
+                    ),
                 )
-                for menu, name, count in lines
+                for menu, name, count, options in lines
             ]
             ctx = SimpleNamespace(session=None, store_id=UUID(int=501))
             with patch.object(OrderRepository, "save", autospec=True, return_value=row):
