@@ -53,7 +53,9 @@ def test_redelivery_keeps_commit_and_future_visit_private():
 
 def test_weekend_uses_saturday_as_its_own_clock():
     assert not s.evaluate("weekend", "none", day.clock("11:59"))["events"]
-    assert s.evaluate("weekend", "none", day.clock("12:00"))["actual"]["peak"] == [6, 12]
+    assert s.evaluate("weekend", "none", day.clock("12:00"))["actual"][
+        "first_order_weekday_hour"
+    ] == [6, 12]
 
 
 def test_thin_is_a_separate_synthetic_item():

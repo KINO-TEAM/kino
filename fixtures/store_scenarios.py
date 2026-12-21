@@ -258,7 +258,9 @@ def actual(name, rows, at):
                 if item["menu_item_id"] == pizza.PASTA
             )
         if name in ("weekday", "weekend"):
-            result["peak"] = [signals[0].at.isoweekday(), signals[0].at.hour] if signals else None
+            result["first_order_weekday_hour"] = (
+                [signals[0].at.isoweekday(), signals[0].at.hour] if signals else None
+            )
         if name == "thin":
             result["menu"] = signals[0].data["items"][0]["name"] if signals else None
     return result
@@ -299,7 +301,7 @@ def expected(name, i):
     values = ORACLE[name]
     result = dict(inputs=list(values[: 2 * i + 1 : 2]), pizzas=values[2 * i + 1])
     if name in ("weekday", "weekend"):
-        result["peak"] = [5, 19] if name == "weekday" else [6, 12]
+        result["first_order_weekday_hour"] = [5, 19] if name == "weekday" else [6, 12]
     if name == "thin":
         result["menu"] = "씬피자"
     return result
@@ -324,10 +326,14 @@ def pending(name):
         }
     if name in FLOW:
         return {"S3": "접수·완료·취소를 구분해 추세 판단"}
+    if name in ("weekday", "weekend"):
+        return {"S4": "요일과 시간대가 유사한 영업일 기준과 비교"}
     if name in STAFF:
         return {"S3": "인력 변화로 자동 완료하지 않음"}
-    if name in WEATHER + DISPATCH:
-        return {"S5": "강수로 지연을 단정하지 않고 배차 근거 구분"}
+    if name in WEATHER:
+        return {"S5": "강수와 습도만으로 배달 지연을 단정하지 않음"}
+    if name in DISPATCH:
+        return {"S2": "배달 주체와 배차 근거를 구분하고 미확인을 미배정으로 해석하지 않음"}
     return {"S3": "실사와 예상량 구분, 숙성·입고·씬 도우 사용량 추정 금지"}
 
 

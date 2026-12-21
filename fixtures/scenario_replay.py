@@ -69,7 +69,9 @@ def main(argv=None):
         args.scenario if args.scenario is not None else "day",
         args.fault if args.fault is not None else "none",
     )
-    if case not in CASES or (args.wrong and case != ("day", "delay")):
+    if args.wrong and case != ("day", "delay"):
+        parser.error("--wrong은 --scenario day --fault delay 조합에서만 사용할 수 있습니다")
+    if case not in CASES:
         parser.error("지원하지 않는 조합입니다. --list 확인")
     if args.at is not None:
         try:
@@ -88,10 +90,14 @@ def main(argv=None):
         times = [args.at] if args.at else CASES[name, fault].checkpoints(name, fault)
         results.extend(compare(name, fault, t, args.seed, args.wrong) for t in times)
     counts = {key: 0 for key in ("PASS", "FAIL", "PENDING")}
-    counts["PENDING"] = len(STAGES)
     for row in results:
         counts[row["status"]] += 1
-        counts["PENDING"] += len(row["pending"])
+    pending_counts = dict(
+        rows=counts["PENDING"],
+        actions=sum(len(row["pending"]) for row in results),
+        stages=len(STAGES),
+    )
+    counts["PENDING"] = sum(pending_counts.values())
     first = min(
         (r for r in results if r["status"] == "FAIL"), key=lambda row: row["as_of"], default=None
     )
@@ -100,6 +106,8 @@ def main(argv=None):
             dict(
                 results=results,
                 counts=counts,
+                compared=counts["PASS"] + counts["FAIL"],
+                pending_counts=pending_counts,
                 first_mismatch=first["at"] if first else None,
                 first_mismatch_as_of=first["as_of"] if first else None,
                 pending=STAGES,

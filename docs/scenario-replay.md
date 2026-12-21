@@ -50,7 +50,11 @@ visit의 visit_orders는 2번 테이블의 방문과 주문을 연결한 입력 
 
 원본에서 분리한 전달 사본 중 demo 소속이며 커밋이 확인되고 발생·커밋·관측 시각이 모두 조회 시각 이하인 자료만 계산에 쓴다. 기존 재생기의 결과 actual을 별도 수기 expected와 비교한다. orders와 events는 관련 주문 번호와 수신 사건 ID다. day의 주문 번호는 미완료 기준이다. 중복 수신은 사건 목록에 남을 수 있다. 각 행에는 scenario, version, seed, at, fault와 단독 재현 command가 있다.
 
-counts의 PASS는 관측값 일치, FAIL은 불일치다. PENDING은 수기 기준이 없는 행(예를 들어 helper 19:01), 각 행의 pending 행동 수, 보고서 공통 pending 8단계를 합산한다. 따라서 한 시점에 입력 일치와 판단 보류가 함께 있을 수 있다. 이번 --all 실행은 85행에서 PASS 85, FAIL 0, PENDING 45였다. 누락된 주문 탐지, 실매장 격리, 실제 복구나 State Engine 판단을 검증하지 않는다.
+counts의 PASS는 관측값 일치, FAIL은 불일치다. PENDING은 수기 기준이 없는 행(예를 들어 helper 19:01), 각 행의 pending 행동 수, 보고서 공통 pending 8단계를 합산한다. 따라서 한 시점에 입력 일치와 판단 보류가 함께 있을 수 있다. 실행 건수와 검증 커밋은 PR 본문에 기록한다. 누락된 주문 탐지, 실매장 격리, 실제 복구나 State Engine 판단을 검증하지 않는다.
+
+compared는 PASS와 FAIL의 합이다. 0이면 시점 조회만 수행했고 기대값과 비교한 행이 없다. 자동 검증에서는 종료 코드와 compared를 함께 확인한다. pending_counts는 기준이 없는 행(rows), 사례별 미구현 행동(actions), 공통 미구현 단계(stages)로 나뉜다.
+
+inputs와 first_order_weekday_hour는 해당 시각에 전달된 입력과 첫 주문의 요일·시각을 확인한다. 피크 여부나 업무 판단 정확도는 평가하지 않는다.
 
 [단계별 설계](context/STATE.md)에 따라 S1은 출처와 유효 범위, S2는 현재값, S3는 변화량, S4는 유사일 비교, S5는 위험과 회복 판단, S6은 저장·전달·복구, S7은 권한별 최소 문맥, S8은 전체 경로 평가를 담당할 예정이다. 모두 미구현으로 표시한다.
 

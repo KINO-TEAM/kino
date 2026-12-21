@@ -79,3 +79,29 @@ def test_earliest_mismatch_uses_real_date(monkeypatch, capsys):
     monkeypatch.setattr(cli, "compare", mismatch)
     report = run(capsys, "--all", 1)
     assert report["first_mismatch"] == "19:00"
+
+
+def test_pending_summary_distinguishes_no_comparison_from_open_work(capsys):
+    report = run(capsys, "--fault delay --at 12:34")
+    assert report["compared"] == 0
+    assert report["pending_counts"] == {"rows": 1, "actions": 0, "stages": 8}
+    report = run(capsys, "--scenario visit")
+    assert report["compared"] == len(report["results"])
+    assert report["pending_counts"] == {"rows": 0, "actions": 2, "stages": 8}
+    assert sum(report["pending_counts"].values()) == report["counts"]["PENDING"]
+
+
+def test_context_checks_do_not_claim_peak_or_weather_inference(capsys):
+    weekend = run(capsys, "--scenario weekend")["results"][0]
+    assert weekend["actual"]["first_order_weekday_hour"] == [6, 12]
+    assert "S4" in weekend["pending"]
+    dispatch = run(capsys, "--scenario unassigned")["results"][0]
+    assert "강수" not in str(dispatch["pending"])
+
+
+@pytest.mark.parametrize("mode", ["--list", "--all"])
+def test_wrong_explains_required_case(capsys, mode):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([mode, "--wrong"])
+    assert exc.value.code == 2
+    assert "--fault delay" in capsys.readouterr().err
