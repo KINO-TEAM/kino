@@ -54,7 +54,7 @@ it("예약 저장 후 전환 이중 클릭과 응답 유실에도 같은 요청�
   await waitFor(() => expect(button("예약 저장F11")).toBeEnabled());
   await user.click(button("예약 저장F11"));
   await user.click(button("예약 목록 닫기"));
-  await user.click(button("예약 시간 도래 1"));
+  await user.click(button("예약 도래 1"));
   expect(create).not.toHaveBeenCalled();
   await user.click(button("주문 전환"));
   await waitFor(() => expect(button("전환 접수F11")).toBeEnabled());
@@ -91,7 +91,7 @@ it("목록을 닫아도 시각 도래를 알리고 취소하면 접수 없이 �
     act(() => {
       vi.advanceTimersByTime(30000);
     });
-    await user.click(button("예약 시간 도래 1"));
+    await user.click(button("예약 도래 1"));
     await user.click(button("예약 취소"));
     expect(button("예약 0")).toBeVisible();
     expect(create).not.toHaveBeenCalled();

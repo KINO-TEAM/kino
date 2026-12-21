@@ -450,7 +450,7 @@ export function App({
         )}
         {phoneEnabled && (
           <button className="topnav" type="button" onClick={() => setShowBook(true)}>
-            예약 <span role="status">{due ? "시간 도래 " + due : book.length}</span>
+            예약 <span role="status" className={due ? "reservation-due" : undefined}>{due ? "도래 " + due : book.length}</span>
           </button>
         )}
         <button

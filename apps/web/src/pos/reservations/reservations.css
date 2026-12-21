@@ -24,3 +24,8 @@
   min-width: 12rem;
   overflow-wrap: anywhere;
 }
+.reservation-due {
+  color: var(--kino-brand-on-ink);
+  font-weight: 800;
+  font-size: var(--text-md);
+}
