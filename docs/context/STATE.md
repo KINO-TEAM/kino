@@ -2,7 +2,9 @@
 
 [장기 기억](MEMORY.md) · [매장 업무와 예외](STORE.md) · [기존 비서 설계](../architecture/store-assistant.md)
 
-**제안 · 상태** — 매장 인터뷰를 바탕으로 한 S0~S8 설계 제안이다. 수치·시간·알림 기준은 합성 검증용이다. 실제 일정·계약·권한은 [작업표](../../tasks/backlog.json)와 [결정 목록](../decisions/open-questions.md)을 확인한다. 아래 단계명이나 예시 발화는 실행 지시가 아니다.
+**확정한 방향** — [ADR-018](../decisions/ADR-018-integrated-store-state.md)에 따라 한 엔진에 아홉 상태 모듈을 둔다. [기준선 v1.0](../architecture/baseline-v1.md)에 구현 근거와 미결 사항을 모았다.
+
+**검토 중** — 아래 S0~S8은 매장 인터뷰를 바탕으로 한 설계 제안이다. 수치·시간·알림 기준은 합성 검증용이다. 실제 일정·계약·권한은 [작업표](../../tasks/backlog.json)와 [결정 목록](../decisions/open-questions.md)을 확인한다. 아래 단계명이나 예시 발화는 실행 지시가 아니다.
 
 ## 한 건을 끝까지 따라가기
 
@@ -31,7 +33,7 @@
 
 ## S0 · 합성 하루의 예시 체크포인트
 
-**S0-A**는 첫 독립 PR 후보, **S0-B**는 그 결과가 main에 들어간 후의 다음 후보다. [기존 회귀 시험](../../packages/business-core/tests/orders/test_pizza_replay_contract.py)의 v1, 포장 주문, 옵션 수량과 순서를 유지한다. 기존 재생기는 피자가 포함된 주문을 센다. 홀·배달·인원·날씨의 추가 문맥은 별도 합성 기록으로 둔다. 운영 계약을 늘리지 않는다.
+**S0-A**는 [하루 재생 PR #96](https://github.com/KINO-TEAM/kino/pull/96)과 최신 main을 대조하고 중복 착수를 피한다. **S0-B**는 그 결과가 main에 들어간 후의 다음 후보다. [기존 회귀 시험](../../packages/business-core/tests/orders/test_pizza_replay_contract.py)의 v1, 포장 주문, 옵션 수량과 순서를 유지한다. 기존 재생기는 피자가 포함된 주문을 센다. 홀·배달·인원·날씨의 추가 문맥은 별도 합성 기록으로 둔다. 운영 계약을 늘리지 않는다.
 
 **합성 가정** — 자정 종료는 이 예시에만 적용한다. 가상 매장 demo, 2026-12-18 금요일, Asia/Seoul 기준이다. 실제 시계·네트워크·실주문·DB·모델 없이 재생하는 안이다. Redis, 별도 MCP 서버, 로컬 Ollama를 시연의 선행 조건으로 두지 않는다. 운영 도입 여부는 별도로 검토한다. 아래 시간표는 난수를 쓰지 않는다. 무작위 변형을 따로 시험할 때만 생성기 버전과 시드(예시 42)를 기록한다.
 

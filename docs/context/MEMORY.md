@@ -11,6 +11,8 @@
 | 현재 진행 중인 카드와 실제 완료 여부                          | [현재 단계 확인](CURRENT.md) · [인계 절차](HANDOFF.md) · [작업표](../../tasks/backlog.json)                                          |
 | 실행 권한, 미결정 정책, 정식 변경 절차                        | [실행 경계](CONSTRAINTS.md) · [D01~D16](../decisions/open-questions.md) · [결정 기록](../../harness/skills/decision-record/SKILL.md) |
 
+[설계 기준선 v1.0](../architecture/baseline-v1.md)에서 결정 근거와 구현의 차이를 먼저 확인한다. 대화의 후속 제안은 승인 기록이 있을 때만 기존 결정을 대체한다.
+
 ## 두 가지 질문을 구분한다
 
 - **확정된 첫 현장 시험** — 기존 POS로 계속 영업하면서 마감 차이가 난 주문을 더 빨리 찾을 수 있는가? [ADR-017](../decisions/ADR-017-release-operations.md)과 [출시 계획](../superpowers/plans/2026-12-20-release-readiness.md)을 따른다. M6에서 자료 후보와 합성 비교를 검증할 수 있다. 실제 독립 자료 두 개와 허용 경로·근거가 필요한 M7 SOURCE-01은 별도로 남는다. 합성 성공으로 실자료 접근을 허용하지 않는다.

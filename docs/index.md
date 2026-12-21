@@ -1,5 +1,7 @@
 # Knowledge map
 
+[KINO Architecture Baseline v1.0](architecture/baseline-v1.md) · [통합 상태와 업무 학습 결정](decisions/ADR-018-integrated-store-state.md) · [미결정 사항](decisions/open-questions.md)
+
 [개발 문맥](context/PROJECT.md) · [KINO 장기 기억](context/MEMORY.md) · [현재 단계 확인](context/CURRENT.md) · [작업 인계](context/HANDOFF.md) · [실행 경계](context/CONSTRAINTS.md)
 
 [목표와 완료 기준](goals.md) · [단계와 의존성](roadmap.md) · [출시 준비 계획](superpowers/plans/2026-12-20-release-readiness.md) · [구현 근거](project-status.md) · [담당별 다음 작업과 인계](../tasks/README.md)
