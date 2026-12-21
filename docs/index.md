@@ -12,7 +12,7 @@
 | 실행 환경·의존 방향                  | [아키텍처](architecture/overview.md)                                                                 |
 | 모듈 책임·소유 데이터                | [도메인](architecture/domains.md)                                                                    |
 | 폴더 자리·모듈 계층                  | [레포 폴더 구조](architecture/repo-layout.md)                                                        |
-| 합성 주문의 시점별 피자 대기량       | [로컬 재생 예시](pizza-replay.md)                                                                    |
+| 합성 주문의 시점별 피자 대기량       | [로컬 재생 예시](pizza-replay.md) · [하루 재생](day-replay.md)                                       |
 | 주문·취소·상태 전이                  | [런타임](architecture/runtime.md)                                                                    |
 | 권한·장애·데이터 격리                | [보안과 복구](architecture/security-reliability.md)                                                  |
 | 결정 배경                            | [기본 ADR](decisions/ADR-001-baseline.md)                                                            |
