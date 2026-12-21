@@ -30,7 +30,6 @@ CONTEXT = (
     (clock("19:05"), "보조 1 합류, 강수"),
     (clock("00:00"), "영업 종료"),
 )
-EMPTY_SYNC = (STORE, clock("10:55"), ())
 
 
 def schedule():
@@ -58,10 +57,26 @@ def source():
 
 
 @dataclass(frozen=True)
+class EmptySync:
+    store: str
+    at: datetime
+    committed_at: datetime
+    expires: datetime
+    committed: bool = True
+
+
+def timeline():
+    rows = source()
+    synced = clock("10:55")
+    first_order = min(row.at for row in rows if row.type == pizza.PLACED)
+    return [EmptySync(STORE, synced, synced, first_order), *rows]
+
+
+@dataclass(frozen=True)
 class Delivery:
     observed: datetime
     sequence: int
-    signal: pizza.Signal
+    signal: pizza.Signal | EmptySync
 
 
 def deliver(rows):
@@ -76,6 +91,7 @@ class Snapshot:
 
 def snapshot(deliveries, at, store=STORE):
     rows = []
+    observed_empty = False
     for delivery in sorted(deliveries, key=lambda d: (d.observed, d.sequence)):
         row = delivery.signal
         if (
@@ -85,9 +101,11 @@ def snapshot(deliveries, at, store=STORE):
             and row.committed
             and (row.committed_at or row.at) <= at
         ):
-            rows.append(row)
-    sync_store, synced, listing = EMPTY_SYNC
-    if not rows and store == sync_store and synced <= at < clock("11:00") and listing == ():
+            if isinstance(row, EmptySync):
+                observed_empty |= at < row.expires
+            else:
+                rows.append(row)
+    if not rows and observed_empty:
         return Snapshot((0, 0, None), ())
     report = pizza.replay(rows, store=store, at=at)
     numbers = tuple(sorted(p["번호"] for p in report["근거"] if p["주방"] == "미완료"))
@@ -138,7 +156,7 @@ def compare(when, expected, actual, wrong):
 
 
 def run(at=None, wrong=False):
-    deliveries = deliver(source())
+    deliveries = deliver(timeline())
     expected = EXPECTED.copy()
     if wrong:
         expected["18:55"] = Snapshot((9, 9, 15), (41, 43, 44, 45, 46, 47, 48, 49, 50))

@@ -2,10 +2,13 @@ import json
 import subprocess
 import sys
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 from fixtures import day_replay as day
 from fixtures import pizza_replay as pizza
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_fixed_day_has_one_completion_per_order():
@@ -35,7 +38,7 @@ def test_fixed_day_has_one_completion_per_order():
 
 
 def test_boundaries():
-    deliveries = day.deliver(day.source())
+    deliveries = day.deliver(day.timeline())
     for when, expected in {
         "10:54": None,
         "10:55": (0, 0, None),
@@ -84,7 +87,10 @@ def test_swapped_number_fails_even_with_equal_totals():
 
 def cli(*args):
     result = subprocess.run(
-        [sys.executable, "-m", "fixtures.day_replay", *args], capture_output=True, text=True
+        [sys.executable, "-m", "fixtures.day_replay", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
     )
     return result.returncode, json.loads(result.stdout)
 
@@ -95,7 +101,9 @@ def test_cli_full_and_point_match():
     for when, expected in day.EXPECTED.items():
         assert full["results"][when] == json.loads(json.dumps(vars(expected)))
     assert cli("--at", "18:55")[1]["results"] == {"18:55": full["results"]["18:55"]}
-    assert cli("--at", "18:56")[1]["results"]["18:56"]["total"] == [9, 9, 16]
+    code, point = cli("--at", "18:56")
+    assert code == 0 and point["checked"] == []
+    assert point["results"]["18:56"]["total"] == [9, 9, 16]
 
 
 def test_bad_checkpoint_is_local_and_reproducible():
@@ -134,9 +142,21 @@ def test_every_checkpoint_matches_point_query():
 
 
 def test_empty_sync_expires_at_first_scheduled_order():
-    assert day.snapshot([], day.clock("10:59")) == day.ZERO
-    assert day.snapshot([], day.clock("10:59"), "other").total is None
-    assert day.snapshot([], day.clock("11:00")).total is None
+    at = day.clock("10:59")
+    assert day.snapshot([], at).total is None
+    sync = day.deliver(day.timeline())[0]
+    assert day.snapshot([sync], at) == day.ZERO
+    assert day.snapshot([sync], at, "other").total is None
+    first_at = next(day.schedule())[1]
+    assert sync.signal.expires == first_at
+    assert day.snapshot([sync], first_at).total is None
+    for hidden in (
+        replace(sync, observed=first_at),
+        replace(sync, signal=replace(sync.signal, committed=False)),
+        replace(sync, signal=replace(sync.signal, committed_at=first_at)),
+        replace(sync, signal=replace(sync.signal, at=first_at)),
+    ):
+        assert day.snapshot([hidden], at).total is None
     first = day.deliver(day.source())[0]
     other = replace(first, signal=replace(first.signal, store="other"))
     assert day.snapshot([other], day.clock("18:55")).total is None
@@ -146,6 +166,7 @@ def test_cli_rejects_invalid_or_out_of_day_minutes():
     for value in ("0:01", "10:0", "24:00", "18:60", "09:59", "00:11", "01:00"):
         result = subprocess.run(
             [sys.executable, "-m", "fixtures.day_replay", "--at", value],
+            cwd=ROOT,
             capture_output=True,
             text=True,
         )
