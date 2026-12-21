@@ -1,0 +1,198 @@
+"""Offline synthetic ledger. No worker, database or network."""
+
+import json
+import sys
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from uuid import UUID
+
+NOW = datetime.fromisoformat("2026-12-21T18:30:00+09:00")
+PLACED = "orders.order.placed"
+R, PASTA, PAIR, HALF = (str(UUID(int=i)) for i in range(1, 5))
+RECIPE = ((R, 1), (PASTA, 0), (PAIR, 2), (HALF, 1), ("variable", None))
+
+
+@dataclass(frozen=True)
+class Signal:
+    id: str
+    aggregate_id: UUID
+    type: str
+    aggregate_version: int
+    data: object
+    at: datetime
+    store: str = "demo"
+    committed: bool = True
+    recipe: tuple = ()
+
+    def outbox(self):
+        if self.type != PLACED:
+            raise ValueError("test signal")
+        return dict(
+            type=self.type,
+            schema_version=1,
+            aggregate_id=self.aggregate_id,
+            aggregate_version=self.aggregate_version,
+            payload=self.data,
+        )
+
+
+def placed(label, no, minutes, lines):
+    key = UUID(int=100 + no)
+    at = NOW - timedelta(minutes=minutes)
+    payload = dict(
+        order_no=no,
+        status="accepted",
+        channel="pos",
+        ordered_at=at.isoformat(),
+        business_date=at.date().isoformat(),
+        total=dict(amount=30000, currency="KRW"),
+        order_id=str(key),
+        fulfillment_type="takeout",
+        items=[
+            dict(menu_item_id=menu, name=name, quantity=count, option_names=[])
+            for menu, name, count in lines
+        ],
+    )
+    return Signal(label, key, PLACED, 1, payload, at, recipe=RECIPE)
+
+
+def ticket(order, version, confirmed):
+    return Signal(
+        f"{order.id}-ticket-{version}",
+        order.aggregate_id,
+        "ticket",
+        version,
+        confirmed,
+        NOW - timedelta(minutes=1),
+        order.store,
+    )
+
+
+def stages():
+    a = placed("A", 1, 12, [(R, "R", 2), (PASTA, "스파게티", 1)])
+    b = placed("B", 2, 4, [(PAIR, "두판세트", 1), (HALF, "반반", 1)])
+    people = Signal("people2", a.aggregate_id, "people", 1, 2, a.at)
+    edit = Signal("partial", a.aggregate_id, "edit", 2, (1, 1), NOW - timedelta(minutes=2))
+    done = ticket(b, 1, 1)
+    lost = replace(done, id="lost", type="notice", data="미확인")
+    rows = [a, b, people]
+    result = [rows]
+    for extra in (
+        [a, replace(people, id="people3", aggregate_version=2, data=3)],
+        [edit, replace(a, id="retry")],
+        [done, done, lost],
+        [replace(edit, id="cancel", type="cancel", aggregate_version=3, data=(), at=NOW)],
+    ):
+        rows = rows + extra
+        result.append(rows)
+    return result
+
+
+def sequence(rows, stream):
+    versions = {}
+    for row in rows:
+        v = row.aggregate_version
+        if v in versions and replace(row, id=versions[v].id) != versions[v]:
+            raise ValueError(f"{stream} v{v} 내용 충돌")
+        versions[v] = row
+    for expected, v in enumerate(sorted(versions), 1):
+        if v != expected:
+            raise ValueError(f"{stream} v{expected} 누락")
+    return [versions[v] for v in sorted(versions)]
+
+
+def inspect_order(key, rows, at):
+    orders = sequence([r for r in rows if r.type in (PLACED, "edit", "cancel")], "주문")
+    tickets = sequence([r for r in rows if r.type == "ticket"], "티켓")
+    notices = sequence([r for r in rows if r.type == "notice"], "통지")
+    if not orders or orders[0].type != PLACED:
+        raise ValueError("접수 누락")
+    payload = orders[0].outbox()["payload"]
+    accepted = datetime.fromisoformat(payload["ordered_at"])
+    if payload["order_id"] != key or accepted > at:
+        raise ValueError("접수 근거 불일치")
+    items = payload["items"]
+    counts = tuple(i["quantity"] for i in items)
+    for change in orders[1:]:
+        if change.type == "cancel":
+            counts = ()
+        elif change.type == "edit" and len(change.data) == len(items):
+            counts = change.data
+        else:
+            raise ValueError("수정 줄 불일치")
+    if any(not 1 <= t.data <= len(orders) for t in tickets):
+        raise ValueError("티켓 참조 주문 누락")
+    ref = tickets[-1].data if tickets else None
+    kitchen = "미완료" if not tickets else "완료" if ref == len(orders) else "재확인"
+    evidence = {
+        "주문": key,
+        "번호": payload["order_no"],
+        "버전": len(orders),
+        "취소": orders[-1].type == "cancel",
+        "티켓버전": len(tickets),
+        "확인주문버전": ref,
+        "주방": kitchen,
+        "통지": notices[-1].data if notices else "기록 없음",
+    }
+    known = 0
+    unknown = []
+    recipe = dict(orders[0].recipe)
+    if kitchen != "완료" and counts:
+        for line, (item, count) in enumerate(zip(items, counts, strict=True), 1):
+            menu = item["menu_item_id"]
+            if not count:
+                continue
+            if recipe.get(menu) is None:
+                reason = "옵션별 판수 구분 불가" if menu in recipe else "매핑 누락"
+                unknown.append((key, line, menu, count, reason))
+            else:
+                known += recipe[menu] * count
+    elapsed = int((at - accepted).total_seconds() // 60) if known else None
+    return evidence, known, unknown, elapsed
+
+
+def replay(ledger, store="demo", at=NOW):
+    groups = {}
+    ids = {}
+    errors = set()
+    for row in ledger:
+        if row.store != store or not row.committed or row.at > at or row.type == "people":
+            continue
+        if ids.setdefault(row.id, row) != row:
+            errors.add(f"{row.id} 이벤트 ID 충돌")
+        groups.setdefault(str(row.aggregate_id), []).append(row)
+    evidence = []
+    unknown = []
+    ages = []
+    total = 0
+    for key, rows in sorted(groups.items()):
+        try:
+            proof, count, missing, age = inspect_order(key, sorted(rows, key=lambda r: r.id), at)
+        except ValueError as exc:
+            errors.add(f"{key} {exc}")
+            continue
+        evidence.append(proof)
+        unknown.extend(missing)
+        errors.update(m[-1] for m in missing)
+        total += count
+        if age is not None:
+            ages.append(age)
+    return {
+        "기준": at.isoformat(),
+        "매장": store,
+        "범위": "입력 원장 전체 중 기준까지 커밋된 전 영업일",
+        "확정": None if errors else (len(ages), total, max(ages, default=None)),
+        "확인주문수": len(ages),
+        "확인판수": total,
+        "최장접수경과분": max(ages, default=None),
+        "미분류": unknown,
+        "누락또는불일치": bool(errors),
+        "이유": sorted(errors),
+        "근거": evidence,
+    }
+
+
+if __name__ == "__main__":
+    when = datetime.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else NOW
+    for step, ledger in enumerate(stages(), 1):
+        print(step, json.dumps(replay(ledger, at=when), ensure_ascii=False))
