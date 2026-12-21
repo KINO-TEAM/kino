@@ -192,9 +192,9 @@ Playwright로 Chrome 연습 모드에서 1280×800, 같은 시각, 동작 줄이
 [출처 확인표와 판정 순서](contracts/closing-sources.md)에 점주 설명과 미확인 항목을 분리했다. 콜신져 주문 목록은 한 주문에 한 행이며 메뉴·옵션은 상세에 있다. 네 배달앱의 점주용 주문 내역은 독립 자료 후보다. 허용 경로, 배송지에 보이는 코드와 실제 주문번호의 관계, 마감·할인·취소 기준은 현장 확인 전이다.
 
 - 빈 서식 두 개의 질문 10개씩과 합성 사례 11개를 수동으로 대조했다. 복제 자료와 재입력은 중단한다. 두 주문의 +400원과 −400원이 상쇄돼도 불일치는 두 건이다.
-- 2026-12-20 초안의 24건에 이어 출처 가정·재입력·금액·할인·취소와 키 검증을 보강했다. 변경 전에 9건, 미확인 코드와 공백이 섞인 키 검사에서 추가로 3건의 실패를 확인했다. Claude 리뷰 후 중단·보류와 사유 구분에서 14건의 실패를 재현하고 수정했다.
-- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py` 60건 통과. 네 채널에서 같은 주문을 재전송해도 메모리 대역을 한 번만 호출했다. 다른 매장에서는 같은 키를 조회하거나 재수신할 수 없었다. 마감 직전과 정각을 구분하고, 공통 키가 없을 때도 할인 부담·취소 귀속·영업일·금액 기준이 다르면 합계 비교를 보류했다.
-- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py packages/business-core/tests/integrations/test_inbox.py packages/business-core/tests/orders/test_business_date.py` 94건 통과. 기본 pytest 수집 목록에 예행 파일은 0건이다. 기본 CI와 별도로 위 명령을 실행한다. 자동 수집 설정은 후속 PR 대상이다.
+- 2026-12-20 초안의 24건에 이어 출처 가정·재입력·금액·할인·취소와 키 검증을 보강했다. 변경 전에 9건, 미확인 코드와 공백이 섞인 키 검사에서 추가로 3건의 실패를 확인했다. Claude 리뷰 후 중단·보류와 사유 구분에서 14건, 할인 부담·취소일의 대칭 사례에서 3건의 실패를 재현하고 수정했다.
+- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py` 64건 통과. 네 채널에서 같은 주문을 재전송해도 메모리 대역을 한 번만 호출했다. 범위 밖 매장이 같은 채널·외부 주문 ID로 조회하거나 수신하면 거부됐다. 두 매장에 같은 외부 주문을 독립 저장한 검사는 아니다. 마감 직전과 정각을 구분하고, 공통 키가 없을 때도 할인 부담·취소 귀속·영업일·금액 기준이 다르면 합계 비교를 보류했다.
+- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py packages/business-core/tests/integrations/test_inbox.py packages/business-core/tests/orders/test_business_date.py` 98건 통과. 기본 pytest 수집 목록에 예행 파일은 0건이다. 기본 CI와 별도로 위 명령을 실행한다. 자동 수집 설정은 후속 PR 대상이다.
 
 ### SOURCE-01 현장 확인 대기
 

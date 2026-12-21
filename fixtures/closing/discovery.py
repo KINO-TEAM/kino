@@ -12,6 +12,11 @@ SEOUL = ZoneInfo("Asia/Seoul")
 DEMO_KEYS = frozenset({"synthetic-S01", "synthetic-S02"})
 
 
+# Equally valid rehearsal inputs only. D02 is not a choice made by this mock.
+DEMO_DISCOUNTS = ("no_discount", "after_store_discount", "after_platform_coupon")
+DEMO_CANCELLATIONS = ("no_cancellation", "partial_on_order_day", "partial_on_cancel_day")
+
+
 @dataclass(frozen=True)
 class Order:
     """Only artificial inputs. No address, raw identifier candidate or customer fields."""
@@ -87,15 +92,9 @@ def assess(pos: Order, other: Order) -> Decision:
         ):
             return Decision("hold", "unverified_key")
     # Synthetic labels describe amounts already supplied. No discount or refund is calculated.
-    if pos.discounts != other.discounts or pos.discounts not in (
-        "no_discount",
-        "after_store_discount",
-    ):
+    if pos.discounts != other.discounts or pos.discounts not in DEMO_DISCOUNTS:
         return Decision("hold", "discounts")
-    if pos.cancellations != other.cancellations or pos.cancellations not in (
-        "no_cancellation",
-        "partial_on_order_day",
-    ):
+    if pos.cancellations != other.cancellations or pos.cancellations not in DEMO_CANCELLATIONS:
         return Decision("hold", "cancellations")
     if not all((row.verified_key or "").strip() for row in pair):
         return Decision("totals", "no_common_key")

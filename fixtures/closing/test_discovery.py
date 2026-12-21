@@ -155,7 +155,7 @@ def test_both_sources_must_be_confirmed_in_the_demo(field, value):
     "change",
     [
         dict(discounts="before_discount"),
-        dict(cancellations="on_cancellation_day"),
+        dict(cancellations="partial_on_cancel_day"),
         dict(basis="net_deposit"),
         dict(channel="yogiyo"),
         dict(store=UUID(int=2)),
@@ -230,3 +230,12 @@ def test_same_unknown_adjustment_rule_does_not_allow_totals(field):
 def test_demo_decision_explains_why_no_comparison_is_possible(change, decision, reason):
     result = assess(POS, replace(APP, **change))
     assert (result.scope, result.reason) == (decision, reason)
+
+
+@pytest.mark.parametrize("discounts", ["after_store_discount", "after_platform_coupon"])
+@pytest.mark.parametrize("cancellations", ["partial_on_order_day", "partial_on_cancel_day"])
+def test_demo_has_no_preferred_discount_payer_or_cancellation_date(discounts, cancellations):
+    rules = dict(discounts=discounts, cancellations=cancellations)
+    pos, app = replace(POS, **rules), replace(APP, **rules)
+    assert comparison_scope(pos, app) == "order"
+    assert comparison_scope(replace(pos, verified_key=None), app) == "totals"
