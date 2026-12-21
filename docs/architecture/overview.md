@@ -1,5 +1,7 @@
 # KINO 실행 구조와 모듈 경계
 
+[통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
+
 [Architecture Baseline v1.0](baseline-v1.md)에서 확정 범위·검토안·구현 근거를 구분한다. [ADR-018](../decisions/ADR-018-integrated-store-state.md)의 아홉 상태 모듈은 논리적 구분이다. 아래 그림은 배포와 호출 경계를 설명한다.
 
 기술과 업무 후보의 승인 여부는 해당 ADR을 따른다.

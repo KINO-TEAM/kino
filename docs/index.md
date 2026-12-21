@@ -1,5 +1,7 @@
 # Knowledge map
 
+[통합 아키텍처 · 관찰에서 업무 제안까지](architecture/integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
+
 [KINO Architecture Baseline v1.0](architecture/baseline-v1.md) · [통합 상태와 업무 학습 결정](decisions/ADR-018-integrated-store-state.md) · [미결정 사항](decisions/open-questions.md)
 
 [개발 문맥](context/PROJECT.md) · [KINO 장기 기억](context/MEMORY.md) · [현재 단계 확인](context/CURRENT.md) · [작업 인계](context/HANDOFF.md) · [실행 경계](context/CONSTRAINTS.md)
