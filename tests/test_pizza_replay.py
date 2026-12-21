@@ -161,3 +161,25 @@ class PizzaReplay(unittest.TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertIn("2026-12-21T18:27:00+09:00", result.stderr)
                 self.assertEqual(result.stdout, "")
+
+    def test_malformed_order_preserves_other_evidence(self):
+        for bad in (
+            replace(self.a, data={}),
+            replace(self.a, data=dict(self.a.data, items=[{"quantity": 1}])),
+            replace(self.edit, aggregate_version="2"),
+        ):
+            with self.subTest(event=bad.id):
+                report = replay([self.b, bad, self.a] if bad.id == self.edit.id else [self.b, bad])
+                self.assertIsNone(report["확정"])
+                self.assertEqual(report["확인판수"], 3)
+                self.assertEqual(report["근거"][0]["주문"], str(self.b.aggregate_id))
+
+    def test_no_observed_order_does_not_confirm_zero(self):
+        for report in (
+            replay([]),
+            replay([self.a], at=NOW - timedelta(minutes=13)),
+            replay([self.a], store="other"),
+            replay([replace(self.a, committed=False)]),
+        ):
+            self.assertIsNone(report["확정"])
+            self.assertIn("원장 없음", report["이유"])

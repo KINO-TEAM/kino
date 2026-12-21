@@ -92,6 +92,8 @@ def sequence(rows, stream):
     versions = {}
     for row in rows:
         v = row.aggregate_version
+        if type(v) is not int or v < 1:
+            raise ValueError(f"{stream} 버전 형식 오류")
         if v in versions and replace(row, id=versions[v].id) != versions[v]:
             raise ValueError(f"{stream} v{v} 내용 충돌")
         versions[v] = row
@@ -176,6 +178,8 @@ def replay(ledger, store="demo", at=NOW):
         if ids.setdefault(row.id, row) != row:
             errors.add(f"{row.id} 이벤트 ID 충돌")
         groups.setdefault(str(row.aggregate_id), []).append(row)
+    if not groups:
+        errors.add("원장 없음")
     evidence = []
     unknown = []
     ages = []
@@ -183,6 +187,10 @@ def replay(ledger, store="demo", at=NOW):
     for key, rows in sorted(groups.items()):
         try:
             proof, count, missing, age = inspect_order(key, sorted(rows, key=lambda r: r.id), at)
+        except (KeyError, TypeError) as exc:
+            reason = f"필드 누락 {exc}" if isinstance(exc, KeyError) else "형식 오류"
+            errors.add(f"{key} 입력 {reason}")
+            continue
         except ValueError as exc:
             errors.add(f"{key} {exc}")
             continue
