@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from restaurant.integrations.public import PracticeInbox
 
-from fixtures.closing.discovery import SEOUL, Order, comparison_scope
+from fixtures.closing.discovery import SEOUL, Order, assess, comparison_scope
 
 POS = Order(
     source="synthetic-pos",
@@ -72,7 +72,7 @@ def test_no_trusted_key_even_when_amount_and_time_match(key):
 @pytest.mark.parametrize(
     "change",
     [
-        dict(source=POS.source),
+        dict(source="unknown"),
         dict(store=UUID(int=2)),
         dict(channel="yogiyo"),
         dict(basis="net_deposit"),
@@ -139,15 +139,16 @@ def test_same_source_or_reentry_prevents_even_totals(copied):
         other = replace(other, source=POS.source)
     else:
         other = replace(other, requires_reentry=True)
-    assert comparison_scope(POS, other) == "hold"
+    assert comparison_scope(POS, other) == "stop"
 
 
 @pytest.mark.parametrize("field", ["independent", "permitted"])
 @pytest.mark.parametrize("value", [None, False])
 def test_both_sources_must_be_confirmed_in_the_demo(field, value):
     change = {field: value}
-    assert comparison_scope(replace(POS, **change), APP) == "hold"
-    assert comparison_scope(POS, replace(APP, **change)) == "hold"
+    expected = "stop" if value is False else "hold"
+    assert comparison_scope(replace(POS, **change), APP) == expected
+    assert comparison_scope(POS, replace(APP, **change)) == expected
 
 
 @pytest.mark.parametrize(
@@ -209,3 +210,23 @@ def test_missing_reentry_status_is_not_a_permission():
 def test_same_unknown_adjustment_rule_does_not_allow_totals(field):
     change = {field: "unknown", "verified_key": None}
     assert comparison_scope(replace(POS, **change), replace(APP, **change)) == "hold"
+
+
+@pytest.mark.parametrize(
+    ("change", "decision", "reason"),
+    [
+        (dict(source=POS.source), "stop", "duplicate_source"),
+        (dict(independent=False), "stop", "duplicate_source"),
+        (dict(permitted=False), "stop", "not_permitted"),
+        (dict(requires_reentry=True), "stop", "reentry"),
+        (dict(permitted=None), "hold", "permission"),
+        (dict(store=UUID(int=2)), "hold", "store"),
+        (dict(channel="yogiyo"), "hold", "channel"),
+        (dict(at=APP.at.replace(day=3)), "hold", "business_day"),
+        (dict(cutoff=time(0)), "hold", "cutoff"),
+        (dict(basis="net_deposit"), "hold", "basis"),
+    ],
+)
+def test_demo_decision_explains_why_no_comparison_is_possible(change, decision, reason):
+    result = assess(POS, replace(APP, **change))
+    assert (result.scope, result.reason) == (decision, reason)

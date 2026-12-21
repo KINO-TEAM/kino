@@ -42,41 +42,67 @@ class Order:
         return local.date() - timedelta(days=int(local.time() < self.cutoff))
 
 
-def comparison_scope(pos: Order, other: Order) -> str:
-    """Rehearse one isolated pair after permission and source checks, never match by amount."""
-    if (pos.source, other.source) != ("synthetic-pos", "synthetic-channel"):
-        return "hold"
-    if pos.channel not in get_args(Channel.__value__):
-        return "hold"
-    if not isinstance(pos.store, UUID) or pos.store != other.store or pos.channel != other.channel:
-        return "hold"
+@dataclass(frozen=True)
+class Decision:
+    scope: str
+    reason: str
+
+
+def assess(pos: Order, other: Order) -> Decision:
+    """Explain the first blocking condition without exposing identifiers."""
+    pair = (pos, other)
+    if (pos.source == other.source and pos.source in ("synthetic-pos", "synthetic-channel")) or any(
+        row.independent is False for row in pair
+    ):
+        return Decision("stop", "duplicate_source")
+    if any(row.permitted is False for row in pair):
+        return Decision("stop", "not_permitted")
+    if any(row.requires_reentry is True for row in pair):
+        return Decision("stop", "reentry")
+    if (pos.source, other.source) != ("synthetic-pos", "synthetic-channel") or any(
+        row.independent is not True for row in pair
+    ):
+        return Decision("hold", "source")
+    if any(row.permitted is not True for row in pair):
+        return Decision("hold", "permission")
+    if any(row.requires_reentry is not False for row in pair):
+        return Decision("hold", "reentry_unknown")
+    if not isinstance(pos.store, UUID) or pos.store != other.store:
+        return Decision("hold", "store")
+    if pos.channel not in get_args(Channel.__value__) or pos.channel != other.channel:
+        return Decision("hold", "channel")
+    if pos.cutoff is None or pos.cutoff != other.cutoff:
+        return Decision("hold", "cutoff")
     day = pos.business_day()
-    if day is None or pos.cutoff != other.cutoff or day != other.business_day():
-        return "hold"
-    for row in (pos, other):
-        if (
-            row.independent is not True
-            or row.permitted is not True
-            or row.requires_reentry is not False
-            or type(row.total) is not int
-            or row.total < 0
-            or row.basis != "order_total_krw"
-            or (row.verified_key is not None and not isinstance(row.verified_key, str))
+    if day is None or day != other.business_day():
+        return Decision("hold", "business_day")
+    for row in pair:
+        if type(row.total) is not int or row.total < 0:
+            return Decision("hold", "amount")
+        if row.basis != "order_total_krw":
+            return Decision("hold", "basis")
+        if row.verified_key is not None and (
+            not isinstance(row.verified_key, str)
+            or (row.verified_key.strip() and row.verified_key not in DEMO_KEYS)
         ):
-            return "hold"
-        if (row.verified_key or "").strip() and row.verified_key not in DEMO_KEYS:
-            return "hold"
+            return Decision("hold", "unverified_key")
     # Synthetic labels describe amounts already supplied. No discount or refund is calculated.
     if pos.discounts != other.discounts or pos.discounts not in (
         "no_discount",
         "after_store_discount",
     ):
-        return "hold"
+        return Decision("hold", "discounts")
     if pos.cancellations != other.cancellations or pos.cancellations not in (
         "no_cancellation",
         "partial_on_order_day",
     ):
-        return "hold"
-    if not (pos.verified_key or "").strip() or not (other.verified_key or "").strip():
-        return "totals"
-    return "order" if pos.verified_key == other.verified_key else "unmatched"
+        return Decision("hold", "cancellations")
+    if not all((row.verified_key or "").strip() for row in pair):
+        return Decision("totals", "no_common_key")
+    if pos.verified_key != other.verified_key:
+        return Decision("unmatched", "different_keys")
+    return Decision("order", "same_key")
+
+
+def comparison_scope(pos: Order, other: Order) -> str:
+    return assess(pos, other).scope
