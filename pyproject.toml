@@ -55,7 +55,7 @@ line-length = 100
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["harness/evaluations", "tests", "packages/business-core/tests", "packages/contracts/tests", "apps/core-api/tests"]
+testpaths = ["harness/evaluations", "tests", "packages/business-core/tests", "packages/contracts/tests", "apps/core-api/tests", "fixtures/closing"]
 pythonpath = ["."]
 # integration tests need PostgreSQL and run with ./kino db test, not ./kino check.
 addopts = "-ra --import-mode=importlib --strict-markers"

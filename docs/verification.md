@@ -186,3 +186,19 @@ Team policy: ADR-002 and ADR-009 (PR + CI required, per-PR choice of implementat
 - [주문](../apps/web/src/pos/OrderScreen.tsx)은 `ticket__pay`와 `fkeys`, [장부](../apps/web/src/pos/OrderListScreen.tsx)는 `otable__who`와 `ledger-note`를 쓴다. [상단 바](../apps/web/src/App.tsx)는 `topbar__store`와 연습 모드 메뉴를 쓴다. 동적으로 생성하는 수량 조절기 클래스도 보존했다.
 
 Playwright로 Chrome 연습 모드에서 1280×800, 같은 시각, 동작 줄이기 조건으로 비교했다. 보통과 크게 각각 장부 → 주문 상세 → 새 주문의 R 메뉴 → 반반피자 옵션을 확인했다. 8쌍 모두 요소 위치·크기가 같았고 시계 영역을 가린 캡처의 RGB 차이는 0픽셀이었다. 주문 수정 취소와 비서 창 열기·닫기도 통과했다. 아주 큰 글자, 실기기와 실제 저장 모드는 이 비교에서 제외했다.
+
+## DISC-01 · 마감 자료 사전 확인 (2026-12-21)
+
+[출처 확인표와 판정 순서](contracts/closing-sources.md)에 점주 설명과 미확인 항목을 분리했다. 콜신져 주문 목록은 한 주문에 한 행이며 메뉴·옵션은 상세에 있다. 네 배달앱의 점주용 주문 내역은 독립 자료 후보다. 허용 경로, 배송지에 보이는 코드와 실제 주문번호의 관계, 마감·할인·취소 기준은 현장 확인 전이다.
+
+- 빈 서식 두 개의 질문 10개씩과 합성 사례 11개를 수동으로 대조했다. 복제 자료와 재입력은 중단한다. 두 주문의 +400원과 −400원이 상쇄돼도 불일치는 두 건이다.
+- 2026-12-20 초안의 24건에 이어 출처 가정·재입력·금액·할인·취소와 키 검증을 보강했다. 변경 전에 9건, 미확인 코드와 공백이 섞인 키 검사에서 추가로 3건의 실패를 확인했다. Claude 리뷰 후 중단·보류와 사유 구분에서 14건, 할인 부담·취소일의 대칭 사례에서 3건, 분 미만 마감 시각에서 2건의 실패를 재현하고 수정했다.
+- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py` 66건 통과. 네 채널에서 같은 주문을 재전송해도 메모리 대역을 한 번만 호출했다. 범위 밖 매장이 같은 채널·외부 주문 ID로 조회하거나 수신하면 거부됐다. 두 매장에 같은 외부 주문을 독립 저장한 검사는 아니다. 마감 직전과 정각을 구분하고, 공통 키가 없을 때도 할인 부담·취소 귀속·영업일·금액 기준이 다르면 합계 비교를 보류했다.
+- `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py packages/business-core/tests/integrations/test_inbox.py packages/business-core/tests/orders/test_business_date.py` 100건 통과.
+- #96 병합 커밋 `dd17190`을 반영한 뒤 `.venv/bin/python -m pytest --collect-only -q -m 'not integration'`으로 비교했다. 수정 전 815건에는 예행이 빠져 있었다. [pytest 설정](../pyproject.toml)에 `fixtures/closing`을 추가한 뒤 881건이 수집됐다. 테스트 ID별 개수를 비교해 기존 목록이 유지되고 개별 수집한 예행 66건이 한 번씩 추가된 것을 확인했다. [PR #89](https://github.com/KINO-TEAM/kino/pull/89)의 최신 커밋과 검사 링크에서 CI 결과를 확인한다.
+- 변경 후 로컬 기본 `./kino check`에서 Python 881건과 하위 사례 20건, 웹 131건이 통과했다. 로컬에서 제외된 PostgreSQL 통합 검사 382건은 CI의 database 작업으로 확인한다.
+- 이전 검사 이력 — 설정 변경 전 로컬 기본 `./kino check` 두 차례에서 웹 `review-fixes.test.tsx`의 접수 중 버튼 검사가 실패했다. 같은 웹 코드의 main(`1c05147`) 사본에서 웹 단독 검사 2회와 PR의 `VITEST_MAX_WORKERS=2 ./kino check`는 통과했다. 당시 실패 원인은 미확인이다.
+
+### SOURCE-01 현장 확인 대기
+
+실제 플랫폼 접근·자료 수집·현장 관측 0건. 콜신져와 각 상대 자료의 독립성, 허용 경로, 사용 권한·형식·최소 필드 승인 근거는 모두 미확인이다. EXT-03 조사 결과와 두 자료의 비식별 근거 검토 전에는 SOURCE-01의 D01·D09 보류를 유지한다. 원문이나 개인 식별 정보는 기록하지 않는다. 실제 비교 가능성, 운영 DB 격리, 마감 소요 시간과 현장 효과는 미검증이다.
