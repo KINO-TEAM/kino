@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "../shared/ui";
 
-const key = "kino.orderWindow.geometry.v1";
 const margin = 6;
 type Box = { x: number; y: number; width: number; height: number };
 type Corner = "nw" | "ne" | "sw" | "se";
@@ -13,8 +12,8 @@ type Drag = {
   corner?: Corner;
   changed?: Box;
 };
-let sessionBox: Box | undefined;
-function restore() {
+const boxes = new Map<string, Box>();
+function restore(key: string) {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (
@@ -27,7 +26,7 @@ function restore() {
   } catch {
     /* Storage may be blocked. */
   }
-  return sessionBox;
+  return boxes.get(key);
 }
 function apply(el: HTMLElement, b: Box) {
   el.style.setProperty("--sheet-x", b.x + "px");
@@ -69,17 +68,21 @@ function bounds(d: Drag, dx: number, dy: number): Box {
 
 export function OrderWindow({
   title,
+  geometryKey,
   hidden = false,
   tabs,
   controls,
   children,
 }: {
   title: string;
+  geometryKey?: string;
   hidden?: boolean;
   tabs?: ReactNode;
   controls: ReactNode;
   children: ReactNode;
 }) {
+  const key = `kino.${geometryKey ?? "orderWindow"}.geometry.v1`;
+  const label = geometryKey ? title : "수정창";
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<Drag | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -90,9 +93,9 @@ export function OrderWindow({
   }
   useLayoutEffect(() => {
     if (hidden) return;
-    const saved = restore();
+    const saved = restore(key);
     if (saved && ref.current) apply(ref.current, saved);
-  }, [hidden]);
+  }, [hidden, key]);
   function start(e: PointerEvent<HTMLElement>, corner?: Corner) {
     if (
       folded ||
@@ -143,9 +146,9 @@ export function OrderWindow({
     drag.current = null;
     e.currentTarget.style.removeProperty("cursor");
     if (!d.changed) return;
-    sessionBox = d.changed;
+    boxes.set(key, d.changed);
     try {
-      localStorage.setItem(key, JSON.stringify(sessionBox));
+      localStorage.setItem(key, JSON.stringify(d.changed));
     } catch {
       /* Keep the session setting. */
     }
@@ -154,6 +157,7 @@ export function OrderWindow({
     <section
       ref={ref}
       className="owin"
+      data-geometry={geometryKey}
       aria-label={title}
       hidden={hidden}
       data-expanded={expanded || undefined}
@@ -180,7 +184,7 @@ export function OrderWindow({
           <button
             type="button"
             className="owin__btn"
-            aria-label={folded ? "수정창 복원" : "수정창 최소화"}
+            aria-label={label + (folded ? " 복원" : " 최소화")}
             onClick={() => {
               setExpanded(false);
               setFolded(!folded);
@@ -201,7 +205,11 @@ export function OrderWindow({
         )}
         {controls}
       </header>
-      {children}
+      {geometryKey ? (
+        <div style={{ display: folded ? "none" : "contents" }}>{children}</div>
+      ) : (
+        children
+      )}
       {(["nw", "ne", "sw", "se"] as const).map((c) => (
         <span
           aria-hidden="true"
