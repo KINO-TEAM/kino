@@ -35,6 +35,7 @@
 | 데스크톱 POS 연습 화면 제안          | [ADR-011](decisions/ADR-011-pos-preview.md) · [전화 대기창](../apps/web/phone.md)                    |
 | 연습용 주문 장부                     | [기간 조회와 내보내기](../apps/web/ledger.md)                                                        |
 | 예약 주문 연습                       | [예약과 주문 전환](../apps/web/reservations.md)                                                      |
+| 취소 연습                            | [주문 취소와 이력](../apps/web/cancellation.md)                                                      |
 | 공통 기반 사용법                     | [Business Core 안내](../packages/business-core/README.md)                                            |
 | 메뉴·주문 API 초안                   | [계약 초안 v1](contracts/menu-orders-v1-draft.md)                                                    |
 | 비서 도구 로컬 실험                  | [도구 계약](contracts/local-assistant-tools.md)                                                      |

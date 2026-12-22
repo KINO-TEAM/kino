@@ -1,3 +1,4 @@
+import { usePractice } from "../shared/practice";
 import {
   ActionButton,
   DialogBackdrop,
@@ -57,6 +58,8 @@ export function CustomerDialog({
   onGuest?: (guest: GuestContact) => void;
 }) {
   const api = useApi();
+  const practice = usePractice();
+  const cancellation = api.local ? undefined : practice?.cancellation;
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<Customer[] | null>(null);
   const [searchError, setSearchError] = useState<unknown>(null);
@@ -283,10 +286,10 @@ export function CustomerDialog({
                           <button
                             type="button"
                             className="wbtn"
-                            disabled={busy}
+                            disabled={busy || cancellation?.has(o.id)}
                             onClick={() => void reorder(o)}
                           >
-                            다시 담기
+                            {cancellation?.has(o.id) ? "취소" : "다시 담기"}
                           </button>
                         </li>
                       ))}

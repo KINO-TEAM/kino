@@ -1,3 +1,4 @@
+import { CancelWindow } from "./cancellation/CancelWindow";
 import { usePractice } from "../shared/practice";
 import { Columns } from "./ledger/Columns";
 import { columns, defaults, range, download, readColumns } from "./ledger/model";
@@ -161,6 +162,9 @@ export function OrderListScreen({
   const [source, setSource] = useState<OrderChannel | null>(null);
   const practice = usePractice();
   const ledger = api.local ? undefined : practice?.ledger;
+  const cancellation = api.local ? undefined : practice?.cancellation;
+  const [targetOrder, setTargetOrder] = useState<Order | null>(null);
+  const cancelled = !!(detail && cancellation?.has(detail.id));
   const [layout, setLayout] = useState(() => readColumns());
   const visible = (kitchen ? columns : layout).filter((c) => c.visible);
   const amountIndex = visible.findIndex((column) => column.id === 5);
@@ -177,9 +181,21 @@ export function OrderListScreen({
     if (!span) return null;
     return { ...FILTER_QUERY[filter], ...criteria, start: span[0], end: span[1] };
   }, [ledger, base, day, period, end, filter, criteria]);
-  const full = useMemo(() => (scope && ledger ? ledger(scope) : null), [ledger, scope]);
+  // Mock의 취소 기록은 같은 객체에서 바뀐다. 재조회 전에 표시와 합계를 함께 갱신한다.
+  const [cancelRevision, setCancelRevision] = useState(0);
+  const full = useMemo(
+    () => (scope && ledger ? ledger(scope) : null),
+    [ledger, scope, cancelRevision],
+  );
   const refined = period !== "day" || Object.values(criteria).some(Boolean);
-  const page = ledger && refined ? full : base;
+  const page =
+    ledger &&
+    (refined ||
+      full?.items.some((o) => cancellation?.has(o.id)) ||
+      base?.items.some((o) => cancellation?.has(o.id)))
+      ? full
+      : base;
+  const excludesCancelled = page?.items.some((o) => cancellation?.has(o.id));
   function reset() {
     setCriteria(defaults);
     setPeriod("day");
@@ -250,7 +266,11 @@ export function OrderListScreen({
 
   // Enter와 더블클릭은 상세 조회보다 먼저 올 수 있다. 조회로 수금을 확인한 주문만 연다.
   const editBlocked =
-    paying || !!pendingMethod || paymentCheck === "checking" || paymentCheck === "unknown";
+    cancelled ||
+    paying ||
+    !!pendingMethod ||
+    paymentCheck === "checking" ||
+    paymentCheck === "unknown";
   const canEdit = !api.local && !!detail && detail.id === selected && !editBlocked;
   const editing = editRequested && canEdit;
   const [selectedItem, selectItem] = useState<string | null>(null);
@@ -270,6 +290,7 @@ export function OrderListScreen({
 
   function showOrder(id: Uuid | null, edit = false) {
     if (paying) return;
+    if (id && cancellation?.has(id)) edit = false;
     setReveal(false);
     setContactVisible(false);
     setPreview(false);
@@ -415,7 +436,7 @@ export function OrderListScreen({
     page?.items.find((o) => o.id === selected) ??
     today?.items.find((o) => o.id === selected) ??
     (found?.id === selected ? found : null);
-  const queue = today?.items.filter((o) => o.status === "accepted");
+  const queue = today?.items.filter((o) => o.status === "accepted" && !cancellation?.has(o.id));
   // 같은 주문의 잠금은 showOrder에서 확인한다. 다른 주문에는 이전 수금 대기를 적용하지 않는다.
   const openTicket = (id: Uuid) => showOrder(id, !api.local);
   const showDetails = !!selected && (!editRequested || !!detailError || !!api.local || editBlocked);
@@ -426,7 +447,7 @@ export function OrderListScreen({
     }
   }, [active]);
   useEffect(() => {
-    if (!active || paying || editing || preview || search !== null) return;
+    if (targetOrder || !active || paying || editing || preview || search !== null) return;
     function onKey(e: KeyboardEvent) {
       if (
         e
@@ -579,7 +600,11 @@ export function OrderListScreen({
                   [
                     ["channel", "플랫폼", CHANNEL],
                     ["method", "결제방식", PAYMENT_LABEL],
-                    ["status", "주문상태", STATUS],
+                    [
+                      "status",
+                      "주문상태",
+                      cancellation ? { ...STATUS, cancelled: "취소" } : STATUS,
+                    ],
                   ] as const
                 ).map(([key, title, options]) => (
                   <select
@@ -599,7 +624,7 @@ export function OrderListScreen({
                 {refined && <button onClick={reset}>조건 해제</button>}
                 <button
                   disabled={!full?.items.length || loading || !!error}
-                  onClick={() => full && download(full.items)}
+                  onClick={() => full && download(full.items, cancellation)}
                 >
                   엑셀 XML
                 </button>
@@ -722,12 +747,10 @@ export function OrderListScreen({
                     </td>,
                     <td key={5} className="num otable__amount">
                       {formatWon(o.total)}
-                      <div>
-                        <PayCell o={o} />
-                      </div>
+                      <div>{cancellation?.has(o.id) ? "합계 제외" : <PayCell o={o} />}</div>
                     </td>,
                     <td key={6}>
-                      <StatusBadge status={o.status} />
+                      {cancellation?.has(o.id) ? "취소" : <StatusBadge status={o.status} />}
                       {toggleKitchen && (
                         <button
                           type="button"
@@ -774,7 +797,11 @@ export function OrderListScreen({
                 <tr className="otable__sum">
                   {amountIndex !== 0 && (
                     <td colSpan={amountIndex < 0 ? visible.length : amountIndex}>
-                      {filter === "all" ? "합계" : "이 목록"}{" "}
+                      {excludesCancelled
+                        ? "합계 (취소 제외)"
+                        : filter === "all"
+                          ? "합계"
+                          : "이 목록"}{" "}
                       <span className="num">
                         {filter === "all" ? page.summary.order_count : countOf(filter)}
                       </span>
@@ -799,7 +826,10 @@ export function OrderListScreen({
                   {amountIndex >= 0 && amountIndex < visible.length - 1 && (
                     <td colSpan={visible.length - amountIndex - 1}>
                       {amountIndex === 0 && (
-                        <>합계 {filter === "all" ? page.summary.order_count : countOf(filter)}건</>
+                        <>
+                          합계{excludesCancelled ? " (취소 제외)" : ""}{" "}
+                          {filter === "all" ? page.summary.order_count : countOf(filter)}건
+                        </>
                       )}
                     </td>
                   )}
@@ -874,7 +904,7 @@ export function OrderListScreen({
                     </small>
                     <MenuSummary lines={o.item_lines} />
                   </span>
-                  <StatusBadge status={o.status} />
+                  {cancellation?.has(o.id) ? "취소" : <StatusBadge status={o.status} />}
                   {o.has_note && <span className="ledger-note">요청·메모 있음</span>}
                 </button>
               ))
@@ -930,7 +960,7 @@ export function OrderListScreen({
                   <button
                     className="ledger-export"
                     disabled={!results.length || loading || !!error}
-                    onClick={() => download(results)}
+                    onClick={() => download(results, cancellation)}
                   >
                     검색 결과 엑셀 XML
                   </button>
@@ -948,6 +978,7 @@ export function OrderListScreen({
                   >
                     <strong>
                       #{o.order_no}
+                      {cancellation?.has(o.id) ? " 취소" : ""}
                       {period !== "day" && <small> {o.business_date}</small>}
                     </strong>
                     <ChannelCell channel={o.channel} />
@@ -1017,7 +1048,7 @@ export function OrderListScreen({
                       <span className="kindtag" data-kind={detail.fulfillment_type}>
                         {kindText(detail)}
                       </span>
-                      <StatusBadge status={detail.status} />
+                      {cancelled ? "취소" : <StatusBadge status={detail.status} />}
                     </span>
                     <span className="receipt__when muted">
                       {formatBusinessDate(detail.business_date)} 영업일 ·{" "}
@@ -1217,12 +1248,15 @@ export function OrderListScreen({
                     >
                       수금 상태 다시 확인
                     </ActionButton>
+                  ) : cancelled ? (
+                    "취소"
                   ) : (
                     paymentCheck !== "checking" && <PayCell o={detail} />
                   )}
                   {!api.local &&
                     paymentCheck !== "unknown" &&
                     paymentCheck !== "checking" &&
+                    !cancelled &&
                     detail.payment_status === "unpaid" &&
                     (pendingMethod ? (
                       <span className="receipt__payact">
@@ -1263,10 +1297,29 @@ export function OrderListScreen({
                 </div>
 
                 <div className="inspector-actions">
+                  {cancellation && (
+                    <ActionButton
+                      size="medium"
+                      variant="neutralWeak"
+                      disabled={
+                        !!targetOrder ||
+                        (!cancelled &&
+                          (!canEdit ||
+                            detail.status !== "accepted" ||
+                            detail.payment_status !== "unpaid"))
+                      }
+                      onClick={() => {
+                        setTargetOrder(detail);
+                        showOrder(null);
+                      }}
+                    >
+                      {cancelled ? "취소 이력" : "주문 취소"}
+                    </ActionButton>
+                  )}
                   <ActionButton
                     size="medium"
                     variant="neutralWeak"
-                    disabled={paying}
+                    disabled={paying || cancelled}
                     onClick={() => {
                       setReveal(false);
                       setContactVisible(false);
@@ -1285,10 +1338,23 @@ export function OrderListScreen({
                   </ActionButton>
                 </div>
               </div>
-              {preview && <ReceiptPreview order={detail} close={() => setPreview(false)} />}
+              {preview && !cancelled && (
+                <ReceiptPreview order={detail} close={() => setPreview(false)} />
+              )}
             </>
           )}
         </section>
+      )}
+      {targetOrder && cancellation && (
+        <CancelWindow
+          order={targetOrder}
+          service={cancellation}
+          close={() => setTargetOrder(null)}
+          refresh={() => {
+            setCancelRevision((n) => n + 1);
+            refreshOrders();
+          }}
+        />
       )}
       {editing && detail && (
         <DialogRoot open>

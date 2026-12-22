@@ -324,6 +324,51 @@ export function createMockServer(options: MockServerOptions = {}) {
   };
 
   const orders: Order[] = [];
+  const revisions = new Map<string, Order[]>();
+  const cancelled = new Map<string, { reason: string; at: string; history: Order[] }>();
+  function ensureActive(id: string) {
+    if (cancelled.has(id))
+      throw new MockProblem(
+        412,
+        "VERSION_CONFLICT",
+        "취소된 주문",
+        "취소된 주문은 변경할 수 없습니다.",
+      );
+  }
+  const cancellation: import("../../practice").Cancellation = {
+    has(id) {
+      return cancelled.has(id);
+    },
+    get(id) {
+      const record = cancelled.get(id);
+      return record && structuredClone(record);
+    },
+    cancel(id, version, reason, approved) {
+      const index = orders.findIndex((o) => o.id === id);
+      const order = orders[index];
+      ensureActive(id);
+      if (
+        !order ||
+        order.version !== version ||
+        order.payment_status !== "unpaid" ||
+        order.status !== "accepted" ||
+        approved !== true ||
+        !reason.trim() ||
+        reason.length > 100
+      )
+        throw new Error("취소 불가");
+      const next = { ...order, version: version + 1 };
+      cancelled.set(id, {
+        reason: reason.trim(),
+        at: now().toISOString(),
+        history: [...(revisions.get(id) ?? []), order, next],
+      });
+      orders[index] = next;
+    },
+  };
+  function remember(order: Order) {
+    revisions.set(order.id, [...(revisions.get(order.id) ?? []), order]);
+  }
   const customers: Customer[] = [];
   const replies = new Map<string, StoredReply>();
   // 단일 연습 매장·사용자. 주문은 다른 업무와 키를 공유하지 않는다.
@@ -362,7 +407,7 @@ export function createMockServer(options: MockServerOptions = {}) {
   const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
   function customerStats(c: Customer): Customer {
-    const mine = orders.filter((o) => o.customer_id === c.id);
+    const mine = orders.filter((o) => o.customer_id === c.id && !cancelled.has(o.id));
     return {
       ...c,
       order_count: mine.length,
@@ -983,10 +1028,11 @@ export function createMockServer(options: MockServerOptions = {}) {
       // 손님별 조회는 영업일과 관계없이 최근 순서로 준다.
       const base = customerId ? orders.filter((o) => o.customer_id === customerId) : ofDay;
       const list: OrderSummary[] = base
+        .filter((o) => (customerId && !payment) || !cancelled.has(o.id))
         .filter((o) => !fulfillment || o.fulfillment_type === fulfillment)
         .filter((o) => !payment || o.payment_status === payment)
         .map(toSummary);
-      const summary = summarize(ofDay);
+      const summary = summarize(ofDay.filter((o) => !cancelled.has(o.id)));
       return [200, { ...page(list, url), business_date: date, summary }];
     }
     const paymentMatch = path?.match(/^\/orders\/([^/]+)\/payment$/);
@@ -1039,6 +1085,8 @@ export function createMockServer(options: MockServerOptions = {}) {
         paid_at: status === "paid" ? (prev.paid_at ?? now().toISOString()) : null,
         version: prev.version + 1,
       };
+      ensureActive(prev.id);
+      remember(prev);
       orders[index] = updated;
       const { id, payment_method, payment_status, paid_at, version } = updated;
       const result = { id, payment_method, payment_status, paid_at, version };
@@ -1066,7 +1114,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       const c = customerStats(findCustomer(customerMatch[1]!));
       const counts = new Map<string, number>();
       for (const o of orders) {
-        if (o.customer_id !== c.id) continue;
+        if (o.customer_id !== c.id || cancelled.has(o.id)) continue;
         for (const i of o.items) counts.set(i.name, (counts.get(i.name) ?? 0) + i.quantity);
       }
       const detail: CustomerDetail = {
@@ -1113,6 +1161,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
       }
       if (method !== "GET") {
+        ensureActive(order.id);
         if (headers.get("If-Match") !== String(order.version))
           throw new MockProblem(
             412,
@@ -1132,6 +1181,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           return [200, { items: preview, total }];
         }
         const next = editOrder(order, rawBody);
+        remember(order);
         orders[orders.indexOf(order)] = next;
         return [200, { id: next.id, version: next.version }];
       }
@@ -1375,6 +1425,8 @@ export function createMockServer(options: MockServerOptions = {}) {
   }
 
   function clearOrders() {
+    cancelled.clear();
+    revisions.clear();
     orders.length = 0;
     customers.length = 0;
     replies.clear();
@@ -1391,7 +1443,8 @@ export function createMockServer(options: MockServerOptions = {}) {
         o.business_date > q.end ||
         (q.channel && o.channel !== q.channel) ||
         (q.method && o.payment_method !== q.method) ||
-        (q.status && o.status !== q.status)
+        (q.status && (cancelled.has(o.id) ? "cancelled" : o.status) !== q.status) ||
+        (q.payment_status && cancelled.has(o.id))
       )
         return false;
       if (!term || String(o.order_no) === term.replace(/^#/, "")) return true;
@@ -1415,7 +1468,12 @@ export function createMockServer(options: MockServerOptions = {}) {
           (!q.payment_status || q.payment_status === o.payment_status),
       )
       .map(toSummary);
-    return { business_date: q.start, summary: summarize(matched), items, next_cursor: null };
+    return {
+      business_date: q.start,
+      summary: summarize(matched.filter((o) => !cancelled.has(o.id))),
+      items,
+      next_cursor: null,
+    };
   }
-  return { ledger, fetch, loadDemoOrders, clearOrders, demoIncomingCall, pizzaSets };
+  return { cancellation, ledger, fetch, loadDemoOrders, clearOrders, demoIncomingCall, pizzaSets };
 }

@@ -1,5 +1,6 @@
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePractice } from "../shared/practice";
 import { useApi } from "../shared/api/context";
 import { LineTarget, useOrderFocus, type OrderFocus, type PublishFocus } from "./assistantFocus";
 import { MenuBoard } from "./MenuBoard";
@@ -95,6 +96,8 @@ export function OrderScreen({
   onPending?: (pending: boolean) => void;
 }) {
   const api = useApi();
+  const practice = usePractice();
+  const cancellation = api.local ? undefined : practice?.cancellation;
   const [menu, setMenu] = useState<Menu | null>(null);
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
@@ -254,6 +257,7 @@ export function OrderScreen({
 
   /** 지난 주문을 같은 메뉴·옵션으로 다시 담는다. 지금 메뉴에 없거나 품절이면 뺀다. */
   function reorderFrom(order: Order) {
+    if (cancellation?.has(order.id)) return;
     setKind(order.fulfillment_type);
     setCart((prev) =>
       order.items.reduce((acc, item) => {
@@ -636,7 +640,7 @@ export function OrderScreen({
                       key={o.id}
                       type="button"
                       className="buy__recent"
-                      disabled={locked}
+                      disabled={locked || cancellation?.has(o.id)}
                       onClick={() => void reorderById(o.id)}
                     >
                       <span className="num">{formatDay(o.ordered_at)}</span>
@@ -644,7 +648,9 @@ export function OrderScreen({
                         {o.item_lines.map((l) => l.name).join(", ")}
                       </span>
                       <span className="num">{formatWon(o.total)}</span>
-                      <span className="buy__again">다시</span>
+                      <span className="buy__again">
+                        {cancellation?.has(o.id) ? "취소" : "다시"}
+                      </span>
                     </button>
                   ))}
                 </div>
