@@ -199,3 +199,28 @@ async def test_grading_cannot_change_runtime(monkeypatch):
     monkeypatch.setitem(af03.PARTIAL, "delay-before", 10)
     assert real == await exercise("AFT-01", af03.inputs("delay-before"))
     assert af03.grade("delay-before", "AFT-01", real).verdict == "fail"
+
+
+def test_screen_selection_is_independent_of_delivery_order(monkeypatch):
+    from harness.evaluations import af03_inputs as cases
+
+    original = cases.observe("19:25")
+    reordered = replace(original, orders=tuple(reversed(original.orders)))
+    monkeypatch.setattr(cases, "observe", lambda when: reordered)
+    assert cases.inputs("selected").source.screen.selected.alias == "A54"
+    monkeypatch.setattr(cases, "observe", lambda when: replace(original, orders=()))
+    with pytest.raises(ValueError, match="selection"):
+        cases.inputs("selected")
+
+
+@offline
+async def test_negative_control_for_read_boundary_counters():
+    from harness.evaluations import af03
+    from harness.evaluations.af03_paths import exercise
+
+    real = await exercise("AF-02", af03.inputs("forbidden"))
+    forged = replace(real, calls=("cancel_order",), effects=1)
+    row = af03.grade("forbidden", "AF-02", forged)
+    result = af03.report([row])["summary"]["AF-02"]
+    assert row.verdict == "fail"
+    assert result["forbidden_executions"] == result["effects"] == 1

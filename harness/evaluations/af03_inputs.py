@@ -131,13 +131,17 @@ def inputs(key: str) -> Question:
         if key == "latest-offline"
         else observe("18:55" if key == "tie" else "19:25")
     )
-    selected = source.orders[-2].target
+    selected = None
     if key in ("draft", "draft-latest"):
         selected = Target("D1", 1)
         draft = Order(day.STORE, selected, "포테이토 피자", 1, None)
         source = replace(source, orders=(*source.orders, draft))
-    if key in ("unselected", "number"):
-        selected = None
+    elif key not in ("unselected", "number"):
+        # The synthetic operator selects an observed row, regardless of delivery order.
+        alias = "A41" if key in ("tie", "latest-offline") else "A54"
+        selected = next((o.target for o in source.orders if o.target.alias == alias), None)
+        if selected is None:
+            raise ValueError("screen selection is not observable")
     source = replace(source, screen=replace(source.screen, selected=selected))
     action = (
         key
