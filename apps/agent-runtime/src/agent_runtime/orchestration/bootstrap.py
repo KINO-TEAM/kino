@@ -27,6 +27,7 @@ class Assistant:
     def start(
         self, window: str, question: str, at: datetime, *, memo: str = ""
     ) -> asyncio.Task[Outcome]:
+        """Ignore memo entirely. Await the task for status, including non-displayable failures."""
         del memo
         started = self.clock.now()
         try:
@@ -50,7 +51,16 @@ class Assistant:
             reason = "unavailable"
         except Stop as exc:
             reason = exc.reason
-        return Outcome(reason, "", 0, 0, 0, self.clock.now() - started)
+        return Outcome(
+            reason,
+            "",
+            0,
+            0,
+            0,
+            self.clock.now() - started,
+            budget.request.window if budget else None,
+            budget.request.serial if budget else None,
+        )
 
     async def _execute(self, run: Run) -> Outcome:
         result = await run.run()

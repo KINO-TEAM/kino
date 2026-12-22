@@ -1,7 +1,7 @@
 """Host-owned, immutable identity. Business time is independent of elapsed time."""
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PositiveInt
@@ -93,6 +93,9 @@ class Outcome:
     calls: int
     turns: int
     elapsed_ms: int
+    # Host-only delivery address. Never part of the prompt or a diagnostic message.
+    window: str | None = field(repr=False)
+    serial: int | None = field(repr=False)
 
 
 Display = Callable[[Outcome], None]

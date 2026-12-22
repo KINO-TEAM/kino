@@ -100,6 +100,8 @@ class Run:
             executor.calls if executor else 0,
             self.turns,
             self.budget.clock.now() - self.budget.started,
+            self.budget.request.window,
+            self.budget.request.serial,
         )
 
     def _tool(self, tool: Tool) -> StructuredTool:

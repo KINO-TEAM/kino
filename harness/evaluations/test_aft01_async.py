@@ -283,3 +283,38 @@ async def test_failed_parallel_read_drains_sibling():
     r = await c.ask([ORDER, LOAD], "answer", registry=registry)
     assert r.reason == "unavailable" and r.calls == 2
     assert drained.is_set() and not c.displayed and len(c.prompts) == 1
+
+
+@offline
+async def test_display_routes_to_original_window_and_generation():
+    c = Case()
+    gate = Gate()
+    first = c.ask([ORDER], "answer", registry=gated(c, {"get_order": gate}, [], []))
+    await gate.entered.wait()
+    other = await c.ask([LATEST], "answer", window="two")
+    gate.release.set()
+    old = await first
+    newer = await c.ask([LOAD], "answer")
+    assert c.displayed == [other, old, newer]
+    assert [r.window for r in c.displayed] == ["two", "one", "one"]
+    assert 0 < old.serial < other.serial < newer.serial
+    assert "A42" in other.text and "A41" in old.text and "9판" in newer.text
+
+
+@offline
+async def test_close_invalidates_running_request_and_forgets_session():
+    c = Case()
+    gate = Gate()
+    task = c.ask([ORDER], "answer", registry=gated(c, {"get_order": gate}, [], []))
+    await gate.entered.wait()
+    try:
+        c.host.close("one")
+        await gate.cancelled.wait()
+        missing = await c.ask()
+        assert missing.reason == "unavailable" and missing.calls == 0
+        other = await c.ask([LATEST], "answer", window="two")
+        assert other.reason == "answer"
+    finally:
+        gate.release.set()
+    assert (await task).reason == "cancelled" and c.displayed == [other]
+    assert all(e.source != "get_order" for prompt in c.prompts for e in prompt.evidence)

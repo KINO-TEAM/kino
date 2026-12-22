@@ -26,9 +26,13 @@ class ScreenHost:
         self._serials = count(1)
 
     def set(self, window: str, session: Session) -> None:
+        self.close(window)
+        self._sessions[window] = Session.model_validate(session)
+
+    def close(self, window: str) -> None:
+        """Closing a window or signing out also revokes its next request."""
         self.cancel(window)
         self._sessions.pop(window, None)
-        self._sessions[window] = Session.model_validate(session)
 
     def cancel(self, window: str) -> None:
         old = self._active.pop(window, None)
@@ -56,7 +60,10 @@ class ScreenHost:
             await self._active[request.window][1].wait()
 
     def publish(self, request: Request, outcome: Outcome) -> None:
-        if not self.current(request):
+        if not self.current(request) or (outcome.window, outcome.serial) != (
+            request.window,
+            request.serial,
+        ):
             raise Stop("cancelled")
         try:
             self._display(outcome)
