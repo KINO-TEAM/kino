@@ -1,10 +1,12 @@
 # 구현 기준선
 
+2026-12-22 [main e84eee4](https://github.com/KINO-TEAM/kino/commit/e84eee4695d393f2e6efcf5b983dc73ad7881788) 기준 80건 중 33건 완료. [AF-01](../tasks/completed/AF-01.json)은 합성 예시 비교다. [정리 계획](../tasks/cleanup.md) 4건과 [AFT-01](architecture/agent-tools.md) 1건을 합친 계획은 총 85건이다. 이 계획 PR은 완료 기록을 추가하지 않는다. 최신 상태는 `./kino tasks board`로 확인한다.
+
+## 이전 기준선
+
 2026-12-22 [main 0ebc834](https://github.com/KINO-TEAM/kino/commit/0ebc834fa0532f2c5db06d90f2f945d1578c98c7)에서 작업표 77건 중 완료 기록은 32건이다. 앞선 30건에 [AWS-01](../tasks/completed/AWS-01.json)과 [DISC-01](../tasks/completed/DISC-01.json)이 추가됐다. [S0-A #96](https://github.com/KINO-TEAM/kino/pull/96)과 [S0-B #98](https://github.com/KINO-TEAM/kino/pull/98)은 병합된 합성 검증이다. 카드를 추가로 세거나 실매장 성과로 환산하지 않는다. 최신 상태는 `./kino tasks board`로 다시 확인한다.
 
 2026-12-20 [후속 계획](roadmap.md) 기준 M1~M5의 완료 기록은 30건이다. [검증 보고](verification.md)는 합성 예행까지 다룬다. M6~M9는 계획 단계다.
-
-## 이전 기준선
 
 2026-12-19 [main 2e5f64b](https://github.com/KINO-TEAM/kino/commit/2e5f64b)에서 확인한 도입 전 상태다. 이후 진행은 최신 main의 `./kino tasks board`와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)에서 확인한다. 새 작업표의 완료 수는 과거 PR을 포함하지 않는다.
 
