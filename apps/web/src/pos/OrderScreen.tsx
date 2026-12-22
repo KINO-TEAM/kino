@@ -54,7 +54,20 @@ export interface Intake {
   reorder?: Order;
 }
 
+export type Draft = {
+  cart: CartLine[];
+  kind: FulfillmentType;
+  table: string;
+  customer: Intake["customer"] | null;
+  address: { address: string; detail: string; originalDetail: string };
+  requests: Requests;
+  extras: Extras;
+  payment: { method: PaymentMethod | null; paid: boolean };
+};
 export function OrderScreen({
+  draft,
+  reserve,
+  converting,
   publishFocus,
   onOrderPlaced,
   sheetId = 0,
@@ -65,6 +78,9 @@ export function OrderScreen({
   onClose,
   onPending,
 }: {
+  draft?: Draft;
+  reserve?: { date: string; save: (draft: Draft, summary: string) => void };
+  converting?: boolean;
   onOrderPlaced: (order: PlacedOrder) => void;
   sheetId?: number;
   intake?: Intake | null;
@@ -83,17 +99,21 @@ export function OrderScreen({
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [optionFor, setOptionFor] = useState<{ item: MenuItem; line?: CartLine } | null>(null);
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [kind, setKind] = useState<FulfillmentType>("takeout");
-  const [table, setTable] = useState("");
-  const [customer, setCustomer] = useState<Intake["customer"] | null>(null);
-  const [address, setAddress] = useState({ address: "", detail: "", originalDetail: "" });
-  const [requests, setRequests] = useState<Requests>(NO_REQUESTS);
-  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
-  const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>({
-    method: null,
-    paid: false,
-  });
+  const [cart, setCart] = useState<CartLine[]>(draft?.cart ?? []);
+  const [kind, setKind] = useState<FulfillmentType>(draft?.kind ?? "takeout");
+  const [table, setTable] = useState(draft?.table ?? "");
+  const [customer, setCustomer] = useState<Intake["customer"] | null>(draft?.customer ?? null);
+  const [address, setAddress] = useState(
+    draft?.address ?? { address: "", detail: "", originalDetail: "" },
+  );
+  const [requests, setRequests] = useState<Requests>(draft?.requests ?? NO_REQUESTS);
+  const [extras, setExtras] = useState<Extras>(draft?.extras ?? NO_EXTRAS);
+  const [payment, setPayment] = useState<{ method: PaymentMethod | null; paid: boolean }>(
+    draft?.payment ?? {
+      method: null,
+      paid: false,
+    },
+  );
   const [custInfo, setCustInfo] = useState<CustomerDetail | null>(null);
   const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | null>(null);
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
@@ -164,7 +184,7 @@ export function OrderScreen({
   const locked = submit.status === "sending" || unresolved;
   const posting = useRef(false);
   useEffect(() => {
-    if (!api.local || !locked) return;
+    if ((!api.local && !converting) || !locked) return;
     onPending?.(true);
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -175,7 +195,7 @@ export function OrderScreen({
       window.removeEventListener("beforeunload", warn);
       onPending?.(false);
     };
-  }, [api.local, locked, onPending]);
+  }, [api.local, converting, locked, onPending]);
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
@@ -263,7 +283,21 @@ export function OrderScreen({
 
   async function placeOrder() {
     if (!request || posting.current) return;
+    if (reserve) {
+      if (!quoted || !canSubmit) return;
+      posting.current = true;
+      reserve.save(
+        { cart, kind, table, customer, address, requests, extras, payment },
+        [
+          FULFILLMENT_LABEL[kind],
+          quoted.items.map((i) => i.name).join(", "),
+          formatWon(quoted.total),
+        ].join(" · "),
+      );
+      return;
+    }
     const body = JSON.stringify(request);
+    if (converting && unresolved && idempotency.current?.body !== body) return;
     if (idempotency.current?.body !== body) {
       idempotency.current = { body, key: crypto.randomUUID() };
     }
@@ -285,7 +319,7 @@ export function OrderScreen({
     } catch (error) {
       // 거절은 이번 요청의 결과만 설명한다. 앞선 접수 결과가 불명확하면 잠금을 유지한다.
       if (
-        api.local &&
+        (api.local || converting) &&
         (error instanceof NetworkError ||
           (error instanceof ApiError &&
             (error.problem.code === "IDEMPOTENCY_IN_PROGRESS" ||
@@ -308,7 +342,13 @@ export function OrderScreen({
       : kind === "delivery" && !address.address.trim()
         ? "배달: 주소 필요"
         : null;
-  const canSubmit = Boolean(request && quoted && !blocker && submit.status !== "sending");
+  const canSubmit = Boolean(
+    (!reserve || Number.isFinite(Date.parse(reserve.date))) &&
+    request &&
+    quoted &&
+    !blocker &&
+    submit.status !== "sending",
+  );
   const requestText = [
     requests.store.trim(),
     kind === "delivery" ? requests.rider.trim() : "",
@@ -324,7 +364,13 @@ export function OrderScreen({
   const submitLabel =
     submit.status === "sending"
       ? "접수 중…"
-      : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
+      : reserve
+        ? "예약 저장"
+        : converting
+          ? unresolved
+            ? "전환 재시도"
+            : "전환 접수"
+          : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
   const fkeys: {
     key: string;
     label: string;
@@ -409,11 +455,13 @@ export function OrderScreen({
       if (event.defaultPrevented || document.querySelector('.topmenu[aria-expanded="true"]'))
         return;
       const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-geometry="reservations"]')) return;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       if (event.key === "F11" || event.key === "F12") {
         event.preventDefault();
-        if (event.key === "F11") submitRef.current();
-        else closeRef.current?.();
+        if (event.key === "F11") {
+          if (!event.repeat) submitRef.current();
+        } else closeRef.current?.();
         return;
       }
       const hit = fkeysRef.current.find((k) => k.key === event.key);
@@ -479,6 +527,7 @@ export function OrderScreen({
                   type="button"
                   role="radio"
                   className="tables__btn"
+                  disabled={locked}
                   aria-checked={table === t}
                   onClick={() => setTable(table === t ? "" : t)}
                 >
@@ -525,6 +574,7 @@ export function OrderScreen({
                     className="who__input"
                     aria-label="배달 주소"
                     placeholder="이번 주문 배달 주소"
+                    disabled={locked}
                     value={address.address}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -544,6 +594,7 @@ export function OrderScreen({
                     className="who__input who__input--detail"
                     aria-label="상세 주소"
                     placeholder="동·호수"
+                    disabled={locked}
                     value={address.detail}
                     onChange={(e) => {
                       const detail = e.target.value;
@@ -818,7 +869,14 @@ export function OrderScreen({
           </button>
         ))}
       </div>
-      <button type="button" className="go" disabled={!canSubmit} onClick={placeOrder}>
+      <button
+        type="button"
+        className="go"
+        disabled={!canSubmit}
+        onClick={(e) => {
+          if (!converting || e.detail < 2) void placeOrder();
+        }}
+      >
         {submitLabel}
         <span className="go__key">F11</span>
       </button>

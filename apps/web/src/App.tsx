@@ -1,3 +1,4 @@
+import { Reservations, type Reservation } from "./pos/reservations/Reservations";
 import {
   PopoverBody,
   PopoverContent,
@@ -290,7 +291,14 @@ function PracticeWindow({
   );
 }
 
-type Sheet = { id: number; intake: Intake | null; label: string };
+type Sheet = {
+  reservation?: Reservation;
+  date?: string;
+  converting?: boolean;
+  id: number;
+  intake: Intake | null;
+  label: string;
+};
 
 export function App({
   localStore,
@@ -319,6 +327,36 @@ export function App({
   const nextId = useRef(1);
   const pendingOrders = useRef(new Set<number>());
 
+  const [book, setBook] = useState<Reservation[]>([]);
+  const [showBook, setShowBook] = useState(false);
+  const current = sheets.find((s) => s.id === active);
+  const due = book.filter((r) => Date.parse(r.date) <= now.getTime()).length;
+  function setDate(date?: string) {
+    if (active !== null && !pendingOrders.current.has(active))
+      setSheets((prev) => prev.map((s) => (s.id === active ? { ...s, date } : s)));
+  }
+  function removeReservation(id: number) {
+    setBook((prev) => prev.filter((r) => r.id !== id));
+  }
+  function openReservation(r: Reservation, converting: boolean) {
+    const existing = sheets.find((s) => s.reservation?.id === r.id);
+    const id = existing?.id ?? nextId.current++;
+    if (!existing)
+      setSheets((prev) => [
+        ...prev,
+        {
+          id,
+          intake: null,
+          label: "예약 #" + r.id,
+          reservation: r,
+          converting,
+          date: converting ? undefined : r.date,
+        },
+      ]);
+    setActive(id);
+    setWindowOpen(true);
+    setShowBook(false);
+  }
   function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
     if (screen === "home" || screen === "kitchen") setScreen("list");
     const id = nextId.current++;
@@ -339,6 +377,10 @@ export function App({
   }
 
   function closeSheet(id: number) {
+    if (pendingOrders.current.has(id) && sheets.some((s) => s.id === id && s.converting)) {
+      setToast("전환 결과 확인이 필요합니다. 같은 주문서에서 재시도하세요.");
+      return;
+    }
     if (
       pendingOrders.current.has(id) &&
       !window.confirm(
@@ -404,6 +446,14 @@ export function App({
         {phoneEnabled && (
           <button type="button" className="topnav phone-trigger" onClick={() => queue.show(true)}>
             전화 대기창
+          </button>
+        )}
+        {phoneEnabled && (
+          <button className="topnav" type="button" onClick={() => setShowBook(true)}>
+            예약{" "}
+            <span role="status" className={due ? "reservation-due" : undefined}>
+              {due ? "도래 " + due : book.length}
+            </span>
           </button>
         )}
         <button
@@ -551,7 +601,29 @@ export function App({
             }
             controls={
               <>
-                {" "}
+                {phoneEnabled && current && !current.converting && (
+                  <>
+                    {current.date !== undefined && (
+                      <input
+                        aria-label="예약 일시"
+                        type="datetime-local"
+                        value={current.date}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setDate(e.target.value)}
+                      />
+                    )}
+                    {!current.reservation && (
+                      <button
+                        type="button"
+                        className="owin__btn"
+                        onClick={() => setDate(current.date === undefined ? "" : undefined)}
+                      >
+                        {current.date === undefined ? "연습 예약" : "일반 주문으로"}
+                      </button>
+                    )}
+                  </>
+                )}
                 <button type="button" className="owin__btn" onClick={() => setWindowOpen(false)}>
                   <Icon name="minus" size={16} />
                   <span aria-hidden="true">임시 보관 · </span>현황 보기
@@ -571,6 +643,26 @@ export function App({
               {sheets.map((sh) => (
                 <div key={sh.id} className="owin__sheet" hidden={sh.id !== active}>
                   <OrderScreen
+                    draft={sh.reservation?.draft}
+                    converting={sh.converting}
+                    reserve={
+                      phoneEnabled && sh.date !== undefined
+                        ? {
+                            date: sh.date,
+                            save: (draft, summary) => {
+                              const id = sh.reservation?.id ?? sh.id;
+                              const date = sh.date;
+                              if (!date) return;
+                              setBook((prev) => [
+                                ...prev.filter((r) => r.id !== id),
+                                { id, date, draft, summary },
+                              ]);
+                              closeSheet(sh.id);
+                              setShowBook(true);
+                            },
+                          }
+                        : undefined
+                    }
                     publishFocus={publishFocus}
                     sheetId={sh.id}
                     intake={sh.intake}
@@ -590,6 +682,7 @@ export function App({
                     onClose={() => closeSheet(sh.id)}
                     onOrderPlaced={(order) => {
                       pendingOrders.current.delete(sh.id);
+                      if (sh.reservation) removeReservation(sh.reservation.id);
                       bump();
                       setToast(
                         `접수 완료 · ${order.order_no}번 ${FULFILLMENT_LABEL[order.fulfillment_type]} · ${formatWon(order.total)}`,
@@ -601,6 +694,16 @@ export function App({
               ))}
             </div>
           </OrderWindow>
+        )}
+        {phoneEnabled && showBook && ringing === null && (
+          <Reservations
+            now={now}
+            rows={book}
+            close={() => setShowBook(false)}
+            busy={(id) => sheets.some((s) => s.reservation?.id === id)}
+            open={openReservation}
+            cancel={removeReservation}
+          />
         )}
         {phoneEnabled && queue.visible && ringing === null && (
           <PhoneWindow
