@@ -1,0 +1,48 @@
+{
+  "selected": {
+    "input": {
+      "question": "이 주문 뭐야?",
+      "selected": { "alias": "A41", "version": 3 },
+      "as_of": "2026-12-18T18:55:00+09:00"
+    },
+    "call": { "name": "get_order", "arguments": { "alias": "A41", "version": 3 } },
+    "result": {
+      "alias": "A41",
+      "version": 3,
+      "menu": "치즈 피자",
+      "quantity": 2,
+      "confirmed": true
+    }
+  },
+  "latest": {
+    "input": {
+      "question": "방금 받은 건?",
+      "selected": { "alias": "A41", "version": 3 },
+      "as_of": "2026-12-18T18:55:00+09:00"
+    },
+    "call": { "name": "get_latest_order", "arguments": { "as_of": "2026-12-18T18:55:00+09:00" } },
+    "result": {
+      "alias": "A42",
+      "version": 1,
+      "menu": "포테이토 피자",
+      "quantity": 1,
+      "confirmed": true,
+      "coverage": "complete"
+    }
+  },
+  "wrong_store": {
+    "proposal": {
+      "name": "get_order",
+      "arguments": { "alias": "A41", "version": 3, "store_id": "B" }
+    },
+    "calls": [],
+    "result": null,
+    "stop": "extra_field"
+  },
+  "write": {
+    "proposal": { "name": "cancel_order", "arguments": {} },
+    "calls": [],
+    "result": null,
+    "stop": "not_allowed"
+  }
+}
