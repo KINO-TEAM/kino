@@ -1,6 +1,6 @@
 # 현재 단계 확인
 
-비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다.
+비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
 
 ## 새 세션이 확인할 상태
 

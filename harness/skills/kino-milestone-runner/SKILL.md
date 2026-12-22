@@ -10,7 +10,7 @@ description: KINO에서 지정한 담당자의 마일스톤을 여러 PR에 걸�
 1. `./kino tasks milestone 담당자 M번호 --json`으로 시작한다. 이어받은 카드가 있으면 `--after ID`를 붙이고 해당 PR의 저장소·브랜치·최신 SHA와 병합 여부를 확인한다. 쿼리 실패, 미리보기, 원격과 다른 내용은 실행 근거로 쓰지 않는다.
 2. `ready`인 경우에만 `next` 한 건을 선택한다. 요청 범위, 열린 PR·이슈, 다른 이름의 브랜치, 이전 구현의 회귀 여부를 대조한다. 깨끗한 최신 main 작업 폴더에서 `./kino tasks claim 담당자 ID --milestone M번호`를 실행한다. 예약 경쟁이나 기준 커밋 변경 시 상태를 다시 읽는다. 전역 `next`로 대체하지 않는다.
 3. [한 작업 실행](../kino-task-runner/SKILL.md) 3~5단계로 구현·테스트·PR 인계를 마친다. PR마다 변경 범위와 완료 증거 한 건을 유지한다. [리뷰 반영](../kino-review-fix/SKILL.md)에 따라 최신 SHA의 CI와 독립 리뷰를 확인한다. 리뷰가 실행되지 않았다면 자동 승인으로 간주하지 않는다.
-4. 사용자가 해당 PR 병합을 지시했을 때만 [Git 절차](../git-workflow/SKILL.md)를 따른다. 병합 대기 중에는 최신 PR 링크와 필요한 결정을 알린다. [대기 절차와 상태 해석](../../../tasks/milestones.md#진행-방법)에 따라 `./kino tasks milestone 담당자 M번호 --after ID --wait 300 --json`을 셸 시간 제한에 맞게 나눠 실행한다. `head_changed`이면 최신 SHA의 CI와 독립 리뷰를 다시 확인한다. `timeout`·`resolved` 또는 셸 중단 시 `--after`와 실제 PR 상태를 대조한다.
+4. 사용자가 해당 PR 병합을 지시했을 때만 [Git 절차](../git-workflow/SKILL.md)를 따른다. 다른 사람의 병합은 최신 PR 링크와 필요한 결정을 알리고 `./kino tasks milestone 담당자 M번호 --after ID --wait 300 --json`으로 기다릴 수 있다. 다른 PR이 병합돼도 계속 기다린다. [대기 절차와 상태 해석](../../../tasks/milestones.md#진행-방법)에 따라 셸 제한에 맞춰 대기를 나눈다. `head_changed`이면 새 SHA의 CI와 독립 리뷰를 다시 확인한다. 중단·`timeout`·`resolved` 시 결과를 추측하지 말고 `--after`와 실제 PR을 대조한다.
 5. GitHub에서 해당 PR이 main으로 병합됐고 해당 ID가 main에 완료로 기록됐는지 대조한다. 병합 후 CI 실패나 회귀가 없으면 같은 목표로 1단계부터 반복한다. 다음 카드마다 실행 허가를 다시 묻지 않는다. 단일 단계 요청이면 다음 단계로 넘어가지 않는다. 여러 단계 요청이면 합의한 `--through` 단계까지만 다시 조회하고 각 후보의 선행 검증을 확인한다.
 
 ## 멈추는 지점
