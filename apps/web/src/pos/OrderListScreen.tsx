@@ -1,3 +1,6 @@
+import { usePractice } from "../shared/practice";
+import { Columns } from "./ledger/Columns";
+import { columns, defaults, range, download, readColumns } from "./ledger/model";
 import {
   ActionButton,
   BadgeLabel,
@@ -139,7 +142,7 @@ export function OrderListScreen({
 }) {
   const api = useApi();
   const now = useNow();
-  const [page, setPage] = useState<OrderPage | null>(null);
+  const [base, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -154,27 +157,56 @@ export function OrderListScreen({
   const [detailError, setDetailError] = useState<unknown>(null);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [search, setSearch] = useState<string | null>(null);
+  const [found, setFound] = useState<OrderSummary | null>(null);
   const [source, setSource] = useState<OrderChannel | null>(null);
+  const practice = usePractice();
+  const ledger = api.local ? undefined : practice?.ledger;
+  const [layout, setLayout] = useState(() => readColumns());
+  const visible = (kitchen ? columns : layout).filter((c) => c.visible);
+  const amountIndex = visible.findIndex((column) => column.id === 5);
+  const totalWidth = visible.reduce((n, c) => n + c.width, 0);
+  const [day, setDay] = useState("");
+  const [period, setPeriod] = useState("day");
+  const [end, setEnd] = useState("");
+  const [criteria, setCriteria] = useState(defaults);
+  const anchor = day || base?.business_date || "";
+  const dates = range(anchor, period, end);
+  const scope = useMemo(() => {
+    if (!ledger || !base) return null;
+    const span = range(day || base.business_date, period, end);
+    if (!span) return null;
+    return { ...FILTER_QUERY[filter], ...criteria, start: span[0], end: span[1] };
+  }, [ledger, base, day, period, end, filter, criteria]);
+  const full = useMemo(() => (scope && ledger ? ledger(scope) : null), [ledger, scope]);
+  const refined = period !== "day" || Object.values(criteria).some(Boolean);
+  const page = ledger && refined ? full : base;
+  function reset() {
+    setCriteria(defaults);
+    setPeriod("day");
+    setEnd("");
+  }
   function findOrders(channel: OrderChannel | null) {
-    setSource(channel);
-    setSearch("");
+    setSource(channel ?? ((criteria.channel as OrderChannel) || null));
+    setSearch(criteria.text);
   }
   const query = search?.trim().toLowerCase() ?? "";
   const results =
     search === null
       ? []
-      : (page?.items.filter(
-          (o) =>
-            (!source || source === o.channel) &&
-            (!query ||
-              String(o.order_no) === query.replace(/^#/, "") ||
-              o.contact_masked?.phone_last4 === query ||
-              o.contact_masked?.customer_name?.toLowerCase().includes(query) ||
-              o.contact_masked?.address_short?.toLowerCase().includes(query) ||
-              o.table_label?.includes(query) ||
-              o.item_lines.some((item) => item.name.toLowerCase().includes(query))),
-        ) ?? []);
-  const [day, setDay] = useState("");
+      : scope && ledger
+        ? ledger({ ...scope, text: query, channel: source ?? "" }).items
+        : (page?.items.filter(
+            (o) =>
+              (!source || source === o.channel) &&
+              (!query ||
+                String(o.order_no) === query.replace(/^#/, "") ||
+                o.contact_masked?.phone_last4 === query ||
+                o.contact_masked?.customer_name?.toLowerCase().includes(query) ||
+                o.contact_masked?.address_short?.toLowerCase().includes(query) ||
+                o.table_label?.includes(query) ||
+                o.item_lines.some((item) => item.name.toLowerCase().includes(query))),
+          ) ?? []);
+
   const generation = useRef(0);
   const [pendingMethod, setPendingMethod] = useState<PaymentMethod | null>(null);
   const [paying, setPaying] = useState(false);
@@ -380,7 +412,9 @@ export function OrderListScreen({
           : (s.by_fulfillment.find((b) => b.fulfillment_type === f)?.order_count ?? 0);
 
   const current =
-    page?.items.find((o) => o.id === selected) ?? today?.items.find((o) => o.id === selected);
+    page?.items.find((o) => o.id === selected) ??
+    today?.items.find((o) => o.id === selected) ??
+    (found?.id === selected ? found : null);
   const queue = today?.items.filter((o) => o.status === "accepted");
   // 같은 주문의 잠금은 showOrder에서 확인한다. 다른 주문에는 이전 수금 대기를 적용하지 않는다.
   const openTicket = (id: Uuid) => showOrder(id, !api.local);
@@ -451,12 +485,19 @@ export function OrderListScreen({
             영업일
             <input
               type="date"
-              value={day || page?.business_date || ""}
+              value={anchor}
               onChange={(e) => changeView(filter, e.currentTarget.value)}
             />
           </label>
           {day && (
-            <ActionButton variant="neutralWeak" size="small" onClick={() => changeView(filter, "")}>
+            <ActionButton
+              variant="neutralWeak"
+              size="small"
+              onClick={() => {
+                reset();
+                changeView(filter, "");
+              }}
+            >
               오늘
             </ActionButton>
           )}
@@ -499,8 +540,83 @@ export function OrderListScreen({
           </ActionButton>
         </header>
 
+        {!kitchen && (
+          <div className="ledger-controls">
+            {ledger ? (
+              <>
+                <span>Mock</span>
+                <select
+                  aria-label="조회 기간"
+                  value={period}
+                  onChange={(e) => {
+                    setPeriod(e.target.value);
+                    if (!end) setEnd(anchor);
+                  }}
+                >
+                  <option value="day">일별</option>
+                  <option value="week">주별</option>
+                  <option value="month">월별</option>
+                  <option value="custom">직접 지정</option>
+                </select>
+                {period === "custom" && (
+                  <input
+                    aria-label="종료 영업일"
+                    type="date"
+                    value={end}
+                    min={anchor}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                )}
+                <input
+                  type="search"
+                  aria-label="장부 검색"
+                  autoComplete="off"
+                  placeholder="번호 · 고객명 · 전화 · 주소 · 메뉴"
+                  value={criteria.text}
+                  onChange={(e) => setCriteria({ ...criteria, text: e.target.value })}
+                />
+                {(
+                  [
+                    ["channel", "플랫폼", CHANNEL],
+                    ["method", "결제방식", PAYMENT_LABEL],
+                    ["status", "주문상태", STATUS],
+                  ] as const
+                ).map(([key, title, options]) => (
+                  <select
+                    key={key}
+                    aria-label={title}
+                    value={criteria[key]}
+                    onChange={(e) => setCriteria({ ...criteria, [key]: e.target.value })}
+                  >
+                    <option value="">{title} 전체</option>
+                    {Object.entries(options).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                ))}
+                {refined && <button onClick={reset}>조건 해제</button>}
+                <button
+                  disabled={!full?.items.length || loading || !!error}
+                  onClick={() => full && download(full.items)}
+                >
+                  엑셀 XML
+                </button>
+                {period !== "day" && dates && (
+                  <span className="ledger-range">{dates.join(" ~ ")}</span>
+                )}
+              </>
+            ) : (
+              <span>
+                {api.local ? "로컬 Core" : "기본 조회"} · 일별, 불러온 주문의 가린 정보만 검색
+              </span>
+            )}
+            <Columns value={layout} change={setLayout} />
+          </div>
+        )}
         {page && page.summary.order_count > 0 && (
-          <div className="kpis" aria-label="영업일 요약">
+          <div className="kpis" aria-label={period === "day" ? "영업일 요약" : "기간 요약"}>
             {page.summary.unpaid.order_count > 0 && (
               <span className="kpi kpi--warn">
                 <span className="kpi__label">미수</span>
@@ -535,56 +651,56 @@ export function OrderListScreen({
             </Notice>
           </div>
         ) : null}
-        {!page && !error && <p className="muted pad">주문을 불러오고 있어요…</p>}
+        {base && ledger && !dates ? (
+          <p role="alert">영업일과 종료일을 확인해 주세요.</p>
+        ) : (
+          !page && !error && <p className="muted pad">주문을 불러오고 있어요…</p>
+        )}
         {page && page.items.length === 0 && (
           <p className="muted pad">{filter === "all" ? "주문 없음" : "해당 주문 없음"}</p>
         )}
         {page && page.items.length > 0 && (
           <div className="table-wrap">
-            <table className="otable">
+            <table className="otable" style={{ minWidth: totalWidth + "rem" }}>
               <thead>
                 <tr>
-                  <th className="otable__turn">번호</th>
-                  <th>접수</th>
-                  <th>채널</th>
-                  <th>고객 · 전달</th>
-                  <th>메뉴 · 옵션</th>
-                  <th className="num">금액 · 수금</th>
-                  <th>상태</th>
+                  {visible.map((c) => (
+                    <th
+                      key={c.id}
+                      style={{ width: (100 * c.width) / totalWidth + "%" }}
+                      className={c.id === 5 ? "num" : c.id === 0 ? "otable__turn" : undefined}
+                    >
+                      {c.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {page.items.map((o) => (
-                  <tr
-                    key={o.id}
-                    className="otable__row"
-                    data-new={
-                      now.getTime() - new Date(o.ordered_at).getTime() < NEW_MS || undefined
-                    }
-                    aria-selected={o.id === selected}
-                    id={"ledger-row-" + o.id}
-                    onDoubleClick={() => openTicket(o.id)}
-                    tabIndex={0}
-                    onClick={() => (toggleKitchen ? openTicket(o.id) : showOrder(o.id))}
-                    onKeyDown={(event) => {
-                      if (event.target !== event.currentTarget) return;
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        if (event.key === "Enter") openTicket(o.id);
-                        else showOrder(o.id);
-                      }
-                    }}
-                  >
-                    <td className="otable__turn num">{o.order_no}</td>
-                    <td className="num">
+                {page.items.map((o) => {
+                  const cells = [
+                    <td key={0} className="otable__turn num">
+                      {o.order_no}
+                    </td>,
+                    <td key={1} className="num">
+                      {period !== "day" && (
+                        <time
+                          className="ledger-date"
+                          dateTime={o.business_date}
+                          title={o.business_date}
+                        >
+                          {dates && dates[0].slice(0, 4) === dates[1].slice(0, 4)
+                            ? o.business_date.slice(5).replace("-", ".")
+                            : o.business_date}
+                        </time>
+                      )}
                       {formatTime(o.ordered_at)}
                       <div className="otable__elapsed">{formatElapsed(o.ordered_at, now)}</div>
-                    </td>
-                    <td className="otable__source">
+                    </td>,
+                    <td key={2} className="otable__source">
                       <ChannelCell channel={o.channel} />
                       <div className="otable__kind">{kindText(o)}</div>
-                    </td>
-                    <td className="otable__who">
+                    </td>,
+                    <td key={3} className="otable__who">
                       <strong>
                         {o.contact_masked?.customer_name ??
                           (o.contact_masked?.phone_last4
@@ -595,22 +711,22 @@ export function OrderListScreen({
                       <div className="otable__elapsed">
                         {o.contact_masked?.address_short || kindText(o)}
                       </div>
-                    </td>
-                    <td className="otable__menu">
+                    </td>,
+                    <td key={4} className="otable__menu">
                       <MenuSummary lines={o.item_lines} />
                       {o.has_note && (
                         <div className="ledger-note">
                           {toggleKitchen ? "요청·메모 있음" : "메모 있음"}
                         </div>
                       )}
-                    </td>
-                    <td className="num otable__amount">
+                    </td>,
+                    <td key={5} className="num otable__amount">
                       {formatWon(o.total)}
                       <div>
                         <PayCell o={o} />
                       </div>
-                    </td>
-                    <td>
+                    </td>,
+                    <td key={6}>
                       <StatusBadge status={o.status} />
                       {toggleKitchen && (
                         <button
@@ -626,33 +742,67 @@ export function OrderListScreen({
                           상세
                         </button>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </td>,
+                  ];
+                  return (
+                    <tr
+                      key={o.id}
+                      className="otable__row"
+                      data-new={
+                        now.getTime() - new Date(o.ordered_at).getTime() < NEW_MS || undefined
+                      }
+                      aria-selected={o.id === selected}
+                      id={"ledger-row-" + o.id}
+                      onDoubleClick={() => openTicket(o.id)}
+                      tabIndex={0}
+                      onClick={() => (toggleKitchen ? openTicket(o.id) : showOrder(o.id))}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          if (event.key === "Enter") openTicket(o.id);
+                          else showOrder(o.id);
+                        }
+                      }}
+                    >
+                      {visible.map((c) => cells[c.id])}
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr className="otable__sum">
-                  <td colSpan={5}>
-                    {filter === "all" ? "합계" : "이 목록"}{" "}
-                    <span className="num">
-                      {filter === "all" ? page.summary.order_count : countOf(filter)}
-                    </span>
-                    건
-                    {page.next_cursor && (
-                      <span className="muted"> · {page.items.length}건 표시 중</span>
-                    )}
-                  </td>
-                  <td className="num">
-                    {filter === "all"
-                      ? formatWon(page.summary.total)
-                      : filter === "unpaid"
-                        ? formatWon(page.summary.unpaid.total)
-                        : formatWon(
-                            page.summary.by_fulfillment.find((b) => b.fulfillment_type === filter)
-                              ?.total ?? { amount: 0, currency: "KRW" },
-                          )}
-                  </td>
-                  <td />
+                  {amountIndex !== 0 && (
+                    <td colSpan={amountIndex < 0 ? visible.length : amountIndex}>
+                      {filter === "all" ? "합계" : "이 목록"}{" "}
+                      <span className="num">
+                        {filter === "all" ? page.summary.order_count : countOf(filter)}
+                      </span>
+                      건
+                      {page.next_cursor && (
+                        <span className="muted"> · {page.items.length}건 표시 중</span>
+                      )}
+                    </td>
+                  )}
+                  {amountIndex >= 0 && (
+                    <td className="num" data-column="5">
+                      {filter === "all"
+                        ? formatWon(page.summary.total)
+                        : filter === "unpaid"
+                          ? formatWon(page.summary.unpaid.total)
+                          : formatWon(
+                              page.summary.by_fulfillment.find((b) => b.fulfillment_type === filter)
+                                ?.total ?? { amount: 0, currency: "KRW" },
+                            )}
+                    </td>
+                  )}
+                  {amountIndex >= 0 && amountIndex < visible.length - 1 && (
+                    <td colSpan={visible.length - amountIndex - 1}>
+                      {amountIndex === 0 && (
+                        <>합계 {filter === "all" ? page.summary.order_count : countOf(filter)}건</>
+                      )}
+                    </td>
+                  )}
                 </tr>
               </tfoot>
             </table>
@@ -763,13 +913,28 @@ export function OrderListScreen({
                   value={search}
                   autoComplete="off"
                   aria-label="주문 검색어"
-                  placeholder="번호, 고객, 끝 4자리, 동, 테이블, 메뉴"
+                  placeholder={
+                    ledger
+                      ? "번호, 고객명, 전화번호, 주소, 테이블, 메뉴"
+                      : "번호, 고객, 끝 4자리, 동, 테이블, 메뉴"
+                  }
                   onChange={(e) => setSearch(e.target.value)}
                 />
                 <div className="muted" role="status">
-                  현재 목록 {page?.items.length ?? 0}건 중 {results.length}건{" "}
-                  {page?.next_cursor && "· 불러온 주문만 검색"}
+                  {ledger
+                    ? "Mock · 기간 전체 검색"
+                    : "현재 목록 " + (page?.items.length ?? 0) + "건 중"}{" "}
+                  {results.length}건 {!ledger && page?.next_cursor && "· 불러온 주문만 검색"}
                 </div>
+                {ledger && (
+                  <button
+                    className="ledger-export"
+                    disabled={!results.length || loading || !!error}
+                    onClick={() => download(results)}
+                  >
+                    검색 결과 엑셀 XML
+                  </button>
+                )}
                 {results.map((o) => (
                   <button
                     key={o.id}
@@ -777,10 +942,14 @@ export function OrderListScreen({
                     className="finder-row"
                     onClick={() => {
                       setSearch(null);
+                      setFound(o);
                       showOrder(o.id);
                     }}
                   >
-                    <strong>#{o.order_no}</strong>
+                    <strong>
+                      #{o.order_no}
+                      {period !== "day" && <small> {o.business_date}</small>}
+                    </strong>
                     <ChannelCell channel={o.channel} />
                     <span>{o.item_lines[0]?.name}</span>
                     <b className="num">{formatWon(o.total)}</b>
