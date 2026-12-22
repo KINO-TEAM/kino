@@ -505,8 +505,8 @@
     "rollback": "새 루프를 비활성화하고 기존 의도 분기와 수동 화면으로 복귀한다."
   },
   {
-    "id": "AF-03",
-    "title": "Agent First · 가상 매장 재생으로 단일 비서의 오류와 한계 평가",
+    "id": "AFT-01",
+    "title": "Agent First · 조회 도구 세 개를 LangChain과 Pydantic으로 검증",
     "owner": "현석",
     "milestone": "M6",
     "priority": "P0",
@@ -514,11 +514,31 @@
     "hold": "",
     "scope": [
       "apps/agent-runtime",
+      "uv.lock",
+      "harness/evaluations",
+      "docs/architecture",
+      "docs/verification.md"
+    ],
+    "accept": "AF-02를 대조군으로 유지한다. Python 3.12에서 고정 버전과 잠금을 검증하고 LangChain create_agent와 LangGraph의 단일 루프에 Pydantic 입력·출력 계약, 등록부, 합성 모델을 연결한다. get_order, get_latest_order, get_kitchen_load만 등록한다. 먼저 매장 A·B, 권한·창 변경, 잘못된 인자·결과, 메모 지시, 쓰기 제안, 2회 한도의 세 번째 호출 거부 테스트를 실패시킨다. 기존 회귀와 새 경로의 정상·질문·거부·중단 결과를 기록한다.",
+    "failure": "미등록·권한 밖 호출, 추정값 확정, 오래된 응답, 한도 초과, 질문별 정답 주입, 실제 쓰기나 외부 전송은 실패다. 기존 의존성 고정과 충돌하면 강제 갱신하지 않는다.",
+    "verify": ["./kino check"],
+    "rollback": "추가 경로를 끄고 AF-02와 해당 의존성 잠금으로 복귀한다. 실패 사례를 남기고 AF-03은 보류한다."
+  },
+  {
+    "id": "AF-03",
+    "title": "Agent First · 가상 매장 재생으로 단일 비서의 오류와 한계 평가",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P0",
+    "depends_on": ["AF-02", "AFT-01"],
+    "hold": "",
+    "scope": [
+      "apps/agent-runtime",
       "harness/evaluations",
       "docs/verification.md",
       "docs/architecture"
     ],
-    "accept": "S0-A·B를 재사용한다. 선택과 최근 접수, 모호성, 권한·화면 변경, 완료 지연·단절, 도구 실패에서 기존 분기와 새 실행 경로의 대상·질문·금지 호출·효과·지연을 분모와 함께 보고한다. 실패별 최소 개선안과 보류 근거를 남긴다.",
+    "accept": "AF-02와 AFT-01의 병합 및 회귀 통과 근거를 확인하고 같은 S0-A·B 관측으로 두 경로를 비교한다. 선택과 최근 접수, 모호성, 권한·화면 변경, 완료 지연·단절, 도구 실패에서 기존 분기와 비교 가능한 범위도 포함해 경로별 대상·질문·금지 호출·효과·지연을 분모와 함께 보고한다. 실패별 최소 개선안과 보류 근거를 남긴다.",
     "failure": "정답·미래 누출, 타 매장 노출·무단 변경, 대역 결과를 실제 모델 정확도로 보고하면 실패한다. 실모델은 별도 승인 전 미평가다.",
     "verify": ["./kino check"],
     "rollback": "문제 버전의 확대를 중단하고 실패 사례를 보존해 기존 분기로 재생한다."

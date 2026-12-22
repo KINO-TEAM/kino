@@ -2,21 +2,23 @@
 
 ## ORCA · Agent First 작업 지시문
 
-[계획](../architecture/agent-first.md) · [개발 순서 결정](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json)
+[계획](../architecture/agent-first.md) · [실행 구성 결정](../decisions/ADR-020-agent-tools.md) · [도구 설계](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-계획 PR이 main에 병합되고 구현 요청을 받았을 때만 PR별 구현·리뷰 도구를 확인하고 아래 현석용 예시를 맞춰 전달한다. 이전 S0-A·B 명령은 완료 이력이며 S1은 대기한다.
+AF-02 실행 중에는 기존 지시문을 유지한다. 아래는 **계획과 AF-02가 모두 main에 병합된 뒤** 현석의 별도 요청에 쓸 예시다. 기존 AF-02 → AF-03 직행 지시는 폐기한다. PR별 도구 역할을 확인한다.
 
 ```text
-KINO Agent First에서 다음 AF 카드 한 건만 수행해. 현석 담당, Codex 구현, Claude Code 독립 리뷰로 진행해.
-AGENTS.md, docs/context/PROJECT.md, docs/decisions/ADR-019-agent-first.md, docs/architecture/agent-first.md, tasks/README.md를 읽어.
-기존 작업을 보존하고 최신 origin/main과 같은 깨끗한 작업 공간에서 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석을 실행해.
-열린 PR·이슈와 진행 브랜치, 선행 완료 기록을 대조해. 계획 미병합, 중복, 미해결 인계, 보류 또는 후보가 AF-01~03 밖이면 예약하지 말고 이유를 보고해.
-일치할 때만 kino-task-runner 절차로 해당 카드 하나를 claim해. 기존 진행 작업이면 새로 만들지 말고 인계와 권한부터 확인해.
-AF-01은 LangGraph와 대안 비교와 합성 도구 예시, AF-02는 최소 지침과 읽기 대역 3개, AF-03은 S0 재생 평가다. 한 PR에 다음 카드를 섞지 마.
-실제 고객 자료·외부 모델 전송·유료 자원·운영 DB·쓰기·배달앱 조작은 제외해. 기존 공개 계약·거래 권한을 유지해.
-상태 엔진, Redis, 상시 추적, PM4Py, 학습, 선제 자동화를 먼저 구현하지 마. 프레임워크 교체는 별도 결정이야.
-카드별 실패 사례와 ./kino check를 확인하고 실제 검증만 기록해. 대역과 실제 모델 품질을 분리해.
-PR, 최신 SHA, Claude 리뷰, 미검증 항목과 다음 판단을 보고해. 자동 병합·다음 카드 시작은 하지 마.
+현석의 KINO Agent First 후속 작업을 한 카드만 진행해. Codex 구현, Claude Code 독립 리뷰로 진행해.
+AGENTS.md, docs/context/PROJECT.md, docs/decisions/ADR-020-agent-tools.md, docs/architecture/agent-tools.md, docs/architecture/agent-first.md, tasks/README.md를 읽어.
+현재 AF-02 작업과 브랜치는 건드리지 마. 별도 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
+./kino tasks context, ./kino tasks board, ./kino tasks next 현석으로 열린 PR·이슈, 진행 브랜치와 완료 기록을 대조해.
+main에 ADR-020, AFT-01 카드, AF-03의 AFT-01 의존성, AF-02 완료 기록과 병합 근거가 모두 있어야 해. 하나라도 없으면 예약 없이 중단해.
+진행 작업, 중복, 보류, 미해결 인계가 있거나 후보가 다르면 사유를 보고하고 멈춰. 일치할 때만 kino-task-runner 절차로 한 카드만 예약해.
+AFT-01 미완료 시 AFT-01만 진행해. AF-02를 대조군으로 보존하고 LangChain create_agent + LangGraph + Pydantic으로 단일 비서 경로를 추가해. PydanticAI는 제외해.
+기존 Python 환경의 의존성 호환성을 확인하고 버전과 잠금 파일을 고정해. 기존 고정을 풀어야 한다면 이유와 대안을 보고하고 중단해.
+합성 모델과 get_order, get_latest_order, get_kitchen_load만 연결해. 문장별 정답 도구 매핑 없이 등록·권한·입출력·근거·한도를 검증해. 매장 혼합, 오래된 화면, 잘못된 결과, 반복 호출과 쓰기 거부 테스트부터 실패시켜.
+AF-03은 AFT-01의 main 병합과 완료 기록, 새 경로의 회귀 통과 근거까지 확인하고 별도 요청을 받은 경우에만 진행해. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝혀.
+운영 DB, 고객 원문, 실제 모델·외부 추적 전송, 유료 자원, 실 MCP 등록, 업무 쓰기와 배달앱 조작은 제외해. S1, Redis, 학습, 새 도구 구현으로 확장하지 마.
+카드별 검사와 ./kino check 후 PR, 최신 SHA, Claude 리뷰, 실패 사례·분모·미검증 범위·복구 방법을 보고해. 자동 병합하거나 다음 카드를 시작하지 마.
 ```
 
 AF-03 뒤에는 결과와 최소 변경 제안을 검토한다. 승인 없이 S1이나 외부 모델 호출로 넘어가지 않는다.
