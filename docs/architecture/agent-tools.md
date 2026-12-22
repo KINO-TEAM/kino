@@ -43,13 +43,13 @@ apps/agent-runtime/src/agent_runtime/
 │   ├── runtime.py                     단일 비서 루프와 실행 한도
 │   └── bootstrap.py                   합성 모델·제공자·도구 조립
 ├── context/
-│   ├── snapshot.py                    요청 시점의 불변 값
+│   ├── snapshot.py                    불변 요청과 HostGuard 계약
 │   └── provider.py                    ContextProvider와 관측 결과
 ├── tools/
 │   ├── registry.py                    계약·버전·허용 목록
 │   └── executor.py                    검증과 비동기 실행
 └── adapters/
-    ├── screen.py                      합성 ScreenContextProvider
+    ├── screen.py                      합성 화면 제공자와 HostGuard 구현
     └── reads.py                       기존 세 조회를 감싸는 처리 함수
 
 harness/evaluations/
@@ -59,6 +59,8 @@ harness/evaluations/
 ```
 
 `bootstrap`에서만 구체 어댑터를 선택한다. `runtime`은 맥락과 도구의 인터페이스에 의존한다. `tools`는 `context`의 불변 요청을 읽을 수 있고, `context`는 실행기와 비서를 가져오지 않는다. `adapters`는 계약을 구현하며 `orchestration`을 가져오지 않는다. AF-02가 새 경로를 가져오거나 패키지 로딩만으로 실행을 시작하지 않게 한다. 두 경로를 각각 독립적으로 불러오는 시험을 둔다.
+
+`context/snapshot.py`에 불변 요청과 현재 상태 대조용 `HostGuard` 계약을 둔다. `bootstrap`이 합성 호스트의 검사기를 실행 루프와 도구 실행기에 주입한다. 실행기는 호출 직전과 모델 반환 전에, 루프는 표시 직전에 재확인한다. ContextProvider는 관측만 제공한다. CTX-02에서는 시험 결과에 따라 이 계약을 재사용하거나 확장한다.
 
 ### 질문 한 건의 계약
 

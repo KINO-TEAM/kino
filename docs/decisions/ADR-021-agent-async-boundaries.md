@@ -8,7 +8,9 @@ Status: accepted, 2026-12-22 (KST). 오현석이 AFT-01에 비동기 처리와 �
 
 ## Decision
 
-B안을 목표 구조로 삼는다. [실행 설계](../architecture/agent-tools.md)에 따라 단일 비서가 요청별 비동기 실행, ContextProvider, ToolRegistry와 ToolExecutor를 통해 합성 자료를 읽는다. 질문 시점을 고정하고, 취소·만료·권한 및 대상 변경 뒤 늦게 도착한 결과를 폐기한다.
+[D16](open-questions.md)의 비서 아키텍처 B안은 단일 비서의 비동기 실행과 교체 가능한 맥락 수집·도구 실행 경계를 뜻한다. 확정 범위는 이 방향까지다. 오현석의 추가 요청에 따라 구현에 앞서 폴더 구조를 검토한다. 구체 파일명, 제한 병렬화, 시계·취소 방식과 시험 기준은 AFT-01에서 검증할 설계안이다.
+
+[실행 설계](../architecture/agent-tools.md)에 따라 단일 비서가 요청별 비동기 실행, ContextProvider, ToolRegistry와 ToolExecutor를 통해 합성 자료를 읽는다. 질문 시점을 고정하고, 취소·만료·권한 및 대상 변경 뒤 늦게 도착한 결과를 폐기한다.
 
 AFT-01 한 건에서 합성 화면 제공자 하나와 기존 조회 세 개로 교체 가능성을 검증한다. AF-02를 보존하고 AF-03에서 비교한다. CTX-02·PROMPT-01의 순서와 MEM-01의 보류를 유지한다. 실모델·실제 POS·Windows UI Automation·외부 API 연결, 쓰기, S1 재개는 승인 범위 밖이다.
 
