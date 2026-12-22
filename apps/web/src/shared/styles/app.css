@@ -2344,9 +2344,6 @@ button:disabled {
 .ledger .table-wrap:focus-within .otable__row:focus-visible {
   outline-offset: -2px;
 }
-.sheet.lookup {
-  border-top-color: var(--seed-color-bg-brand-solid);
-}
 .lookup__nav button {
   display: grid;
   place-items: center;
@@ -2370,28 +2367,6 @@ button:disabled {
   text-align: center;
   font-weight: 700;
 }
-.sheet.lookup .sheet__header {
-  flex: none;
-}
-.sheet.lookup .lookup__body {
-  mask-image: none;
-  -webkit-mask-image: none;
-  overflow: auto;
-  min-height: 0;
-  padding: 0;
-  background: var(--seed-color-bg-layer-default);
-}
-.lookup .receipt {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--space-4) var(--space-6);
-  padding: var(--space-6);
-}
-.lookup .receipt > [role="status"],
-.lookup .receipt__head,
-.lookup .receipt__pay,
-.lookup .receipt__total {
-  grid-column: 1/-1;
-}
 .lookup__items,
 .lookup__info {
   min-width: 0;
@@ -2414,17 +2389,6 @@ button:disabled {
 .lookup__info .rinfo dd {
   margin: 0;
   text-align: left;
-}
-.lookup .receipt__pay {
-  padding: var(--space-3) var(--space-4);
-  background: var(--seed-color-bg-neutral-weak);
-}
-.lookup .receipt__payact {
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-.lookup .receipt__payact button {
-  min-height: var(--touch-min);
 }
 .owin__title,
 .owin__btn {
