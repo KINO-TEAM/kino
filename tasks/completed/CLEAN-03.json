@@ -1,0 +1,9 @@
+{
+  "id": "CLEAN-03",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "7235883 기준 두 손님 화면의 검색어 변환을 parseCustomerQuery로 모으고 조회 조건을 보존했다. PROJECT·CURRENT에서 Agent First와 인계를 연결하고 마일스톤 스킬의 대기 설명을 공통 절차에 연결했다.",
+  "checks": "기존·통합 후 새 테스트 7건 통과, 숫자 변환 생략 시 3건 실패 확인 후 원복. Chrome 배치 24쌍과 입력 11,111건 일치. 관련 웹 85건, 공유 스킬·작업표 48건, 주문 수정·주방·재생 125건과 하위 20건, AF-02 84건 통과. S0-B PASS 85 FAIL 0 PENDING 43. ./kino tasks check 및 ./kino check Python 1047건과 하위 20건, 웹 159건 통과. 로컬 DB 통합 382건 제외.",
+  "remaining": "실매장·운영 DB·실기기·외부 서비스·실제 모델은 미검증이다. 회귀 시 두 호출부와 검색식을 함께 복구하고 문서·스킬 참조를 재검사한다. 병합과 main CI 확인 후 CLEAN-04의 전후 측정을 진행한다."
+}

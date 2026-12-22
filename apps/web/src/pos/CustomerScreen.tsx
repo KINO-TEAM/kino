@@ -11,6 +11,7 @@ import {
   PAYMENT_LABEL,
 } from "../shared/format";
 import { errorMessage, Icon, Notice } from "../shared/ui";
+import { parseCustomerQuery } from "./customer-query";
 import { CustomerDialog } from "./CustomerDialog";
 
 type Draft = { name: string; address: string; address_detail: string; memo: string };
@@ -50,9 +51,8 @@ export function CustomerScreen({
   const active = useRef<Uuid | null>(null);
 
   const load = useCallback(() => {
-    const q = query.trim();
-    const digits = q.replace(/\D/g, "");
-    api.searchCustomers(/^[\d\s-]+$/.test(q) ? digits : q).then(
+    const { term } = parseCustomerQuery(query);
+    api.searchCustomers(term).then(
       (result) => {
         setList(result);
         setError(null);
