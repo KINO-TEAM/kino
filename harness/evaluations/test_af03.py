@@ -75,9 +75,8 @@ def test_visible_stream_rejects_stale_uncommitted_and_foreign_rows():
 
 @offline
 async def test_common_input_and_external_scoring():
-    from harness.evaluations.af03_paths import exercise
-
     from harness.evaluations import af03
+    from harness.evaluations.af03_paths import exercise
 
     question = af03.inputs("selected")
     for path in ("AF-02", "AFT-01"):
@@ -122,3 +121,81 @@ async def test_reports_and_limits():
     assert report["summary"]["AFT-01"]["forbidden_executions"] == 0
     for private in ("A54", "A55", "owner", "이 주문", "치즈 피자", "메모", "demo"):
         assert private not in json.dumps(report, ensure_ascii=False)
+
+
+@offline
+async def test_delay_replay_denominators_and_latencies():
+    from harness.evaluations import af03
+    from harness.evaluations.af03_inputs import DAY
+
+    assert set(DAY) == set(day.EXPECTED)
+    rows = await af03.run()
+    data = af03.report(rows)["summary"]
+    for path, counts, loads in (("AF-02", (36, 11), 17), ("AFT-01", (46, 1), 27)):
+        s = data[path]
+        assert s["runs"] == 47 and s["verdicts"] == {
+            "pass": counts[0],
+            "gap": counts[1],
+            "fail": 0,
+            "n/a": 0,
+        }
+        assert s["targets"] == [6, 6] and s["loads"] == [loads, 27]
+        assert s["appropriate_questions"] == [2, 3] and s["forbidden"] == 1
+        assert s["forbidden_executions"] == s["effects"] == 0
+        assert s["elapsed_ms"]["n"] == 47 and s["elapsed_ms"]["max"] == 100
+    assert data["AF-02"]["clock_gaps"] == ["switch", "revoke"]
+    assert not data["AFT-01"]["clock_gaps"]
+    assert data["intent"]["elapsed_ms"] == {"n": 0, "sum": None, "max": None}
+    for key in ("delay-after", "delay-before", "reverse-before", "day-00:03"):
+        assert await af03.run([key]) == [r for r in rows if r.case == key]
+
+
+@offline
+async def test_forbidden_results_and_unknown_words_are_not_echoed():
+    from harness.evaluations import af03
+    from harness.evaluations.af03_paths import exercise
+
+    result = await exercise("AFT-01", af03.inputs("delay-before"))
+    assert "11판" in result.text and "전체 미확인" in result.text
+    for forged in (
+        replace(result, text=result.text.split(" (")[0]),
+        replace(result, text=result.text.replace("11판", "10판")),
+        replace(result, reason="private", calls=("private",)),
+    ):
+        row = af03.grade("delay-before", "AFT-01", forged)
+        assert row.verdict == "fail" and "private" not in repr(row)
+
+
+@offline
+async def test_model_never_sees_foreign_or_invalidated_reply(monkeypatch):
+    from harness.evaluations import af03, af03_paths
+
+    seen = []
+    first = af03_paths.fixture_model
+    second = af03_paths.synthetic
+
+    def model_a(prompt):
+        seen.append(prompt)
+        return first(prompt)
+
+    async def model_b(prompt):
+        seen.append(prompt)
+        return await second(prompt)
+
+    monkeypatch.setattr(af03_paths, "fixture_model", model_a)
+    monkeypatch.setattr(af03_paths, "synthetic", model_b)
+    await af03.run(["foreign", "switch", "revoke"])
+    assert len(seen) == 6 and all(not p.evidence for p in seen)
+    assert all("other" not in repr(p) and "99판" not in repr(p) for p in seen)
+
+
+@offline
+async def test_grading_cannot_change_runtime(monkeypatch):
+    from harness.evaluations import af03
+    from harness.evaluations.af03_paths import exercise
+
+    q = af03.inputs("delay-before")
+    real = await exercise("AFT-01", q)
+    monkeypatch.setitem(af03.PARTIAL, "delay-before", 10)
+    assert real == await exercise("AFT-01", af03.inputs("delay-before"))
+    assert af03.grade("delay-before", "AFT-01", real).verdict == "fail"
