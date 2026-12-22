@@ -1,6 +1,6 @@
 # 현재 단계 확인
 
-**비서 작업 시작점** — [Agent First](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. AF-01 → AF-02 → [AFT-01](../architecture/agent-tools.md) → AF-03은 M6 합성 검증이다. S1은 보류한다. 실제 예약은 최신 main 작업표를 따른다.
+**비서 작업 시작점** — [Agent First](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. AF-01 → AF-02 → [CLEAN-01~04](../../tasks/cleanup.md) → [AFT-01](../architecture/agent-tools.md) → AF-03은 M6 합성 검증이다. S1은 보류한다. 실제 예약은 최신 main 작업표를 따른다.
 
 ## 새 세션이 확인할 상태
 

@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-**비서 작업 시작점** — [Agent First](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. AF-01 → AF-02 → [AFT-01](../architecture/agent-tools.md) → AF-03은 M6 합성 검증이다. S1은 보류한다. 실제 예약은 최신 main 작업표를 따른다.
+**비서 작업 시작점** — [Agent First](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. AF-01 → AF-02 → [CLEAN-01~04](../../tasks/cleanup.md) → [AFT-01](../architecture/agent-tools.md) → AF-03은 M6 합성 검증이다. S1은 보류한다. 실제 예약은 최신 main 작업표를 따른다.
 
 KINO는 음식점 사장님의 반복 업무를 줄이는 매장 비서와 POS를 함께 만든다. 첫 시험의 질문은 “기존 POS로 영업하면서 마감 차이가 난 주문을 더 빨리 찾을 수 있나?”다. 한 매장에서 기존 장부와 독립 자료를 읽기 전용으로 대조한다. 같은 주문을 다시 입력해야 하거나 비교 기준이 다르면 이유를 표시하고 도입을 보류한다.
 

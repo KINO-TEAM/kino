@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-**비서 기획 변경** — [Agent First](../docs/architecture/agent-first.md) · [ORCA 복사용 지시문](../docs/context/HANDOFF.md). M6에서 AF-02 → [AFT-01](../docs/architecture/agent-tools.md) → AF-03을 한 번에 한 카드씩 선택한다. AFT-01은 현석 P0 제안으로 AF-02의 대조군과 AF-03의 평가 대상 사이를 잇는다. QA-01의 선행과 우선순위는 유지한다.
+**비서 기획 변경** — [Agent First](../docs/architecture/agent-first.md) · [ORCA 복사용 지시문](../docs/context/HANDOFF.md). M6에서 AF-02 → [CLEAN-01~04](../tasks/cleanup.md) → [AFT-01](../docs/architecture/agent-tools.md) → AF-03을 한 번에 한 카드씩 선택한다. AFT-01은 현석 P0 제안으로 AF-02의 대조군과 AF-03의 평가 대상 사이를 잇는다. QA-01의 선행과 우선순위는 유지한다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 

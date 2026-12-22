@@ -1,17 +1,33 @@
 # 작업 인계와 재개
 
-## ORCA · Agent First 작업 지시문
+## ORCA · CLEAN 전용 지시문
+
+[순서와 검증 기준](../../tasks/cleanup.md) · [작업표](../../tasks/backlog.json) · [AF-02 기존 인계](https://github.com/KINO-TEAM/kino/blob/e84eee4695d393f2e6efcf5b983dc73ad7881788/docs/context/HANDOFF.md)
+
+진행 중인 AF-02에는 기존 지시를 유지한다. 다음 블록은 CLEAN만 대상으로 한다. 두 PR이 미병합이면 먼저 상태를 확인하고 예약하지 않는다.
+
+```text
+$kino-milestone-runner 현석 M6 중 CLEAN-01~04만 순서대로 진행해. Codex 구현, Claude Code 독립 리뷰.
+먼저 KINO-TEAM/kino의 #107, #108이 모두 main에 병합됐는지 확인해. 미병합이면 예약하지 말고 대기해.
+최신 origin/main의 AGENTS.md, tasks/cleanup.md, docs/context/HANDOFF.md와 kino-cleanup 스킬을 따라.
+CLEAN-01 감사·기준 측정 → 02 근거 있는 미사용 코드·의존성 정리 → 03 구조·문서 통합 → 04 회귀·경량화 비교 순서야.
+한 카드에 PR 하나씩 올려. ./kino check와 관련 검사, 최신 SHA의 CI·Claude 리뷰 대응까지 맡아. 임의 삭제나 자동 병합은 하지 마.
+사람이 병합하면 main 완료 기록과 CI를 확인하고 다음 CLEAN을 이어가. 중단 시 기존 PR부터 재개하고 중복 예약하지 마.
+CLEAN-04 후 전후 수치·보류 항목·복구 방법과 AFT-01 착수 가능 여부만 보고하고 멈춰. AFT-01은 시작하지 마.
+```
+
+## ORCA · CLEAN 종료 후 별도 요청용
 
 [계획](../architecture/agent-first.md) · [실행 구성 결정](../decisions/ADR-020-agent-tools.md) · [도구 설계](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-AF-02 실행 중에는 기존 지시문을 유지한다. 아래는 **계획과 AF-02가 모두 main에 병합된 뒤** 현석의 별도 요청에 쓸 예시다. 기존 AF-02 → AF-03 직행 지시는 폐기한다. PR별 도구 역할을 확인한다.
+AF-02 실행 중에는 기존 지시문을 유지한다. 아래는 **계획·AF-02·CLEAN-01~04가 모두 main에 병합되고 CLEAN-04를 통과한 뒤** 현석의 별도 요청에 쓸 예시다. 기존 AF-02 → AF-03 직행 지시는 폐기한다. PR별 도구 역할을 확인한다.
 
 ```text
 현석의 KINO Agent First 후속 작업을 한 카드만 진행해. Codex 구현, Claude Code 독립 리뷰로 진행해.
 AGENTS.md, docs/context/PROJECT.md, docs/decisions/ADR-020-agent-tools.md, docs/architecture/agent-tools.md, docs/architecture/agent-first.md, tasks/README.md를 읽어.
-현재 AF-02 작업과 브랜치는 건드리지 마. 별도 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
+AF-02 대조군과 기존 작업 공간을 보존해. 별도 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석으로 열린 PR·이슈, 진행 브랜치와 완료 기록을 대조해.
-main에 ADR-020, AFT-01 카드, AF-03의 AFT-01 의존성, AF-02 완료 기록과 병합 근거가 모두 있어야 해. 하나라도 없으면 예약 없이 중단해.
+main에 ADR-020, AFT-01 카드, AF-03의 AFT-01 의존성, AF-02·CLEAN-01~04의 완료 기록과 병합 근거, CLEAN-04 검증 통과 기록이 모두 있어야 해. 하나라도 없으면 예약 없이 중단해.
 진행 작업, 중복, 보류, 미해결 인계가 있거나 후보가 다르면 사유를 보고하고 멈춰. 일치할 때만 kino-task-runner 절차로 한 카드만 예약해.
 AFT-01 미완료 시 AFT-01만 진행해. AF-02를 대조군으로 보존하고 LangChain create_agent + LangGraph + Pydantic으로 단일 비서 경로를 추가해. PydanticAI는 제외해.
 기존 Python 환경의 의존성 호환성을 확인하고 버전과 잠금 파일을 고정해. 기존 고정을 풀어야 한다면 이유와 대안을 보고하고 중단해.
