@@ -19,7 +19,7 @@ LangChain create_agent + LangGraph 단일 비동기 루프와 합성 모델을 �
 ToolRegistry와 ToolExecutor로 Pydantic 계약·권한·근거를 검사해. get_order, get_latest_order, get_kitchen_load만 허용하고 질문별 정답을 주입하지 마.
 요청 전체 기한과 단계별 남은 시간, 호출·턴·동시 실행 상한을 적용해. 독립 조회만 제한 병렬화하고 취소·만료·대상 변경 시 하위 작업을 정리하고 늦은 결과를 폐기해.
 가상 시계와 대기 신호로 POS 진행, 순서 역전, 2회 한도의 세 번째 실행 0건, 늦은 결과의 모델·화면 전달 0건, 대역 교체와 AF-02 회귀를 검증해.
-실모델·외부 전송·운영 DB·고객 원문·실 MCP·UIA·업무 쓰기·추가 도구·S1·Redis·기억·학습은 제외해.
+PydanticAI·유료 자원·배달앱 조작·외부 추적 전송·실모델·외부 전송·운영 DB·고객 원문·실 MCP·UIA·업무 쓰기·추가 도구·S1·Redis·기억·학습은 제외해.
 카드 검사와 ./kino check 후 근거를 기록해. PR과 최신 SHA, CI·Claude 리뷰 상태, 실패 사례·분모·미검증 범위·AF-02 복구 방법을 보고하고 멈춰.
 ```
 
