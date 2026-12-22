@@ -318,3 +318,54 @@ async def test_close_invalidates_running_request_and_forgets_session():
         gate.release.set()
     assert (await task).reason == "cancelled" and c.displayed == [other]
     assert all(e.source != "get_order" for prompt in c.prompts for e in prompt.evidence)
+
+
+@pytest.mark.parametrize("mode", ["future", "failure"])
+@offline
+async def test_alarm_accepts_future_and_failure_never_starts_work(mode):
+    c = Case()
+    alarm = asyncio.get_running_loop().create_future()
+
+    def wait_until(deadline):
+        if mode == "failure":
+            raise RuntimeError("private")
+        return alarm
+
+    c.clock.wait_until = wait_until
+    r = await c.ask([LOAD], "answer")
+    if mode == "failure":
+        assert r.reason == "unavailable" and not c.prompts and not c.displayed
+        assert "private" not in repr(r)
+    else:
+        assert r.reason == "answer" and alarm.cancelled()
+
+
+@offline
+async def test_early_read_timeout_is_not_request_expiry():
+    from agent_runtime.adapters.reads import read_registry
+    from agent_runtime.tools.registry import ToolRegistry
+
+    c = Case()
+
+    async def fail(scope, args):
+        raise TimeoutError("private")
+
+    def registry(req):
+        return ToolRegistry([replace(t, handler=fail) for t in read_registry(req, c.source).items])
+
+    r = await c.ask([LOAD], "answer", registry=registry)
+    assert r.reason == "unavailable" and r.elapsed_ms == 0 and not c.displayed
+
+
+@offline
+async def test_bad_question_time_does_not_supersede_valid_request():
+    c = Case()
+    gate = Gate()
+    task = c.ask([ORDER], "answer", registry=gated(c, {"get_order": gate}, [], []))
+    await gate.entered.wait()
+    try:
+        with pytest.raises(ValueError):
+            c.host.begin("one", AT.replace(tzinfo=None))
+    finally:
+        gate.release.set()
+    assert (await task).reason == "answer"

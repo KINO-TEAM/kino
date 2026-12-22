@@ -220,16 +220,21 @@ class Run:
         b = self.budget
         # One absolute alarm covers context, queue, model, tools and every retry.
         with tracing_context(enabled=False):
-            work = asyncio.create_task(self.graph())
-            tasks = [
-                work,
-                asyncio.create_task(b.clock.wait_until(b.deadline)),
-                asyncio.create_task(b.guard.invalidated(b.request)),
-            ]
+            tasks: list[asyncio.Future] = []
             try:
+                # A clock may supply a Future, coroutine or other request-owned awaitable.
+                b.check()
+                alarm = asyncio.ensure_future(b.clock.wait_until(b.deadline))
+                tasks.append(alarm)
+                if alarm.done():
+                    b.check()
+                    raise Stop("unavailable")
+                tasks.append(asyncio.create_task(b.guard.invalidated(b.request)))
+                work = asyncio.create_task(self.graph())
+                tasks.append(work)
                 await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 b.check()
-                if not work.done():
+                if alarm.done() or not work.done():
                     raise Stop("unavailable")
                 return work.result()
             except Stop as exc:
@@ -238,8 +243,6 @@ class Run:
                 return self.outcome(exc.reason)
             except ValidationError:
                 return self.outcome("denied")
-            except TimeoutError:
-                return self.outcome("timeout")
             except Exception:
                 return self.outcome("unavailable")
             finally:

@@ -40,10 +40,10 @@ class ScreenHost:
             old[1].set()
 
     def begin(self, window: str, at: datetime) -> Request:
-        self.cancel(window)
         req = Request(
             window=window, serial=next(self._serials), session=self._sessions[window], as_of=at
         )
+        self.cancel(window)
         self._active[window] = (req, asyncio.Event())
         return req
 
