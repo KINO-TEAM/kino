@@ -36,7 +36,7 @@
 
 [ADR-019](decisions/ADR-019-agent-first.md) · [실행안과 실패 사례](architecture/agent-first.md) · [ORCA 작업 지시문](context/HANDOFF.md)
 
-1. **M6 우선** — AF-01 실행 방식 비교 → AF-02 단일 비서와 읽기 대역 → [CLEAN-01~04 저장소 정리](../tasks/cleanup.md) → [AFT-01 B안 · 비동기 실행과 Context·Tool 확장 경계](architecture/agent-tools.md) → AF-03 가상 매장 평가. 기존 S0 합성 시험을 재사용한다. QA-01은 독립적인 POS 검증으로 유지한다.
+1. **M6 우선** — AF-01 실행 방식 비교 → AF-02 단일 비서와 읽기 대역 → [CLEAN-01~04 저장소 정리](../tasks/cleanup.md) → [AFT-01 B안 · 비동기 실행과 Context·Tool 확장 경계](architecture/agent-tools.md) → AF-03 가상 매장 평가. 기존 S0 합성 시험을 재사용한다. [RSI 준비](decisions/ADR-022-agent-evaluation.md)는 AFT-01의 결과를 AF-03에서 버전별로 비교하고 실패별 개선 제안을 남기는 단계까지다. QA-01은 독립적인 POS 검증으로 유지한다.
 2. **M6~M7 보완** — AF-03 결과에서 WORLD-01·EVAL-01을 확장한다. CTX-02는 화면과 질문에 필요한 최소 근거, PROMPT-01은 최소 지침과의 차이를 비교한다. BETA-01은 비서 없이도 가능한 마감 대조다.
 3. **M8~M9** — AI-03의 첫 승인 범위는 마감 조회다. 주문 변경 시험은 AI-04에서 격리한다. 기억·반복 제안은 보류된 선택 기능이다.
 4. **보관** — S1~S8, Redis, Flow Trace 상시 수집, PM4Py, Task Engine, 경험 학습과 능동적 제안은 실제 실패·효과·복귀 기준을 갖춰 따로 검토한다. [통합 설계](architecture/integrated-store.md)는 참고 자료다.
