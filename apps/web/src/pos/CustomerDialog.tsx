@@ -15,6 +15,7 @@ import { useApi } from "../shared/api/context";
 import type { Customer, CustomerDetail, Order, OrderSummary } from "../shared/api/types";
 import { formatDay, formatPhone, formatWon, FULFILLMENT_LABEL } from "../shared/format";
 import { errorMessage, Icon, Notice } from "../shared/ui";
+import { parseCustomerQuery } from "./customer-query";
 
 export type GuestContact = Pick<
   Customer,
@@ -23,14 +24,6 @@ export type GuestContact = Pick<
 
 const EMPTY_DRAFT = { name: "", address: "", address_detail: "", memo: "" };
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "010", "0", "back"] as const;
-
-/** 검색어. 번호는 하이픈을 빼고 비교한다. */
-function parseQuery(query: string) {
-  const text = query.trim();
-  const digits = query.replace(/\D/g, "");
-  const isNumber = text !== "" && /^[\d\s-]+$/.test(text);
-  return { digits, isNumber, term: isNumber ? digits : text };
-}
 
 function orderLine(o: OrderSummary) {
   const first = o.item_lines[0];
@@ -80,12 +73,12 @@ export function CustomerDialog({
     [],
   );
 
-  const { digits, isNumber, term } = parseQuery(query);
+  const { digits, isNumber, term } = parseCustomerQuery(query);
   const searchable = isNumber ? digits.length >= 4 : term.length >= 1;
 
   function changeQuery(next: string) {
     setQuery(next);
-    if (parseQuery(next).term === term) return;
+    if (parseCustomerQuery(next).term === term) return;
     turn.current += 1;
     setResults(null);
     setSelected(null);

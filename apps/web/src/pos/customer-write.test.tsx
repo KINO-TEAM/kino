@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../shared/api/client";
@@ -98,6 +98,50 @@ function openDialog(query = A) {
     );
   return { api, user, pick, view };
 }
+
+it.each([
+  ["", "", null],
+  ["   ", "", null],
+  [" - - ", "", null],
+  [" 0-12 ", "012", null],
+  [" 00-1 2 ", "0012", "0012"],
+  ["  연습 손님  ", "연습 손님", "연습 손님"],
+  ["  A-01 동  ", "A-01 동", "A-01 동"],
+] as const)(
+  "손님 검색어 %j의 목록·찾기 창 조회 조건을 유지한다",
+  async (input, term, dialogTerm) => {
+    const { api, view } = openDialog(input);
+    const search = vi.spyOn(api, "searchCustomers").mockResolvedValue([]);
+    async function advanceSearch() {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(149);
+        expect(search).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+      });
+    }
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const list = render(
+        <ApiProvider value={api}>
+          <CustomerScreen onStartOrder={() => {}} />
+        </ApiProvider>,
+      );
+      fireEvent.change(screen.getByLabelText("손님 찾기"), { target: { value: input } });
+      await advanceSearch();
+      expect(search.mock.calls).toEqual([[term]]);
+      list.unmount();
+      search.mockClear();
+
+      const dialog = view();
+      await advanceSearch();
+      expect(search.mock.calls).toEqual(dialogTerm === null ? [] : [[dialogTerm]]);
+      dialog.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 /** 끝나는 때를 테스트가 정하는 응답. */
 function deferred<T>() {
