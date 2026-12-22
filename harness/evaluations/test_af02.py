@@ -439,3 +439,30 @@ def test_clock_failure_does_not_escape(case):
     )
     assert result.reason == "unavailable" and not result.text
     case.read.assert_not_called()
+
+
+@pytest.mark.parametrize(("question", "step"), [(LATEST, RECENT), (SELECTED, ORDER)])
+def test_naive_acceptance_is_refused_before_reply(case, question, step):
+    bad = replace(case.source.orders[0], accepted_at=AT.replace(tzinfo=None))
+    case.read = replace(case.source, orders=(bad,)).read
+    result = case.ask(step, "answer", question=question)
+    assert result.reason == "refused" and not result.text
+    assert case.model.call_count == 1
+
+
+def test_diagnostic_codes_never_copy_arbitrary_class_names_or_messages(case, caplog):
+    class PrivateVendorMessage(Exception):
+        pass
+
+    for error, detail in [
+        (ConnectionError, "connection"),
+        (KeyError, "internal"),
+        (TypeError, "internal"),
+        (PrivateVendorMessage, "unexpected"),
+    ]:
+        case.read.side_effect = error("private content")
+        result = case.ask(ORDER)
+        assert result.reason == "unavailable" and not result.text
+        assert result.detail == detail
+        assert "private content" not in repr(result) + caplog.text
+        assert "PrivateVendorMessage" not in repr(result) + caplog.text

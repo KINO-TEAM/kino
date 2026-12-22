@@ -73,7 +73,14 @@ class SyntheticReads:
         if name == "get_order" and screen.selected:
             rows = tuple(r for r in self.orders if r.target == screen.selected)
         elif name == "get_latest_order":
-            accepted = [r for r in self.orders if r.accepted_at and r.accepted_at <= as_of]
+            accepted = []
+            for row in self.orders:
+                if row.accepted_at is None:
+                    continue
+                if type(row.accepted_at) is not datetime or row.accepted_at.utcoffset() is None:
+                    raise PermissionError
+                if row.accepted_at <= as_of:
+                    accepted.append(row)
             latest = max((r.accepted_at for r in accepted), default=None)
             rows = tuple(r for r in accepted if r.accepted_at == latest)
         else:
@@ -131,7 +138,7 @@ def _validate_order(row: Order, screen: Screen, as_of: datetime) -> None:
             row.accepted_at is not None
             and (
                 type(row.accepted_at) is not datetime
-                or row.accepted_at.tzinfo is None
+                or row.accepted_at.utcoffset() is None
                 or row.accepted_at > as_of
             )
         )

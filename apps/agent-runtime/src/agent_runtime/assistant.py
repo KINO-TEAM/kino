@@ -48,6 +48,7 @@ class Result:
     text: str = ""
     calls: tuple[str, ...] = ()
     elapsed_ms: int = 0
+    detail: str = ""
 
 
 class State(TypedDict, total=False):
@@ -113,7 +114,7 @@ def run(
         type(question) is not str
         or question not in SCOPES
         or type(at) is not datetime
-        or at.tzinfo is None
+        or at.utcoffset() is None
         or type(limits) is not Limits
         or type(limits.calls) is not int
         or not 0 <= limits.calls <= 100
@@ -187,7 +188,11 @@ def run(
         result = Result("refused")
     except TimeoutError:
         result = Result("timeout")
+    except ConnectionError:
+        result = Result("unavailable", detail="connection")
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+        result = Result("unavailable", detail="internal")
     except Exception:
-        # Adapter errors may include raw payloads. Do not export, log or render them.
-        result = Result("unavailable")
+        # Adapter messages and class names can contain private data.
+        result = Result("unavailable", detail="unexpected")
     return replace(result, calls=tuple(calls), elapsed_ms=last - start)
