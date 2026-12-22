@@ -1,5 +1,7 @@
 # KINO Architecture Baseline v1.0
 
+**개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
+
 [통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
 
 **피자 매장 한 곳에서 사장님의 반복 입력과 확인 부담을 줄인다.** 키노가 중단돼도 POS로 주문을 받는다. 주문을 바꾸는 권한은 업무 서비스인 Core에 있다.

@@ -1,5 +1,7 @@
 # 현재 단계 확인
 
+**비서 작업 시작점** — [Agent First](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. AF-01 → AF-02 → AF-03은 M6 합성 검증이다. S1은 보류한다. 실제 예약은 최신 main 작업표를 따른다.
+
 ## 새 세션이 확인할 상태
 
 `./kino tasks context`는 현재 브랜치를 바꾸지 않고 조회 시점의 원격 main 커밋, 단계별 완료 기록 수, 최근 인계 경로, 담당별 진행 브랜치와 SHA 또는 다음 후보, 보류 ID를 출력한다. [작업 절차](../../tasks/README.md)와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)을 대조한다. 명령은 카드나 PR을 만들지 않는다.
