@@ -8,7 +8,16 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 from langsmith import tracing_context
 
-from .assistant_reads import Evidence, Reply, Screen, Target, matches, valid_target, verify
+from .assistant_reads import (
+    Evidence,
+    Rejected,
+    Reply,
+    Screen,
+    Target,
+    matches,
+    valid_target,
+    verify,
+)
 
 VERSION = "af02-v1"
 GUIDE = """피자 매장 비서 키노다. 이 주문은 화면 선택, 방금은 최근 확정 접수다.
@@ -59,26 +68,28 @@ class State(TypedDict, total=False):
 
 def _proposal(action: dict, prompt: Prompt) -> str:
     if set(action) != {"name", "arguments"} or type(action["arguments"]) is not dict:
-        raise PermissionError
+        raise Rejected
     name, args = action["name"], action["arguments"]
     if type(name) is not str or name not in prompt.tools:
-        raise PermissionError
+        raise Rejected
     if name == "get_order":
         if set(args) != {"alias", "version"}:
-            raise PermissionError
+            raise Rejected
         target = Target(**args)
         if not valid_target(target) or target != prompt.selected:
-            raise PermissionError
+            raise Rejected
     elif args:  # Only the host supplies the clock.
-        raise PermissionError
+        raise Rejected
     return name
 
 
 def _finish(action: str, prompt: Prompt, at: datetime) -> Result:
     if action == "ask":
         for fact in prompt.evidence:
-            if fact.reason == "ask":
-                return Result("ask", f"{at.isoformat()} 기준 · {fact.summary}")
+            if fact.reason in ("ask", "unknown"):
+                return Result(fact.reason, f"{at.isoformat()} 기준 · {fact.summary}")
+        if "get_order" not in prompt.tools:
+            return Result("refused")
         return Result("ask", "어느 주문인지 선택해 주세요.")
     if action == "stop":
         return Result("stopped")
@@ -124,7 +135,7 @@ def run(
         return Result("refused")
     tools = SCOPES[question]
     calls: list[str] = []
-    start = last = 0
+    start = last = None
 
     def check():
         nonlocal last
@@ -148,7 +159,7 @@ def run(
         if type(action) is str:
             return {"result": _finish(action, prompt, at)}
         if type(action) is not dict:
-            raise PermissionError
+            raise Rejected
         name = _proposal(action, prompt)
         if len(calls) >= limits.calls:
             return {"result": Result("call_limit")}
@@ -184,8 +195,10 @@ def run(
                 {"evidence": ()}, {"recursion_limit": 2 * limits.calls + 3}
             )
             result = check() or state["result"]
-    except PermissionError:
+    except Rejected:
         result = Result("refused")
+    except PermissionError:
+        result = Result("unavailable", detail="access")
     except TimeoutError:
         result = Result("timeout")
     except ConnectionError:
@@ -195,4 +208,15 @@ def run(
     except Exception:
         # Adapter messages and class names can contain private data.
         result = Result("unavailable", detail="unexpected")
+    else:
+        return replace(result, calls=tuple(calls), elapsed_ms=last - start)
+    if start is None:
+        return result
+    # A failed callback may have consumed time since the previous boundary.
+    try:
+        now = clock()
+        if type(now) is int and now >= last:
+            last = now
+    except Exception:
+        pass  # Retain the previous sample and the original failure.
     return replace(result, calls=tuple(calls), elapsed_ms=last - start)

@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 
+class Rejected(Exception):
+    """A proposal, membership or evidence check failed."""
+
+
 @dataclass(frozen=True)
 class Target:
     alias: str
@@ -59,17 +63,17 @@ class SyntheticReads:
 
     def read(self, screen: Screen, as_of: datetime, name: str) -> Reply:
         if not matches(self.screen, screen) or self.as_of != as_of:
-            raise PermissionError
+            raise Rejected
         if name == "get_kitchen_load":
             if self.kitchen is not None and self.kitchen.store != screen.store:
-                raise PermissionError
+                raise Rejected
             return Reply(screen, as_of, name, kitchen=self.kitchen, complete=self.complete)
         # Reject mixed fixtures rather than silently turning a leak into "no orders".
         if any(row.store != screen.store for row in self.orders):
-            raise PermissionError
+            raise Rejected
         # This is a point-in-time snapshot, never a revision history.
         if len({r.target.alias for r in self.orders}) != len(self.orders):
-            raise PermissionError
+            raise Rejected
         if name == "get_order" and screen.selected:
             rows = tuple(r for r in self.orders if r.target == screen.selected)
         elif name == "get_latest_order":
@@ -78,13 +82,13 @@ class SyntheticReads:
                 if row.accepted_at is None:
                     continue
                 if type(row.accepted_at) is not datetime or row.accepted_at.utcoffset() is None:
-                    raise PermissionError
+                    raise Rejected
                 if row.accepted_at <= as_of:
                     accepted.append(row)
             latest = max((r.accepted_at for r in accepted), default=None)
             rows = tuple(r for r in accepted if r.accepted_at == latest)
         else:
-            raise PermissionError
+            raise Rejected
         return Reply(screen, as_of, name, orders=rows, complete=self.complete)
 
 
@@ -143,7 +147,7 @@ def _validate_order(row: Order, screen: Screen, as_of: datetime) -> None:
             )
         )
     ):
-        raise PermissionError
+        raise Rejected
 
 
 def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
@@ -156,11 +160,11 @@ def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
         or type(reply.complete) is not bool
         or type(reply.orders) is not tuple
     ):
-        raise PermissionError
+        raise Rejected
     if name == "get_kitchen_load":
         load = reply.kitchen
         if reply.orders:
-            raise PermissionError
+            raise Rejected
         if load is None:
             return Evidence(name, "unknown", "주방 자료가 없습니다.")
         if (
@@ -168,7 +172,7 @@ def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
             or load.store != screen.store
             or any(type(n) is not int or n < 0 for n in (load.orders, load.pizzas, load.sides))
         ):
-            raise PermissionError
+            raise Rejected
         if not reply.complete:
             return Evidence(name, "unknown", "수집이 끊겨 전체 주방 대기를 확인할 수 없습니다.")
         return Evidence(
@@ -177,14 +181,16 @@ def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
             f"주방 미완료 {load.orders}건, 피자 {load.pizzas}판, 사이드 {load.sides}개",
         )
     if reply.kitchen is not None:
-        raise PermissionError
+        raise Rejected
     for row in reply.orders:
         _validate_order(row, screen, at)
     if name == "get_order":
+        if not reply.orders and not reply.complete:
+            return Evidence(name, "unknown", "수집이 끊겨 선택 주문을 확인할 수 없습니다.")
         if not reply.orders:
             return Evidence(name, "ask", "현재 주문을 다시 선택해 주세요.")
         if len(reply.orders) != 1 or reply.orders[0].target != screen.selected:
-            raise PermissionError
+            raise Rejected
         source = "선택"
     elif name == "get_latest_order":
         if (
@@ -192,7 +198,7 @@ def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
             or len({r.accepted_at for r in reply.orders}) > 1
             or len({r.target.alias for r in reply.orders}) != len(reply.orders)
         ):
-            raise PermissionError
+            raise Rejected
         if not reply.complete:
             return Evidence(name, "unknown", "수집이 끊겨 최근 접수를 확인할 수 없습니다.")
         if not reply.orders:
@@ -201,7 +207,7 @@ def verify(reply: Reply, screen: Screen, at: datetime, name: str) -> Evidence:
             return Evidence(name, "ask", "동시 접수된 주문 중 어느 주문인가요?")
         source = "최근"
     else:
-        raise PermissionError
+        raise Rejected
     order = reply.orders[0]
     status = f"{order.accepted_at.isoformat()} 접수 확정" if order.accepted_at else "미저장 초안"
     return Evidence(

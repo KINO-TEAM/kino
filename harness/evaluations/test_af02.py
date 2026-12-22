@@ -466,3 +466,50 @@ def test_diagnostic_codes_never_copy_arbitrary_class_names_or_messages(case, cap
         assert result.detail == detail
         assert "private content" not in repr(result) + caplog.text
         assert "PrivateVendorMessage" not in repr(result) + caplog.text
+
+
+@pytest.mark.parametrize("question", [KITCHEN, LATEST])
+def test_ungrounded_ask_cannot_request_irrelevant_selection(case, question):
+    result = case.ask("ask", question=question)
+    assert result.reason == "refused" and not result.text
+    case.read.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["answer", "ask"])
+def test_incomplete_missing_selection_cannot_imply_stale_revision(case, action):
+    case.read = replace(case.source, complete=False, orders=()).read
+    result = case.ask(ORDER, action)
+    assert result.reason == "unknown" and "수집" in result.text and "다시 선택" not in result.text
+
+
+@pytest.mark.parametrize("during", ["before_read", "after_read"])
+@pytest.mark.parametrize("failure", ["closed", "unavailable"])
+def test_closed_or_failed_screen_provider(case, during, failure):
+    from agent_runtime.assistant import run
+
+    def current():
+        if during == "after_read" and not case.read.called:
+            return case.now
+        if failure == "closed":
+            return None
+        raise ConnectionError
+
+    model = Mock(side_effect=[ORDER, "answer"])
+    result = run(
+        SELECTED, case.now, AT, current, case.read, model, limits=case.limits, clock=lambda: 0
+    )
+    assert result.reason == ("stale" if failure == "closed" else "unavailable")
+    assert not result.text
+    assert case.read.call_count == model.call_count == int(during == "after_read")
+
+
+def test_late_adapter_error_is_timed_and_distinct_from_denied_proposal(case):
+    def fails(*args):
+        case.ms = 70
+        raise PermissionError("private")
+
+    case.read.side_effect = fails
+    result = case.ask(ORDER)
+    assert result.elapsed_ms == 70
+    assert result.reason == "unavailable" and result.detail == "access"
+    assert not result.text and "private" not in repr(result)
