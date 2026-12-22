@@ -1,6 +1,6 @@
 # KINO 실행 구조와 모듈 경계
 
-**개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. [ADR-020](../decisions/ADR-020-agent-tools.md)에 따라 AF-02 뒤에 [조회 도구 계약과 실행 구성](agent-tools.md)을 적용한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
+**개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. [ADR-020](../decisions/ADR-020-agent-tools.md)에 따라 AF-02 뒤에 [조회 도구 계약과 실행 구성](agent-tools.md)을 적용한다. [ADR-021](../decisions/ADR-021-agent-async-boundaries.md)의 B안에서 비동기 실행과 Context·Tool 확장 경계를 먼저 검증한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
 
 [통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
 

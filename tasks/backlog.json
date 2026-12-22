@@ -578,7 +578,7 @@
   },
   {
     "id": "AFT-01",
-    "title": "Agent First · 조회 도구 세 개를 LangChain과 Pydantic으로 검증",
+    "title": "Agent First · 비동기 실행과 Context·Tool 확장 경계로 합성 조회 세 개 검증",
     "owner": "현석",
     "milestone": "M6",
     "priority": "P0",
@@ -591,8 +591,8 @@
       "docs/architecture",
       "docs/verification.md"
     ],
-    "accept": "CLEAN-04 통과 근거를 확인하고 AF-02를 대조군으로 유지한다. Python 3.12에서 고정 버전과 잠금을 검증하고 LangChain create_agent와 LangGraph의 단일 루프에 Pydantic 입력·출력 계약, 등록부, 합성 모델을 연결한다. get_order, get_latest_order, get_kitchen_load만 등록한다. 먼저 매장 A·B, 권한·창 변경, 잘못된 인자·결과, 메모 지시, 쓰기 제안, 2회 한도의 세 번째 호출 거부 테스트를 실패시킨다. 기존 회귀와 새 경로의 정상·질문·거부·중단 결과를 기록한다.",
-    "failure": "미등록·권한 밖 호출, 선택 개정 불일치 허용, 추정값 확정, 오래된 응답, 한도 초과, 질문별 정답 주입, 실제 쓰기나 외부 전송은 실패다. 기존 의존성 고정과 충돌하면 강제 갱신하지 않는다.",
+    "accept": "ADR-021의 main 반영과 CLEAN-04 통과 근거를 확인하고 AF-02를 대조군으로 유지한다. 구현 전 폴더 배치와 의존 방향을 기록하고 두 경로의 독립 로딩을 시험한다. Python 3.12에서 고정 버전과 잠금을 검증하고 LangChain create_agent와 LangGraph의 단일 루프에 Pydantic 입력·출력 계약, 등록부, 합성 모델을 연결한다. get_order, get_latest_order, get_kitchen_load만 등록한다. 먼저 매장 A·B, 권한·창 변경, 잘못된 인자·결과, 메모 지시, 쓰기 제안, 2회 한도의 세 번째 호출 거부 테스트를 실패시킨다. 질문 시점을 고정하고 ContextProvider와 ToolRegistry·ToolExecutor를 주입한다. docs/architecture/agent-tools.md의 비동기 시험으로 POS 진행, 대역 교체, 제한 병렬·역순 완료, 요청 전체 기한과 취소·정리를 검증한다. 기존 회귀와 새 경로의 정상·질문·거부·중단 결과를 기록한다.",
+    "failure": "미등록·권한 밖 호출, 선택 개정 불일치 허용, 추정값 확정, POS 대기 차단, 취소·만료 뒤 늦은 결과 전달, 잔여 작업, 호출 혼선, 한도 초과, 질문별 정답 주입, 실제 쓰기나 외부 전송은 실패다. 기존 의존성 고정과 충돌하면 강제 갱신하지 않는다.",
     "verify": ["./kino check"],
     "rollback": "추가 경로를 끄고 AF-02와 해당 의존성 잠금으로 복귀한다. 실패 사례를 남기고 AF-03은 보류한다."
   },

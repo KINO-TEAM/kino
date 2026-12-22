@@ -1,41 +1,29 @@
 # 작업 인계와 재개
 
-## ORCA · CLEAN 전용 지시문
+## ORCA · AFT-01 한 건만 진행할 때
 
-[순서와 검증 기준](../../tasks/cleanup.md) · [작업표](../../tasks/backlog.json) · [AF-02 기존 인계](https://github.com/KINO-TEAM/kino/blob/e84eee4695d393f2e6efcf5b983dc73ad7881788/docs/context/HANDOFF.md)
+[실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-진행 중인 AF-02에는 기존 지시를 유지한다. 다음 블록은 CLEAN만 대상으로 한다. 두 PR이 미병합이면 먼저 상태를 확인하고 예약하지 않는다.
-
-```text
-$kino-milestone-runner 현석 M6 중 CLEAN-01~04만 순서대로 진행해. Codex 구현, Claude Code 독립 리뷰.
-먼저 KINO-TEAM/kino의 #107, #108이 모두 main에 병합됐는지 확인해. 미병합이면 예약하지 말고 대기해.
-최신 origin/main의 AGENTS.md, tasks/cleanup.md, docs/context/HANDOFF.md와 kino-cleanup 스킬을 따라.
-CLEAN-01 감사·기준 측정 → 02 근거 있는 미사용 코드·의존성 정리 → 03 구조·문서 통합 → 04 회귀·경량화 비교 순서야.
-한 카드에 PR 하나씩 올려. ./kino check와 관련 검사, 최신 SHA의 CI·Claude 리뷰 대응까지 맡아. 임의 삭제나 자동 병합은 하지 마.
-사람이 병합하면 main 완료 기록과 CI를 확인하고 다음 CLEAN을 이어가. 중단 시 기존 PR부터 재개하고 중복 예약하지 마.
-CLEAN-04 후 전후 수치·보류 항목·복구 방법과 AFT-01 착수 가능 여부만 보고하고 멈춰. AFT-01은 시작하지 마.
-```
-
-## ORCA · CLEAN 종료 후 별도 요청용
-
-[계획](../architecture/agent-first.md) · [실행 구성 결정](../decisions/ADR-020-agent-tools.md) · [도구 설계](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
-
-AF-02 실행 중에는 기존 지시문을 유지한다. 아래는 **계획·AF-02·CLEAN-01~04가 모두 main에 병합되고 CLEAN-04를 통과한 뒤** 현석의 별도 요청에 쓸 예시다. 기존 AF-02 → AF-03 직행 지시는 폐기한다. PR별 도구 역할을 확인한다.
+[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. 아래 블록은 보강 계획이 main에 반영되고 사용자가 구현을 별도로 요청할 때만 사용한다.
 
 ```text
-현석의 KINO Agent First 후속 작업을 한 카드만 진행해. Codex 구현, Claude Code 독립 리뷰로 진행해.
-AGENTS.md, docs/context/PROJECT.md, docs/decisions/ADR-020-agent-tools.md, docs/architecture/agent-tools.md, docs/architecture/agent-first.md, tasks/README.md를 읽어.
-AF-02 대조군과 기존 작업 공간을 보존해. 별도 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
-./kino tasks context, ./kino tasks board, ./kino tasks next 현석으로 열린 PR·이슈, 진행 브랜치와 완료 기록을 대조해.
-main에 ADR-020, AFT-01 카드, AF-03의 AFT-01 의존성, AF-02·CLEAN-01~04의 완료 기록과 병합 근거, CLEAN-04 검증 통과 기록이 모두 있어야 해. 하나라도 없으면 예약 없이 중단해.
-진행 작업, 중복, 보류, 미해결 인계가 있거나 후보가 다르면 사유를 보고하고 멈춰. 일치할 때만 kino-task-runner 절차로 한 카드만 예약해.
-AFT-01 미완료 시 AFT-01만 진행해. AF-02를 대조군으로 보존하고 LangChain create_agent + LangGraph + Pydantic으로 단일 비서 경로를 추가해. PydanticAI는 제외해.
-기존 Python 환경의 의존성 호환성을 확인하고 버전과 잠금 파일을 고정해. 기존 고정을 풀어야 한다면 이유와 대안을 보고하고 중단해.
-합성 모델과 get_order, get_latest_order, get_kitchen_load만 연결해. 문장별 정답 도구 매핑 없이 등록·권한·입출력·근거·한도를 검증해. 매장 혼합, 오래된 화면, 잘못된 결과, 반복 호출과 쓰기 거부 테스트부터 실패시켜.
-AF-03은 AFT-01의 main 병합과 완료 기록, 새 경로의 회귀 통과 근거까지 확인하고 별도 요청을 받은 경우에만 진행해. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝혀.
-운영 DB, 고객 원문, 실제 모델·외부 추적 전송, 유료 자원, 실 MCP 등록, 업무 쓰기와 배달앱 조작은 제외해. S1, Redis, 학습, 새 도구 구현으로 확장하지 마.
-카드별 검사와 ./kino check 후 PR, 최신 SHA, Claude 리뷰, 실패 사례·분모·미검증 범위·복구 방법을 보고해. 자동 병합하거나 다음 카드를 시작하지 마.
+$kino-task-runner 현석 AFT-01 한 건만 진행해. Codex 구현, Claude Code 독립 리뷰. 자동 병합·AF-03 착수 금지.
+기존 작업 공간과 AF-02 대조군을 보존해. 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
+AGENTS.md, docs/context/PROJECT.md, docs/context/HANDOFF.md, tasks/README.md, docs/architecture/agent-first.md, docs/architecture/agent-tools.md와 ADR-020·021을 읽어.
+./kino tasks context, ./kino tasks board, ./kino tasks next 현석으로 PR·이슈·예약·인계를 대조해. main에 ADR-021과 보강된 AFT-01 카드, AF-03의 AFT-01 의존성, AF-02·CLEAN-01~04 완료·병합 근거, CLEAN-04 회귀와 main CI 통과를 확인해.
+하나라도 없거나 후보 불일치·보류·중복·미해결 인계가 있으면 새 예약 없이 보고해. 충족하면 kino-task-runner 절차로 AFT-01만 예약해.
+예약 후 첫 단계로 docs/architecture/agent-tools.md의 폴더 배치와 import 방향을 현재 트리에 대조하고 PR 계획에 먼저 기록해. AF-02 파일은 그대로 두고 실패 테스트부터 작성한 뒤 실제 모듈과 함께 폴더를 만들어. 빈 폴더나 선행 구조 PR은 만들지 마.
+Python 3.12와 기존 잠금 호환성을 확인하고 직접 의존성 버전을 고정해. 기존 고정을 풀어야 하면 중단하고 대안을 보고해.
+두 매장 같은 번호, 권한 회수·창 전환, 잘못된 입출력, 메모 지시, 쓰기 제안, 호출 한도와 비동기 경합에 대한 실패 테스트를 작성해.
+LangChain create_agent + LangGraph 단일 비동기 루프와 합성 모델을 사용해. 질문 시점의 대상·권한을 호스트가 고정하고 ContextProvider에 합성 ScreenContextProvider만 주입해.
+ToolRegistry와 ToolExecutor로 Pydantic 계약·권한·근거를 검사해. get_order, get_latest_order, get_kitchen_load만 허용하고 질문별 정답을 주입하지 마.
+요청 전체 기한과 단계별 남은 시간, 호출·턴·동시 실행 상한을 적용해. 독립 조회만 제한 병렬화하고 취소·만료·대상 변경 시 하위 작업을 정리하고 늦은 결과를 폐기해.
+가상 시계와 대기 신호로 POS 진행, 순서 역전, 2회 한도의 세 번째 실행 0건, 늦은 결과의 모델·화면 전달 0건, 대역 교체와 AF-02 회귀를 검증해.
+실모델·외부 전송·운영 DB·고객 원문·실 MCP·UIA·업무 쓰기·추가 도구·S1·Redis·기억·학습은 제외해.
+카드 검사와 ./kino check 후 근거를 기록해. PR과 최신 SHA, CI·Claude 리뷰 상태, 실패 사례·분모·미검증 범위·AF-02 복구 방법을 보고하고 멈춰.
 ```
+
+**AF-03은 별도 요청으로만 진행한다.** AFT-01의 main 병합·완료 기록과 새 경로의 회귀 통과를 확인한다. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝힌다.
 
 AF-03 뒤에는 결과와 최소 변경 제안을 검토한다. 승인 없이 S1이나 외부 모델 호출로 넘어가지 않는다.
 

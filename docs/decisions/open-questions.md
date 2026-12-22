@@ -1,6 +1,6 @@
 # Decisions and open questions
 
-[ADR-019](ADR-019-agent-first.md)에서 단일 비서 우선 검증을 결정했다. [ADR-020](ADR-020-agent-tools.md)은 AFT-01 실행 구성을 확정했다. S1~S8 재개는 미결이다.
+[ADR-019](ADR-019-agent-first.md)에서 단일 비서 우선 검증을 결정했다. [ADR-020](ADR-020-agent-tools.md)은 AFT-01 실행 구성을 확정했다. [ADR-021](ADR-021-agent-async-boundaries.md)은 D16의 B안 중 비동기 실행과 Context·Tool 경계를 확정했다. S1~S8 재개와 운영 한도는 미결이다.
 
 [ADR-018](ADR-018-integrated-store-state.md)에서 한 매장의 통합 State Engine과 관찰 범위를 정했다. [기준선 v1.0](../architecture/baseline-v1.md)은 이 결정과 기존 D 항목을 연결한다. ADR-018은 학습 모델·보관·연동·운영 승인을 정하지 않는다. 해당 D 항목의 결정과 미결 사항을 구분한다.
 
