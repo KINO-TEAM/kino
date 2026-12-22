@@ -1,5 +1,7 @@
 # KINO Architecture Baseline v1.0
 
+[통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
+
 **피자 매장 한 곳에서 사장님의 반복 입력과 확인 부담을 줄인다.** 키노가 중단돼도 POS로 주문을 받는다. 주문을 바꾸는 권한은 업무 서비스인 Core에 있다.
 
 2026-12-21 · [비교한 main](https://github.com/KINO-TEAM/kino/commit/6b2175842021e2fdd2abe8e21e65c5afba88422c) · [노션 v2 회의용 요약](https://app.notion.com/p/43daea34554c8106936eed04af52607e) · [결정 목록](../decisions/open-questions.md) · [진행 상황 확인](../context/CURRENT.md)
