@@ -1,8 +1,10 @@
 # 구현 기준선
 
-2026-12-22 [main e84eee4](https://github.com/KINO-TEAM/kino/commit/e84eee4695d393f2e6efcf5b983dc73ad7881788) 기준 80건 중 33건 완료. [AF-01](../tasks/completed/AF-01.json)은 합성 예시 비교다. [정리 계획](../tasks/cleanup.md) 4건과 [AFT-01](architecture/agent-tools.md) 1건을 합친 계획은 총 85건이다. 이 계획 PR은 완료 기록을 추가하지 않는다. 최신 상태는 `./kino tasks board`로 확인한다.
+2026-12-22 [main 90c7ac4](https://github.com/KINO-TEAM/kino/commit/90c7ac4df5fd24c20feebcc60048b7d69d621248) 기준 85건 중 38건 완료(M6 8/20). [AF-02](../tasks/completed/AF-02.json)와 [CLEAN-04](../tasks/completed/CLEAN-04.json)까지 병합했다. [AFT-01](architecture/agent-tools.md)의 B안은 후속 구현 계획이며 완료 기록을 추가하지 않는다. 최신 상태는 `./kino tasks board`로 확인한다.
 
 ## 이전 기준선
+
+2026-12-22 [main e84eee4](https://github.com/KINO-TEAM/kino/commit/e84eee4695d393f2e6efcf5b983dc73ad7881788) 기준 80건 중 33건 완료. 이후 CLEAN 네 건과 AFT-01이 작업표에 추가됐다.
 
 2026-12-22 [main 0ebc834](https://github.com/KINO-TEAM/kino/commit/0ebc834fa0532f2c5db06d90f2f945d1578c98c7)에서 작업표 77건 중 완료 기록은 32건이다. 앞선 30건에 [AWS-01](../tasks/completed/AWS-01.json)과 [DISC-01](../tasks/completed/DISC-01.json)이 추가됐다. [S0-A #96](https://github.com/KINO-TEAM/kino/pull/96)과 [S0-B #98](https://github.com/KINO-TEAM/kino/pull/98)은 병합된 합성 검증이다. 카드를 추가로 세거나 실매장 성과로 환산하지 않는다. 최신 상태는 `./kino tasks board`로 다시 확인한다.
 
