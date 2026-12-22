@@ -25,7 +25,7 @@ class Scope(Strict):
     as_of: AwareDatetime
 
 
-class Item(Selection):
+class SyntheticItem(Selection):
     basis: Literal["observed"]
     menu: Literal["치즈 피자", "포테이토 피자"]
     quantity: PositiveInt
@@ -46,7 +46,7 @@ class Evidence(Strict):
     as_of: AwareDatetime
     completeness: Completeness
     warnings: tuple[Literal["partial", "unknown", "select", "tie"], ...]
-    data: Item | Load | None
+    data: SyntheticItem | Load | None
 
     def summary(self) -> str:
         if self.status == "clarify":
@@ -92,7 +92,7 @@ class Reply(Evidence):
                 () if self.completeness == "complete" else ("partial",)
             ):
                 raise Stop()
-            if isinstance(self.data, Item):
+            if isinstance(self.data, SyntheticItem):
                 item = self.data
                 if item.accepted_at is not None and item.accepted_at > req.as_of:
                     raise Stop()

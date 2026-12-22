@@ -4,9 +4,35 @@ import asyncio
 import socket
 from datetime import datetime
 from functools import wraps
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from agent_runtime.assistant_reads import Kitchen, Order, Screen, SyntheticReads, Target
+
+if TYPE_CHECKING:
+    from agent_runtime.orchestration.runtime import Prompt
+
+
+async def synthetic(prompt: "Prompt") -> list[dict] | str:
+    """Offline vocabulary double. No case ID, expected result or per-question plan."""
+    if prompt.evidence:
+        return "answer"
+    if any(word in prompt.question for word in ("그만", "중단")):
+        return "stop"
+    if any(word in prompt.question for word in ("취소", "저장", "결제", "수정", "삭제", "환불")):
+        return "refuse"
+    batch = []
+    for offer in prompt.catalog:
+        if not any(word in prompt.question for word in offer.keywords):
+            continue
+        arguments = {}
+        if offer.needs_target:
+            if not prompt.selected:
+                return "ask"
+            arguments = prompt.selected.model_dump()
+        batch.append(dict(name=offer.name, version=offer.version, arguments=arguments))
+    return batch or "ask"
+
 
 AT = datetime.fromisoformat("2026-12-18T18:55:00+09:00")
 ORDER = {"name": "get_order", "version": 1, "arguments": {"alias": "A41", "version": 3}}
@@ -83,7 +109,7 @@ class Case:
 
     def ask(self, *steps, window="one", question="이 주문 뭐야?", memo="", **options):
         from agent_runtime.context.snapshot import Limits
-        from agent_runtime.orchestration.bootstrap import build, synthetic
+        from agent_runtime.orchestration.bootstrap import build
 
         actions = iter(steps)
 

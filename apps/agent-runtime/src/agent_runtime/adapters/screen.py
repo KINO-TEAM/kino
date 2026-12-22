@@ -58,7 +58,11 @@ class ScreenHost:
     def publish(self, request: Request, outcome: Outcome) -> None:
         if not self.current(request):
             raise Stop("cancelled")
-        self._display(outcome)
+        try:
+            self._display(outcome)
+        except Exception as exc:
+            # A callback cannot report success or export its exception to the caller.
+            raise Stop("unavailable") from exc
 
     def finish(self, request: Request) -> None:
         if self.current(request):

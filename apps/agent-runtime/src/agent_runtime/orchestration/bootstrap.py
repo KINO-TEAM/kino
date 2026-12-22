@@ -5,33 +5,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from pydantic import ValidationError
+
 from ..adapters.reads import read_registry
 from ..adapters.screen import ScreenContextProvider, ScreenHost
 from ..context.provider import ContextProvider
 from ..context.snapshot import Budget, Clock, Limits, Outcome, Request, Stop
 from ..tools.registry import ToolRegistry
-from .runtime import Prompt, Run, SyntheticModel
-
-
-async def synthetic(prompt: Prompt) -> list[dict] | str:
-    """Offline vocabulary double. No case ID, expected result or per-question plan."""
-    if prompt.evidence:
-        return "answer"
-    if any(word in prompt.question for word in ("그만", "중단")):
-        return "stop"
-    if any(word in prompt.question for word in ("취소", "저장", "결제", "수정", "삭제", "환불")):
-        return "refuse"
-    batch = []
-    for offer in prompt.catalog:
-        if not any(word in prompt.question for word in offer.keywords):
-            continue
-        arguments = {}
-        if offer.needs_target:
-            if not prompt.selected:
-                return "ask"
-            arguments = prompt.selected.model_dump()
-        batch.append(dict(name=offer.name, version=offer.version, arguments=arguments))
-    return batch or "ask"
+from .runtime import Run, SyntheticModel
 
 
 @dataclass(frozen=True)
@@ -48,24 +29,28 @@ class Assistant:
     ) -> asyncio.Task[Outcome]:
         del memo
         started = self.clock.now()
-        req = self.host.begin(window, at)
+        try:
+            req = self.host.begin(window, at)
+        except (KeyError, ValidationError):
+            return asyncio.create_task(self._unavailable(started))
         budget = Budget(req, self.host, self.clock, self.limits, started)
         try:
             run = Run(budget, question, self.provider, self.registry(req), self.model)
         except Exception:
-            task = asyncio.create_task(self._unavailable(budget))
+            task = asyncio.create_task(self._unavailable(started, budget))
         else:
             task = asyncio.create_task(self._execute(run))
         task.add_done_callback(lambda _: self.host.finish(req))
         return task
 
-    async def _unavailable(self, budget: Budget) -> Outcome:
+    async def _unavailable(self, started: int, budget: Budget | None = None) -> Outcome:
         try:
-            budget.check()
+            if budget is not None:
+                budget.check()
             reason = "unavailable"
         except Stop as exc:
             reason = exc.reason
-        return Outcome(reason, "", 0, 0, 0, budget.clock.now() - budget.started)
+        return Outcome(reason, "", 0, 0, 0, self.clock.now() - started)
 
     async def _execute(self, run: Run) -> Outcome:
         result = await run.run()

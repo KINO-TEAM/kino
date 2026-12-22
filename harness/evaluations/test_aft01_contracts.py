@@ -197,7 +197,7 @@ def test_independent_imports():
 
 
 def test_layer_imports():
-    root = Path("apps/agent-runtime/src/agent_runtime")
+    root = Path(__file__).resolve().parents[2] / "apps/agent-runtime/src/agent_runtime"
     for folder, banned in {
         "context": {"tools", "adapters", "orchestration"},
         "tools": {"orchestration", "adapters"},
@@ -314,3 +314,31 @@ async def test_over_budget_batch_is_atomic():
     c = Case()
     r = await c.ask([ORDER, LATEST, LOAD], "answer")
     assert r.reason == "call_limit" and r.calls == 0 and r.proposals == 3
+
+
+@pytest.mark.parametrize("signal", [False, True])
+@offline
+async def test_failed_display_never_exports_exception_or_success(signal):
+    from agent_runtime.adapters.screen import ScreenHost
+    from agent_runtime.context.snapshot import Stop
+
+    def fail(result):
+        if signal:
+            raise Stop("answer")
+        raise RuntimeError("private")
+
+    c = Case()
+    c.host = ScreenHost(fail)
+    c.host.set("one", c.session)
+    r = await c.ask()
+    assert r.reason == "unavailable" and r.calls == 1 and not r.text
+    assert "private" not in repr(r)
+
+
+@offline
+async def test_unregistered_window_starts_no_work():
+    c = Case()
+    snapshots = []
+    r = await c.ask(window="private", source=snapshots.append)
+    assert r.reason == "unavailable" and not snapshots and not c.prompts and not c.displayed
+    assert r.proposals == r.calls == r.turns == 0 and "private" not in repr(r)
