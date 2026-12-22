@@ -4,7 +4,7 @@
 
 [계획](../architecture/agent-first.md) · [개발 순서 결정](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json)
 
-계획 PR이 main에 병합되고 구현 요청을 받았을 때만 아래 문장을 전달한다. 이전 S0-A·B 명령은 완료 이력이며 S1은 대기한다.
+계획 PR이 main에 병합되고 구현 요청을 받았을 때만 PR별 구현·리뷰 도구를 확인하고 아래 현석용 예시를 맞춰 전달한다. 이전 S0-A·B 명령은 완료 이력이며 S1은 대기한다.
 
 ```text
 KINO Agent First에서 다음 AF 카드 한 건만 수행해. 현석 담당, Codex 구현, Claude Code 독립 리뷰로 진행해.

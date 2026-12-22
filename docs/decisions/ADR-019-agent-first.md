@@ -19,4 +19,4 @@ Status: accepted, 2026-12-22 (KST). 오현석이 승인한 범위는 개발 순�
 
 ## Evidence
 
-2026-12-22 기획 대화에서 오현석이 Agent 우선 구현과 기존 개발 계획·ORCA 지시문 재편을 요청했다. [#104의 통합 설계](https://github.com/KINO-TEAM/kino/pull/104)는 장기 참고 자료로 남긴다. [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)과 Git 작업표를 함께 확인한다.
+2026-12-22 기획 대화에서 오현석이 Agent 우선 구현에 동의하고 기존 개발 계획·ORCA 지시문을 이 방향으로 재편해 달라고 요청했다. 이번 결정은 이 대화에 근거하며 ADR 문안 검토와 개별 카드 담당 수락은 별도다. [#104의 통합 설계](https://github.com/KINO-TEAM/kino/pull/104)는 장기 참고 자료로 남긴다. [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)과 Git 작업표를 함께 확인한다.
