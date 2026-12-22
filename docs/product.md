@@ -1,5 +1,7 @@
 # Product scope
 
+**비서 개발의 첫 단계** — [Agent First 실행 계획](architecture/agent-first.md) · [ADR-019](decisions/ADR-019-agent-first.md) · [ORCA 지시문](context/HANDOFF.md). 단일 비서를 합성 주문으로 검증한 뒤 필요한 만큼 확장한다.
+
 ## Vision
 
 Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시간 상주형 AI 직원을 목표로 한다. 매장 상태를 관측하고, 필요한 업무를 판단하고, 허용된 권한 안에서만 실제 업무를 실행한다. 자체 POS GUI는 이 AI 직원이 일하는 기반이며 AI 없이도 핵심 업무가 돌아가야 한다.

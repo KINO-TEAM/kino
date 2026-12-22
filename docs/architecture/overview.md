@@ -1,5 +1,7 @@
 # KINO 실행 구조와 모듈 경계
 
+**개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
+
 [통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
 
 [Architecture Baseline v1.0](baseline-v1.md)에서 확정 범위·검토안·구현 근거를 구분한다. [ADR-018](../decisions/ADR-018-integrated-store-state.md)의 아홉 상태 모듈은 논리적 구분이다. 아래 그림은 배포와 호출 경계를 설명한다.

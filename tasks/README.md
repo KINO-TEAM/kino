@@ -1,6 +1,8 @@
 # 두 사람이 같은 작업표로 개발하기
 
-[목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [개발 태스크](https://app.notion.com/p/437cbd71715a80249bc1f943ea399a80)
+**비서 기획 변경** — [Agent First](../docs/architecture/agent-first.md) · [ORCA 복사용 지시문](../docs/context/HANDOFF.md). AF 작업은 M6에서 한 번에 한 카드씩 선택한다.
+
+[목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
 ## 새 세션에서 복원하기
 
@@ -18,7 +20,7 @@
 
 ## 조회와 예약
 
-1. `git fetch origin main`을 실행하고 최신 main과 열린 PR·이슈를 확인한다. 변경 중인 폴더를 보존하려면 `git worktree add --detach ../kino-next origin/main` 후 새 폴더로 이동한다. 최초 환경은 [설치 안내](../README.md)를 따른다.
+1. `git fetch origin main`을 실행하고 최신 main과 열린 PR·이슈를 확인한다. 변경 중인 폴더를 보존하려면 `git worktree add --detach "$HOME/orca/workspaces/kino/kino-next" origin/main` 후 새 폴더로 이동한다. 최초 환경은 [설치 안내](../README.md)를 따른다.
 2. `./kino tasks board`, `./kino tasks next 현석` 또는 `./kino tasks next 성근`으로 조회한다. 실제 조회는 현재 커밋이 원격 main과 같을 때만 허용한다. PR에서 `--preview`는 로컬 기록까지 반영하고 원격 예약을 제외하므로 계획 검토에만 사용한다.
 3. 담당자의 진행 브랜치가 있으면 추가 선택을 멈춘다. 없으면 보류 사유가 비어 있고 선행 작업이 모두 완료된 카드 중 P0→P3, 단계, ID 순으로 고른다. 단계 전체가 자동 차단되지는 않는다. 필요한 선행 조건을 `depends_on`에 적는다.
 4. 도구는 지정된 원격 브랜치만 인식한다. 다른 이름의 PR, 포크, 별도 작업과 충돌하는지 사람이 읽을 수 있는 근거로 대조한다. 예를 들어 후보가 DB-01이고 실행 요청을 받았으면 `./kino tasks claim 현석 DB-01`을 실행한다. 깨끗한 폴더에서 고유한 빈 커밋으로 새 원격 `feat/kino-db-01`을 선점한다. 기존 원격 ref는 덮어쓰지 않는다. 이후 로컬 전환이 실패해도 원격 예약은 남을 수 있다.

@@ -1,5 +1,26 @@
 # 작업 인계와 재개
 
+## ORCA · Agent First 작업 지시문
+
+[계획](../architecture/agent-first.md) · [개발 순서 결정](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json)
+
+계획 PR이 main에 병합되고 구현 요청을 받았을 때만 아래 문장을 전달한다. 이전 S0-A·B 명령은 완료 이력이며 S1은 대기한다.
+
+```text
+KINO Agent First에서 다음 AF 카드 한 건만 수행해. 현석 담당, Codex 구현, Claude Code 독립 리뷰로 진행해.
+AGENTS.md, docs/context/PROJECT.md, docs/decisions/ADR-019-agent-first.md, docs/architecture/agent-first.md, tasks/README.md를 읽어.
+기존 작업을 보존하고 최신 origin/main과 같은 깨끗한 작업 공간에서 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석을 실행해.
+열린 PR·이슈와 진행 브랜치, 선행 완료 기록을 대조해. 계획 미병합, 중복, 미해결 인계, 보류 또는 후보가 AF-01~03 밖이면 예약하지 말고 이유를 보고해.
+일치할 때만 kino-task-runner 절차로 해당 카드 하나를 claim해. 기존 진행 작업이면 새로 만들지 말고 인계와 권한부터 확인해.
+AF-01은 LangGraph와 대안 비교와 합성 도구 예시, AF-02는 최소 지침과 읽기 대역 3개, AF-03은 S0 재생 평가다. 한 PR에 다음 카드를 섞지 마.
+실제 고객 자료·외부 모델 전송·유료 자원·운영 DB·쓰기·배달앱 조작은 제외해. 기존 공개 계약·거래 권한을 유지해.
+상태 엔진, Redis, 상시 추적, PM4Py, 학습, 선제 자동화를 먼저 구현하지 마. 프레임워크 교체는 별도 결정이야.
+카드별 실패 사례와 ./kino check를 확인하고 실제 검증만 기록해. 대역과 실제 모델 품질을 분리해.
+PR, 최신 SHA, Claude 리뷰, 미검증 항목과 다음 판단을 보고해. 자동 병합·다음 카드 시작은 하지 마.
+```
+
+AF-03 뒤에는 결과와 최소 변경 제안을 검토한다. 승인 없이 S1이나 외부 모델 호출로 넘어가지 않는다.
+
 ## 자동으로 갱신되는 기록
 
 구현 담당은 실제 검사 후 [작업 절차](../../tasks/README.md)에 따라 `./kino tasks record`를 실행한다. 작업별로 [인계 기록](../../tasks/completed/README.md) 한 건이 생성된다. 구현과 함께 병합되면 다음 세션의 `./kino tasks context`에 반영된다. 두 사람이 동시에 작업해도 각자 자기 카드의 파일만 바꾼다. 이 안내서에 진행률을 매번 다시 적을 필요가 없다.
