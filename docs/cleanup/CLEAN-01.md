@@ -1,6 +1,6 @@
 # CLEAN-01 · 저장소 감사와 경량화 기준
 
-**정리 후보는 구형 주문 상세 창의 CSS다. 직접 의존성 중 제거를 권할 항목은 0건이다.** 장부의 현재 주문 상세 화면과 과거 구현을 대조했다. CLEAN-02에서 같은 화면의 동작과 빌드 결과를 다시 확인하기 전까지 삭제하지 않는다. 이번 PR은 이 보고서와 인계 기록 `tasks/completed/CLEAN-01.json`만 추가한다.
+**삭제 후보 1건, 통합 후보 3건, 제거할 직접 의존성 0건이다.** 삭제 후보는 구형 주문 상세 창 CSS다. 고객 검색어 변환, 문서 시작 문단, 스킬의 대기 절차 설명은 통합 후보다. 장부의 현재 주문 상세 화면과 과거 구현을 대조했다. CLEAN-02에서 같은 화면의 동작과 빌드 결과를 다시 확인하기 전까지 삭제하지 않는다. 이번 PR은 이 보고서와 인계 기록 `tasks/completed/CLEAN-01.json`만 추가한다.
 
 [정리 계획](../../tasks/cleanup.md) · [M6 인계](../context/HANDOFF.md) · [CLEAN-01 기준 트리](https://github.com/KINO-TEAM/kino/tree/515a1ef374ea3f20440d560bfcb3ccf99b04f032)
 
@@ -51,6 +51,8 @@ Git blob 원본 바이트 기준이다. 심볼릭 링크는 대상 문자열만 
 Python은 선언 20건 중 내부 6건을 제외하면 외부 14건이다. 웹 워크스페이스는 18건, 이름으로는 TypeScript의 두 선언을 합쳐 17개다. 버전이 다른 두 컴파일러를 각각 사용한다. 빌드 백엔드 `uv_build`, 패키지 관리자, 전이 의존성은 제외한다. `httpx2`는 저장소의 직접 import가 없어도 설치된 `starlette/testclient.py`가 로드한다. Playwright는 [POS 연습 검사](../../tests/pos_core_smoke.py)와 스킬에서 사용한다. 직접 의존성 제거와 잠금 변경 모두 보류한다.
 
 ## 실행 측정
+
+CLEAN-04의 1차 비교 지표는 동일 범위의 소스·빌드 바이트와 직접 선언 수다. 경과 시간과 최대 RSS는 참고값이다. 위와 같은 Mac에서 같은 OS·도구 버전과 잠금 설치·캐시 조건을 맞춘 경우에만 시간과 메모리를 비교한다. macOS의 `time -l`은 Linux·WSL2의 GNU time과 옵션·단위가 다르다. 장비나 환경이 바뀌면 기존 시간·RSS와의 비교를 보류하거나 새 환경에서 양쪽 SHA를 모두 다시 측정해 별도 표로 남긴다.
 
 각 명령을 따로 예열 1회 후 직렬로 3회 실행했다. 중간 재설치나 캐시 삭제, 동시 로컬 검사 없이 같은 작업 트리를 사용했다. 웹은 pnpm 프로세스 시작부터 성공 종료까지 경과 시간이다. dist를 매회 다시 읽었고 세 번 모두 JS 한 파일, CSS 한 파일이었다. 파일 크기는 압축 전 디스크 바이트다.
 
@@ -161,6 +163,7 @@ export PATH="$PWD/.tools/pnpm/node_modules/.bin:$PATH"
 .venv/bin/python - <<'PY'
 from pathlib import Path
 import subprocess, time
+# 0은 예열 기록이다. 중앙값은 1, 2, 3회만 사용한다.
 for n in range(4):
     t = time.perf_counter()
     subprocess.run(["pnpm","--filter","@kino/web","build"],check=True,stdout=subprocess.DEVNULL)
@@ -168,6 +171,7 @@ for n in range(4):
     print(n, round(elapsed,3), *(sum(f.stat().st_size for f in Path("apps/web/dist").rglob(glob)) for glob in ("*.js","*.css")),flush=True)
 PY
 mkdir -p .tools/clean01
+# macOS 전용. time0은 예열이다. real과 RSS 각각 time1~time3의 중앙값을 쓴다.
 for i in 0 1 2 3; do
   /usr/bin/time -l .venv/bin/python -m fixtures.day_replay >.tools/clean01/day.json 2>.tools/clean01/time$i
   grep -E 'real |maximum resident' .tools/clean01/time$i
