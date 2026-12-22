@@ -83,12 +83,14 @@ class Case:
 
     def ask(self, *steps, window="one", question="이 주문 뭐야?", memo="", **options):
         from agent_runtime.context.snapshot import Limits
-        from agent_runtime.orchestration.bootstrap import build
+        from agent_runtime.orchestration.bootstrap import build, synthetic
 
         actions = iter(steps)
 
         async def model(prompt):
             self.prompts.append(prompt)
+            if not steps:
+                return await synthetic(prompt)
             action = next(actions)
             return await action(prompt) if callable(action) else action
 

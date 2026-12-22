@@ -10,7 +10,28 @@ from ..adapters.screen import ScreenContextProvider, ScreenHost
 from ..context.provider import ContextProvider
 from ..context.snapshot import Budget, Clock, Limits, Outcome, Request, Stop
 from ..tools.registry import ToolRegistry
-from .runtime import Run, SyntheticModel
+from .runtime import Prompt, Run, SyntheticModel
+
+
+async def synthetic(prompt: Prompt) -> list[dict] | str:
+    """Offline vocabulary double. No case ID, expected result or per-question plan."""
+    if prompt.evidence:
+        return "answer"
+    if any(word in prompt.question for word in ("그만", "중단")):
+        return "stop"
+    if any(word in prompt.question for word in ("취소", "저장", "결제", "수정", "삭제", "환불")):
+        return "refuse"
+    batch = []
+    for offer in prompt.catalog:
+        if not any(word in prompt.question for word in offer.keywords):
+            continue
+        arguments = {}
+        if offer.needs_target:
+            if not prompt.selected:
+                return "ask"
+            arguments = prompt.selected.model_dump()
+        batch.append(dict(name=offer.name, version=offer.version, arguments=arguments))
+    return batch or "ask"
 
 
 @dataclass(frozen=True)
@@ -32,11 +53,19 @@ class Assistant:
         try:
             run = Run(budget, question, self.provider, self.registry(req), self.model)
         except Exception:
-            self.host.finish(req)
-            raise
-        task = asyncio.create_task(self._execute(run))
+            task = asyncio.create_task(self._unavailable(budget))
+        else:
+            task = asyncio.create_task(self._execute(run))
         task.add_done_callback(lambda _: self.host.finish(req))
         return task
+
+    async def _unavailable(self, budget: Budget) -> Outcome:
+        try:
+            budget.check()
+            reason = "unavailable"
+        except Stop as exc:
+            reason = exc.reason
+        return Outcome(reason, "", 0, 0, 0, budget.clock.now() - budget.started)
 
     async def _execute(self, run: Run) -> Outcome:
         result = await run.run()

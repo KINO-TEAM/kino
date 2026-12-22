@@ -27,6 +27,7 @@ class ScreenHost:
 
     def set(self, window: str, session: Session) -> None:
         self.cancel(window)
+        self._sessions.pop(window, None)
         self._sessions[window] = Session.model_validate(session)
 
     def cancel(self, window: str) -> None:

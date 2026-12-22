@@ -3,7 +3,7 @@
 import asyncio
 
 from ..context.provider import Observation
-from ..context.snapshot import Budget, Selection, Stop
+from ..context.snapshot import Budget, Selection, Stop, isolated
 from .registry import Evidence, Proposal, Scope, Tool, ToolRegistry
 
 
@@ -60,6 +60,6 @@ class ToolExecutor:
             scope = Scope(store=req.session.store, as_of=req.as_of)
             self.budget.check()
             self.calls += 1
-            raw = await tool.handler(scope, inputs)
+            raw = await isolated(tool.handler(scope, inputs))
             self.budget.check()
             return tool.contract.output.model_validate(raw).checked(req, name)

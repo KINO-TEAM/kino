@@ -14,7 +14,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from ..context.provider import Completeness, ContextProvider, Observation
-from ..context.snapshot import Budget, Outcome, Selection, Stop
+from ..context.snapshot import Budget, Outcome, Selection, Stop, isolated
 from ..tools.executor import ToolExecutor
 from ..tools.registry import Evidence, Tool, ToolRegistry
 
@@ -24,13 +24,26 @@ GUIDE = """합성 매장 조회 전용. 선택 주문과 최근 확정 접수를
 
 
 @dataclass(frozen=True)
+class Offer:
+    name: str
+    version: int
+    description: str
+    keywords: tuple[str, ...]
+    needs_target: bool
+
+
+@dataclass(frozen=True)
 class Prompt:
     question: str
     selected: Selection | None
     completeness: Completeness
-    tools: tuple[str, ...]
+    catalog: tuple[Offer, ...]
     evidence: tuple[Evidence, ...]
     guide: str = GUIDE
+
+    @property
+    def tools(self) -> tuple[str, ...]:
+        return tuple(tool.name for tool in self.catalog)
 
 
 class SyntheticModel(Protocol):
@@ -134,12 +147,21 @@ class Run:
             self.question,
             hint.selected if allow_order else None,
             hint.completeness,
-            tuple(t.name for t in self.tools),
+            tuple(
+                Offer(
+                    t.name,
+                    t.version,
+                    t.contract.description,
+                    t.contract.keywords,
+                    t.contract.inputs is Selection,
+                )
+                for t in self.tools
+            ),
             tuple(self.evidence),
         )
         self.budget.check()
         self.turns += 1
-        action = await self.model(prompt)
+        action = await isolated(self.model(prompt))
         self.budget.check()
         if type(action) is str:
             if action not in ("answer", "ask", "refuse", "stop"):
@@ -175,7 +197,9 @@ class Run:
         self.budget.check()
         if not self.tools:
             raise Stop()
-        hint = Observation.model_validate(await self.provider.collect(self.budget.request))
+        hint = Observation.model_validate(
+            await isolated(self.provider.collect(self.budget.request))
+        )
         self.budget.check()
         hint.verify(self.budget.request)
         self.executor = ToolExecutor(self.budget, self.registry, hint)

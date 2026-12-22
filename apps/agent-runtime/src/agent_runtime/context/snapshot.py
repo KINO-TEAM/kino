@@ -58,6 +58,14 @@ class Stop(Exception):
         self.reason = reason
 
 
+async def isolated[T](operation: Awaitable[T]) -> T:
+    """Injected collaborators cannot set host control flow via an internal exception."""
+    try:
+        return await operation
+    except Stop as exc:
+        raise Stop() from exc
+
+
 @dataclass(frozen=True)
 class Budget:
     request: Request

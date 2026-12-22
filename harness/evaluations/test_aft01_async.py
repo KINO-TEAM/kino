@@ -230,3 +230,56 @@ async def test_failure_does_not_mean_zero():
 
     r = await c.ask([LOAD], "answer", registry=registry)
     assert r.reason == "unavailable" and not r.text and "private" not in repr(r)
+
+
+@offline
+async def test_caller_cancel_cannot_restart_model():
+    c = Case()
+    gate = Gate()
+
+    async def delayed(prompt):
+        await gate.pause()
+        return [ORDER]
+
+    started = []
+    task = c.ask(delayed, "answer", registry=gated(c, {}, started, []))
+    await gate.entered.wait()
+    task.cancel()
+    await gate.cancelled.wait()
+    gate.release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not started and not c.displayed and len(c.prompts) == 1
+
+
+@offline
+async def test_failed_parallel_read_drains_sibling():
+    from agent_runtime.adapters.reads import read_registry
+    from agent_runtime.tools.registry import ToolRegistry
+
+    c = Case()
+    started = asyncio.Event()
+    drained = asyncio.Event()
+
+    async def blocked(scope, args):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            drained.set()
+
+    async def fail(scope, args):
+        await started.wait()
+        raise RuntimeError("private")
+
+    def registry(req):
+        return ToolRegistry(
+            [
+                replace(t, handler=blocked if t.name == "get_order" else fail)
+                for t in read_registry(req, c.source).items
+            ]
+        )
+
+    r = await c.ask([ORDER, LOAD], "answer", registry=registry)
+    assert r.reason == "unavailable" and r.calls == 2
+    assert drained.is_set() and not c.displayed and len(c.prompts) == 1
