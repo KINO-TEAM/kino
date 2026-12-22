@@ -18,6 +18,7 @@ import { usePractice } from "./shared/practice";
 import { characters, type Settings, useSettings } from "./shared/settings";
 import { Icon } from "./shared/ui";
 import { useNow } from "./shared/useNow";
+import { PhoneWindow, useCalls } from "./pos/phone/PhoneWindow";
 import { CustomerDialog } from "./pos/CustomerDialog";
 import { CustomerScreen } from "./pos/CustomerScreen";
 import { MenuAdminScreen } from "./pos/MenuAdminScreen";
@@ -233,10 +234,12 @@ function TodayWindow({ page, tile }: { page: OrderPage | null | undefined; tile?
 }
 
 function PracticeWindow({
+  onClear,
   onChanged,
   onRing,
 }: {
   onChanged: () => void;
+  onClear: () => void;
   onRing: (phone: string) => void;
 }) {
   const practice = usePractice();
@@ -270,6 +273,7 @@ function PracticeWindow({
           className="wbtn wbtn--danger"
           onClick={() => {
             practice.clearOrders();
+            onClear();
             setNote("전체 삭제됨");
             onChanged();
           }}
@@ -300,6 +304,9 @@ export function App({
   const [today, setToday] = useState<OrderPage | null | undefined>(null);
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
+  const practice = usePractice();
+  const queue = useCalls();
+  const phoneEnabled = !localStore && !api.local && practice;
   const [ringing, setRinging] = useState<string | null>(null);
   // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
   const [focus, setFocus] = useState<OrderFocus | null>(null);
@@ -315,6 +322,16 @@ export function App({
   function openSheet(customer?: Intake["customer"], reorder?: Intake["reorder"]) {
     if (screen === "home" || screen === "kitchen") setScreen("list");
     const id = nextId.current++;
+    if (
+      queue.selected !== null &&
+      customer &&
+      queue.calls.some((c) => c.id === queue.selected && c.phone === customer.phone)
+    ) {
+      queue.update(queue.selected, {
+        sheet: id,
+        name: customer.id ? customer.name || "이름 없음" : "미등록",
+      });
+    }
     const intake = customer ? { nonce: id, customer, reorder } : null;
     setSheets((prev) => [...prev, { id, intake, label: customer?.name ?? `주문서 ${id}` }]);
     setActive(id);
@@ -373,8 +390,20 @@ export function App({
           </span>
         </span>
         {!localStore && !api.local && (
-          <button className="topnav phone-order" type="button" onClick={() => setRinging("")}>
+          <button
+            className="topnav phone-order"
+            type="button"
+            onClick={() => {
+              queue.select(null);
+              setRinging("");
+            }}
+          >
             <Icon name="phone" size={16} /> 전화 주문
+          </button>
+        )}
+        {phoneEnabled && (
+          <button type="button" className="topnav phone-trigger" onClick={() => queue.show(true)}>
+            전화 대기창
           </button>
         )}
         <button
@@ -416,7 +445,16 @@ export function App({
               매장 변경
             </a>
           )}
-          {!localStore && <PracticeWindow onChanged={bump} onRing={setRinging} />}
+          {phoneEnabled && (
+            <PracticeWindow
+              onChanged={bump}
+              onClear={queue.clear}
+              onRing={(phone) => {
+                queue.select(queue.receive(phone));
+                setRinging(phone);
+              }}
+            />
+          )}
           <SettingsWindow />
           <time className="topbar__clock" dateTime={now.toISOString()}>
             {formatTime(now.toISOString())}
@@ -564,6 +602,22 @@ export function App({
             </div>
           </OrderWindow>
         )}
+        {phoneEnabled && queue.visible && ringing === null && (
+          <PhoneWindow
+            queue={queue}
+            ring={phoneEnabled.demoIncomingCall}
+            onOpen={(call) => {
+              if (call.sheet && sheets.some((s) => s.id === call.sheet)) {
+                setActive(call.sheet);
+                setWindowOpen(true);
+                queue.show(false);
+                return;
+              }
+              queue.select(call.id);
+              setRinging(call.phone);
+            }}
+          />
+        )}
         {toast && (
           <p className="toast" role="status">
             {toast}
@@ -598,13 +652,20 @@ export function App({
           onGuest={(guest) => {
             setRinging(null);
             openSheet(guest);
+            queue.select(null);
+            queue.show(false);
           }}
           initialQuery={ringing}
-          onClose={() => setRinging(null)}
+          onClose={() => {
+            queue.select(null);
+            setRinging(null);
+          }}
           onPick={(c, reorder) => {
             setRinging(null);
             bump();
             openSheet(c, reorder);
+            queue.select(null);
+            queue.show(false);
           }}
         />
       )}

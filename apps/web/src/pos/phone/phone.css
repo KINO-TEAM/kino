@@ -1,0 +1,78 @@
+.owin[data-geometry="phone"] {
+  --user-width: 42rem;
+  --user-height: 25rem;
+  --sheet-x: 100vw;
+  --sheet-y: var(--topbar-h);
+  z-index: 25;
+}
+.phone-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-md);
+}
+.phone-list header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+}
+.phone-scroll {
+  overflow: auto;
+  text-align: center;
+}
+.phone-list table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 31rem;
+  border-collapse: collapse;
+}
+.phone-list th {
+  position: sticky;
+  top: 0;
+  background: var(--seed-color-bg-neutral-weak);
+  padding-block: var(--space-2);
+}
+.phone-list th:first-child {
+  width: 20%;
+}
+.phone-list th:nth-child(2) {
+  width: 31%;
+}
+.phone-list th:last-child {
+  width: 26%;
+}
+.phone-list td {
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+}
+.phone-list td button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 20fr 31fr minmax(0, 23fr);
+  width: 100%;
+  min-height: var(--touch-min);
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.phone-list td button:is(:hover, :focus-visible, :active) {
+  background: var(--seed-color-bg-brand-weak);
+}
+.phone-list select {
+  min-height: var(--touch-min);
+  font: inherit;
+  color: inherit;
+  background: var(--seed-color-bg-layer-default);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  width: 90%;
+}
+@media (max-width: 90rem) {
+  .app .topbar:has(.phone-trigger) :is(.topnav, .topmenu, .topbar__new) {
+    padding-inline: var(--space-1);
+  }
+}
