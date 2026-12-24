@@ -1,27 +1,27 @@
 .ticket-sheet {
-  --ticket-accent: #99410c;
+  --ticket-accent: var(--seed-color-fg-brand);
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 1rem;
-  color: #24251f;
+  color: var(--kino-ink);
   font-size: 1.125rem;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
   word-break: keep-all;
   overflow-wrap: anywhere;
-  background: white;
-  border: 1px solid #dcd9d0;
+  background: var(--seed-color-bg-layer-default);
+  border: 1px solid var(--seed-color-stroke-neutral-weak);
   border-radius: var(--radius);
 }
 .ticket-sheet[data-status="started"] {
-  --ticket-accent: #146449;
+  --ticket-accent: var(--kino-ink-pressed);
 }
 .ticket-sheet[data-status="cancelled"] {
-  --ticket-accent: #a23120;
+  --ticket-accent: var(--seed-color-bg-brand-solid-pressed);
 }
 .ticket-sheet[data-status="ready"] {
-  --ticket-accent: #485663;
+  --ticket-accent: var(--kino-ink);
 }
 .ticket-line {
   display: flex;
@@ -48,13 +48,13 @@
   gap: 0.35rem;
   padding: 1rem 0;
   margin-top: 0.875rem;
-  border-top: 2px dashed #dcd9d0;
+  border-top: 2px dashed var(--seed-color-stroke-neutral-weak);
 }
 .ticket-pizza {
   font-size: 1.5rem;
   font-weight: 800;
 }
 .ticket-note {
-  color: #a73722;
+  color: var(--seed-color-fg-brand);
   margin-top: 0.25rem;
 }

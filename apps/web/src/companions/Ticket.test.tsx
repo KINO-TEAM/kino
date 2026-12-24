@@ -31,3 +31,10 @@ it("중복된 외부 ID로 주문을 합치거나 사이드와 토핑을 판수�
   expect(new Set(ids.map(numberOf)).size).toBe(7);
   expect(ids.reduce((n, id) => n + count(id), 0)).toBe(8);
 });
+
+it.each(["ready", "cancelled"] as const)("처리 이력(%s)은 경과 시간을 숨긴다", (status) => {
+  const order = { id: "phone", status, at: 0 };
+  const { rerender } = render(<Ticket order={order} now={60000} />);
+  rerender(<Ticket order={order} now={120000} />);
+  expect(screen.getByRole("article")).not.toHaveTextContent("분 경과");
+});
