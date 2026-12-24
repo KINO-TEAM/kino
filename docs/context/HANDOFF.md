@@ -8,7 +8,7 @@
 
 [실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다.
+[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. **아래 AFT-01은 완료된 지시문이다. 예약·실행 금지.**
 
 ```text
 $kino-task-runner 현석 AFT-01 한 건만 진행해. Codex 구현, Claude Code 독립 리뷰. 자동 병합·AF-03 착수 금지.
