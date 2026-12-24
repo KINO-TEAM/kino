@@ -664,15 +664,17 @@
     "milestone": "M7",
     "priority": "P1",
     "depends_on": ["CTX-02", "SIX-01"],
-    "hold": "담당 수락 확인 · 격리 Redis 실행 방법·TTL·지연 한도 합의",
+    "hold": "담당 수락 확인 · 격리 Redis 실행 방법·TTL·지연 한도 합의 · 비용 상한 합의",
     "scope": [
       "apps/agent-runtime",
       "harness/evaluations",
       "packages/contracts",
       "tests",
-      "docs/architecture"
+      "docs/architecture",
+      "apps/core-api",
+      "packages/business-core/src/restaurant/shared"
     ],
-    "accept": "매장·기기·세션·창별 참조와 TTL을 격리된 Redis에서 확인한다. 만료·재로그인·캐시 단절 시 Core 재조회 또는 재질문하고 POS 요청을 막지 않는다.",
+    "accept": "매장·기기·세션·창별 참조와 TTL을 격리된 Redis에서 확인한다. 만료·재로그인·캐시 단절 시 Core 재조회 또는 재질문하고 POS 요청을 막지 않는다. Core 측 어댑터만 인증된 호스트 문맥으로 Redis에 연결하고 비서는 MCP를 쓴다. 매장 A 참조를 매장 B에서 조회·재사용하면 거부하며 노출 또는 비용·지연 초과 시 비활성화한다.",
     "failure": "창 간 참조 혼입, 이전 승인 재사용, 고객 원문 저장, 장애 시 오래된 대상 실행을 차단한다.",
     "verify": ["./kino check"],
     "rollback": "캐시를 끄고 현재 요청과 Core 조회만 쓴다."
@@ -983,7 +985,6 @@
       "PRICE-01",
       "INV-04",
       "RES-01",
-      "LOAD-01",
       "TOSS-01",
       "SYNC-01"
     ],
@@ -996,7 +997,7 @@
       "apps/core-api",
       "apps/web"
     ],
-    "accept": "여섯 업무를 서비스의 권한·버전 검사에 연결한다. 혼잡 시 제안과 재개 확인만 표시하고 가격 변경은 건별 확인 후 한 번 수행한다.",
+    "accept": "여섯 업무를 서비스의 권한·버전 검사에 연결한다. 혼잡 시 제안과 재개 확인만 표시하고 가격 변경은 건별 확인 후 한 번 수행한다. LOAD-01 승인 전에는 제안 기능을 끄고 무동작을 검증한다.",
     "failure": "Redis 중단·세션 교체·견적 갱신 뒤 이전 승인을 거부한다. 영업 중지와 결제 도구는 제공하지 않는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "신규 도구를 끄고 POS 수동 처리로 복귀한다."
@@ -1007,18 +1008,10 @@
     "owner": "현석",
     "milestone": "M9",
     "priority": "P1",
-    "depends_on": [
-      "TOOLS-02",
-      "PUSH-01",
-      "TOSS-02",
-      "BAEMIN-01",
-      "COUPANG-01",
-      "YOGIYO-01",
-      "DDANG-01"
-    ],
+    "depends_on": ["TOOLS-02", "PUSH-01", "TOSS-02"],
     "hold": "시험 대상과 수동 복귀 담당 합의",
     "scope": ["tests", "fixtures", "docs/verification.md", "harness/evaluations"],
-    "accept": "양 담당자가 업무별 합성 회귀와 승인 경로의 실측 결과를 구분하고 장애 시 POS 수동 복귀를 확인한다.",
+    "accept": "양 담당자가 업무별 합성 회귀와 승인 경로의 실측 결과를 구분하고 장애 시 POS 수동 복귀를 확인한다. 승인된 채널만 실측하고 나머지는 비활성화 및 수동 복귀를 확인해 미검증으로 분리한다. 켤 채널은 해당 카드, 혼잡 제안은 LOAD-01 통과가 필요하다.",
     "failure": "필수 경로 미확인, 중복 실행, 교차 접근, 무단 변경 또는 선택 기능 비활성화 실패 시 출시를 보류한다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "신규 연동과 제안을 끄고 미완료 업무를 대조한다."
@@ -1548,7 +1541,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["EVENT-01", "KDS-02", "ORD-07", "SIX-01"],
-    "hold": "D02 부분 취소·외부 동기화 제외 범위 확인, D13 동시 처리·DB 변경 승인",
+    "hold": "D02 부분 취소·외부 동기화 제외 범위 확인, D13 동시 처리·DB 변경 승인 · 성근과 DB 변경 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/kitchen",
       "packages/business-core/src/restaurant/workflows",
@@ -1676,7 +1669,7 @@
     "milestone": "M9",
     "priority": "P1",
     "depends_on": ["INV-02", "KDS-03"],
-    "hold": "D03 재료 단위와 DB 변경 승인",
+    "hold": "D03 재료 단위와 DB 변경 승인 · 성근과 DB 변경 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/inventory",
       "packages/business-core/tests",
@@ -1700,18 +1693,24 @@
     "milestone": "M9",
     "priority": "P1",
     "depends_on": ["INV-03", "EVENT-01"],
-    "hold": "D13 원장 처리의 트랜잭션·DB 변경 검토",
+    "hold": "D13 원장 처리의 트랜잭션·DB 변경 검토 · 성근과 DB 변경 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/inventory",
       "packages/business-core/src/restaurant/workflows",
       "packages/business-core/tests",
       "apps/core-api/src/core_api",
       "apps/core-api/tests",
-      "apps/web/src"
+      "apps/web/src",
+      "packages/contracts",
+      "packages/api-client"
     ],
     "accept": "접수 시 예약하고 조리 시작 시 한 번만 소비한다. 조리 전 취소는 예약 해제, 이후에는 폐기 여부를 기록하고 자동 복원하지 않는다. 부족은 알림만 보내며 접수 차단·자동 품절은 없다. 영업일별 추정 사용량과 실측을 구분하고 레시피 누락·재조리·폐기 사유를 표시한다.",
     "failure": "이벤트 재전송이나 뒤늦은 취소로 재고를 중복 복구하지 않는다. 매장 A에서 매장 B 대상 접근을 거부하고 B의 상태를 보존한다.",
-    "verify": ["./kino check", "./kino db test"],
+    "verify": [
+      "./kino check",
+      "./kino db test",
+      ".tools/uv/bin/uv run --locked python scripts/contracts.py --check"
+    ],
     "rollback": "소비를 멈추고 원장과 실사를 대조한다."
   },
   {
@@ -1908,7 +1907,7 @@
       "docs/roadmap.md",
       "harness/evaluations"
     ],
-    "accept": "BETA-01의 마감 시간, FIELD-04의 쓰기 병행 관측과 복구 훈련 기록을 ADR-017 제12항의 모든 조건과 대조한다. 기능별 미관측·미검증은 보류한다. 교육·지원 연락망·비용·개인정보 검토와 출시 여부를 기록하며 배포는 실행하지 않는다. 모델·지침·평가군 버전과 실패·제외·미검증 사례를 대조한다. 승인되지 않은 기능은 닫아 둔다. MEM-01·FLOW-01은 선택 기능이다. 검증 전에는 해당 기능을 끄고 나머지 범위를 판단한다. 필수 조건은 그대로 적용한다.",
+    "accept": "BETA-01의 마감 시간, FIELD-04의 쓰기 병행 관측과 복구 훈련 기록을 ADR-017 제12항의 모든 조건과 대조한다. 기능별 미관측·미검증은 보류한다. 교육·지원 연락망·비용·개인정보 검토와 출시 여부를 기록하며 배포는 실행하지 않는다. 모델·지침·평가군 버전과 실패·제외·미검증 사례를 대조한다. 승인되지 않은 기능은 닫아 둔다. MEM-01·FLOW-01은 선택 기능이다. 검증 전에는 해당 기능을 끄고 나머지 범위를 판단한다. 필수 조건은 그대로 적용한다. 출시 대상 채널별 승인·검증 카드와 선택 기능의 활성화 조건을 확인한다. 제외 경로는 닫고 미검증으로 남긴다.",
     "failure": "중복·누락·잘못된 금액·매장 혼선·복구 실패나 미검증 필수 항목이 있으면 중단한다. 기능별 관측이 없는 경우 오류 0건으로 인정하지 않는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "후보 배포를 철회하고 기존 POS 이용과 장애 통지를 모의 검증한다."
