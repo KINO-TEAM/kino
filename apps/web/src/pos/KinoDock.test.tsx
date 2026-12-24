@@ -1,3 +1,4 @@
+import { PracticeContext } from "../shared/practice";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -9,18 +10,21 @@ import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 
 async function start() {
+  const mock = createMockServer();
   const api = createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
     token: "dev",
-    fetch: createMockServer().fetch,
+    fetch: mock.fetch,
   });
   const item = seed.menu_items.find((m) => !m.option_group_ids.length)!;
   await api.createOrder({ items: [{ menu_item_id: item.id, quantity: 1 }] }, "test");
   render(
     <ApiProvider value={api}>
       <SettingsProvider>
-        <App />
+        <PracticeContext.Provider value={mock}>
+          <App />
+        </PracticeContext.Provider>
       </SettingsProvider>
     </ApiProvider>,
   );
