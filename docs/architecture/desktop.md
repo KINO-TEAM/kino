@@ -2,6 +2,8 @@
 
 [ADR-023](../decisions/ADR-023-electron-pos.md)에서 Electron과 독립 창 방향을 결정했다. 아래 배치와 수치는 검증할 설계안이다. 구현 순서와 보류 조건은 [Git 작업표](../../tasks/backlog.json)의 DESK-01~04를 따른다.
 
+[DESK-01 착수안과 Windows 시험 절차](desk-01-readiness.md)에서 담당·버전·시험 환경의 미결 항목을 확인한다.
+
 ## 현재 출발점
 
 [App](../../apps/web/src/App.tsx)이 주문서·활성 창·선택을 한 화면 안에서 관리한다. [OrderWindow](../../apps/web/src/pos/OrderWindow.tsx)는 브라우저 영역 안에서만 이동한다. [연습 진입점](../../apps/web/src/main.tsx)을 각 창에서 실행하면 매번 다른 메모리 서버와 예시 주문이 생긴다. [KinoDock](../../apps/web/src/pos/KinoDock.tsx)의 단축 명령과 [선택 참조](../../apps/web/src/pos/assistantFocus.tsx)는 로컬 범위다.
