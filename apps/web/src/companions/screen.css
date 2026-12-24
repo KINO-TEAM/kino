@@ -1,0 +1,147 @@
+body {
+  margin: 0;
+  background: var(--seed-color-bg-layer-basement);
+  color: var(--kino-ink);
+  font: var(--text-md)/1.5 var(--seed-font-family);
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+main {
+  max-width: 90rem;
+  margin: auto;
+  padding: 1rem;
+}
+.owner {
+  max-width: 34rem;
+}
+header,
+h1,
+nav,
+.controls,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+header {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+h2 {
+  font-size: var(--text-lg);
+  font-weight: 750;
+}
+img {
+  width: 2rem;
+}
+header strong,
+a,
+.booking p {
+  color: var(--seed-color-fg-brand);
+}
+.summary {
+  background: var(--kino-ink);
+  color: var(--kino-on-ink);
+  padding: 1rem;
+  border-radius: var(--radius);
+  text-align: center;
+}
+.summary div {
+  flex: 1;
+}
+.summary small {
+  font-size: var(--text-md);
+}
+.summary b {
+  display: block;
+  font-size: var(--text-total);
+}
+.summary div:first-child b {
+  color: var(--kino-brand-on-ink);
+}
+nav,
+.controls {
+  flex-wrap: wrap;
+}
+nav {
+  margin: 1rem 0;
+}
+main button {
+  min-height: var(--touch-min);
+  font-size: var(--text-md);
+  touch-action: manipulation;
+}
+.controls button,
+.owner nav button {
+  flex: auto;
+  padding-inline: 0.5rem;
+}
+.kds button {
+  min-height: var(--row-h);
+  font-size: var(--text-lg);
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.5rem), 1fr));
+  gap: 1rem;
+}
+.kds .slot {
+  display: flex;
+}
+.slot article {
+  flex: 1;
+}
+.owner .board {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+.owner .slot > button,
+[role="status"] button {
+  width: 100%;
+  min-height: var(--row-h);
+  margin-top: 0.5rem;
+}
+.owner .slot > button {
+  background: var(--seed-color-bg-layer-default);
+  justify-content: space-between;
+  font-size: var(--text-lg);
+}
+.booking {
+  padding: 1rem;
+  background: var(--seed-color-bg-layer-default);
+  margin: 1rem 0;
+  border-radius: var(--radius);
+}
+.booking p,
+.booking .controls {
+  margin-top: 0.5rem;
+}
+footer {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--seed-color-stroke-neutral-weak);
+  padding-block: 1rem;
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  text-decoration: underline;
+}
+[role="alert"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 1rem;
+  background: var(--seed-color-bg-brand-weak);
+  color: var(--seed-color-fg-brand);
+}
