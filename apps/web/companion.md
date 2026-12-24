@@ -38,6 +38,8 @@ node apps/web/install/serve.mjs
 .tools/uv/bin/uv run --locked --isolated --only-group pos-e2e python apps/web/install/smoke.py
 ```
 
+`./kino check`는 대비 계산과 빈 대상 오류, 미빌드 안내, 두 역할의 실제 산출물별 SHA-256과 워커 버전을 검사한다. Chrome 검사는 별도로 실행한다. 위 smoke는 포트 충돌 안내도 확인하고 임시 합성 빌드의 점주 아이콘을 변조해 설치 거부와 기존 캐시 유지를 검사한다. 원래 아이콘을 복원한 후 새 점주 화면 반영, 이전 점주 캐시 삭제와 주방 캐시 보존을 확인한다. 기존 빌드 파일은 수정하지 않는다.
+
 ## 연결 경계
 
 Screen은 src/companions/store.ts의 PracticePort를 받는다. read()는 전체 State를 조회하고 subscribe(refresh)는 재조회 신호를 구독한 뒤 해제 함수를 반환한다. commit(expected, command)는 같은 세대(epoch)와 버전(rev)에서만 Action 또는 reset을 적용하고 새 State를 반환한다. null은 손상 복구용이다. Web Locks로 직렬화하고 IndexedDB의 kino.companions.practice.v1에서 한 트랜잭션으로 읽고 쓴다. BroadcastChannel은 재조회만 알린다. 브라우저 저장소를 직접 편집하는 사용자에 대한 보안 경계는 없다.

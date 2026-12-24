@@ -1,37 +1,107 @@
-import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
+from shutil import copytree
+from time import monotonic, sleep
 
+from contrast import minimum_contrast
 from playwright.sync_api import sync_playwright
+from trial import trial_build
 
 origin = "http://127.0.0.1:47831"
 
 
-def luminance(rgb):
-    def linear(channel):
-        v = int(channel) / 255
-        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
-
-    return sum(
-        weight * linear(c)
-        for weight, c in zip((0.2126, 0.7152, 0.0722), re.findall(r"\d+", rgb), strict=True)
-    )
-
-
 def contrast(page):
     colors = page.locator(".ticket-state,.ticket-note,.ticket-number").evaluate_all(
-        """nodes => nodes.map(n => [getComputedStyle(n).color,
-        getComputedStyle(n.closest('article')).backgroundColor])"""
+        """nodes => nodes.map(n => {
+            const colors = [getComputedStyle(n).color];
+            for (; n; n = n.parentElement) colors.push(getComputedStyle(n).backgroundColor);
+            return colors;
+        })"""
     )
-    ratios = [(luminance(bg) + 0.05) / (luminance(fg) + 0.05) for fg, bg in colors]
-    assert min(ratios) >= 4.5
-    print("minimum contrast", round(min(ratios), 2))
+    ratio = minimum_contrast(colors)
+    assert ratio >= 4.5, f"티켓 최소 대비 {ratio:.2f}:1"
+    print("minimum contrast", round(ratio, 2))
 
 
 def tab(page, name):
     button = page.locator("nav").get_by_role("button", name=name)
     button.tap()
     assert button.get_attribute("aria-pressed") == "true"
+
+
+@contextmanager
+def serve(directory):
+    server = subprocess.Popen(
+        ["node", "serve.mjs"], cwd=directory, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert server.stdout.readline().strip() == origin + "/owner/"
+        yield
+    finally:
+        server.terminate()
+        server.wait(timeout=5)
+
+
+def update(page):
+    return page.evaluate("""async () => {
+        const reg = await navigator.serviceWorker.ready;
+        return new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(Error("워커 갱신 시간 초과")), 15000);
+            reg.onupdatefound = () => {
+                const next = reg.installing;
+                next.onstatechange = () => {
+                    if (["installed", "redundant"].includes(next.state)) {
+                        clearTimeout(timeout);
+                        resolve(next.state);
+                    }
+                };
+            };
+            reg.update().catch(reject);
+        });
+    }""")
+
+
+def check_replacement(owner, kitchen):
+    old = set(kitchen.evaluate("caches.keys()"))
+    previous = next(key for key in old if "/owner/" in key)
+    other = next(key for key in old if "/kitchen/" in key)
+    with trial_build() as (directory, dist):
+        with (directory / "safe.css").open("a") as css:
+            css.write("\nbody { --trial-version: updated; }")
+        subprocess.run(["node", "build.mjs"], cwd=directory, check=True)
+        # Keep kitchen bytes unchanged even if Chrome checks both registrations.
+        current = Path(__file__).resolve().parents[3] / ".tools/companion/dist"
+        copytree(current / "kitchen", dist / "kitchen", dirs_exist_ok=True)
+        icon = dist / "owner/favicon.svg"
+        original = icon.read_bytes()
+        icon.write_bytes(original + b"<!-- changed after build -->")
+        with serve(directory):
+            assert update(owner) == "redundant"
+            assert set(kitchen.evaluate("caches.keys()")) == old
+            owner.reload()
+            owner.get_by_text("미완료 피자").wait_for()
+            assert owner.locator("h1 img").evaluate("n => n.naturalWidth > 0")
+        icon.write_bytes(original)
+        with serve(directory):
+            assert update(owner) == "installed"
+            owner.close()
+            deadline = monotonic() + 15
+            while previous in (keys := set(kitchen.evaluate("caches.keys()"))):
+                assert monotonic() < deadline, "이전 점주 캐시가 남아 있습니다."
+                sleep(0.1)
+            assert other in keys and len(keys) == 2, (old, keys)
+            assert any("/owner/" in key for key in keys)
+            fresh = kitchen.context.new_page()
+            fresh.goto(origin + "/owner/")
+            fresh.get_by_text("미완료 피자").wait_for()
+            assert (
+                fresh.evaluate(
+                    "getComputedStyle(document.body).getPropertyValue('--trial-version').trim()"
+                )
+                == "updated"
+            )
+            print("integrity refusal, cache replacement and kitchen isolation OK")
 
 
 with sync_playwright() as p:
@@ -55,11 +125,15 @@ with sync_playwright() as p:
         if request.url not in {origin + "/" + r + "/" + f for r in pages for f in allowed}:
             errors.append(request.url)
 
-    server = subprocess.Popen(
-        ["node", "serve.mjs"], cwd=Path(__file__).parent, stdout=subprocess.PIPE, text=True
-    )
-    try:
-        assert server.stdout.readline().strip() == origin + "/owner/"
+    with serve(Path(__file__).parent):
+        conflict = subprocess.run(
+            ["node", "serve.mjs"],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        assert conflict.returncode and "47831 포트가 사용 중" in conflict.stderr
         for path in ["/", "/index.html", "/verification/", "/__kino_core", "/owner/?core=1"]:
             assert context.request.get(origin + path).status == 404
         for role, page in pages.items():
@@ -98,9 +172,6 @@ with sync_playwright() as p:
         probe = context.new_page()
         assert probe.goto(origin + "/verification/").status == 404
         assert probe.evaluate("!navigator.serviceWorker.controller")
-    finally:
-        server.terminate()
-        server.wait(timeout=5)
     context.set_offline(True)
     for role, page in pages.items():
         page.close()
@@ -128,3 +199,5 @@ with sync_playwright() as p:
     contrast(kitchen)
     assert not errors, errors
     print("roles, rotation, isolation, offline restart and synthetic action OK")
+    context.set_offline(False)
+    check_replacement(owner, kitchen)
