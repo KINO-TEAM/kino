@@ -154,9 +154,14 @@ M6~M7의 36건은 병행 시험과 비서의 오프라인 준비까지, M8~M9의
 
 [PR #89](https://github.com/KINO-TEAM/kino/pull/89)에서 [합성 예행 테스트](../../../fixtures/closing/test_discovery.py)를 추가했다. [기본 pytest 범위](../../../pyproject.toml)에 포함되며 `.venv/bin/python -m pytest -q fixtures/closing/test_discovery.py`로도 재현할 수 있다. 후보 지정만으로 공식 열람이나 내보내기를 인정하지 않는다. 플랫폼별 경로 및 키 조사는 EXT-03에 남긴다.
 
-### 성근 · 실행 환경과 계산
+### 현석 · 연습과 검증 빌드 분리
+
+[ADR-025](../../decisions/ADR-025-windows-practice.md)에 따라 BASE-09와 후속 DESK-01은 현석이 맡는다.
 
 - [ ] **BASE-09** — `apps/web/src/main.tsx`, `App.tsx`, `vite.config.ts`와 `package.json`에서 검증용 빌드 구성을 분리한다. `tests/test_preview_build.py`로 설정이 없을 때 차단 화면이 뜨고 개발 토큰·연습 경로가 번들에 없음을 확인한다. 기존 로컬 경로도 다시 검사한다.
+
+### 성근 · 마감 계산
+
 - [ ] **CLOSE-02** — `packages/business-core/tests/operations/test_closing.py`에 아래 사례를 먼저 쓴다. `packages/business-core/src/restaurant/operations/public.py`에 읽기 전용 함수 `compare_closing(request: ClosingRequest) -> ClosingResult`를 제안한다. 모듈이 주문을 생성·수정하거나 원문을 저장하지 않게 한다.
 - [ ] **CLOSE-03** — `apps/core-api/tests/test_closing_api.py`에서 기본 앱 경로 부재와 타 매장 접근 거부부터 검사한다. `apps/core-api/src/core_api/rest/closing.py`에 검증 환경 전용 `POST /v1/stores/{store_id}/closing/preview`를 제안한다. 입력을 URL에 싣지 않으며 캐시·로그에 남기지 않는다. 인증된 매장 문맥을 사용하고 `main.py`에서 주입한 경우에만 연결한다.
 
@@ -189,7 +194,7 @@ M6~M7의 36건은 병행 시험과 비서의 오프라인 준비까지, M8~M9의
 
 ### M7 · 한 매장 병행 시험
 
-- [ ] **DESK-01 Electron · Windows 독립 창과 격리된 연습 빌드** · 담당 미정 — ADR-023에 따라 기존 React 화면을 재사용한다. Windows 시험 빌드에서 장부·오더 대기·주문·전화·비서를 독립 이동하고 위치를 복구한다. 공통 Mock 하나로 조회하고 기존 웹 경로와 KDS를 유지한다.
+- [ ] **DESK-01 Electron · Windows 독립 창과 격리된 연습 빌드** · 현석 — ADR-023에 따라 기존 React 화면을 재사용한다. Windows 시험 빌드에서 장부·오더 대기·주문·전화·비서를 독립 이동하고 위치를 복구한다. 공통 Mock 하나로 조회하고 기존 웹 경로와 KDS를 유지한다.
 - [ ] **DESK-02 도구 동기화 · REST와 MCP 메뉴 조회 계약 대조** · 담당 미정 — 기존 menu_item_get_v1과 REST의 같은 메뉴 조회를 로컬에서 대조한다. 허용한 업무·UI·맥락·장치 기능을 분리하고 플랫폼이 바뀌어도 동일 조회 계약을 쓰는 합성 예를 검증한다. 운영 전송과 쓰기는 제외한다.
 
 - [ ] **AUTH-01 Cognito 매장 인증과 점주 추가 확인** · 성근 — 매장당 계정 하나로 이메일·비밀번호와 최초 MFA를 검증한다. 기기 등록·원격 로그아웃·매장 격리·기기별 시각 기록을 확인한다. 일반 주문·주방·출력 권한과 점주 PIN이 필요한 취소·금액 변경·메뉴 가격 변경·매출 및 마감 조회를 구분한다. 설정·내보내기는 점주 재인증을 요구한다. 서버는 점주 PIN을 별도 관리하는 서버 비밀값과 느린 비밀번호 해시로 저장하고 시도 제한과 기기별 잠금, 원문 없는 성공·실패 감사를 검증한다. 승인된 환경의 실측 근거를 docs/verification.md에 익명으로 기록하고 미실행 항목은 미검증으로 남긴다.

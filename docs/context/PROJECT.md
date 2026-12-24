@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-Windows POS를 다룰 때는 [Electron 결정](../decisions/ADR-023-electron-pos.md)과 [독립 창·도구 동기화](../architecture/desktop.md)를 읽는다. DESK-01~04는 담당 미정인 계획이다. 현재 화면 구현은 웹 기준이다.
+Windows POS를 다룰 때는 [Electron 결정](../decisions/ADR-023-electron-pos.md)과 [독립 창·도구 동기화](../architecture/desktop.md)를 읽는다. [BASE-09·DESK-01](../decisions/ADR-025-windows-practice.md)은 현석이 담당한다. DESK-02~04는 담당 미정이다. 현재 화면 구현은 웹 기준이다.
 
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.
 
