@@ -1,0 +1,62 @@
+{
+  "synthetic": true,
+  "as_of": "2026-12-21T18:30:00+09:00",
+  "active": { "store": "store_id", "device": "pos-1", "session": "session-a", "window": "edit" },
+  "entries": {
+    "edit": {
+      "store": "store_id",
+      "device": "pos-1",
+      "session": "session-a",
+      "window": "edit",
+      "ref": "phone",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:34:00+09:00"
+    },
+    "ledger": {
+      "store": "store_id",
+      "device": "pos-1",
+      "session": "session-a",
+      "window": "ledger",
+      "ref": "hall",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:34:00+09:00"
+    },
+    "expired": {
+      "store": "store_id",
+      "device": "pos-1",
+      "session": "session-a",
+      "window": "edit",
+      "ref": "baemin",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:30:00+09:00"
+    },
+    "foreign": {
+      "store": "other_store_id",
+      "device": "pos-1",
+      "session": "session-a",
+      "window": "edit",
+      "ref": "phone",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:34:00+09:00"
+    },
+    "logged_out": {
+      "store": "store_id",
+      "device": "pos-1",
+      "session": "session-b",
+      "window": "edit",
+      "ref": "phone",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:34:00+09:00"
+    },
+    "other_device": {
+      "store": "store_id",
+      "device": "pos-2",
+      "session": "session-a",
+      "window": "edit",
+      "ref": "phone",
+      "revision": 1,
+      "expires_at": "2026-12-21T18:34:00+09:00"
+    }
+  },
+  "expected_usable": ["edit"]
+}

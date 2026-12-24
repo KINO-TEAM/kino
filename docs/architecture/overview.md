@@ -1,6 +1,10 @@
 # KINO 실행 구조와 모듈 경계
 
+**Windows POS** — [ADR-023](../decisions/ADR-023-electron-pos.md)에서 Electron을 채택했다. [독립 창과 도구 동기화](desktop.md)에 창별 책임, Bridge 분리, 장애 시 복귀와 성능 검증을 정리했다. 아래 그림은 목표 구조다.
+
 **개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. [ADR-020](../decisions/ADR-020-agent-tools.md)에 따라 AF-02 뒤에 [조회 도구 계약과 실행 구성](agent-tools.md)을 적용한다. [ADR-021](../decisions/ADR-021-agent-async-boundaries.md)의 B안에서 비동기 실행과 Context·Tool 확장 경계를 먼저 검증한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
+
+[ADR-024](../decisions/ADR-024-mvp-six.md)에서 후속 대화의 Redis 단기 참조를 채택했다. [여섯 업무](../mvp-six.md)의 주문 원장·예약 발송·승인·중복 방지는 Core와 PostgreSQL이 맡는다.
 
 [통합 아키텍처 · 관찰에서 업무 제안까지](integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
 
@@ -11,11 +15,13 @@ Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향
 
 ```mermaid
 flowchart LR
-  Staff[사장님·직원] --> Web[POS GUI · KDS]
-  Staff --> Agent[AI Runtime · LangGraph]
+  Staff[사장님·직원] --> Desktop[Electron POS · 독립 업무 창]
+  Staff --> Web[웹 검증 화면 · 태블릿 KDS]
+  Desktop <-->|맥락과 제안| Agent[AI Runtime · LangGraph]
+  Desktop -->|REST| API
   Agent --> LLM[외부 LLM]
   Agent -->|제한된 MCP| API[Core API: REST · MCP]
-  Web --> API
+  Web -->|REST| API
   API --> Core[Business Core]
   Worker[Core Worker] --> Core
   Core --> DB[(PostgreSQL)]

@@ -1,10 +1,14 @@
 # 작업 인계와 재개
 
-## ORCA · AFT-01 한 건만 진행할 때
+**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). DESK-01~04는 담당과 보류 조건 해제 전 예약하지 않는다. 기존 AF-03과 중복 착수하지 않는다. Windows 개발과 하네스는 기존 WSL2 규칙을 따른다. 패키지 빌드와 Windows 실기 시험 절차를 D17에서 정할 때까지 네이티브 검증은 보류한다.
+
+## ORCA · AFT-01 실행 이력 (병합 완료)
+
+[완료 기록](../../tasks/completed/AFT-01.json) · [PR #114](https://github.com/KINO-TEAM/kino/pull/114) · [병합 a297928](https://github.com/KINO-TEAM/kino/commit/a297928e315ef73dc49c6af3a294d627c8017505). 아래는 당시 요청이다. 다시 실행하지 않는다.
 
 [실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. 아래 블록은 보강 계획이 main에 반영되고 사용자가 구현을 별도로 요청할 때만 사용한다.
+[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. **아래 AFT-01은 완료된 지시문이다. 예약·실행 금지.**
 
 ```text
 $kino-task-runner 현석 AFT-01 한 건만 진행해. Codex 구현, Claude Code 독립 리뷰. 자동 병합·AF-03 착수 금지.
@@ -23,7 +27,11 @@ PydanticAI·유료 자원·배달앱 조작·외부 추적 전송·실모델·�
 카드 검사와 ./kino check 후 근거를 기록해. PR과 최신 SHA, CI·Claude 리뷰 상태, 실패 사례·분모·미검증 범위·AF-02 복구 방법을 보고하고 멈춰.
 ```
 
-**AF-03은 별도 요청으로만 진행한다.** AFT-01의 main 병합·완료 기록과 새 경로의 회귀 통과를 확인한다. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝힌다.
+## 여섯 업무 인계
+
+[현재 MVP](../mvp-six.md)와 main 작업표를 대조한다. AF-03은 최신 main 작업표와 기존 PR의 상태·담당을 따른다. 이후 공통 계약 SIX-01은 현석 작성·성근 검토다. 미착수 도메인과 비서 담당은 작업표에서 확인한다. 성근 수락·권한·정책 보류를 자동 해제하지 않는다. 위 과거 지시문으로 완료한 작업을 다시 시작하지 않는다.
+
+**AF-03은 기존 진행 건을 먼저 확인하고 새로 시작할 때만 별도 요청을 받는다.** AFT-01의 main 병합·완료 기록과 새 경로의 회귀 통과를 확인한다. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝힌다.
 
 AF-03 뒤에는 결과와 최소 변경 제안을 검토한다. 승인 없이 S1이나 외부 모델 호출로 넘어가지 않는다.
 

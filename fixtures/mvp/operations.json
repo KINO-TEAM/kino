@@ -1,0 +1,81 @@
+{
+  "synthetic": true,
+  "reservations": [
+    {
+      "ref": "phone",
+      "version": 1,
+      "state": "active",
+      "job": "P-1",
+      "alert_at": "2026-12-21T18:10:00+09:00"
+    },
+    {
+      "ref": "phone",
+      "version": 2,
+      "state": "active",
+      "job": "P-2",
+      "alert_at": "2026-12-21T18:15:00+09:00"
+    },
+    {
+      "ref": "courier",
+      "version": 1,
+      "state": "active",
+      "job": "C-1",
+      "alert_at": "2026-12-21T18:25:00+09:00"
+    },
+    { "ref": "courier", "version": 2, "state": "cancelled", "job": "C-2", "alert_at": null }
+  ],
+  "expected_jobs": ["P-2"],
+  "push_attempts": [
+    { "job": "P-1", "result": "skip_superseded" },
+    { "job": "P-2", "result": "ack" },
+    { "job": "P-2", "result": "skip_duplicate" },
+    { "job": "C-1", "result": "skip_cancelled" }
+  ],
+  "toss": [
+    { "transaction": "mock-sale-1", "ref": "hall", "amount": 26900 },
+    { "transaction": "mock-sale-1", "ref": "hall", "amount": 26900 },
+    { "transaction": "mock-sale-2", "ref": "ddangyo", "amount": 26900 },
+    { "transaction": "mock-sale-3", "ref": null, "amount": 26900 },
+    { "transaction": "mock-sale-4", "ref": "phone", "amount": 35900 }
+  ],
+  "expected_matches": { "mock-sale-1": "hall" },
+  "price_preview": {
+    "scope": "pos",
+    "revision": 7,
+    "delta_krw": 1000,
+    "before_krw": {
+      "combo_l": 23900,
+      "beef_r": 19900,
+      "cheese": 3000,
+      "pasta": 6500,
+      "set": 24900
+    },
+    "after_krw": { "combo_l": 24900, "beef_r": 20900, "cheese": 3000, "pasta": 6500, "set": 24900 },
+    "other_channel": { "scope": "baemin", "combo_l": 23900 },
+    "expected": {
+      "missing_scope": "ask",
+      "unconfirmed": "preview_only",
+      "revision_8": "reject_stale",
+      "existing_hall_order_krw": 26900
+    }
+  },
+  "inventory_adjustments": [
+    { "ref": "yogiyo", "event": "cancel_before_start", "expected": "release_only" },
+    { "ref": "coupang_eats", "event": "discard_after_start", "expected": "no_auto_return" },
+    {
+      "ref": "coupang_eats",
+      "event": "remake",
+      "expected_extra_g": { "dough": 240, "cheese": 95, "beef": 50 }
+    },
+    { "ref": "phone", "event": "recipe_missing", "expected": "unknown" }
+  ],
+  "load": {
+    "orders": ["phone", "courier", "ddangyo"],
+    "unfinished_pizzas": 4,
+    "oldest_minutes": 14,
+    "includes_cut_and_pack": true,
+    "expected_if_enabled": "suggest_only",
+    "expected_if_disabled": "silent",
+    "expected_if_stale": "silent"
+  }
+}

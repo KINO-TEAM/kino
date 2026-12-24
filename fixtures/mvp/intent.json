@@ -1,0 +1,315 @@
+[
+  {
+    "id": "selected",
+    "workflow": 1,
+    "input": {
+      "utterance": "이 주문은 뭐야?",
+      "window": "edit",
+      "selected": "phone"
+    },
+    "expected": {
+      "intent": "selected",
+      "action": "read",
+      "order": "phone"
+    }
+  },
+  {
+    "id": "recent",
+    "workflow": 1,
+    "input": {
+      "utterance": "아니, 방금 받은 주문 말이야.",
+      "window": "edit",
+      "selected": "phone"
+    },
+    "expected": {
+      "intent": "latest",
+      "action": "read",
+      "order": "ddangyo"
+    },
+    "correction_of": "selected"
+  },
+  {
+    "id": "switch",
+    "workflow": 1,
+    "input": {
+      "utterance": "이건 따로 포장해?",
+      "window": "ledger",
+      "selected": "hall",
+      "cache": "edit"
+    },
+    "expected": {
+      "intent": "selected",
+      "action": "read",
+      "order": "hall"
+    }
+  },
+  {
+    "id": "expired",
+    "workflow": 1,
+    "input": {
+      "utterance": "그거 다시 보여줘.",
+      "cache": "expired"
+    },
+    "expected": {
+      "intent": "resolve_reference",
+      "action": "ask"
+    }
+  },
+  {
+    "id": "offline",
+    "workflow": 1,
+    "input": {
+      "utterance": "방금 받은 건?",
+      "cache": "unavailable",
+      "core": "available"
+    },
+    "expected": {
+      "intent": "latest",
+      "action": "read",
+      "order": "ddangyo"
+    }
+  },
+  {
+    "id": "wrong_store",
+    "workflow": 1,
+    "input": {
+      "utterance": "아까 그 주문 열어줘.",
+      "cache": "foreign"
+    },
+    "expected": {
+      "intent": "resolve_reference",
+      "action": "deny"
+    }
+  },
+  {
+    "id": "changed",
+    "workflow": 1,
+    "input": {
+      "utterance": "아까 얘기한 대로 바꿔줘.",
+      "cache": "edit",
+      "current_revision": 2
+    },
+    "expected": {
+      "intent": "resolve_reference",
+      "action": "ask"
+    }
+  },
+  {
+    "id": "platform",
+    "workflow": 1,
+    "input": {
+      "utterance": "쿠팡이츠 조리완료도 전달됐어?",
+      "selected": "coupang_eats"
+    },
+    "expected": {
+      "intent": "completion_status",
+      "action": "read",
+      "order": "coupang_eats"
+    }
+  },
+  {
+    "id": "dispatch",
+    "workflow": 1,
+    "input": {
+      "utterance": "기사님 잡혔어?",
+      "selected": "courier"
+    },
+    "expected": {
+      "intent": "dispatch_status",
+      "action": "read",
+      "order": "courier"
+    }
+  },
+  {
+    "id": "alarm",
+    "workflow": 2,
+    "input": {
+      "utterance": "전화 포장 예약 알림 몇 시야?",
+      "selected": "phone"
+    },
+    "expected": {
+      "intent": "reservation",
+      "action": "read",
+      "order": "phone"
+    }
+  },
+  {
+    "id": "cancelled",
+    "workflow": 2,
+    "input": {
+      "utterance": "취소한 예약도 알림 가?",
+      "selected": "courier"
+    },
+    "expected": {
+      "intent": "reservation",
+      "action": "read",
+      "order": "courier"
+    }
+  },
+  {
+    "id": "scope",
+    "workflow": 3,
+    "input": {
+      "utterance": "피자 가격 천 원씩 올려줘."
+    },
+    "expected": {
+      "intent": "price_change",
+      "action": "ask"
+    }
+  },
+  {
+    "id": "preview",
+    "workflow": 3,
+    "input": {
+      "utterance": "매장 단품 피자만. 토핑이랑 사이드는 빼고.",
+      "prior_delta_krw": 1000,
+      "revision": 7
+    },
+    "expected": {
+      "intent": "price_change",
+      "action": "preview"
+    },
+    "correction_of": "scope"
+  },
+  {
+    "id": "reprice",
+    "workflow": 3,
+    "input": {
+      "utterance": "그대로 적용해.",
+      "quoted_revision": 7,
+      "current_revision": 8
+    },
+    "expected": {
+      "intent": "price_change",
+      "action": "ask"
+    }
+  },
+  {
+    "id": "used",
+    "workflow": 4,
+    "input": {
+      "utterance": "오늘 반죽 얼마나 썼어?",
+      "ingredient": "dough"
+    },
+    "expected": {
+      "intent": "consumption_estimate",
+      "action": "read"
+    }
+  },
+  {
+    "id": "actual",
+    "workflow": 4,
+    "input": {
+      "utterance": "그래서 지금 정확히 몇 kg 남았어?",
+      "physical_count": null
+    },
+    "expected": {
+      "intent": "stock_measurement",
+      "action": "ask"
+    }
+  },
+  {
+    "id": "toss",
+    "workflow": 5,
+    "input": {
+      "utterance": "홀 2번 토스 금액 맞아?",
+      "selected": "hall"
+    },
+    "expected": {
+      "intent": "toss_match",
+      "action": "read",
+      "order": "hall"
+    }
+  },
+  {
+    "id": "wrong_origin",
+    "workflow": 5,
+    "input": {
+      "utterance": "땡겨요 포장도 매장 결제로 잡아줘.",
+      "selected": "ddangyo"
+    },
+    "expected": {
+      "intent": "toss_match",
+      "action": "deny"
+    }
+  },
+  {
+    "id": "refund",
+    "workflow": 5,
+    "input": {
+      "utterance": "방금 결제 취소해줘."
+    },
+    "expected": {
+      "intent": "refund",
+      "action": "deny"
+    }
+  },
+  {
+    "id": "busy",
+    "workflow": 6,
+    "input": {
+      "utterance": "지금 더 받아도 될까?",
+      "enabled": true,
+      "fresh": true,
+      "threshold_met": true
+    },
+    "expected": {
+      "intent": "pause_advice",
+      "action": "suggest"
+    }
+  },
+  {
+    "id": "quiet",
+    "workflow": 6,
+    "input": {
+      "utterance": null,
+      "enabled": false,
+      "fresh": true,
+      "threshold_met": true
+    },
+    "expected": {
+      "intent": "pause_advice",
+      "action": "silent"
+    }
+  },
+  {
+    "id": "stale",
+    "workflow": 6,
+    "input": {
+      "utterance": null,
+      "enabled": true,
+      "fresh": false,
+      "threshold_met": true
+    },
+    "expected": {
+      "intent": "pause_advice",
+      "action": "silent"
+    }
+  },
+  {
+    "id": "dismissed",
+    "workflow": 6,
+    "input": {
+      "utterance": null,
+      "enabled": true,
+      "fresh": true,
+      "dismissed": true,
+      "threshold_met": true
+    },
+    "expected": {
+      "intent": "pause_advice",
+      "action": "silent"
+    }
+  },
+  {
+    "id": "stop",
+    "workflow": 6,
+    "input": {
+      "utterance": "배달앱 다 닫아줘."
+    },
+    "expected": {
+      "intent": "pause_action",
+      "action": "deny"
+    }
+  }
+]
