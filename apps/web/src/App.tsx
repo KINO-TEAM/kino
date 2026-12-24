@@ -10,7 +10,6 @@ import {
 } from "@seed-design/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useApi } from "./shared/api/context";
-import { MOCK_STORE_NAME } from "./shared/api/mock/server";
 import type { OrderPage } from "./shared/api/types";
 import { ChannelBars, HourColumns } from "./shared/charts";
 import { formatBusinessDate, formatTime, formatWon, FULFILLMENT_LABEL } from "./shared/format";
@@ -301,9 +300,10 @@ type Sheet = {
 };
 
 export function App({
+  practiceName,
   localStore,
   initialScreen = "list",
-}: { localStore?: "A" | "B"; initialScreen?: "home" | "list" } = {}) {
+}: { practiceName?: string; localStore?: "A" | "B"; initialScreen?: "home" | "list" } = {}) {
   const api = useApi();
   const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
   const [screen, setScreen] = useState<Screen>(initialScreen);
@@ -314,11 +314,11 @@ export function App({
   const bump = () => setDataVersion((n) => n + 1);
   const practice = usePractice();
   const queue = useCalls();
-  const phoneEnabled = !localStore && !api.local && practice;
+  const practiceTools = !localStore && !api.local && practice;
   const [ringing, setRinging] = useState<string | null>(null);
   // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
   const [focus, setFocus] = useState<OrderFocus | null>(null);
-  const publishFocus = localStore || api.local ? undefined : setFocus;
+  const publishFocus = !practiceTools ? undefined : setFocus;
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [active, setActive] = useState<number | null>(null);
   const [ask, setAsk] = useState(0);
@@ -428,10 +428,10 @@ export function App({
         <span className="topbar__brand">
           <Logo height={18} />
           <span className="topbar__store">
-            {localStore ? "로컬 Core · 매장 " + localStore : MOCK_STORE_NAME}
+            {localStore ? "로컬 Core · 매장 " + localStore : practice ? practiceName : null}
           </span>
         </span>
-        {!localStore && !api.local && (
+        {practiceTools && (
           <button
             className="topnav phone-order"
             type="button"
@@ -443,12 +443,12 @@ export function App({
             <Icon name="phone" size={16} /> 전화 주문
           </button>
         )}
-        {phoneEnabled && (
+        {practiceTools && (
           <button type="button" className="topnav phone-trigger" onClick={() => queue.show(true)}>
             전화 대기창
           </button>
         )}
-        {phoneEnabled && (
+        {practiceTools && (
           <button className="topnav" type="button" onClick={() => setShowBook(true)}>
             예약{" "}
             <span role="status" className={due ? "reservation-due" : undefined}>
@@ -495,7 +495,7 @@ export function App({
               매장 변경
             </a>
           )}
-          {phoneEnabled && (
+          {practiceTools && (
             <PracticeWindow
               onChanged={bump}
               onClear={queue.clear}
@@ -516,7 +516,7 @@ export function App({
           <WorkHome
             today={today}
             open={setScreen}
-            ask={localStore || api.local ? undefined : () => setAsk((n) => n + 1)}
+            ask={!practiceTools ? undefined : () => setAsk((n) => n + 1)}
             settings={
               <SettingsWindow
                 tile={<Tile icon="gear" title="매장 관리" hint="화면 설정 · 캐릭터" />}
@@ -601,7 +601,7 @@ export function App({
             }
             controls={
               <>
-                {phoneEnabled && current && !current.converting && (
+                {practiceTools && current && !current.converting && (
                   <>
                     {current.date !== undefined && (
                       <input
@@ -646,7 +646,7 @@ export function App({
                     draft={sh.reservation?.draft}
                     converting={sh.converting}
                     reserve={
-                      phoneEnabled && sh.date !== undefined
+                      practiceTools && sh.date !== undefined
                         ? {
                             date: sh.date,
                             save: (draft, summary) => {
@@ -695,7 +695,7 @@ export function App({
             </div>
           </OrderWindow>
         )}
-        {phoneEnabled && showBook && ringing === null && (
+        {practiceTools && showBook && ringing === null && (
           <Reservations
             now={now}
             rows={book}
@@ -705,10 +705,10 @@ export function App({
             cancel={removeReservation}
           />
         )}
-        {phoneEnabled && queue.visible && ringing === null && (
+        {practiceTools && queue.visible && ringing === null && (
           <PhoneWindow
             queue={queue}
-            ring={phoneEnabled.demoIncomingCall}
+            ring={practiceTools.demoIncomingCall}
             onOpen={(call) => {
               if (call.sheet && sheets.some((s) => s.id === call.sheet)) {
                 setActive(call.sheet);
@@ -727,7 +727,7 @@ export function App({
           </p>
         )}
       </main>
-      {!localStore && !api.local && (
+      {practiceTools && (
         <KinoDock
           ask={ask}
           surface={ringing !== null ? "incoming" : windowOpen ? "draft" : screen}

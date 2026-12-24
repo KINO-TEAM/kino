@@ -6,8 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "build": "vite build --mode verification",
+    "build:verification": "vite build --mode verification",
+    "build:practice": "vite build --mode practice",
+    "preview": "vite preview --mode verification",
+    "preview:practice": "vite preview --mode practice",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run"

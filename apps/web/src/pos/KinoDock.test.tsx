@@ -1,3 +1,4 @@
+import { PracticeContext } from "../shared/practice";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -9,18 +10,21 @@ import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 
 async function start() {
+  const mock = createMockServer();
   const api = createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
     token: "dev",
-    fetch: createMockServer().fetch,
+    fetch: mock.fetch,
   });
   const item = seed.menu_items.find((m) => !m.option_group_ids.length)!;
   await api.createOrder({ items: [{ menu_item_id: item.id, quantity: 1 }] }, "test");
   render(
     <ApiProvider value={api}>
       <SettingsProvider>
-        <App />
+        <PracticeContext.Provider value={mock}>
+          <App />
+        </PracticeContext.Provider>
       </SettingsProvider>
     </ApiProvider>,
   );
@@ -164,6 +168,7 @@ it("로컬 Core 화면에서는 비서와 줄 선택을 제공하지 않는다",
   expect(
     within(screen.getByRole("complementary", { name: "현재 주문" })).getByText("피클 추가"),
   ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "전화 주문" })).toBeNull();
   expect(screen.queryByRole("button", { name: "키노 비서 열기" })).toBeNull();
   expect(screen.queryByRole("button", { name: /비서 대상/ })).toBeNull();
 });
@@ -189,11 +194,11 @@ it("수량을 바꿔도 같은 줄을 선택하고 제거 후 재추가하면 �
   expect(line()).toHaveAttribute("aria-pressed", "false");
 });
 
-it("api.local 자체로도 비서 선택과 입력을 닫는다", async () => {
+it.each([true, false])("연습 세션 없이는 비서와 전화 주문을 숨긴다 (local=%s)", async (local) => {
   const api = createApiClient({
     baseUrl: "",
     storeId: MOCK_STORE_ID,
-    local: true,
+    local,
     token: "dev",
     fetch: createMockServer().fetch,
   });
@@ -205,6 +210,7 @@ it("api.local 자체로도 비서 선택과 입력을 닫는다", async () => {
     </ApiProvider>,
   );
   await screen.findByRole("button", { name: "새 주문" });
+  expect(screen.queryByRole("button", { name: "전화 주문" })).toBeNull();
   expect(screen.queryByRole("button", { name: "키노 비서 열기" })).toBeNull();
 });
 
