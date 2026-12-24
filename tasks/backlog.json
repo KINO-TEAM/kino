@@ -1546,5 +1546,100 @@
     "failure": "다른 매장 노출, 중복·누락, 오류율·복구 시간 한계 초과 시 추가 공개를 막고 이전 버전 복귀와 장부 보존을 확인한다. 로컬 검사만으로 완료 처리하지 않는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "신규 접수를 닫고 기존 POS로 복귀한다. 원장·감사·미확인 작업을 보존하며 롤백 절차를 실행한다."
+  },
+  {
+    "id": "DESK-01",
+    "title": "Electron · Windows 독립 창과 격리된 연습 빌드",
+    "owner": "미정",
+    "milestone": "M7",
+    "priority": "P1",
+    "depends_on": ["BASE-09", "POS-02"],
+    "hold": "담당 수락 및 D17 Electron 버전·Windows 시험 환경 확인",
+    "scope": [
+      "apps/desktop",
+      "apps/web",
+      "package.json",
+      "pnpm-workspace.yaml",
+      "pnpm-lock.yaml",
+      "harness/architecture-rules.json",
+      "harness/check.py",
+      "tests",
+      "docs/architecture/desktop.md"
+    ],
+    "accept": "ADR-023에 따라 기존 React 화면을 재사용한다. Windows 시험 빌드에서 장부·오더 대기·주문·전화·비서를 독립 이동하고 위치를 복구한다. 공통 Mock 하나로 조회하고 기존 웹 경로와 KDS를 유지한다.",
+    "failure": "모니터 제거 후 창 유실, 창별 예시 주문 재생성, 외부 탐색·위조 IPC·운영 연결 허용 중 하나라도 재현되면 실패.",
+    "verify": [
+      "./kino check",
+      "Windows 패키지 5창 이동·복원, 비허용 발신자·외부 탐색 차단, 연습 데이터 단일성 및 웹 회귀"
+    ],
+    "rollback": "데스크톱 진입점과 의존성·규칙 변경을 함께 되돌리고 웹 연습 경로로 복귀한다."
+  },
+  {
+    "id": "DESK-02",
+    "title": "도구 동기화 · REST와 MCP 메뉴 조회 계약 대조",
+    "owner": "미정",
+    "milestone": "M7",
+    "priority": "P1",
+    "depends_on": ["MCP-01", "AFT-01", "AF-03"],
+    "hold": "담당 수락 및 도구별 공개 필드 검토",
+    "scope": [
+      "apps/core-api/tests",
+      "harness/evaluations",
+      "docs/contracts",
+      "docs/architecture/desktop.md"
+    ],
+    "accept": "기존 menu_item_get_v1과 REST의 같은 메뉴 조회를 로컬에서 대조한다. 허용한 업무·UI·맥락·장치 기능을 분리하고 플랫폼이 바뀌어도 동일 조회 계약을 쓰는 합성 예를 검증한다. 운영 전송과 쓰기는 제외한다.",
+    "failure": "버전·가격·권한 오류 의미 차이, 타 매장 존재 노출, 미등록 도구나 허용 밖 필드 수용, 자료원 누락을 0으로 합산하면 실패.",
+    "verify": [
+      "./kino check",
+      "두 매장 합성 계약 비교, 스키마·권한 불일치 고의 주입 및 AF-03 회귀"
+    ],
+    "rollback": "비교 시험과 합성 예를 되돌리고 MCP-01과 AFT-01 독립 검사로 복귀한다."
+  },
+  {
+    "id": "DESK-03",
+    "title": "독립 창 동기화 · 선택 맥락과 비서 제안 재검증",
+    "owner": "미정",
+    "milestone": "M8",
+    "priority": "P1",
+    "depends_on": ["DESK-01", "DESK-02", "CTX-02"],
+    "hold": "담당 수락 및 합성 UI 제안 범위 확인",
+    "scope": [
+      "apps/desktop",
+      "apps/web/src",
+      "apps/agent-runtime",
+      "harness/evaluations",
+      "docs/architecture/desktop.md"
+    ],
+    "accept": "질문 시 선택과 개정을 고정하고 초안 소유 창에서만 검토한다. 합성 저장 후 장부·대기창이 재조회로 같은 버전에 도달한다. 비서 중단 중 수동 주문과 단일 알림을 확인한다.",
+    "failure": "전화 초안 A 조회 중 B 선택·A 직접 수정·창 닫기·권한 회수 뒤 늦은 제안 적용, 중복 수신·응답 유실 뒤 이중 저장 또는 재접속 누락은 실패.",
+    "verify": [
+      "./kino check",
+      "두 매장·5창에서 창 전환과 역순 이벤트·재연결·중복 확인·AI 중단 재생, 운영 쓰기 0건"
+    ],
+    "rollback": "비서 창의 제안 연결을 끄고 기존 수동 입력과 원장 재조회만 유지한다."
+  },
+  {
+    "id": "DESK-04",
+    "title": "Electron · Windows 패키지 부하·복구와 장기 실행 측정",
+    "owner": "미정",
+    "milestone": "M8",
+    "priority": "P1",
+    "depends_on": ["DESK-03", "BRIDGE-01"],
+    "hold": "담당 수락 및 D17 측정 환경·예산·중단 기준 검토",
+    "scope": [
+      "apps/desktop",
+      "harness/evaluations",
+      "tests",
+      "docs/verification.md",
+      "docs/architecture/desktop.md"
+    ],
+    "accept": "동일 Windows 환경에서 앱 실행 전·기본·5창·Bridge 대역을 분리하고 합성 주문 100건과 12시간 반복을 측정한다. 자원·지연 분포와 미측정 항목, 회귀와 복귀 근거를 남긴다. 실제 매장 설치는 제외한다.",
+    "failure": "같은 유휴 조건에서 메모리·구독이 계속 증가하거나 중복 알림·유실·승인 우회 발생 시 중단한다. 측정 누락이나 예산 초과는 통과로 기록하지 않는다.",
+    "verify": [
+      "./kino check",
+      "docs/architecture/desktop.md의 재생·성능 표와 원격 접속 조건 대조, Bridge 단절·복귀 및 수동 주문 회귀"
+    ],
+    "rollback": "추가 창과 자동화를 끄고 기존 웹 검증 경로로 복귀한 뒤 보완 빌드를 같은 조건에서 재측정한다."
   }
 ]

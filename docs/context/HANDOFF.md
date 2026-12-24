@@ -1,6 +1,10 @@
 # 작업 인계와 재개
 
-## ORCA · AFT-01 한 건만 진행할 때
+**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). DESK-01~04는 담당과 보류 조건 해제 전 예약하지 않는다. 기존 AF-03과 중복 착수하지 않는다. Windows 앱 검증과 WSL2 하네스 검사를 구분한다.
+
+## ORCA · AFT-01 실행 이력 (병합 완료)
+
+[완료 기록](../../tasks/completed/AFT-01.json) · [PR #114](https://github.com/KINO-TEAM/kino/pull/114). 아래는 당시 요청이다. 다시 실행하지 않는다.
 
 [실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
