@@ -163,7 +163,11 @@ curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/s
 
 `apps/web`은 POS·KDS·사장님 폰 화면을 담는 반응형 웹 앱 하나다(React + TypeScript + Vite, pnpm 워크스페이스 `@kino/web`). POS는 기본 연습 모드에서 Mock을 쓴다. 로컬 Core로 주문을 저장하려면 [개발용 인증](#개발용-인증)을 준비하고 `/?core`에서 매장을 고르고 개발용 토큰을 입력한다.
 
-### BASE-09 빌드와 미리보기
+- 실행: `./kino bootstrap` 뒤 `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev` → http://127.0.0.1:5173
+- 검사: `./kino check`가 `@kino/web`의 `check`(타입 검사 + Vitest)를 함께 돈다.
+- 화면은 가격·옵션 규칙을 계산하지 않고 서버 응답만 보여 준다. 자세한 규칙은 [apps/web/README.md](../apps/web/README.md).
+
+### 검증·연습 빌드와 미리보기
 
 `apps/web`에서 아래 명령을 실행한다. 로컬 pnpm은 `node ../../.tools/pnpm/node_modules/pnpm/bin/pnpm.cjs`로 호출할 수 있다.
 
@@ -174,11 +178,7 @@ curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/s
 
 검증에는 검증 디렉터리만 사용한다. 상위 `dist`에는 연습 파일이나 과거 빌드가 남을 수 있다. [ADR-025](decisions/ADR-025-windows-practice.md)에 따라 승인된 주소와 인증 계약이 없는 동안 검증 화면은 모든 연결을 차단한다. URL이나 환경 변수로 열 수 없다. 두 preview 모두 Core 프록시를 쓰지 않는다. 연습은 세션마다 한 번 만든 Mock과 API를 창에 주입한다.
 
-`tests/test_preview_build.py`는 실제 빌드와 오염된 입력을 검사한다. `apps/web/tests/verification.test.ts`의 인증과 매장 응답 표식은 격리 시험 전용이다. 운영 연동 전에는 승인된 대상·인증 계약에 맞춰 매장 소속과 만료, 응답 순서, 리다이렉트 차단을 다시 검증한다. 실패 시 검증 산출물을 폐기하고 로컬 개발 모드만 사용한다.
-
-- 실행: `./kino bootstrap` 뒤 `node .tools/pnpm/node_modules/pnpm/bin/pnpm.cjs run web:dev` → http://127.0.0.1:5173
-- 검사: `./kino check`가 `@kino/web`의 `check`(타입 검사 + Vitest)를 함께 돈다.
-- 화면은 가격·옵션 규칙을 계산하지 않고 서버 응답만 보여 준다. 자세한 규칙은 [apps/web/README.md](../apps/web/README.md).
+`tests/test_preview_build.py`는 실제 빌드와 오염된 입력을 검사한다. `apps/web/src/test/verification-rehearsal.test.ts`의 인증과 매장 응답 표식은 격리 시험 전용이다. 운영 연동 전에는 승인된 대상·인증 계약에 맞춰 매장 소속과 만료, 응답 순서, 리다이렉트 차단을 다시 검증한다. 실패 시 검증 산출물을 폐기하고 로컬 개발 모드만 사용한다.
 
 ## Collaboration
 

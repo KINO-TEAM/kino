@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createApiClient, type FetchLike } from "../src/shared/api/client";
+import { createApiClient, type FetchLike } from "../shared/api/client";
 
 // 격리 시험 전용. 매장 증명 헤더와 합성 주소는 운영 계약이 아니다.
 const origin = "https://ledger.invalid";
