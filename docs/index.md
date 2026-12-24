@@ -2,6 +2,8 @@
 
 **비서 개발의 첫 단계** — [Agent First 실행 계획](architecture/agent-first.md) · [ADR-019](decisions/ADR-019-agent-first.md) · [도구 설계](architecture/agent-tools.md) · [ADR-020](decisions/ADR-020-agent-tools.md) · [B안의 비동기 실행과 확장 경계](decisions/ADR-021-agent-async-boundaries.md) · [저장소 정리](../tasks/cleanup.md) · [ORCA 지시문](context/HANDOFF.md). 단일 비서를 합성 주문으로 검증한 뒤 필요한 만큼 확장한다.
 
+[MVP 여섯 업무 · 공통·현석·성근 개발 분담](mvp-six.md) · [ADR-024](decisions/ADR-024-mvp-six.md)
+
 [통합 아키텍처 · 관찰에서 업무 제안까지](architecture/integrated-store.md)에서 실시간 처리와 후속 검증 범위를 확인한다.
 
 [KINO Architecture Baseline v1.0](architecture/baseline-v1.md) · [통합 상태와 업무 학습 결정](decisions/ADR-018-integrated-store-state.md) · [미결정 사항](decisions/open-questions.md)

@@ -1,5 +1,9 @@
 # 작업 인계와 재개
 
+## 여섯 업무 인계
+
+[현재 MVP](../mvp-six.md)와 main 작업표를 대조한다. 진행 중인 AF-03은 기존 담당이 유지한다. 이후 공통 계약 SIX-01은 현석 작성·성근 검토다. 미착수 도메인과 비서 담당은 작업표에서 확인한다. 성근 수락·권한·정책 보류를 자동 해제하지 않는다. 아래 과거 지시문으로 완료한 작업을 다시 시작하지 않는다.
+
 ## ORCA · AFT-01 한 건만 진행할 때
 
 [실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
