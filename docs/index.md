@@ -1,6 +1,6 @@
 # Knowledge map
 
-[Windows POS · 독립 창과 MCP 동기화, 성능 측정](architecture/desktop.md) · [Electron 채택 근거](decisions/ADR-023-electron-pos.md)
+[Windows POS · 독립 창과 MCP 동기화, 성능 측정](architecture/desktop.md) · [DESK-01 착수안](architecture/desk-01-readiness.md) · [Electron 채택 근거](decisions/ADR-023-electron-pos.md)
 
 **비서 개발의 첫 단계** — [Agent First 실행 계획](architecture/agent-first.md) · [ADR-019](decisions/ADR-019-agent-first.md) · [도구 설계](architecture/agent-tools.md) · [ADR-020](decisions/ADR-020-agent-tools.md) · [B안의 비동기 실행과 확장 경계](decisions/ADR-021-agent-async-boundaries.md) · [저장소 정리](../tasks/cleanup.md) · [ORCA 지시문](context/HANDOFF.md). 단일 비서를 합성 주문으로 검증한 뒤 필요한 만큼 확장한다.
 
