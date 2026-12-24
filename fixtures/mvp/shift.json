@@ -1,0 +1,331 @@
+{
+  "synthetic": true,
+  "store_id": "00000000-0000-0000-0000-000000000001",
+  "other_store_id": "00000000-0000-0000-0000-000000000002",
+  "as_of": "2026-12-21T18:30:00+09:00",
+  "business_date": "2026-12-21",
+  "recipe_version": "example-v1",
+  "recipes_g": {
+    "beef_r": {
+      "dough": 240,
+      "cheese": 95,
+      "beef": 50
+    },
+    "combo_l": {
+      "dough": 415,
+      "cheese": 150
+    },
+    "pepperoni_f": {
+      "dough": 480,
+      "cheese": 180
+    },
+    "extra_cheese": {
+      "cheese": 100
+    },
+    "pasta": {
+      "pasta": 180,
+      "cheese": 30
+    }
+  },
+  "pos": {
+    "phone": {
+      "id": "00000000-0000-0000-0000-00000000008d",
+      "order_no": 41,
+      "accepted_at": "2026-12-21T18:16:00+09:00",
+      "kitchen": ["queued", "started"],
+      "recipe_counts": {
+        "beef_r": 2
+      },
+      "source": "phone",
+      "request": {
+        "items": [
+          {
+            "menu_item_id": "5d2bbe76-82f3-50ff-b72a-f773517514ac",
+            "quantity": 2,
+            "options": [
+              {
+                "option_id": "6e1a3624-880d-5070-b927-6d98f91e5a4a",
+                "quantity": 1
+              },
+              {
+                "option_id": "a8bf764e-e012-52e2-9934-5f87c0451563",
+                "quantity": 1
+              }
+            ]
+          }
+        ],
+        "fulfillment_type": "takeout",
+        "store_request": "두 판 따로 포장해 주세요.",
+        "adjustments": [
+          {
+            "kind": "discount",
+            "name": "전화 포장 할인 예시",
+            "amount": 4000
+          }
+        ]
+      },
+      "total_krw": 35800,
+      "packing": {
+        "pizza_boxes": 2,
+        "cola_500ml": 2
+      }
+    },
+    "hall": {
+      "id": "00000000-0000-0000-0000-00000000008e",
+      "order_no": 42,
+      "accepted_at": "2026-12-21T18:18:00+09:00",
+      "kitchen": ["queued", "started", "ready"],
+      "recipe_counts": {
+        "combo_l": 1,
+        "extra_cheese": 1
+      },
+      "source": "counter",
+      "request": {
+        "items": [
+          {
+            "menu_item_id": "5a89be0c-d7a8-55f1-8dc6-cefd1837a69c",
+            "quantity": 1,
+            "options": [
+              {
+                "option_id": "6e1a3624-880d-5070-b927-6d98f91e5a4a",
+                "quantity": 1
+              },
+              {
+                "option_id": "66ccda7f-827b-550e-a100-7a4150625744",
+                "quantity": 1
+              },
+              {
+                "option_id": "0877a940-5a51-5195-8ccb-8d1adfdbdf95",
+                "quantity": 1
+              }
+            ]
+          }
+        ],
+        "fulfillment_type": "dine_in",
+        "table_label": "홀 2",
+        "payment_method": "card",
+        "payment_status": "paid"
+      },
+      "total_krw": 26900,
+      "packing": {
+        "pizza_boxes": 0
+      }
+    },
+    "courier": {
+      "id": "00000000-0000-0000-0000-00000000008f",
+      "order_no": 43,
+      "accepted_at": "2026-12-21T18:19:00+09:00",
+      "kitchen": ["queued"],
+      "recipe_counts": {
+        "pepperoni_f": 1
+      },
+      "source": "phone",
+      "request": {
+        "items": [
+          {
+            "menu_item_id": "ed507eb0-bab2-5792-b111-5cd8c496c4c3",
+            "quantity": 1,
+            "options": [
+              {
+                "option_id": "6e1a3624-880d-5070-b927-6d98f91e5a4a",
+                "quantity": 1
+              },
+              {
+                "option_id": "655d8285-e2a4-5d98-9e37-2c896aa3796d",
+                "quantity": 1
+              }
+            ]
+          }
+        ],
+        "fulfillment_type": "delivery",
+        "customer_id": "00000000-0000-0000-0000-000000000021",
+        "rider_request": "초인종 누르지 말아 주세요."
+      },
+      "total_krw": 28900,
+      "dispatch": {
+        "provider": "꼬르륵",
+        "state": "requested"
+      },
+      "packing": {
+        "pizza_boxes": 1,
+        "garlic": 2,
+        "hot_sauce": 2,
+        "cheese_powder": 2,
+        "pickle": 2
+      }
+    }
+  },
+  "external": {
+    "baemin": {
+      "id": "00000000-0000-0000-0000-000000000090",
+      "order_no": 44,
+      "accepted_at": "2026-12-21T18:20:00+09:00",
+      "kitchen": ["queued", "started", "ready"],
+      "recipe_counts": {
+        "combo_l": 1,
+        "pasta": 1
+      },
+      "fulfillment_type": "delivery",
+      "completion": "ack",
+      "packet": {
+        "store_id": "00000000-0000-0000-0000-000000000001",
+        "channel": "baemin",
+        "external_id": "DEMO-007",
+        "version": 1,
+        "occurred_at": "2026-12-21T18:20:00+09:00",
+        "items": [
+          {
+            "name": "콤비네이션피자(L)",
+            "unit_price": 23900,
+            "quantity": 1,
+            "options": [
+              {
+                "name": "팬",
+                "amount": 0,
+                "quantity": 1
+              }
+            ]
+          },
+          {
+            "name": "치즈오븐스파게티",
+            "unit_price": 6500,
+            "quantity": 1,
+            "options": []
+          }
+        ],
+        "total": 30400
+      },
+      "packing": {
+        "cola_1250ml": 1,
+        "garlic": 1,
+        "hot_sauce": 2,
+        "pickle": 2,
+        "cheese_powder": 2
+      }
+    },
+    "coupang_eats": {
+      "id": "00000000-0000-0000-0000-000000000091",
+      "order_no": 45,
+      "accepted_at": "2026-12-21T18:21:00+09:00",
+      "kitchen": ["queued", "started", "ready"],
+      "recipe_counts": {
+        "beef_r": 1
+      },
+      "fulfillment_type": "delivery",
+      "completion": "unknown",
+      "packet": {
+        "store_id": "00000000-0000-0000-0000-000000000001",
+        "channel": "coupang_eats",
+        "external_id": "DEMO-007",
+        "version": 1,
+        "occurred_at": "2026-12-21T18:21:00+09:00",
+        "items": [
+          {
+            "name": "불고기피자(R)",
+            "unit_price": 19900,
+            "quantity": 1,
+            "options": [
+              {
+                "name": "팬",
+                "amount": 0,
+                "quantity": 1
+              }
+            ]
+          }
+        ],
+        "total": 19900
+      },
+      "follow_up": "manual_check"
+    },
+    "yogiyo": {
+      "id": "00000000-0000-0000-0000-000000000092",
+      "order_no": 46,
+      "accepted_at": "2026-12-21T18:24:00+09:00",
+      "kitchen": ["queued", "cancelled"],
+      "recipe_counts": {
+        "combo_l": 1
+      },
+      "fulfillment_type": "delivery",
+      "completion": "not_sent",
+      "packet": {
+        "store_id": "00000000-0000-0000-0000-000000000001",
+        "channel": "yogiyo",
+        "external_id": "DEMO-007",
+        "version": 1,
+        "occurred_at": "2026-12-21T18:24:00+09:00",
+        "items": [
+          {
+            "name": "콤비네이션피자(L)",
+            "unit_price": 23900,
+            "quantity": 1,
+            "options": []
+          }
+        ],
+        "total": 23900
+      }
+    },
+    "ddangyo": {
+      "id": "00000000-0000-0000-0000-000000000093",
+      "order_no": 47,
+      "accepted_at": "2026-12-21T18:28:00+09:00",
+      "kitchen": ["queued"],
+      "recipe_counts": {
+        "combo_l": 1,
+        "extra_cheese": 1
+      },
+      "fulfillment_type": "takeout",
+      "completion": "not_sent",
+      "packet": {
+        "store_id": "00000000-0000-0000-0000-000000000001",
+        "channel": "ddangyo",
+        "external_id": "DEMO-007",
+        "version": 1,
+        "occurred_at": "2026-12-21T18:28:00+09:00",
+        "items": [
+          {
+            "name": "콤비네이션피자(L)",
+            "unit_price": 26900,
+            "quantity": 1,
+            "options": [
+              {
+                "name": "치즈토핑100g 추가",
+                "amount": 3000,
+                "quantity": 1
+              }
+            ]
+          }
+        ],
+        "total": 26900
+      }
+    }
+  },
+  "expected_consumed_g": {
+    "dough": 1550,
+    "cheese": 715,
+    "beef": 150,
+    "pasta": 180
+  },
+  "observations": [
+    {
+      "observed_at": "2026-12-21T18:19:00+09:00",
+      "channel": "baemin",
+      "signal": "print_only",
+      "ref": "baemin",
+      "may_accept": false
+    },
+    {
+      "observed_at": "2026-12-21T18:23:00+09:00",
+      "channel": "baemin",
+      "signal": "reprint",
+      "ref": "baemin",
+      "may_accept": false
+    },
+    {
+      "observed_at": "2026-12-21T18:29:00+09:00",
+      "channel": "yogiyo",
+      "signal": "popup_only",
+      "ref": null,
+      "may_accept": false
+    }
+  ]
+}
