@@ -1,14 +1,14 @@
 # 작업 인계와 재개
 
-**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). DESK-01~04는 담당과 보류 조건 해제 전 예약하지 않는다. 기존 AF-03과 중복 착수하지 않는다. Windows 앱 검증과 WSL2 하네스 검사를 구분한다.
+**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). DESK-01~04는 담당과 보류 조건 해제 전 예약하지 않는다. 기존 AF-03과 중복 착수하지 않는다. Windows 개발과 하네스는 기존 WSL2 규칙을 따른다. 패키지 빌드와 Windows 실기 시험 절차를 D17에서 정할 때까지 네이티브 검증은 보류한다.
 
 ## ORCA · AFT-01 실행 이력 (병합 완료)
 
-[완료 기록](../../tasks/completed/AFT-01.json) · [PR #114](https://github.com/KINO-TEAM/kino/pull/114). 아래는 당시 요청이다. 다시 실행하지 않는다.
+[완료 기록](../../tasks/completed/AFT-01.json) · [PR #114](https://github.com/KINO-TEAM/kino/pull/114) · [병합 a297928](https://github.com/KINO-TEAM/kino/commit/a297928e315ef73dc49c6af3a294d627c8017505). 아래는 당시 요청이다. 다시 실행하지 않는다.
 
 [실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
 
-[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. 아래 블록은 보강 계획이 main에 반영되고 사용자가 구현을 별도로 요청할 때만 사용한다.
+[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다.
 
 ```text
 $kino-task-runner 현석 AFT-01 한 건만 진행해. Codex 구현, Claude Code 독립 리뷰. 자동 병합·AF-03 착수 금지.
