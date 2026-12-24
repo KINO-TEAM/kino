@@ -115,7 +115,7 @@ export function Ticket({
       </div>
       <div className="ticket-line">
         <span>{channel(id)}</span>
-        <strong>{elapsed}분 경과</strong>
+        {(status === "queued" || status === "started") && <strong>{elapsed}분 경과</strong>}
       </div>
       <Details id={id} />
       {children}

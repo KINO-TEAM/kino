@@ -74,7 +74,7 @@ export function Screen({ kitchen, port }: { kitchen: boolean; port: PracticePort
     <main className={kitchen ? "kds" : "owner"}>
       <header>
         <h1>
-          <img src="/favicon.svg" alt="" />
+          <img src="./favicon.svg" alt="" />
           피자 KINO · {kitchen ? "주방" : "점주"}
         </h1>
         <strong>합성 연습용</strong>
