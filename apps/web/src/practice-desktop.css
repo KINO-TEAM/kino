@@ -1,0 +1,203 @@
+.desk {
+  height: 100vh;
+  overflow: auto;
+  padding: 20px;
+  color: #172532;
+  background: white;
+  font:
+    16px/1.5 "Pretendard Variable",
+    sans-serif;
+}
+.desk > header,
+.desk nav,
+.desk-edit footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.desk > header {
+  justify-content: space-between;
+}
+.desk > header span,
+.desk output {
+  color: #536270;
+  font-size: 14px;
+}
+.desk h1 {
+  font-size: 22px;
+  font-weight: 750;
+}
+.desk h2 {
+  font-size: 17px;
+  margin: 16px 0;
+  font-weight: 700;
+}
+.desk nav {
+  margin: 16px 0;
+}
+.desk nav button,
+.desk-edit button,
+.desk-edit select,
+.desk-edit textarea {
+  padding: 10px 14px;
+  background: #eef2f5;
+  border-radius: 7px;
+  font: inherit;
+}
+.desk button {
+  border: 0;
+  cursor: pointer;
+}
+.desk nav [data-role="order"],
+.desk [data-save] {
+  background: #134eaa;
+  color: white;
+}
+.desk .desk-row {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: 115px minmax(0, 1fr) 90px 75px;
+  background: white;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 4px;
+  border-top: 1px solid #dce1e6;
+  font-variant-numeric: tabular-nums;
+}
+.desk-row small {
+  grid-column: 2/-1;
+  color: #526370;
+  overflow-wrap: anywhere;
+}
+.desk button:hover {
+  background: #e6efff;
+  color: #173d75;
+}
+.desk-edit {
+  display: grid;
+  gap: 16px;
+}
+.desk-edit label {
+  display: grid;
+  gap: 6px;
+}
+.desk-edit textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.desk-edit footer {
+  justify-content: flex-end;
+}
+.desk .desk-row:hover {
+  background: #eff5ff;
+}
+.desk[data-window="assistant"] .buddy-panel:not([hidden]) {
+  position: relative;
+  inset: auto !important;
+  width: 100%;
+  max-width: none;
+  height: calc(100vh - 245px);
+  min-height: 300px;
+  resize: none;
+  box-shadow: none;
+  border: 1px solid #ddd;
+  transform: none;
+}
+.desk .kino-dock {
+  position: static;
+}
+.desk .buddy-launch:has(+ .buddy-panel:not([hidden])) {
+  display: none;
+}
+.desk .dock-quick button:not(:first-child) {
+  display: none;
+}
+.desk .kino-dock {
+  display: block;
+  height: auto;
+}
+.desk .dock-quick {
+  display: flex;
+  margin-bottom: 6px;
+}
+.desk-row strong small {
+  display: block;
+  font-weight: 500;
+}
+.desk-row .mline__opts,
+.desk-edit .mline__opts,
+.desk-edit small {
+  font-size: 14px;
+  color: #566579;
+}
+.desk .desk-row:disabled {
+  color: #626d77;
+  background: #fafbfc;
+  cursor: default;
+  opacity: 1;
+}
+.desk-row [data-status] {
+  text-align: center;
+  font-weight: 650;
+}
+.desk-row [data-status="started"] {
+  color: #005fb9;
+}
+.desk-row [data-status="queued"] {
+  color: #96520a;
+}
+.desk-row [data-status="cancelled"] {
+  color: #a13434;
+}
+.desk-edit {
+  gap: 10px;
+  max-width: 660px;
+}
+.desk-edit textarea {
+  min-height: 62px;
+  padding: 7px;
+  resize: vertical;
+}
+.desk-edit select,
+.desk-edit label,
+.desk-edit {
+  min-width: 0;
+  max-width: 100%;
+}
+.desk-edit footer {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 8px 0;
+}
+@media (max-width: 680px) {
+  .desk {
+    padding: 14px;
+  }
+  .desk nav {
+    margin: 10px 0;
+    gap: 5px;
+  }
+  .desk nav button {
+    padding: 9px;
+    font-size: 14px;
+  }
+  .desk .desk-row {
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+  }
+  .desk-row strong small {
+    display: inline;
+    margin-left: 7px;
+  }
+  .desk-row [data-status] {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+  .desk-row > small {
+    grid-column: 1/-1;
+  }
+}

@@ -63,51 +63,64 @@ export function PhoneWindow({
         </button>
       }
     >
-      <div className="phone-list">
-        <header>
-          <strong>Mock · 연습 전화 {queue.calls.length}건</strong>
-          <ActionButton size="large" variant="brandSolid" onClick={() => queue.receive(ring())}>
-            가상 전화 수신
-          </ActionButton>
-        </header>
-        <div className="phone-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>수신 시각</th>
-                <th>발신번호</th>
-                <th>고객명</th>
-                <th>처리상태 (수동)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {queue.calls.map((call) => (
-                <tr key={call.id}>
-                  <td colSpan={3}>
-                    <button type="button" onClick={() => onOpen(call)}>
-                      <time dateTime={call.time}>{formatTime(call.time)}</time>
-                      <strong>{formatPhone(call.phone)}</strong>
-                      <span>{call.name}</span>
-                    </button>
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`전화 ${call.id} 처리상태`}
-                      value={call.status}
-                      onChange={(e) => queue.update(call.id, { status: e.target.value })}
-                    >
-                      <option>수신</option>
-                      <option>부재중</option>
-                      <option>처리완료</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!queue.calls.length && <p>수신 내역 없음</p>}
-        </div>
-      </div>
+      <PhoneList queue={queue} ring={ring} onOpen={onOpen} />
     </OrderWindow>
+  );
+}
+export function PhoneList({
+  queue,
+  ring,
+  onOpen,
+}: {
+  queue: ReturnType<typeof useCalls>;
+  ring: () => string;
+  onOpen: (call: Call) => void;
+}) {
+  return (
+    <div className="phone-list">
+      <header>
+        <strong>Mock · 연습 전화 {queue.calls.length}건</strong>
+        <ActionButton size="large" variant="brandSolid" onClick={() => queue.receive(ring())}>
+          가상 전화 수신
+        </ActionButton>
+      </header>
+      <div className="phone-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>수신 시각</th>
+              <th>발신번호</th>
+              <th>고객명</th>
+              <th>처리상태 (수동)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {queue.calls.map((call) => (
+              <tr key={call.id}>
+                <td colSpan={3}>
+                  <button type="button" onClick={() => onOpen(call)}>
+                    <time dateTime={call.time}>{formatTime(call.time)}</time>
+                    <strong>{formatPhone(call.phone)}</strong>
+                    <span>{call.name}</span>
+                  </button>
+                </td>
+                <td>
+                  <select
+                    aria-label={`전화 ${call.id} 처리상태`}
+                    value={call.status}
+                    onChange={(e) => queue.update(call.id, { status: e.target.value })}
+                  >
+                    <option>수신</option>
+                    <option>부재중</option>
+                    <option>처리완료</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!queue.calls.length && <p>수신 내역 없음</p>}
+      </div>
+    </div>
   );
 }

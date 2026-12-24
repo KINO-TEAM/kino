@@ -211,23 +211,15 @@ export function OrderEditor({
             {contact?.phone_last4} {contact?.address_short}
           </p>
           <h3>요청사항</h3>
-          {(["store_request", "rider_request", "memo"] as const).map((k) =>
-            k === "rider_request" && order.fulfillment_type !== "delivery" ? null : (
-              <label key={k}>
-                {{ store_request: "가게 요청", rider_request: "배달 요청", memo: "주문 메모" }[k]}
-                <textarea
-                  rows={2}
-                  value={notes[k]}
-                  disabled={locked}
-                  maxLength={k === "memo" ? 200 : 500}
-                  onChange={(e) => {
-                    setProblem("");
-                    setNotes({ ...notes, [k]: e.target.value });
-                  }}
-                />
-              </label>
-            ),
-          )}
+          <RequestFields
+            notes={notes}
+            delivery={order.fulfillment_type === "delivery"}
+            locked={locked}
+            change={(k, value) => {
+              setProblem("");
+              setNotes({ ...notes, [k]: value });
+            }}
+          />
           <label className="edit-utensils">
             <input
               type="checkbox"
@@ -317,5 +309,40 @@ export function OrderEditor({
         )}
       </div>
     </OrderWindow>
+  );
+}
+
+type Requests = Record<"store_request" | "rider_request" | "memo", string>;
+export function RequestFields({
+  notes,
+  delivery,
+  locked,
+  change,
+}: {
+  notes: Requests;
+  delivery: boolean;
+  locked: boolean;
+  change: (key: keyof Requests, value: string) => void;
+}) {
+  return (
+    <>
+      {" "}
+      {(["store_request", "rider_request", "memo"] as const).map((k) =>
+        k === "rider_request" && !delivery ? null : (
+          <label key={k}>
+            {{ store_request: "가게 요청", rider_request: "배달 요청", memo: "주문 메모" }[k]}
+            <textarea
+              rows={2}
+              value={notes[k]}
+              disabled={locked}
+              maxLength={k === "memo" ? 200 : 500}
+              onChange={(e) => {
+                change(k, e.target.value);
+              }}
+            />
+          </label>
+        ),
+      )}
+    </>
   );
 }

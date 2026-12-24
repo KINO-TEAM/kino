@@ -1,4 +1,19 @@
 {
+  "desktop": {
+    "electron": "45.8.2",
+    "imports": {
+      "main.cjs": [
+        "electron",
+        "node:fs",
+        "node:path",
+        "./session.mjs",
+        "./dist/shift.json",
+        "./smoke.cjs"
+      ],
+      "preload.cjs": ["electron"],
+      "session.mjs": ["./dist/catalog.json", "node:crypto"]
+    }
+  },
   "core_root": "packages/business-core/src/restaurant",
   "agent_root": "apps/agent-runtime",
   "entry_roots": ["apps/core-api", "apps/core-worker"],

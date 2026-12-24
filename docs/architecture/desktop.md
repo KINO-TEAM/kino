@@ -69,3 +69,56 @@ flowchart LR
 2. 단계별 안정화 후 5분간 1초 간격으로 프로세스별 전용 작업 집합 합계와 전체 가용 RAM, CPU를 기록한다. 공유 메모리를 중복 합산하지 않는다. CPU는 전체 논리 프로세서 기준으로 정규화한다. 메모리는 p95·최대, CPU는 평균·최대를 나누고 다른 앱의 영향도 병기한다.
 3. [S0-A](../day-replay.md) 합성 100건과 전화 중첩, 두 창 동시 편집, 비서 지연, 재접속, Bridge 중단을 재생한다. 실행·열기·입력은 각각 20회 이상 측정해 p95와 최댓값을 남긴다. 창을 닫고 같은 조건으로 돌아올 때의 잔류 메모리와 구독 수도 비교한다. 운영 주문·프린터·외부 전송은 사용하지 않는다.
 4. 창과 모듈은 필요할 때 로딩한다. 숨긴 창의 반복 조회와 중복 구독을 해제한다. AI·웹 자동화는 UI 스레드 밖에서 실행한다. 예산 초과 시 비필수 창과 자동화를 줄여 재측정한다. 거래·격리 오류가 있으면 시험을 중단하고 기존 웹 검증 경로로 복귀한다. 영업 피크 관찰과 실제 배포는 별도 승인 사항이다.
+
+## DESK-01 합성 연습 실행
+
+[ADR-025](../decisions/ADR-025-windows-practice.md)와 [실기 판정표](desk-01-readiness.md)를 함께 적용한다. 아래 명령은 저장소 루트에서 시작한다. macOS 개발 기동은 Windows 패키지 판정에 쓰지 않는다.
+
+```sh
+./kino bootstrap
+./kino doctor
+export PATH="$PWD/.tools/pnpm/node_modules/.bin:$PATH"
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm --filter @kino/desktop build
+pnpm --filter @kino/desktop test
+pnpm --filter @kino/web build:practice
+pnpm --filter @kino/web build:verification
+./kino check
+# macOS에서만 설치 도구와 checksums.json 검토 후 실행
+electron_config_cache="$PWD/.tools/electron-cache" node apps/desktop/node_modules/electron/install.js
+pnpm --filter @kino/desktop smoke
+pnpm --filter @kino/desktop start
+```
+
+- 기본 웹은 계속 정적 연결 차단 화면이다. desktop-build.mjs가 desktop.html과 기존 React 장부 메뉴 표시, 주문 요청 입력, 수량, 전화 목록, 키노 비서를 별도로 번들한다. 웹 main.tsx, 개발 인증, 원격 API, MCP, 장치 연결은 실행하지 않는다.
+- Main은 한 프로필에 한 인스턴스만 허용한다. 한 번 읽은 합성 shift에서 원래 매장·주문 ID와 번호를 보존한다. 장부 7건 중 마지막 kitchen 상태가 queued 또는 started인 #41·#43·#47만 대기에 보인다. 완료·취소는 조회 전용이다. 금액은 total_krw 또는 packet.total을 사용하고 누락은 미확인으로 둔다. 비서 집계는 매장·전화만 포함하고 금액이 빠지면 집계를 중지한다.
+- 처음에는 장부·대기·가상 전화·비서가 열린다. 목록에서 주문을 선택하거나 새 주문으로 다섯째 창을 연다. 기존 메뉴·옵션·금액·할인은 고정하고 가게 요청, 배달 시 배달 요청, 메모만 바꾼다. 신규는 매장 포장 한 줄, 세 메뉴와 네 옵션 구성, 1~2개로 제한한다. 빌드 시 기존 웹 Mock의 priceLine으로 검증한 조합만 Main에서 선택한다. 임의 옵션·가격, 결제, 조리 변경, 주문 자체의 취소는 제공하지 않는다. 편집 취소는 원본을 유지한다. 전화 수신은 가상이고 처리 상태는 수동이다.
+- Main이 창과 주문의 소유 관계·버전을 확인하고 저장 시 잠금을 소모한다. 장부와 대기만 변경 ID와 버전을 받아 재조회하고 장부만 저장을 알린다. 취소·종료·렌더러 장애는 잠금을 해제한다. 위치만 역할별 bounds.json에 남긴다. 재시작하면 주문 데이터는 초기화하고 주문창은 자동으로 열지 않는다.
+- 전용 메모리 세션, kino://practice의 역할별 URL, 최상위 프레임과 등록 창 일치, 작업별 preload와 Main 권한·입력 검사를 사용한다. 외부 자원·탐색·팝업·권한·다운로드를 거부한다. smoke는 dist/smoke-*의 별도 프로필과 숨긴 실제 창을 쓰며 dist에 역할별 PNG와 420px 폭 증거를 남긴다. 정상 기동, 중복 열기, 수정·취소·재조회, 신규 저장, 재개방 좌표, 렌더러 강제 종료, IPC 거부, 루프백 대조를 확인한다. 한글 문자열 주입은 IME 조합 시험을 대신하지 않는다.
+
+### WSL 검증본과 전용 VM 대조
+
+1. WSL2 Ubuntu Linux 홈의 깨끗한 검증 커밋에서 위 하네스와 빌드·테스트를 재실행한다. 성공한 HEAD를 고정한다. `sha=$(git rev-parse HEAD)` 후 `node apps/desktop/transfer.mjs export ".tools/desk-$sha" "$sha"`를 실행한다. 이 명령은 Git의 대상 소스, fixture, 잠금 파일과 LF 설정만 source.tar에 담고 별도 files.json에 경로별 SHA-256을 쓴다. 검증 SHA, 전체 목록, tarHash, listHash, verifier, 환경 버전과 검사 기록을 아카이브와 독립된 승인 경로에 보관한다. 검증 뒤 수정·재압축·줄바꿈 변환을 금지한다.
+2. 승인한 Windows 11 x64 전용 VM에 source.tar, files.json과 검증기 transfer.mjs만 전달한다. 소스가 없는 새 디렉터리를 쓴다. PowerShell에서 독립 기록의 값을 사용해 아래 순서로 확인한다. 불일치·파일 추가·누락·추출 오류는 즉시 중단하고 전체 디렉터리를 격리한다. VM에서 Git을 실행하지 않는다.
+
+```powershell
+if ((Get-FileHash .\transfer.mjs -Algorithm SHA256).Hash -ne $verifier) { throw 'verifier' }
+node .\transfer.mjs verify . $sha $tarHash $listHash
+if ($LASTEXITCODE -ne 0) { throw 'source' }
+```
+
+검증기는 **풀기 전** 아카이브와 목록의 SHA-256, 커밋과 tar 내부 경로 목록을 대조한다. 새 source에 풀고 모든 파일의 바이트 해시를 재검사해 LF와 잠금 파일 보존을 확인한다.
+
+### 서명 전 준비와 중단 조건
+
+[공식 45.8.2](https://releases.electronjs.org/release/v45.8.2), [릴리스 일정](https://releases.electronjs.org/schedule), [최신 마이너 지원 정책](https://www.electronjs.org/docs/latest/tutorial/electron-timelines), [보안 공지](https://github.com/electron/electron/security/advisories)를 패키징 당일 다시 확인한다. 2026-12-25 기준 최신 안정판은 45.8.2, Chromium 156.0.8078.159, 내장 Node 24.24.0이다. 45 계열 종료 예정일인 2027-04-27까지 123일이며 이 날짜부터 사용하지 않는다. 고정 패치 자체가 그날까지 안전하다는 보장은 없다. 새 보안 수정 필요, 지원 단축, 잔여 기간 부족, 도구·시험 인증서·담당자·내부 경로 미승인 중 하나라도 있으면 중단한다. 교체 시 결정과 재검증을 선행한다.
+
+- VM은 Node 24.19.0과 pnpm 10.34.10을 사용한다. source에서 승인된 오프라인 캐시로 `pnpm install --offline --frozen-lockfile --ignore-scripts` 후 `pnpm --filter @kino/desktop build`를 실행한다. 설치 스크립트를 일괄 허용하지 않는다. Electron 설치 스크립트 대신 공식 win32-x64 ZIP을 별도로 대조한다.
+- apps/desktop에서 `node stage.mjs C:\approved\electron-v45.8.2-win32-x64.zip YYYY-MM-DD`에 실제 검토일(KST)을 넣는다. VM·OS 빌드·승인 확인은 담당자가 수행한다. 스크립트는 플랫폼·아키텍처·날짜·배포본 체크섬·버전을 확인한다. Electron 공식 디렉터리 방식으로 dist/unsigned에 필요한 파일만 복사하고 @electron/fuses 2.1.3으로 RunAsNode, NODE_OPTIONS, Node inspector, file 추가 권한을 끈 뒤 다시 읽는다. 패키지 실행 인수는 기본 기동과 고정 루프백 검사만 허용한다.
+- 이 단계는 서명하지 않는다. 별도 승인된 시험 서명 담당자가 인증서 지문·용도·권한·도구 버전을 기록하고 시험 서명 후에만 압축한다. VM과 시험기 양쪽에서 `Get-AuthenticodeSignature .\KinoPractice.exe`의 Status가 Valid이고 SignerCertificate.Thumbprint가 독립 기록과 일치해야 한다. `Get-FileHash -Algorithm SHA256`으로 최종 ZIP을 추출 전에 대조한다. 서명 전후에 소스 SHA, 도구, 파일 목록, 서명자와 ZIP 해시를 독립 기록으로 연결한다. 시험기에는 승인된 시험 ZIP만 전달하며 키·소스·자격 증명을 보내지 않는다.
+
+### Windows 11 x64 비영업 실기 기록
+
+1. 표준 사용자·격리 프로필에서 외부망을 끊고 첫 기동과 재기동을 확인한다. 별도 루프백 시험은 승인된 로컬 수신기만 127.0.0.1:48731에 열고 시험 도구로 `http://127.0.0.1:48731/`에 대조 GET을 보내 수신 1건을 기록한다. 앱을 완전히 닫고 `KinoPractice.exe --kino-loopback` 실행 후 새 %APPDATA%/Kino-Practice/loopback.json 시각과 rejected·renderer가 true, blocked가 1인지, 수신이 여전히 1건인지 대조한다. 거부 기록 또는 대조 요청이 빠지면 실패다.
+2. 두 화면에서 다섯 창의 배율·위치·크기를 기록한다. 주문창 닫기와 재개방, 앱 재시작, 실행 중·종료 중 보조 화면 제거, 배율 변경을 각각 시험한다. 다른 창 좌표와 제목줄·조작부 가시성, 중복 편집·저장·알림, 취소, 한글 IME 조합, 장애 후 재열기를 확인한다. SHA·OS 빌드·좌표 전후·화면 증거·차단 로그·웹 회귀와 독립 리뷰를 PR에 남긴다.
+3. 실측 전까지 초안과 예약을 유지한다. 유실·동기화 오류·거부 실패 시 패키지와 프로필을 격리하고 기존 웹 연습으로 복귀한다. 데스크톱 진입점과 의존성은 함께 되돌린다.

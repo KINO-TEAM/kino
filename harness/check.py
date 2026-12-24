@@ -139,7 +139,20 @@ def doc_errors(root: Path, rules: dict) -> list[str]:
 
 
 # Text files the harness owns; CRLF here breaks ./kino on Linux/WSL2 and creates noisy diffs.
-TEXT_SUFFIXES = {".py", ".md", ".json", ".toml", ".yaml", ".yml", ".sh", ".ts", ".tsx", ".js"}
+TEXT_SUFFIXES = {
+    ".py",
+    ".md",
+    ".json",
+    ".toml",
+    ".yaml",
+    ".yml",
+    ".sh",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".cjs",
+    ".mjs",
+}
 TEXT_NAMES = {
     "kino",
     "pre-commit",
@@ -240,10 +253,29 @@ def tdd_errors(root: Path, rules: dict) -> list[str]:
     return errors
 
 
+def desktop_errors(root: Path, rules: dict) -> list[str]:
+    """Static dependency tripwire. Runtime origin and permission tests remain separate."""
+    desktop = root / "apps/desktop"
+    policy = rules["desktop"]
+    package = json.loads((desktop / "package.json").read_text())
+    errors = []
+    if package.get("devDependencies", {}).get("electron") != policy["electron"]:
+        errors.append("desktop Electron must match ADR-025 exactly")
+    if package.get("dependencies") or package.get("optionalDependencies"):
+        errors.append("desktop runtime dependencies require review")
+    literal = re.compile(r"""\b(?:require\s*\(|import\s*\(?|from)\s*["']([^"']+)["']""")
+    for name, allowed in policy["imports"].items():
+        source = (desktop / name).read_text()
+        for module in sorted(set(literal.findall(source)).difference(allowed)):
+            errors.append(f"desktop {name}: unexpected import {module}")
+    return errors
+
+
 def main() -> int:
     rules = json.loads((ROOT / "harness/architecture-rules.json").read_text())
     errors, count = architecture_errors(ROOT, rules)
     errors += doc_errors(ROOT, rules) + toolchain_errors(ROOT) + line_ending_errors(ROOT)
+    errors += desktop_errors(ROOT, rules)
     errors += compose_errors(ROOT) + tdd_errors(ROOT, rules)
     for error in errors:
         print(f"ERROR: {error}")
