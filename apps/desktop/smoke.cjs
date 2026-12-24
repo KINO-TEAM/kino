@@ -31,6 +31,27 @@ module.exports = async ({ open, windows, testLoopback, stats }) => {
   assert.throws(() => open("order", "invalid"));
   assert.equal(windows.size, 4);
   assert.equal(require("electron").BrowserWindow.getAllWindows().length, 4);
+  const { screen } = require("electron");
+  const calls = [];
+  const original = ledger.setBounds;
+  ledger.setBounds = (box) => calls.push(box);
+  for (const [state, event] of [
+    ["isMinimized", "restore"],
+    ["isMaximized", "unmaximize"],
+  ]) {
+    const saved = ledger[state];
+    ledger[state] = () => true;
+    screen.emit("display-metrics-changed");
+    assert.equal(calls.length, 0);
+    ledger[state] = saved;
+    ledger.emit(event);
+    await delay(60);
+    assert.equal(calls.length, 1);
+    calls.length = 0;
+  }
+  screen.emit("display-removed");
+  assert.equal(calls.length, 1);
+  ledger.setBounds = original;
   const numbers = (w) =>
     run(w, "Array.from(document.querySelectorAll('[data-no]'),b=>Number(b.dataset.no))");
   assert.deepEqual(await numbers(ledger), [41, 42, 43, 44, 45, 46, 47]);

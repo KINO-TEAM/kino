@@ -11,10 +11,15 @@ const {
 const fs = require("node:fs"),
   path = require("node:path");
 const { origin, roles, allowed, authorize, practice, fit, check } = require("./session.mjs");
-const probe = process.argv.includes("--kino-loopback");
+const args = process.argv.slice(1);
+const probe = args.find((arg) => /^--kino-loopback=[0-9a-f]{32}$/.test(arg));
+const runId = probe?.split("=")[1];
 if (app.isPackaged) {
-  check(process.argv.slice(1).every((arg) => arg === "--kino-loopback"));
-  check(new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) < "2027-04-27");
+  const expired = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) >= "2027-04-27";
+  if (expired || (args.length > 0 && (args.length !== 1 || !probe))) {
+    console.error(expired ? "연습 시험 기간 만료" : "허용되지 않은 기동 인수");
+    return app.exit(1);
+  }
 }
 const smoke = !app.isPackaged && process.argv.includes("--kino-smoke");
 const profile = smoke
@@ -23,7 +28,7 @@ const profile = smoke
 fs.mkdirSync(profile, { recursive: true });
 app.setPath("userData", profile);
 app.setPath("sessionData", profile);
-if (!smoke && !app.requestSingleInstanceLock()) app.exit(0);
+if (!smoke && !app.requestSingleInstanceLock()) return app.exit(probe ? 2 : 0);
 app.on("second-instance", () => {
   if (app.isReady() && ses) open("ledger");
 });
@@ -60,6 +65,11 @@ try {
 }
 function areas() {
   return [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map((d) => d.workArea);
+}
+function correctBounds(win) {
+  if (win.isDestroyed() || win.isMinimized() || win.isMaximized() || win.isFullScreen()) return;
+  win.setBounds(fit(win.getNormalBounds(), areas()));
+  remember(win);
 }
 function remember(win) {
   if (win.isDestroyed() || win.isMinimized() || win.isMaximized()) return;
@@ -173,6 +183,8 @@ function open(role, target = null) {
       e.preventDefault();
     remember(win);
   });
+  for (const name of ["restore", "unmaximize", "leave-full-screen"])
+    win.on(name, () => setImmediate(() => correctBounds(win)));
   for (const name of ["moved", "resized"]) win.on(name, () => remember(win));
   win.on("closed", () => {
     windows.delete(id);
@@ -271,17 +283,18 @@ app
     });
     for (const event of ["display-removed", "display-metrics-changed", "display-added"])
       screen.on(event, () => {
-        for (const win of windows.values()) {
-          win.setBounds(fit(win.getNormalBounds(), areas()));
-          remember(win);
-        }
+        for (const win of windows.values()) correctBounds(win);
       });
     if (probe) {
       const ledger = open("ledger");
       await ledger.loaded;
       const url = "http://127.0.0.1:48731/";
       const result = await testLoopback(ledger, url);
-      fs.writeFileSync(path.join(profile, "loopback.json"), JSON.stringify(result));
+      fs.writeFileSync(
+        path.join(profile, `loopback-${runId}.json`),
+        JSON.stringify({ runId, ...result }),
+        { flag: "wx" },
+      );
       check(
         result.sessionRejected &&
           result.sessionBlocked === 1 &&
@@ -299,4 +312,4 @@ app
     console.error(err);
     app.exit(1);
   });
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => (probe ? app.exit(1) : app.quit()));

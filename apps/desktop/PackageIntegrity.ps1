@@ -12,6 +12,30 @@ $ErrorActionPreference = 'Stop'
 $windowsHost = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
+function Invoke-Loopback([string]$ExePath, [string]$WorkingDir, [string]$ResultDir) {
+    $id = [Guid]::NewGuid().ToString('N')
+    $path = Join-Path $ResultDir "loopback-$id.json"
+    if (Test-Path -LiteralPath $path) { throw 'Evidence path already exists' }
+    $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $child = Start-Process -FilePath $ExePath -WorkingDirectory $WorkingDir -ArgumentList "--kino-loopback=$id" -Wait -PassThru -ErrorAction Stop
+    if ($null -eq $child -or $null -eq $child.ExitCode -or $child.ExitCode -ne 0) {
+        throw 'Loopback process failed or another instance is running'
+    }
+    $end = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (![IO.File]::Exists($path)) { throw 'No new loopback evidence' }
+    $proof = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    $stamp = ([DateTimeOffset]$proof.time).ToUnixTimeMilliseconds()
+    if ($proof.runId -cne $id -or $stamp -lt $start -or $stamp -gt $end) { throw 'Stale loopback evidence' }
+    foreach ($key in 'sessionRejected','rendererRejected','connectSrcViolation') {
+        if ($proof.$key -isnot [bool] -or !$proof.$key) { throw "Invalid $key" }
+    }
+    foreach ($key in 'sessionBlocked','rendererBlocked') {
+        if ($proof.$key -isnot [int] -and $proof.$key -isnot [long]) { throw "Invalid $key" }
+    }
+    if ($proof.sessionBlocked -ne 1 -or $proof.rendererBlocked -ne 0) { throw 'Invalid block counts' }
+    Write-Output "Loopback evidence verified: $id. Check receiver count separately."
+}
+
 function Get-ByteDigest([byte[]]$Bytes) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-', '') }
@@ -102,7 +126,7 @@ if ($Mode -eq 'Record') {
             throw 'Untrusted signer'
         }
         if ($Mode -eq 'Loopback') {
-            Start-Process -FilePath $exe -WorkingDirectory $base -ArgumentList '--kino-loopback'
+            Invoke-Loopback $exe $base (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Kino-Practice')
         } else {
             Start-Process -FilePath $exe -WorkingDirectory $base
         }

@@ -139,3 +139,47 @@ test("창별로 필요한 데이터만 반환하고 누락 금액을 합계로 �
   assert.equal(practice(missing, () => {}).view("assistant").summary, null);
   assert.throws(() => s.view("unknown"));
 });
+
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import * as policy from "./session.mjs";
+import path from "node:path";
+
+// 패키지 초기화 경계만 실행한다. 앱 종료 이후 초기화가 계속되어도 실패한다.
+function startup(args, now, lock = true) {
+  const exits = [];
+  const app = {
+    isPackaged: true,
+    exit: (code) => exits.push(code),
+    getPath: () => "/fixture",
+    setPath() {},
+    requestSingleInstanceLock: () => lock,
+  };
+  const modules = {
+    electron: { app, dialog: { showErrorBox() {} } },
+    "./session.mjs": policy,
+    "node:path": path,
+    "node:fs": { mkdirSync() {} },
+  };
+  runInNewContext(
+    "(function(){" + readFileSync(new URL("./main.cjs", import.meta.url), "utf8") + "})()",
+    {
+      require: (name) => modules[name],
+      process: { argv: ["KinoPractice.exe", ...args] },
+      Date: class extends Date {
+        static now() {
+          return Date.parse(now);
+        }
+      },
+    },
+  );
+  return exits;
+}
+test("만료 경계와 불허 인수는 초기화 전에 비정상 종료", () => {
+  assert.deepEqual(startup([], "2027-04-26T15:00:00Z"), [1]);
+  assert.deepEqual(startup(["--unknown"], "2026-12-25"), [1]);
+});
+test("루프백 잠금 실패는 비정상 종료, 일반 중복 기동만 정상 종료", () => {
+  assert.deepEqual(startup(["--kino-loopback=" + "a".repeat(32)], "2026-12-25", false), [2]);
+  assert.deepEqual(startup([], "2026-12-25", false), [0]);
+});
