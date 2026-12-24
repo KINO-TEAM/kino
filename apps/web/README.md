@@ -53,7 +53,7 @@ src/
 - 수금은 `pos/payment.ts`의 `receivePayment`로만 보낸다. 결과를 모르는 요청의 키를 주문별로 기억해, 다른 주문을 처리하고 돌아와도 같은 입력이면 같은 키를 쓴다. 결제 수단이 바뀌면 새 키를 쓴다. 성공 응답을 받거나 주문 조회에서 받음을 확인하면 지운다. 메모리에만 있어 새로고침하면 사라진다.
 - 연습 모드의 등록·수금 응답은 업무별로 구분해 메모리에 저장한다. 주문 생성은 [OrderCreated](../../packages/contracts/orders.md)의 8개 필드만 돌려준다. 성공한 주문은 같은 키와 본문으로 재시도하면 처음 응답을 재생한다. 품절 등으로 실패하면 입력 해시만 남겨 같은 입력을 재검사한다. 주문 항목과 메모는 상세에서 조회한다.
 - 남은 일: 손님 수정의 응답을 잃은 뒤 다시 저장하면 이미 올라간 버전 때문에 `412 VERSION_CONFLICT`가 난다. 값은 이미 저장된 상태다. 다시 조회해 비교하는 화면은 실제 API 연결 때 함께 만든다(`CHANGE_UNCONFIRMED`와 같은 처리).
-- Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`main.tsx`에서 주입).
+- Mock(`shared/api/mock/`)은 화면 확인용이다. 금액 규칙의 정본은 `packages/business-core`의 orders 도메인이고, Mock 계산은 그것을 흉내 낼 뿐이다. 화면 코드는 Mock을 import하지 않는다(`PracticeApp.tsx`에서 주입).
 - 로컬 연결은 위의 개발 서버와 가짜 매장 전용이다. 실제 인증·배포 조건은 D06에서 별도로 결정한다.
 - 부품은 SEED(`@seed-design/react`), 글꼴은 Pretendard([ADR-007](../../docs/decisions/ADR-007-ui-library-font.md)). 배치는 [kino-pos-screen](../../harness/skills/pos-screen/SKILL.md)(타일 격자·주문서·현황 표), 색·간격은 SEED 변수와 `tokens.css`만 쓴다([kino-ui-style](../../harness/skills/ui-style/SKILL.md)). 브랜드 색은 로고 시안 임시값이고 확정은 [D12](../../docs/decisions/open-questions.md)다.
 - 글자 크기(보통·크게·아주 크게)는 위 막대에서 바꾸고 기기에만 저장한다. SEED `--seed-font-size-multiplier`와 실제 상품 영역의 크기에 따라 열과 행 수를 조절한다.
