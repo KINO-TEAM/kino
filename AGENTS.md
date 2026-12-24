@@ -30,7 +30,7 @@ Orca 관리자 Codex에게 기능 구현을 요청하면 [Development Orchestrat
 ## Work and verify
 
 - 시작: `./kino doctor`; 최초 환경 설치: `./kino bootstrap`.
-- Windows는 WSL2 Ubuntu의 Linux 홈에서만 실행한다(`/mnt/c`·Git Bash 금지). 텍스트 파일은 LF.
+- Windows는 WSL2 Ubuntu의 Linux 홈에서만 실행한다(`/mnt/c`·Git Bash 금지). 텍스트 파일은 LF. [ADR-025](docs/decisions/ADR-025-windows-practice.md)의 예외는 전용 Windows 11 x64 VM에서 검증된 소스의 연습 패키징·시험 서명과 별도 비영업 시험기에서 패키지를 실행하는 작업에만 적용한다.
 - 변경 후: `./kino check`. 포맷 수정: `./kino format`. 로컬 개발 DB: `./kino db up`(Docker, 운영 DB 연결 금지).
 - 계획·변경·실제 검사·남은 제한을 PR에 기록한다.
 - 코드와 관련 계약/정본 문서는 같은 PR에서 갱신한다.

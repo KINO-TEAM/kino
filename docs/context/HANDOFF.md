@@ -1,6 +1,6 @@
 # 작업 인계와 재개
 
-**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). DESK-01~04는 담당과 보류 조건 해제 전 예약하지 않는다. 기존 AF-03과 중복 착수하지 않는다. Windows 개발과 하네스는 기존 WSL2 규칙을 따른다. 패키지 빌드와 Windows 실기 시험 절차를 D17에서 정할 때까지 네이티브 검증은 보류한다.
+**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). [ADR-025](../decisions/ADR-025-windows-practice.md)에 따라 현석이 BASE-09를 먼저 진행한다. main에 구현과 완료 기록이 병합되면 `./kino tasks milestone 현석 M7`로 선행·예약을 확인하고 DESK-01이 후보일 때 `./kino tasks claim 현석 DESK-01 --milestone M7`로 시작한다. Windows 실기 검증 전에는 초안을 유지한다. DESK-02~04의 보류는 유지한다.
 
 ## ORCA · AFT-01 실행 이력 (병합 완료)
 

@@ -1047,11 +1047,11 @@
   {
     "id": "BASE-09",
     "title": "연습·검증용 빌드 분리와 연결 차단 검사",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M6",
     "priority": "P0",
     "depends_on": ["FIELD-01", "AWS-01"],
-    "hold": "담당 수락 확인",
+    "hold": "",
     "scope": [
       "apps/web/src/main.tsx",
       "apps/web/vite.config.ts",
@@ -1061,7 +1061,7 @@
       "apps/web/package.json"
     ],
     "accept": "기존 개발 모드는 유지한다. 검증용 빌드에 모의 세션과 개발 인증이 없고 설정 누락 시 연결 불가 화면을 보인다.",
-    "failure": "인증 실패, 주소 누락, 개발용 쿼리로 연습 데이터나 개발 서버에 진입하지 못한다.",
+    "failure": "인증 실패, 주소 누락, 개발용 쿼리로 연습 데이터나 개발 서버에 진입하지 못한다. 기존 연습 동작을 유지하되 검증 번들에 개발용 토큰 또는 Mock이 남거나 다른 매장의 세션을 재사용하면 실패한다.",
     "verify": ["./kino check"],
     "rollback": "검증용 빌드를 폐기하고 로컬 개발 모드만 유지한다."
   },
@@ -1929,11 +1929,11 @@
   {
     "id": "DESK-01",
     "title": "Electron · Windows 독립 창과 격리된 연습 빌드",
-    "owner": "미정",
+    "owner": "현석",
     "milestone": "M7",
     "priority": "P1",
     "depends_on": ["BASE-09", "POS-02"],
-    "hold": "담당 수락 및 D17 Electron 버전·Windows 빌드와 실기 시험 절차 확정",
+    "hold": "",
     "scope": [
       "apps/desktop",
       "apps/web",
@@ -1945,8 +1945,8 @@
       "tests",
       "docs/architecture/desktop.md"
     ],
-    "accept": "ADR-023에 따라 기존 React 화면을 재사용한다. Electron 버전을 정확히 고정하고 pnpm 잠금 파일을 갱신한다. Windows 시험 빌드에서 장부·오더 대기·주문·전화·비서를 독립 이동하고 위치를 복구한다. 공통 Mock 하나로 조회하고 기존 웹 경로와 KDS를 유지한다.",
-    "failure": "모니터 제거 후 창 유실, 창별 예시 주문 재생성, 외부 탐색·위조 IPC·운영 연결 허용 중 하나라도 재현되면 실패.",
+    "accept": "ADR-023·025에 따라 기존 React 화면을 재사용한다. Electron 버전을 정확히 고정하고 pnpm 잠금 파일을 갱신한다. Windows 시험 빌드에서 장부·오더 대기·주문·전화·비서를 독립 이동하고 위치를 복구한다. 공통 Mock 하나로 조회하고 기존 웹 경로와 KDS를 유지한다.",
+    "failure": "모니터 제거 후 창 유실, 창별 예시 주문 재생성, 외부 탐색·위조 IPC·운영 연결 허용 중 하나라도 재현되면 실패. 실제 Windows 시험 기록이 없으면 초안으로 유지하고 완료 기록을 만들지 않는다.",
     "verify": [
       "./kino check",
       "Windows 패키지 5창 이동·복원, 비허용 발신자·외부 탐색 차단, 연습 데이터 단일성 및 웹 회귀"

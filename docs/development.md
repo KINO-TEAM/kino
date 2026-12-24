@@ -69,7 +69,9 @@ check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고
 
 ## Windows (WSL2)
 
-윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. Windows 쪽 Python, Node, Git for Windows는 필요 없다.
+윈도우 팀원은 WSL2 Ubuntu 안에서 저장소·Claude Code·하네스를 모두 실행한다. 일반 개발에는 Windows 쪽 Python, Node, Git for Windows가 필요 없다.
+
+[ADR-025](decisions/ADR-025-windows-practice.md)의 예외는 전용 Windows 11 x64 빌드 VM의 검증된 소스·잠금 의존성 설치, 연습 패키징·시험 서명과 별도 비영업 Windows 11 x64 듀얼 모니터 PC의 패키지 실기 시험뿐이다. [시험 절차](architecture/desk-01-readiness.md)에 따라 시험 서명과 해시를 확인한다. 개발·Git·하네스는 기존 WSL2 경로를 유지한다.
 
 1. 관리자 PowerShell에서 `wsl --install`(기본 Ubuntu) 실행 후 재부팅하고, Ubuntu를 열어 Linux 사용자를 만든다. `wsl -l -v`에서 VERSION이 2인지 확인하고, 1이면 `wsl --set-version Ubuntu 2`(오래된 WSL은 먼저 `wsl --update`). 가상화 오류가 나면 BIOS/UEFI 가상화와 Windows 기능 "Linux용 Windows 하위 시스템", "가상 머신 플랫폼"을 켠다. 이후 명령은 모두 Ubuntu 셸에서 실행한다.
 2. 기본 도구: `sudo apt update && sudo apt install -y git curl ca-certificates python3 python3-pip`.

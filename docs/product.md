@@ -8,7 +8,7 @@ Kino는 음식점 사장님의 반복 업무와 관리 부담을 줄이는 24시
 
 [한 매장의 학습 범위](decisions/ADR-018-integrated-store-state.md)는 최소 입력과 자연어 대화로 시작해 관찰과 확인으로 매장 업무를 익히는 방향이다. [기준선 v1.0](architecture/baseline-v1.md)에서 첫 현장 시험과 합성 시연을 구분한다.
 
-Windows POS는 [Electron 독립 프로그램](decisions/ADR-023-electron-pos.md)으로 만든다. 전화·홀·포장·배달을 한 장부에서 관리하는 것이 목표다. [창 구성과 업무 경계](architecture/desktop.md)를 참고한다. 채널별 실제 연동과 기존 POS 전환은 별도 검증한다.
+Windows POS는 [Electron 독립 프로그램](decisions/ADR-023-electron-pos.md)으로 만든다. 전화·홀·포장·배달을 한 장부에서 관리하는 것이 목표다. [창 구성과 업무 경계](architecture/desktop.md)를 참고한다. 연습 패키지는 [ADR-025](decisions/ADR-025-windows-practice.md)의 분리 환경에서만 시험한다. 채널별 실제 연동과 기존 POS 전환은 별도 검증한다.
 
 ## Goal priority
 
