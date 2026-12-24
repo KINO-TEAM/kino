@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+Windows POS를 다룰 때는 [Electron 결정](../decisions/ADR-023-electron-pos.md)과 [독립 창·도구 동기화](../architecture/desktop.md)를 읽는다. DESK-01~04는 담당 미정인 계획이다. 현재 화면 구현은 웹 기준이다.
+
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.
 
 KINO는 음식점 사장님의 반복 업무를 줄이는 매장 비서와 POS를 함께 만든다. 첫 시험의 질문은 “기존 POS로 영업하면서 마감 차이가 난 주문을 더 빨리 찾을 수 있나?”다. 한 매장에서 기존 장부와 독립 자료를 읽기 전용으로 대조한다. 같은 주문을 다시 입력해야 하거나 비교 기준이 다르면 이유를 표시하고 도입을 보류한다.
