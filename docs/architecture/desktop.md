@@ -115,10 +115,37 @@ if ($LASTEXITCODE -ne 0) { throw 'source' }
 
 - VM은 Node 24.19.0과 pnpm 10.34.10을 사용한다. source에서 승인된 오프라인 캐시로 `pnpm install --offline --frozen-lockfile --ignore-scripts` 후 `pnpm --filter @kino/desktop build`를 실행한다. 설치 스크립트를 일괄 허용하지 않는다. Electron 설치 스크립트 대신 공식 win32-x64 ZIP을 별도로 대조한다.
 - apps/desktop에서 `node stage.mjs C:\approved\electron-v45.8.2-win32-x64.zip YYYY-MM-DD`에 실제 검토일(KST)을 넣는다. VM·OS 빌드·승인 확인은 담당자가 수행한다. 스크립트는 플랫폼·아키텍처·날짜·배포본 체크섬·버전을 확인한다. Electron 공식 디렉터리 방식으로 dist/unsigned에 필요한 파일만 복사하고 @electron/fuses 2.1.3으로 RunAsNode, NODE_OPTIONS, Node inspector, file 추가 권한을 끈 뒤 다시 읽는다. 패키지 실행 인수는 기본 기동과 고정 루프백 검사만 허용한다.
-- 이 단계는 서명하지 않는다. 별도 승인된 시험 서명 담당자가 인증서 지문·용도·권한·도구 버전을 기록하고 시험 서명 후에만 압축한다. VM과 시험기 양쪽에서 `Get-AuthenticodeSignature .\KinoPractice.exe`의 Status가 Valid이고 SignerCertificate.Thumbprint가 독립 기록과 일치해야 한다. `Get-FileHash -Algorithm SHA256`으로 최종 ZIP을 추출 전에 대조한다. 서명 전후에 소스 SHA, 도구, 파일 목록, 서명자와 ZIP 해시를 독립 기록으로 연결한다. 시험기에는 승인된 시험 ZIP만 전달하며 키·소스·자격 증명을 보내지 않는다.
+- 이 단계는 서명하지 않는다. 별도 승인된 시험 서명 담당자가 인증서 지문·용도·권한·도구 버전을 기록한다. VM과 시험기에서 시험 서명한 KinoPractice.exe의 Get-AuthenticodeSignature 결과가 Valid이고 인증서 지문이 독립 기록과 일치해야 한다. 실행 파일 서명은 resources/app 등의 내용을 보증하지 않는다.
+
+### 시험 서명 후 전체 파일 검증
+
+1. 승인된 담당자가 **서명과 최종 파일 배치를 모두 마친 뒤, 압축하기 전에** 전용 VM에서 Windows PowerShell 5.1로 아래 Record를 한 번 실행한다. 시험기에서 기준 목록을 다시 만들지 않는다. 패키지 루트, 목록, 검증기는 각각 분리한다. NTFS 로컬 드라이브의 절대 경로를 쓴다. 검증기 자체도 검증된 커밋에서 얻은 SHA-256으로 양쪽에서 실행 전에 대조한다. 승인된 실행 정책에서만 실행한다.
+2. Record는 숨김 파일과 빈 디렉터리까지 포함한 상대 경로와 모든 파일의 SHA-256을 정렬해 UTF-8 LF로 기록한다. 새 파일만 생성한다. 링크·재분석 지점·대체 데이터 스트림·app.asar를 거부한다. 신뢰할 수 있는 원본에서만 생성하고, 출력 목록을 확인한 뒤 동일한 루트의 내용만 ZIP으로 압축한다. 서명 후 파일이 바뀌었다면 승인부터 다시 확인한다.
+3. 소스 SHA·도구 버전·검증기 SHA-256·최종 ZIP SHA-256·목록 원본과 SHA-256·시험 서명자 지문을 패키지와 독립된 변경 제한 기록에 보관한다. 시험기에는 시험 ZIP만 전달하고 목록과 검증기는 승인된 별도 검증 경로에서 준비한다. 프로젝트 소스·키·Node 설치는 필요 없다. 검증기 무결성과 매개변수는 ZIP 내부 자료로 결정하지 않는다.
+
+```powershell
+# VM 전용. 아래 경로와 신뢰값은 승인된 별도 기록으로 설정한다.
+if ((Get-FileHash -LiteralPath $tool -Algorithm SHA256 -ErrorAction Stop).Hash -ne $toolHash) { throw 'verifier' }
+& $tool -Mode Record -Root $signedRoot -Manifest $manifest
+```
+
+시험기에서 ZIP 해시 대조 후 비어 있는 새 폴더에 풀고 Verify를 실행한다. 시험 표준 사용자는 패키지와 검증 자료에 읽기·실행 권한만 갖도록 관리자가 준비한다. 검증과 실행 사이의 파일 교체를 막기 위해 쓰기 가능한 상위 경로나 공유 폴더를 사용하지 않는다. 매 기동 직전에 아래처럼 검증기 해시와 독립 기록을 확인한다. **직접 EXE를 열거나 이전 Verify 결과로 실행하지 않는다.** Launch와 Loopback은 매번 목록 자체의 SHA-256, 현재 트리 전체, 서명과 지문을 확인한 뒤에만 실행한다. 허용된 명령 이외의 인수는 전달하지 않는다.
+
+```powershell
+# 시험기 최초 추출 직전
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash -ne $zipHash) { throw 'archive' }
+if (Test-Path -LiteralPath $root) { throw 'fresh directory required' }
+Expand-Archive -LiteralPath $zip -DestinationPath $root -ErrorAction Stop
+# 최초에는 Verify, 이후 매 기동마다 Launch 또는 Loopback으로 이 블록을 다시 실행한다.
+$mode = 'Verify'
+if ((Get-FileHash -LiteralPath $tool -Algorithm SHA256 -ErrorAction Stop).Hash -ne $toolHash) { throw 'verifier' }
+& $tool -Mode $mode -Root $root -Manifest $manifest -ExpectedHash $manifestHash -SignerThumbprint $thumbprint
+```
+
+파일·폴더 추가, 누락, 내용·경로 변경, 링크나 app.asar 추가, 목록 변경, 권한 부족 또는 검사 오류가 있으면 기동하지 않고 격리한다. fsutil hardlink list와 스트림 검사가 표준 사용자 권한에서 동작하는지 실기로 확인한다. 실패 시 권한을 높이거나 검사를 생략하지 않는다.
 
 ### Windows 11 x64 비영업 실기 기록
 
-1. 표준 사용자·격리 프로필에서 외부망을 끊고 첫 기동과 재기동을 확인한다. 별도 루프백 시험은 승인된 로컬 수신기만 127.0.0.1:48731에 열고 시험 도구로 `http://127.0.0.1:48731/`에 대조 GET을 보내 수신 1건을 기록한다. 앱을 완전히 닫고 `KinoPractice.exe --kino-loopback` 실행 후 새 %APPDATA%/Kino-Practice/loopback.json 시각과 rejected·renderer가 true, blocked가 1인지, 수신이 여전히 1건인지 대조한다. 거부 기록 또는 대조 요청이 빠지면 실패다.
-2. 두 화면에서 다섯 창의 배율·위치·크기를 기록한다. 주문창 닫기와 재개방, 앱 재시작, 실행 중·종료 중 보조 화면 제거, 배율 변경을 각각 시험한다. 다른 창 좌표와 제목줄·조작부 가시성, 중복 편집·저장·알림, 취소, 한글 IME 조합, 장애 후 재열기를 확인한다. SHA·OS 빌드·좌표 전후·화면 증거·차단 로그·웹 회귀와 독립 리뷰를 PR에 남긴다.
+1. 표준 사용자·격리 프로필에서 외부망을 끊고 Launch로 첫 기동과 재기동을 확인한다. 별도 루프백 시험은 승인된 로컬 수신기만 127.0.0.1:48731에 열고 시험 도구로 `http://127.0.0.1:48731/`에 대조 GET을 보내 수신 1건을 기록한다. 앱을 완전히 닫고 Loopback으로 기동한다. 새 %APPDATA%/Kino-Practice/loopback.json 시각과 수신 1건 유지 여부를 확인한다. Main의 ses.fetch는 sessionRejected=true, sessionBlocked=1로 webRequest 거부를 입증한다. 렌더러 fetch는 rendererRejected=true, connectSrcViolation=true로 CSP의 connect-src 위반 이벤트를 확인하고 rendererBlocked=0으로 세션까지 도달하지 않았음을 확인한다. 두 증거나 대조 요청이 빠지면 실패다.
+2. 두 화면에서 다섯 창의 배율·위치·크기를 기록한다. 주문창 닫기와 재개방, 앱 재시작, 실행 중·종료 중 보조 화면 제거, 배율 변경을 각각 시험한다. 최대화·최소화 상태에서도 각각 보조 화면 제거와 배율 변경을 반복하고 최대화 유지 여부, 복원 후 일반 창 좌표와 조작부 가시성을 기록한다. 다른 창 좌표와 제목줄·조작부 가시성, 중복 편집·저장·알림, 취소, 한글 IME 조합, 장애 후 재열기를 확인한다. SHA·OS 빌드·좌표 전후·화면 증거·차단 로그·웹 회귀와 독립 리뷰를 PR에 남긴다.
 3. 실측 전까지 초안과 예약을 유지한다. 유실·동기화 오류·거부 실패 시 패키지와 프로필을 격리하고 기존 웹 연습으로 복귀한다. 데스크톱 진입점과 의존성은 함께 되돌린다.

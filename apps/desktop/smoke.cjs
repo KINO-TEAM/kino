@@ -9,7 +9,7 @@ async function until(fn) {
   }
   throw Error("timeout " + fn);
 }
-module.exports = async ({ open, windows, ses, stats }) => {
+module.exports = async ({ open, windows, testLoopback, stats }) => {
   const run = (w, code) => w.webContents.executeJavaScript(code);
   const click = (w, selector) => run(w, `document.querySelector('${selector}').click()`);
   const ledger = open("ledger"),
@@ -28,6 +28,9 @@ module.exports = async ({ open, windows, ses, stats }) => {
   }
   await until(() => run(ledger, `!!document.querySelector('${row}')`));
   assert.equal(stats.blocked, 0);
+  assert.throws(() => open("order", "invalid"));
+  assert.equal(windows.size, 4);
+  assert.equal(require("electron").BrowserWindow.getAllWindows().length, 4);
   const numbers = (w) =>
     run(w, "Array.from(document.querySelectorAll('[data-no]'),b=>Number(b.dataset.no))");
   assert.deepEqual(await numbers(ledger), [41, 42, 43, 44, 45, 46, 47]);
@@ -125,17 +128,26 @@ module.exports = async ({ open, windows, ses, stats }) => {
     const url = "http://127.0.0.1:" + server.address().port + "/";
     await fetch(url);
     assert.equal(received, 1);
-    const before = stats.blocked;
-    await assert.rejects(ses.fetch(url));
-    await run(ledger, `fetch('${url}').then(()=>{throw Error('sent')},()=>true)`);
+    const proof = await testLoopback(ledger, url);
+    assert.equal(proof.sessionRejected, true);
+    assert.equal(proof.sessionBlocked, 1);
+    assert.equal(proof.rendererRejected, true);
+    assert.equal(proof.connectSrcViolation, true);
+    assert.equal(proof.rendererBlocked, 0);
     assert.equal(await run(ledger, `window.open('${url}')===null`), true);
     await run(ledger, `location.href='${url}';true`);
     await delay(350);
     assert.equal(ledger.webContents.getURL(), "kino://practice/ledger");
-    assert.ok(stats.blocked > before);
+
     assert.equal(received, 1);
     console.log(
-      JSON.stringify({ electron: process.versions.electron, windows: 5, received, ...stats }),
+      JSON.stringify({
+        electron: process.versions.electron,
+        windows: 5,
+        received,
+        ...stats,
+        proof,
+      }),
     );
   } finally {
     server.close();

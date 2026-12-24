@@ -71,6 +71,34 @@ function remember(win) {
   }
 }
 let ses;
+async function testLoopback(ledger, url) {
+  check(/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url));
+  const before = stats.blocked;
+  const sessionRejected = await ses.fetch(url).then(
+    () => false,
+    () => true,
+  );
+  const afterSession = stats.blocked;
+  const renderer = await ledger.webContents.executeJavaScript(`(async()=>{
+    const url=${JSON.stringify(url)}
+    const violation=new Promise(resolve=>{
+      const timer=setTimeout(()=>resolve(false),2500)
+      document.addEventListener('securitypolicyviolation',event=>{
+        clearTimeout(timer)
+        resolve(event.effectiveDirective==='connect-src' && event.blockedURI===url && event.disposition==='enforce')
+      },{once:true})
+    })
+    const rendererRejected=await fetch(url).then(()=>false,()=>true)
+    return {rendererRejected,connectSrcViolation:await violation}
+  })()`);
+  return {
+    time: new Date().toISOString(),
+    sessionRejected,
+    sessionBlocked: afterSession - before,
+    ...renderer,
+    rendererBlocked: stats.blocked - afterSession,
+  };
+}
 function open(role, target = null) {
   check(roles.includes(role));
   const old = [...windows.values()].find((w) => w.role === role && w.target === target);
@@ -93,7 +121,7 @@ function open(role, target = null) {
   );
   const win = new BrowserWindow({
     ...bounds,
-    show: !smoke,
+    show: false,
     minWidth: Math.min(400, bounds.width),
     minHeight: Math.min(340, bounds.height),
     backgroundColor: "#ffffff",
@@ -113,8 +141,14 @@ function open(role, target = null) {
   win.target = target;
   const wc = win.webContents,
     id = wc.id;
+  try {
+    if (role === "order") check(mock.acquire(store, target, id) === id);
+  } catch (error) {
+    mock.release(id);
+    win.destroy();
+    throw error;
+  }
   windows.set(id, win);
-  if (role === "order") check(mock.acquire(store, target, id) === id);
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
   for (const name of [
     "will-navigate",
@@ -151,6 +185,9 @@ function open(role, target = null) {
         "연습 창 종료",
         "저장하지 않은 내용은 유실될 수 있습니다. 장부를 다시 확인하세요.",
       );
+  });
+  win.once("ready-to-show", () => {
+    if (!smoke && !win.isDestroyed()) win.show();
   });
   win.loaded = win.loadURL(origin + role);
   win.loaded.catch(() => {
@@ -243,25 +280,18 @@ app
       const ledger = open("ledger");
       await ledger.loaded;
       const url = "http://127.0.0.1:48731/";
-      const before = stats.blocked;
-      const rejected = await ses.fetch(url).then(
-        () => false,
-        () => true,
-      );
-      const renderer = await ledger.webContents.executeJavaScript(
-        "fetch('http://127.0.0.1:48731/').then(()=>false,()=>true)",
-      );
-      const result = {
-        time: new Date().toISOString(),
-        rejected,
-        renderer,
-        blocked: stats.blocked - before,
-      };
+      const result = await testLoopback(ledger, url);
       fs.writeFileSync(path.join(profile, "loopback.json"), JSON.stringify(result));
-      check(rejected && renderer && result.blocked === 1);
+      check(
+        result.sessionRejected &&
+          result.sessionBlocked === 1 &&
+          result.rendererRejected &&
+          result.connectSrcViolation &&
+          result.rendererBlocked === 0,
+      );
       app.exit(0);
     } else if (smoke) {
-      await require("./smoke.cjs")({ open, windows, ses, stats });
+      await require("./smoke.cjs")({ open, windows, testLoopback, stats });
       app.exit(0);
     } else for (const role of roles) if (role !== "order") open(role);
   })
