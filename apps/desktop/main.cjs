@@ -137,6 +137,7 @@ function open(role, target = null) {
     backgroundColor: "#ffffff",
     webPreferences: {
       session: ses,
+      spellcheck: false,
       preload: path.join(__dirname, "preload.cjs"),
       sandbox: true,
       contextIsolation: true,
@@ -245,6 +246,7 @@ app
     check(process.versions.electron === "45.8.2");
     Menu.setApplicationMenu(null);
     ses = session.fromPartition("practice", { cache: false });
+    ses.setSpellCheckerEnabled(false);
     ses.setPermissionRequestHandler((_wc, _p, reply) => reply(false));
     ses.setPermissionCheckHandler(() => false);
     ses.on("will-download", (e) => e.preventDefault());

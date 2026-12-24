@@ -11,6 +11,8 @@ DESKTOP = ROOT / "apps/desktop"
 def test_practice_catalog_session_and_renderer() -> None:
     package = json.loads((DESKTOP / "package.json").read_text())
     assert package["devDependencies"]["electron"] == "45.8.2"
+    main = (DESKTOP / "main.cjs").read_text()
+    assert "spellcheck: false" in main.split("webPreferences: {", 1)[1].split("}", 1)[0]
     subprocess.run(["node", "desktop-build.mjs"], cwd=ROOT / "apps/web", check=True)
     subprocess.run(["node", "--test", "session.test.mjs"], cwd=DESKTOP, check=True)
     for script in ("main.cjs", "preload.cjs", "smoke.cjs", "transfer.mjs", "stage.mjs"):

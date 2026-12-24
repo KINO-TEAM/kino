@@ -12,6 +12,8 @@ async function until(fn) {
 module.exports = async ({ open, windows, testLoopback, stats }) => {
   const run = (w, code) => w.webContents.executeJavaScript(code);
   const click = (w, selector) => run(w, `document.querySelector('${selector}').click()`);
+  const practice = require("electron").session.fromPartition("practice");
+  assert.equal(practice.isSpellCheckerEnabled(), false, "창 생성 전 맞춤법 검사 비활성화");
   const ledger = open("ledger"),
     queue = open("queue"),
     phone = open("phone"),
@@ -71,6 +73,10 @@ module.exports = async ({ open, windows, testLoopback, stats }) => {
   await editor.loaded;
   await until(() => run(editor, "!!document.querySelector('textarea')"));
   assert.equal(windows.size, 5);
+  for (const win of windows.values()) {
+    assert.equal(win.webContents.session, practice);
+    assert.equal(win.webContents.session.isSpellCheckerEnabled(), false);
+  }
   const capture = async (w, name) => {
     await delay(200);
     const img = await w.webContents.capturePage(undefined, { stayHidden: true });
