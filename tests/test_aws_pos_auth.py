@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import jwt
 import pytest
+from fastapi import HTTPException
 from restaurant.access.public import UnauthenticatedError
 
 from deploy.lightsail.cognito_api import Cognito
@@ -45,14 +46,29 @@ def test_reject_foreign_claims(auth, change):
         verifier.verify("example")
 
 
-def test_reject_expired_or_unavailable(auth):
+def test_reject_expired(auth):
     verifier, _ = auth
     jwt.decode.side_effect = jwt.ExpiredSignatureError()
     with pytest.raises(UnauthenticatedError):
         verifier.verify("example")
-    verifier.jwks.get_signing_key.side_effect = OSError()
+
+
+@pytest.mark.parametrize("error", [OSError(), jwt.exceptions.PyJWKClientConnectionError("offline")])
+def test_key_service_failure_preserves_session(auth, error):
+    verifier, _ = auth
+    verifier.jwks.get_signing_key.side_effect = error
+    with pytest.raises(HTTPException) as exc:
+        verifier.verify("example")
+    assert exc.value.status_code == 503
+    jwt.decode.assert_not_called()
+
+
+def test_reject_non_rsa_before_key_lookup(auth, monkeypatch):
+    verifier, _ = auth
+    monkeypatch.setattr(jwt, "get_unverified_header", lambda _: {"alg": "HS256", "kid": "key"})
     with pytest.raises(UnauthenticatedError):
         verifier.verify("example")
+    verifier.jwks.get_signing_key.assert_not_called()
 
 
 @pytest.mark.parametrize("kid", [None, "", " "])

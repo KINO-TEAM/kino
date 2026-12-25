@@ -6,6 +6,7 @@ from uuid import UUID
 
 import jwt
 from core_api.main import create_app
+from fastapi import HTTPException
 from restaurant.access.public import AuthenticatedUser, UnauthenticatedError
 from restaurant.shared.idempotency import InputHasher
 
@@ -36,7 +37,10 @@ class Cognito:
             if claims["token_use"] != "access" or claims["client_id"] != self.client_id:
                 raise UnauthenticatedError
             return AuthenticatedUser(id=UUID(claims["sub"]))
-        except (jwt.PyJWTError, TypeError, ValueError, OSError):
+        except (jwt.exceptions.PyJWKClientConnectionError, OSError):
+            # A key service outage must not invalidate a POS session or authorize the request.
+            raise HTTPException(status_code=503) from None
+        except (jwt.PyJWTError, TypeError, ValueError):
             raise UnauthenticatedError from None
 
 

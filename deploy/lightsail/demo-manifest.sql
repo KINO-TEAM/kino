@@ -1,3 +1,6 @@
+BEGIN READ ONLY;
+SET LOCAL TIME ZONE 'UTC';
+SET LOCAL row_security = off; -- Fail rather than silently compare RLS-filtered rows.
 -- Run in UTC with read access to both synthetic stores. No customer or token output.
 -- Only the two original demo users are in scope. The Cognito membership is local to AWS.
 WITH stores(id) AS (
@@ -64,3 +67,4 @@ SELECT name, coalesce(jsonb_array_length(rows), 0) AS row_count,
            FROM jsonb_array_elements(rows) WITH ORDINALITY AS r(row_data, pos)
        ), '[]'::jsonb)::text, 'UTF8')), 'hex') AS digest
 FROM snapshots ORDER BY name;
+COMMIT;

@@ -9,7 +9,7 @@ COPY apps/agent-runtime/ apps/agent-runtime/
 COPY apps/core-api/ apps/core-api/
 COPY packages/business-core/ packages/business-core/
 COPY packages/contracts/ packages/contracts/
-RUN uv sync --locked --group lightsail --python /usr/local/bin/python --no-editable --no-cache
+RUN uv sync --locked --no-dev --group lightsail --python /usr/local/bin/python --no-editable --no-cache
 COPY migrations/ migrations/
 COPY deploy/lightsail/cognito_api.py ./
 RUN chmod -R a+rX /srv/kino

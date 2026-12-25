@@ -1,5 +1,6 @@
 import "@seed-design/css/all.css";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
 import { useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { PizzaSetLinks } from "../src/shared/practice";
@@ -82,7 +83,9 @@ function Login() {
         <div className="aws-bar">
           <strong>서울 개발 서버 · {isPizzaNews ? "피자뉴스" : "기존 시험 매장"}</strong>
           <span>시험용 · 실제 고객 정보 입력 금지</span>
-          <button
+          <ActionButton
+            type="button"
+            variant="neutralWeak"
             onClick={async () => {
               try {
                 await fetch("/logout", { method: "POST" });
@@ -92,7 +95,7 @@ function Login() {
             }}
           >
             로그아웃
-          </button>
+          </ActionButton>
         </div>
         <PizzaSetLinks.Provider value={isPizzaNews ? pizzaSets : undefined}>
           <App localStore="A" externalHeader />
@@ -102,46 +105,66 @@ function Login() {
   return (
     <main className="aws-sign">
       <form onSubmit={submit} autoComplete="off">
-        <b>KINO &nbsp; / &nbsp; POS</b>
+        <strong>KINO · 서울 개발 서버</strong>
         <h1>{challenge ? "2단계 인증" : "매장 로그인"}</h1>
-        <p>
-          {challenge
-            ? "인증 앱에 표시된 6자리 번호를 입력하세요."
-            : "AWS 서울 개발 서버 · 실제 고객 정보 입력 금지"}
-        </p>
         {challenge ? (
-          <label>
-            인증번호
-            <input
-              name="otp"
-              required
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoFocus
-            />
-          </label>
+          <div>
+            <label htmlFor="otp">인증번호</label>
+            <TextFieldRoot>
+              <TextFieldInput
+                id="otp"
+                name="otp"
+                type="text"
+                required
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoFocus
+                disabled={busy}
+              />
+            </TextFieldRoot>
+          </div>
         ) : (
           <>
-            <label>
-              매장 이메일
-              <input name="email" type="email" required autoFocus autoComplete="off" />
-            </label>
-            <label>
-              비밀번호
-              <input name="password" type="password" required autoComplete="off" />
-            </label>
+            <div>
+              <label htmlFor="email">매장 이메일</label>
+              <TextFieldRoot>
+                <TextFieldInput
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoFocus
+                  autoComplete="off"
+                  disabled={busy}
+                />
+              </TextFieldRoot>
+            </div>
+            <div>
+              <label htmlFor="password">비밀번호</label>
+              <TextFieldRoot>
+                <TextFieldInput
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="off"
+                  disabled={busy}
+                />
+              </TextFieldRoot>
+            </div>
           </>
         )}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy}>
+        <ActionButton type="submit" variant="brandSolid" disabled={busy}>
           {busy ? "확인 중…" : challenge ? "인증하고 매장 열기" : "로그인"}
-        </button>
+        </ActionButton>
         {challenge && (
-          <button type="button" disabled={busy} onClick={() => reset()}>
+          <ActionButton type="button" variant="neutralWeak" disabled={busy} onClick={() => reset()}>
             다시 입력
-          </button>
+          </ActionButton>
         )}
+        <span className="muted">시험용 · 실제 고객 정보 입력 금지</span>
       </form>
     </main>
   );
