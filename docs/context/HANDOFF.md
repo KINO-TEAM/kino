@@ -24,6 +24,7 @@ $kino-milestone-runner 현석 M9까지 Codex 구현, Claude Code 독립 리뷰�
 ```text
 /kino-task-runner 성근 EVAL-00 한 건을 내가 수락할게. Claude Code 구현, Codex 독립 리뷰로 진행해.
 AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 성근, milestone 성근 M6 --json과 열린 PR을 대조해.
+SIX-01의 검토 요청을 받으면 #129의 동일 커밋에서 합성 입력을 대조하고 이견을 남겨. 검토는 EVAL-00의 선행 조건이 아니야.
 EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근으로 예약해.
 AF-03의 합성 관측 47건을 읽기 전용으로 재사용해 대상·수량·확인 질문·금지 호출을 채점하고 오답, 누락, 분모 0을 검증해.
 harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 .venv/bin/python -m pytest -q harness/evaluations/test_scorecard.py와 ./kino check 후 작업별 인계 기록과 PR을 남겨.
