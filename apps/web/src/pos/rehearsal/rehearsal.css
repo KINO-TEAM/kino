@@ -1,0 +1,123 @@
+.rh {
+  width: min(95vw, 1450px);
+  max-width: 95vw;
+  height: 90vh;
+  max-height: 90vh;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-dialog);
+  margin: auto;
+  background: var(--seed-color-bg-layer-fill);
+  color: var(--kino-ink);
+}
+.rh[open] {
+  display: flex;
+  flex-direction: column;
+  background: var(--seed-color-bg-layer-basement, #eef2f6);
+}
+.rh::backdrop {
+  background: rgb(15 28 40 / 55%);
+}
+.rh > header {
+  background: var(--kino-ink);
+  color: var(--kino-on-ink);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
+}
+.rh > header span {
+  color: var(--kino-on-ink-muted);
+}
+.rh > header button {
+  margin-left: auto;
+}
+.rh h2,
+.rh h3,
+.rh p {
+  margin: 0;
+}
+.rh h2 {
+  font-size: var(--text-xl);
+}
+.rh h3 {
+  font-size: var(--text-lg);
+}
+.rh p,
+.rh small {
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.rh > p,
+.rh > [role="alert"] {
+  padding: var(--space-4);
+}
+.rh-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  min-height: 0;
+  flex: 1;
+}
+.rh-card,
+.rh-line,
+.rh label,
+.rh-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rh-card {
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--seed-color-bg-layer-default);
+  border-radius: var(--seed-radius-r3);
+}
+.rh-card > * {
+  flex-shrink: 0;
+}
+.rh input,
+.rh select,
+.rh-ticket {
+  border: 1px solid var(--seed-color-stroke-neutral-muted);
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  min-height: var(--touch-min);
+  background: var(--seed-color-bg-layer-default);
+  padding: var(--space-3);
+  color: inherit;
+}
+.rh button {
+  min-height: var(--touch-min);
+}
+.rh-ticket {
+  cursor: pointer;
+  gap: var(--space-1);
+}
+.rh-ticket[aria-pressed="true"] {
+  background: var(--kino-ink);
+  color: var(--kino-on-ink);
+}
+.rh-ticket[aria-pressed="true"] strong {
+  color: var(--kino-brand-on-ink);
+}
+.rh-line,
+.rh-card h3:not(:first-child) {
+  border-top: 1px solid var(--seed-color-stroke-neutral-muted);
+  padding-top: var(--space-4);
+}
+.rh-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rh-total {
+  color: var(--seed-color-fg-brand);
+  font-size: var(--text-xl);
+}
