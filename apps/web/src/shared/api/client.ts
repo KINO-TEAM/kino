@@ -57,6 +57,8 @@ export interface ApiClientOptions {
 }
 
 export interface ApiClient {
+  readonly storeId: string;
+  previewClosing(data: import("./types").ClosingRequest): Promise<import("./types").ClosingResult>;
   readonly local?: boolean;
   listMenuGroups(): Promise<MenuGroup[]>;
   createMenuGroup(name: string, idempotencyKey: string): Promise<MenuGroup>;
@@ -142,6 +144,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   return {
     local: options.local,
+    storeId: options.storeId,
+    previewClosing: (data) =>
+      request("/closing/preview", { method: "POST", body: JSON.stringify(data) }),
     listMenuGroups: () => listAll<MenuGroup>("/menu-groups"),
     createMenuGroup: (name, idempotencyKey) =>
       request<MenuGroup>("/menu-groups", {

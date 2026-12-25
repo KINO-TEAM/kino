@@ -1,0 +1,9 @@
+{
+  "id": "POS-03",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "연습 모드 매출·마감 창에서 합성 주문 2건과 두 합계 직접 입력을 비교하고 매장 변경 시 이전 결과를 폐기한다.",
+  "checks": "ClosingPreview.test.tsx 2건 통과. 로컬 Chrome 1280×800에서 두 주문 내역 및 합계 차액 +400원을 확인했다.",
+  "remaining": "연습용 Mock 비교다. 실제 자료·운영 연결·수정·수금은 제공하지 않는다."
+}

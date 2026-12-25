@@ -87,3 +87,5 @@ export interface CustomerInput {
   address_detail?: string | null;
   memo?: string | null;
 }
+export type ClosingRequest = Api["ClosingRequest"];
+export type ClosingResult = Api["ClosingResult"];

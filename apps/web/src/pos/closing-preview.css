@@ -1,0 +1,46 @@
+.closing-preview {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.closing-preview header,
+.closing-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.closing-line {
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.closing-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.closing-inputs input {
+  width: 100%;
+  min-height: var(--touch-min);
+  border: 1px solid currentColor;
+  border-radius: var(--seed-radius-r2);
+  padding-inline: var(--space-2);
+  text-align: right;
+  font: inherit;
+}
+.closing-preview summary {
+  cursor: pointer;
+  line-height: var(--touch-min);
+  font-weight: 700;
+}
+.sheet.closing-sheet {
+  width: min(32rem, 95vw);
+}
+.closing-preview > [aria-live] > .closing-line:nth-child(3) {
+  border-block: 1px solid var(--seed-color-stroke-neutral-muted);
+  padding-block: var(--space-3);
+  margin-block: var(--space-2);
+  font-size: var(--text-lg);
+}

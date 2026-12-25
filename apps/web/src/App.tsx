@@ -1,3 +1,4 @@
+import { ClosingDialog } from "./pos/ClosingPreview";
 import { Reservations, type Reservation } from "./pos/reservations/Reservations";
 import {
   PopoverBody,
@@ -196,40 +197,52 @@ function SettingsWindow({ tile }: { tile?: ReactNode }) {
 }
 
 function TodayWindow({ page, tile }: { page: OrderPage | null | undefined; tile?: ReactNode }) {
+  const api = useApi();
+  const practice = usePractice();
+  const [closing, setClosing] = useState(false);
+  const available = !!practice && !api.local;
   const s = page?.summary;
   return (
-    <MenuWindow
-      tile={tile}
-      label={
-        <span className="topmenu__today" data-kino-target="sales">
-          오늘 <strong className="num">{s ? formatWon(s.total) : "—"}</strong>
-          <span className="topmenu__sub num">{s ? `${s.order_count}건` : ""}</span>
-        </span>
-      }
-      title={page ? `${formatBusinessDate(page.business_date)} 영업일 매출` : "오늘 매출"}
-      width={420}
-    >
-      {!s ? (
-        <p className="muted">
-          {page === undefined
-            ? "오늘 주문 조회에 실패했어요. 장부에서 새로고침해 주세요."
-            : "불러오는 중…"}
-        </p>
-      ) : s.order_count === 0 ? (
-        <p className="muted">주문 없음</p>
-      ) : (
-        <>
-          <div className="today__head">
-            <span className="today__total num">{formatWon(s.total)}</span>
-            <span className="today__count num">{s.order_count}건</span>
-          </div>
-          <h3 className="window__sub">채널별</h3>
-          <ChannelBars rows={s.by_channel} />
-          <h3 className="window__sub">시간대별</h3>
-          <HourColumns rows={s.by_hour} />
-        </>
-      )}
-    </MenuWindow>
+    <>
+      <MenuWindow
+        tile={tile}
+        label={
+          <span className="topmenu__today" data-kino-target="sales">
+            오늘 <strong className="num">{s ? formatWon(s.total) : "—"}</strong>
+            <span className="topmenu__sub num">{s ? `${s.order_count}건` : ""}</span>
+          </span>
+        }
+        title={page ? `${formatBusinessDate(page.business_date)} 영업일 매출` : "오늘 매출"}
+        width={420}
+      >
+        {available && (
+          <button type="button" className="wbtn" data-close onClick={() => setClosing(true)}>
+            마감 비교 연습
+          </button>
+        )}
+        {!s ? (
+          <p className="muted">
+            {page === undefined
+              ? "오늘 주문 조회에 실패했어요. 장부에서 새로고침해 주세요."
+              : "불러오는 중…"}
+          </p>
+        ) : s.order_count === 0 ? (
+          <p className="muted">주문 없음</p>
+        ) : (
+          <>
+            <div className="today__head">
+              <span className="today__total num">{formatWon(s.total)}</span>
+              <span className="today__count num">{s.order_count}건</span>
+            </div>
+            <h3 className="window__sub">채널별</h3>
+            <ChannelBars rows={s.by_channel} />
+            <h3 className="window__sub">시간대별</h3>
+            <HourColumns rows={s.by_hour} />
+          </>
+        )}
+      </MenuWindow>
+      {available && closing && <ClosingDialog api={api} close={() => setClosing(false)} />}
+    </>
   );
 }
 
