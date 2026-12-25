@@ -81,6 +81,22 @@ def load(ref=None):
         require(
             row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
         )
+        if "verification_head" in row:
+            require(
+                key == "DESK-01"
+                and row["owner"] == "현석"
+                and row["hold"]
+                and isinstance(row["verification_head"], str)
+                and re.fullmatch("[a-f0-9]{40}", row["verification_head"]),
+                f"{key} 실기 대기 조건 오류",
+            )
+        if "accept_on_claim" in row:
+            require(
+                row["accept_on_claim"] is True and row["owner"] in PEOPLE and not row["hold"],
+                f"{key} 수락 조건 오류",
+            )
+        if "rank" in row:
+            require(type(row["rank"]) is int and 0 < row["rank"] < 100, f"{key} 순서 오류")
         if "issue" in row:
             number = row["issue"]
             require(
@@ -142,10 +158,15 @@ def remote():
     return refs
 
 
+def waiting_for_verification(t, refs):
+    # Only a reviewed, explicitly held tip can free up its owner's development slot.
+    return "verification_head" in t and refs.get(branch(t["id"])) == t["verification_head"]
+
+
 def reason(t, records, refs):
     if t["id"] in records:
         return "완료"
-    if branch(t["id"]) in refs:
+    if branch(t["id"]) in refs and not waiting_for_verification(t, refs):
         return "진행 " + branch(t["id"])
     if t["hold"]:
         return "보류 " + t["hold"]
@@ -163,11 +184,17 @@ def select(tasks, records, refs, owner, milestone=None):
         for t in mine
         if (milestone is None or t["milestone"] == milestone) and reason(t, records, refs) == "가능"
     ]
-    return min(ready, key=lambda t: (t["priority"], t["milestone"], t["id"]), default=None), []
+    return min(
+        ready,
+        key=lambda t: (t["priority"], t["milestone"], t.get("rank", 100), t["id"]),
+        default=None,
+    ), []
 
 
 def show(t):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
+    if t.get("accept_on_claim"):
+        print("본인 수락 후 예약 시 --accept-assignment 필요")
     if "issue" in t:
         print("이슈", f"#{t['issue']}")
     print("선행", ", ".join(t["depends_on"]) or "없음", "· 보류", t["hold"] or "없음")
@@ -178,7 +205,10 @@ def show(t):
     print("복구", t["rollback"])
 
 
-def reserve(t, base):
+def reserve(t, base, accepted):
+    require(
+        not t.get("accept_on_claim") or accepted, "담당자 수락 확인 후 --accept-assignment 필요"
+    )
     name = branch(t["id"])
     require(
         name not in git("branch", "--format=%(refname:short)").splitlines(),
@@ -187,6 +217,8 @@ def reserve(t, base):
     require(not git("status", "--porcelain"), "깨끗한 작업 폴더에서 시작하세요.")
     # Each contender must push a distinct SHA. Identical tips could both report 'up to date'.
     message = f"chore(tasks): {t['id']} {t['owner']} 시작 {secrets.token_hex(6)}"
+    if t.get("accept_on_claim"):
+        message += " (담당 수락)"
     commit = git("commit-tree", git("rev-parse", base + "^{tree}"), "-p", base, "-m", message)
     ref = "refs/heads/" + name
     git("push", "--force-with-lease=" + ref + ":", "origin", f"{commit}:{ref}")
@@ -257,7 +289,17 @@ def review_changes(name, base, tasks):
         if before == after:
             continue
         require(not protected, "계획 변경은 구현과 분리해 주세요.")
-        if any(before.get(field) != after.get(field) for field in ("hold", "depends_on", "owner")):
+        if any(
+            before.get(field) != after.get(field)
+            for field in (
+                "hold",
+                "depends_on",
+                "owner",
+                "verification_head",
+                "accept_on_claim",
+                "rank",
+            )
+        ):
             # Only emit validated identifiers in workflow commands.
             if re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key):
                 print(f"::warning::{key} 담당·선행·보류 변경 · 결정 근거와 ADR을 확인하세요.")
@@ -352,12 +394,17 @@ def context(preview):
                 print("최근 인계", path)
     print("## 담당별 조회")
     for owner in PEOPLE:
+        for t in tasks.values():
+            if t["owner"] == owner and waiting_for_verification(t, refs):
+                print(f"- {owner} · 실기 대기 {t['id']}", branch(t["id"]), t["verification_head"])
         candidate, active = select(tasks, records, refs, owner)
         if active:
             for key in active:
                 print(f"- {owner} · 진행 {key}", branch(key), refs[branch(key)])
         elif candidate:
             print(f"- {owner} · 후보 {candidate['id']}", candidate["milestone"])
+            if candidate.get("accept_on_claim"):
+                print("  - 본인 수락 후 --accept-assignment 필요")
             for key in candidate["depends_on"]:
                 print(f"  - 선행 기록 tasks/completed/{key}.json")
         else:
@@ -382,9 +429,19 @@ def report_loop(args):
     mine = [t for t in team if t["owner"] in args.owner]
     scoped = {t["id"] for t in mine}
     require(set(args.after) <= scoped, "이전 작업의 담당자와 단계를 확인하세요.")
+    waiting = {
+        t["id"]: t["verification_head"]
+        for t in tasks.values()
+        if t["owner"] in args.owner and waiting_for_verification(t, refs)
+    }
     heads = {}
     choices = []
     for owner in sorted(set(args.owner)):
+        # Explicit --after still waits for this specific PR, even if it is parked.
+        previous = [k for k in args.after if k in waiting and tasks[k]["owner"] == owner]
+        if previous:
+            heads.update({k: waiting[k] for k in previous})
+            continue
         for stage in stages:
             candidate, active = select(tasks, records, refs, owner, stage)
             if active:
@@ -409,6 +466,8 @@ def report_loop(args):
         state = "ready"
         first = min(choices, key=lambda t: (t["milestone"], t["priority"], t["id"]))
         action = {k: first[k] for k in ("id", "owner", "milestone")}
+        if first.get("accept_on_claim"):
+            action["accept_on_claim"] = True
     elif heads:
         state = "pending"
     else:
@@ -418,6 +477,7 @@ def report_loop(args):
         "state": state,
         "next": action,
         "heads": heads,
+        "verification_wait": waiting,
         "missing": missing,
         "team": overall,
         "scope": personal,
@@ -444,7 +504,11 @@ def report_stage(args, refs):
     if after:
         require(any(t["id"] == after for t in mine), "이전 작업의 담당자와 마일스톤을 확인하세요.")
     if after and after not in records:
-        state = "pending" if after in active else "missing"
+        state = (
+            "pending"
+            if after in active or waiting_for_verification(tasks[after], refs)
+            else "missing"
+        )
     elif overall["done"] == overall["total"]:
         state = "complete"
     elif not mine:
@@ -469,8 +533,14 @@ def report_stage(args, refs):
         "state": state,
         "active": active,
         "heads": {k: refs[branch(k)] for k in active},
+        "verification_wait": {
+            t["id"]: t["verification_head"]
+            for t in tasks.values()
+            if t["owner"] == args.owner and waiting_for_verification(t, refs)
+        },
         "after": after,
         "next": candidate["id"] if state == "ready" else None,
+        "accept_on_claim": bool(state == "ready" and candidate.get("accept_on_claim")),
         "blocked": blocked,
         "roots": roots,
         "tasks": reasons,
@@ -516,8 +586,12 @@ def milestone(args):
         print(label, counts["done"], "/", counts["total"])
     if result["next"]:
         print("다음", result["next"])
+        if result["accept_on_claim"]:
+            print("본인 수락 후 예약 시 --accept-assignment 필요")
     for key, head in result["heads"].items():
         print("진행", key, branch(key), head)
+    for key, head in result["verification_wait"].items():
+        print("실기 대기", key, branch(key), head)
     for key, reason_text in result["tasks"].items():
         print(key, reason_text)
     for key, root in result["roots"].items():
@@ -566,6 +640,9 @@ def main():
         if cmd not in ["board", "next"]:
             sub.add_argument("id")
         if cmd == "claim":
+            sub.add_argument(
+                "--accept-assignment", action="store_true", help="요청한 담당자가 해당 카드를 수락"
+            )
             sub.add_argument("--milestone", help="선택과 예약을 해당 단계에 한정")
         if cmd == "record":
             sub.add_argument("--tool", required=True, choices=TOOLS)
@@ -620,7 +697,7 @@ def main():
         print("기존 브랜치와 PR을 먼저 확인하세요.", *active)
     if args.cmd == "claim":
         require(t and t["id"] == args.id, "현재 착수 가능한 최우선 작업이 아닙니다.")
-        reserve(t, refs["main"])
+        reserve(t, refs["main"], args.accept_assignment)
     if t:
         show(t)
     else:

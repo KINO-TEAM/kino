@@ -1,6 +1,8 @@
 # DESK-01 · Windows 연습용 POS 시험 절차
 
-[ADR-025](../decisions/ADR-025-windows-practice.md)에서 2026-12-25 KST에 확정한 담당과 시험 절차다. 현석은 먼저 BASE-09를 구현한다. 범위와 완료 기준은 [작업표](../../tasks/backlog.json), 실행 구조는 [ADR-023](../decisions/ADR-023-electron-pos.md)과 [창 설계](desktop.md)를 따른다.
+[ADR-026](../decisions/ADR-026-parallel-development.md)에 따라 [#127](https://github.com/KINO-TEAM/kino/pull/127)은 실기 대기 중이다. 아래 최초 예약은 이미 끝났다. 재예약하지 않고 대기 해제 후 같은 PR에서 검증을 이어간다.
+
+[ADR-025](../decisions/ADR-025-windows-practice.md)에서 2026-12-25 KST에 확정한 담당과 시험 절차다. 현석이 BASE-09를 완료했다. 범위와 완료 기준은 [작업표](../../tasks/backlog.json), 실행 구조는 [ADR-023](../decisions/ADR-023-electron-pos.md)과 [창 설계](desktop.md)를 따른다.
 
 ## DESK-01 예약 전 확인
 

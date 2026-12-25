@@ -2,7 +2,9 @@
 
 [ADR-019](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json) · [ORCA 지시문](../context/HANDOFF.md) · [노션 v2](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
-**M6 순서** — AF-01 → AF-02 → [CLEAN-01~04](../../tasks/cleanup.md) → [AFT-01 도구 설계](agent-tools.md) → AF-03. [ADR-020](../decisions/ADR-020-agent-tools.md)은 AF-02를 그대로 보존하고 새 경로를 비교 대상으로 추가한다.
+[AF-03](../../tasks/completed/AF-03.json)까지 병합됐다. [병렬 계획](../roadmap.md)에 따라 성근이 EVAL-00에서 기존 관측의 채점을 분리한다. 현석이 SIX-01과 WORLD-01을 진행하며 두 작업의 결과를 평가·맥락·도구 검증에 사용한다.
+
+**M6 선행 이력** — AF-01 → AF-02 → [CLEAN-01~04](../../tasks/cleanup.md) → [AFT-01 도구 설계](agent-tools.md) → AF-03. [ADR-020](../decisions/ADR-020-agent-tools.md)은 AF-02를 그대로 보존하고 새 경로를 비교 대상으로 추가한다.
 
 **피크 시간에 사장님이 “이 주문 뭐야?”라고 물으면 화면에 선택한 주문을 설명한다. 이어서 “방금 받은 건?”이라고 하면 가장 최근에 확정된 접수를 찾아 설명한다.** 두 답이 달라도 이유를 확인할 수 있어야 한다.
 

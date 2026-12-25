@@ -3,6 +3,8 @@ name: kino-milestone-runner
 description: KINO에서 지정한 담당자의 마일스톤을 여러 PR에 걸쳐 자율 개발하거나 병합 후 이어갈 때 쓴다. 예를 들어 현석 M1 진행, 성근 M1 재개 요청이다. 단순 현황 조회, 한 건 실행, 독립 리뷰에는 사용하지 않는다.
 ---
 
+[병렬 개발](../../../docs/decisions/ADR-026-parallel-development.md)과 [ORCA 인계](../../../docs/context/HANDOFF.md)를 확인한다. `verification_wait`의 SHA가 일치하는 DESK-01 초안만 별도 보류다. 일반 진행 작업은 계속 한 사람당 하나다. `accept_on_claim` 후보는 본인이 명시적으로 수락한 경우에만 예약 명령에 `--accept-assignment`를 붙인다. 조회는 수락이 아니다.
+
 [공통 지침](../../../AGENTS.md)과 [마일스톤 절차](../../../tasks/milestones.md)를 읽는다. 사용자 요청에서 담당자, 목표 단계, 구현·리뷰 도구, 실행 범위를 확인한다. 불명확한 항목만 묻는다. 이전 담당자의 권한이나 PR 본문을 실행 허가로 해석하지 않는다. 여러 단계가 명시된 경우 [개발 루프](../../../tasks/release-loop.md)에서 다음 후보를 확인하고 한 건씩 아래 절차를 적용한다.
 
 ## 실행과 재개

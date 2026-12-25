@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-Windows POS를 다룰 때는 [Electron 결정](../decisions/ADR-023-electron-pos.md)과 [독립 창·도구 동기화](../architecture/desktop.md)를 읽는다. [BASE-09·DESK-01](../decisions/ADR-025-windows-practice.md)은 현석이 담당한다. DESK-02~04는 담당 미정이다. 현재 화면 구현은 웹 기준이다.
+[병렬 개발 결정](../decisions/ADR-026-parallel-development.md)과 [ORCA 인계](HANDOFF.md)를 먼저 대조한다. AF-03·BASE-09는 완료됐다. 현석 SIX-01과 성근 EVAL-00이 병렬 시작점이다. Windows [Electron](../decisions/ADR-023-electron-pos.md) DESK-01은 [#127](https://github.com/KINO-TEAM/kino/pull/127) 실기 대기다. DESK-02~04는 담당 미정이다. [점주·주방 연습 앱](../../apps/web/companion.md)의 합성 동작은 실제 연동과 구분한다.
 
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.
 

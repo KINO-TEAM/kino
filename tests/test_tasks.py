@@ -643,3 +643,72 @@ def test_context_rejects_invalid_metadata_without_reprinting_it(repo, field):
     (repo / "tasks/backlog.json").write_text(json.dumps([row]))
     error = cli(repo, "context", "--preview", success=False)
     assert "UNTRUSTED_NOTE" not in error and "후보" not in error
+
+
+def test_reviewed_windows_head_is_parked_not_done(repo):
+    desk = dict(task("DESK-01"), milestone="M2")
+    # Pin the already reviewed implementation, independent of the later plan commit.
+    old = run(repo, "git", "rev-parse", "HEAD").strip()
+    run(repo, "git", "push", "origin", "HEAD:feat/kino-desk-01")
+    desk.update(hold="Windows 실기 대기", verification_head=old)
+    rows = [
+        desk,
+        task("QA-01", priority="P0"),
+        dict(task("SIX-01", priority="P0"), rank=1),
+        dict(task("EVAL-00", "성근"), accept_on_claim=True),
+        dict(task("DESK-03", needs=["DESK-01"]), milestone="M2"),
+    ]
+    publish_plan(repo, rows)
+    assert "SIX-01" in cli(repo, "next", "현석")
+    assert "실기 대기" in cli(repo, "board")
+    info = cli(repo, "context")
+    assert old in info and "후보 SIX-01" in info and "후보 EVAL-00" in info
+    assert stage(repo)["next"] == "SIX-01"
+    assert stage(repo, "성근")["accept_on_claim"]
+    other_status = json.loads(cli(repo, "loop", "--owner", "성근", "--through", "M1"))
+    assert other_status["next"]["id"] == "EVAL-00"
+    assert other_status["next"]["accept_on_claim"]
+    assert loop_status(repo, "--owner", "성근")["next"]["id"] == "SIX-01"
+    assert stage(repo, "현석", "M2")["state"] == "blocked"
+    assert stage(repo, "현석", "M2", "--after", "DESK-01")["state"] == "pending"
+    result = loop_status(repo, through="M2")
+    assert result["next"]["id"] == "SIX-01"
+    assert result["verification_wait"] == {"DESK-01": old}
+    assert result["team"]["done"] == 0 and "DESK-01" in result["holds"]
+    assert loop_status(repo, "--after", "DESK-01", through="M2")["state"] == "pending"
+    cli(repo, "claim", "현석", "DESK-01", "--milestone", "M2", success=False)
+    cli(repo, "claim", "성근", "EVAL-00", success=False)
+    other = repo.parent / "other"
+    run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
+    cli(repo, "claim", "현석", "SIX-01", "--milestone", "M1")
+    cli(other, "claim", "성근", "EVAL-00", "--accept-assignment", "--milestone", "M1")
+    assert stage(repo)["active"] == ["SIX-01"]
+    assert stage(repo, "성근")["active"] == ["EVAL-00"]
+    assert stage(repo, "현석", "M2")["tasks"]["DESK-03"].startswith("대기")
+    assert run(repo, "git", "ls-remote", "origin", "feat/kino-desk-01").startswith(old)
+
+
+def test_changed_windows_branch_blocks_again(repo):
+    old = run(repo, "git", "rev-parse", "HEAD").strip()
+    desk = dict(task("DESK-01", hold="Windows 실기 대기"), verification_head=old)
+    publish_plan(repo, [desk, task()])
+    assert stage(repo, "현석", "M1", "--after", "DESK-01")["state"] == "missing"
+    run(repo, "git", "push", "origin", "HEAD:feat/kino-desk-01")
+    assert stage(repo)["active"] == ["DESK-01"]
+    assert loop_status(repo)["state"] == "pending"
+    cli(repo, "claim", "현석", "TEST-01", success=False)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        dict(task("DESK-01"), verification_head="1" * 40),
+        dict(task("DESK-01", hold="보류"), verification_head="abc"),
+        dict(task("TEST-01", hold="보류"), verification_head="1" * 40),
+        dict(task(), rank=True),
+        dict(task("TEST-02", "성근", hold="D02"), accept_on_claim=True),
+    ],
+)
+def test_parallel_plan_rejects_unsafe_metadata(repo, bad):
+    (repo / "tasks/backlog.json").write_text(json.dumps([bad]))
+    cli(repo, "check", success=False)
