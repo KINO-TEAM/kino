@@ -45,7 +45,7 @@ export function DemoSession() {
     try {
       const api = demoApi(token, async (url, init) => {
         const response = await window.fetch(url, init);
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           setConnected((current) => (current === api ? null : current));
         }
         return response;
