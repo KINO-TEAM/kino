@@ -214,3 +214,13 @@ DISC-01의 마감 대조에서는 실제 플랫폼 접근·자료 수집·현장
 ## 매장 PC에서 배달앱 모의 주문 관측 (2026-12-25)
 
 [접수 전후 포트별 관측과 후속 검증](contracts/delivery-observations.md)에서 배민과 요기요 모의 주문 각 1건을 비교했다. 쿠팡이츠와 땡겨요는 프린터 설정만 확인했다. 매장 진단 결과는 EXT-01의 합성 검증이나 SOURCE-01의 마감 자료 확인 실적에 합산하지 않는다.
+
+## EXT-03 · 배달앱 네 곳의 연동 경로 조사
+
+[채널별 근거와 재개 조건](contracts/delivery-routes.md)을 확인한다. 네 채널의 KINO 자동 수신과 조리완료 전송은 모두 보류다. 이번 조사에서 플랫폼 계정 접속, 주문·장치 자료 수집과 외부 전송은 0건이다.
+
+```sh
+.venv/bin/python -m pytest -q packages/business-core/tests/integrations/test_inbox.py tests/test_mvp_fixtures.py::test_four_inboxes_isolate_scope_and_deduplicate
+```
+
+합성 수신함 24건 통과. 교차 매장 차단, 중복·충돌, 응답 유실 후 같은 작업 대조와 동시 요청을 검증했다. 플랫폼이 실제로 같은 키와 순서를 보장하는지, 재시작 이후에도 중복이 방지되는지는 검증 대상에 포함되지 않았다.
