@@ -91,11 +91,22 @@ def compare_batch(
             ("order", n.pos.order_id),
         )
 
+    def signature(n):
+        return (
+            n.pos.store_id,
+            n.pos.order_id,
+            n.pos.pos_ref,
+            n.pos.total_krw,
+            frozenset(_lines(n.pos).items()),
+            n.pay,
+        )
+
     for n in notices:
         if n.pos.store_id == n.pay.store_id == authenticated_store:
+            identity = signature(n)
             for key in keys(n):
                 if key[1] is not None:
-                    links[key].add(n)
+                    links[key].add(identity)
 
     seen = set()
 
@@ -103,18 +114,12 @@ def compare_batch(
         pos, pay = n.pos, n.pay
         if not authenticated_store == pos.store_id == pay.store_id:
             return Result("excluded", "wrong_store")
-        if n in seen:
-            return Result("duplicate", "repeated_notice")
-        seen.add(n)
-        if any(len(links[key]) > 1 for key in keys(n) if key[1] is not None):
-            return Result("unknown", "conflicting_references")
-        if pos.order_id is None or not pos.pos_ref or not pay.pos_ref or not pay.transaction_ref:
+        if pos.order_id is None:
             return Result("unknown", "missing_key")
-        if pos.pos_ref != pay.pos_ref:
-            return Result("different", "pos_reference")
+        conflict = any(len(links[key]) > 1 for key in keys(n) if key[1] is not None)
         candidates = ledger.get(pos.order_id, [])
         if len(candidates) != 1:
-            return Result("unknown", "order_not_unique")
+            return Result("unknown", "conflicting_references" if conflict else "order_not_unique")
         order = candidates[0]
         if order.platform_prepaid or order.channel in {
             "baemin",
@@ -129,6 +134,16 @@ def compare_batch(
             or order.platform_prepaid is None
         ):
             return Result("unknown", "unverified_source")
+        identity = signature(n)
+        if identity in seen:
+            return Result("duplicate", "repeated_notice")
+        seen.add(identity)
+        if conflict:
+            return Result("unknown", "conflicting_references")
+        if not pos.pos_ref or not pay.pos_ref or not pay.transaction_ref:
+            return Result("unknown", "missing_key")
+        if pos.pos_ref != pay.pos_ref:
+            return Result("different", "pos_reference")
         if _lines(order) != _lines(pos):
             return Result("different", "items")
         if not order.total_krw == pos.total_krw == pay.total_krw:

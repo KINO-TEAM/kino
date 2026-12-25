@@ -168,3 +168,20 @@ def test_invalid_input_fails_closed():
         notice(ledger(), pay={"total_krw": True})
     with pytest.raises(ValidationError):
         notice(ledger(), pos={"items": []})
+
+
+@pytest.mark.parametrize("origin", [{"channel": "baemin"}, {"platform_prepaid": True}])
+@pytest.mark.parametrize("pay", [{"transaction_ref": None}, {"pos_ref": "other"}])
+def test_platform_is_excluded_before_reference_comparison(origin, pay):
+    order = ledger(**origin)
+    [result] = toss.compare_batch(A, (order,), (notice(order, pay=pay),))
+    assert result == toss.Result("excluded", "platform")
+
+
+def test_reordered_replay_is_the_same_notice():
+    order = ledger()
+    [item] = [line.model_dump() for line in order.items]
+    item["options"] = item["options"][::-1]
+    replay = notice(order, pos={"items": [item]})
+    batch = toss.compare_batch(A, (order,), (notice(order), replay))
+    assert [r.status for r in batch] == ["matched", "duplicate"]
