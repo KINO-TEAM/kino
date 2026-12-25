@@ -1,6 +1,6 @@
 # POS와 비서가 같은 주문을 찾는 기준 v1
 
-**확정 범위**는 [main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)의 주문 HTTP 계약과 현석 담당 데모의 소비 방식이다. DEMO-01~04는 아래 주문 HTTP 계약만 사용한다. [SIX-01 초안](https://github.com/KINO-TEAM/kino/pull/129)의 여섯 업무는 아래 기준으로 현석 측 검토를 마치고 성근의 동일 입력 확인을 기다린다. 이 문서로 새 HTTP 경로나 MCP 쓰기 권한을 열지 않는다.
+주문 HTTP 계약은 [main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)을 따른다. DEMO-01~04는 기존 HTTP 경로만 사용한다. 여섯 업무에서 쓰는 Python 내부 참조 계약 v1도 확정했다. 이 결정으로 새 HTTP 경로나 MCP 쓰기 권한을 열지 않는다.
 
 ## 주문 HTTP 계약
 
@@ -20,8 +20,8 @@
 - 주문 UUID는 저장한 주문의 식별자다. `Idempotency-Key`는 한 번의 생성 시도를 식별한다. 같은 입력을 같은 키로 재시도하면 이미 성공한 결과에는 `Idempotent-Replayed: true`가 붙는다. 키 누락·중복은 400, 유효한 다른 입력으로 키 재사용은 422 `IDEMPOTENCY_KEY_REUSED`다. 409는 문제 코드에 따라 처리 중·결과 미확인·메뉴 변경을 구분한다. 응답을 잃으면 먼저 장부와 대조하고 새 키로 자동 재접수하지 않는다. [공통 쓰기 처리](../../apps/core-api/src/core_api/rest/keyed.py)의 입력 해시 키는 서버에만 둔다.
 - 세션 누락·만료는 데모에서 401, 허용되지 않은 매장 경로는 404다. 타 매장 후보로 자동 전환하지 않는다. 권한이나 출처가 확인되지 않으면 조회를 멈춘다. 세션 종료 시 이전 화면과 보류 응답을 폐기한다.
 
-## 참고 의견 · SIX-01 공동 검토 대기
+## SIX-01 내부 참조 계약 v1
 
-여섯 업무의 내부 참조 계약은 [#129의 원문과 검토 댓글](https://github.com/KINO-TEAM/kino/pull/129#issuecomment-8060055149)에서 관리한다. 현석 측 검토 의견은 [합성 입력 6건](https://github.com/KINO-TEAM/kino/blob/a2f9f3878d49798c3e1e6e0566f91f51f4ffa583/fixtures/mvp/six.json)의 해당 커밋에만 적용된다. 계약이나 입력이 변경되면 다시 대조한다.
+[확정 모델](https://github.com/KINO-TEAM/kino/blob/a2f9f3878d49798c3e1e6e0566f91f51f4ffa583/packages/contracts/src/kino_contracts/six.py)과 [합성 입력 6건](https://github.com/KINO-TEAM/kino/blob/a2f9f3878d49798c3e1e6e0566f91f51f4ffa583/fixtures/mvp/six.json)이 적용 기준이다. 주방·예약·가격·재고·토스·혼잡에서 매장과 업무 대상 전체, 버전을 Core의 근거와 대조한다. 근거 부족은 미확인, 매장·대상·버전 불일치는 거부다. 일치 판정만으로 쓰기나 발송을 실행하지 않는다.
 
-성근의 Agent·MCP 측 검토와 이견 해소 후 [ADR-026](../decisions/ADR-026-parallel-development.md)에 따라 기존 PR을 재개한다. 합의와 병합 전에는 이 초안에 의존하는 작업을 예약하거나 DEMO 카드에 초안의 타입·동작을 가져오지 않는다.
+현석이 확정하고 성근에게 알렸다. [확정·공유 기록](https://github.com/KINO-TEAM/kino/pull/129#issuecomment-8061136189)에 따라 별도 회신은 필요 없다. [ADR-026](../decisions/ADR-026-parallel-development.md)의 절차로 기존 #129를 마친 뒤 의존 작업에서 사용한다.
