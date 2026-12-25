@@ -1,5 +1,7 @@
 # Knowledge map
 
+[병렬 개발과 Windows 실기 대기](decisions/ADR-026-parallel-development.md) · [현재 순서](roadmap.md) · [담당별 ORCA 시작 지시문](context/HANDOFF.md)
+
 [Windows POS · 독립 창과 MCP 동기화, 성능 측정](architecture/desktop.md) · [담당과 시험 결정](decisions/ADR-025-windows-practice.md) · [DESK-01 시험 절차](architecture/desk-01-readiness.md) · [Electron 채택 근거](decisions/ADR-023-electron-pos.md)
 
 **비서 개발의 첫 단계** — [Agent First 실행 계획](architecture/agent-first.md) · [ADR-019](decisions/ADR-019-agent-first.md) · [도구 설계](architecture/agent-tools.md) · [ADR-020](decisions/ADR-020-agent-tools.md) · [B안의 비동기 실행과 확장 경계](decisions/ADR-021-agent-async-boundaries.md) · [저장소 정리](../tasks/cleanup.md) · [ORCA 지시문](context/HANDOFF.md). 단일 비서를 합성 주문으로 검증한 뒤 필요한 만큼 확장한다.

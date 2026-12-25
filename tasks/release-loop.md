@@ -7,9 +7,11 @@
 ./kino tasks loop --owner 현석 --through M5 --after ORD-01
 ```
 
+- 병렬 진행은 [ORCA 지시문](../docs/context/HANDOFF.md)대로 두 작업 폴더에서 `./kino tasks loop --owner 현석 --through M6`와 `./kino tasks loop --owner 성근 --through M6`를 각각 실행한다. `next.accept_on_claim`이 참이면 해당 담당자가 수락한 범위에만 `--accept-assignment 성근`를 사용한다.
+- `verification_wait`의 DESK-01은 완료·자동 재개 대상에서 제외한다. 그 카드를 명시한 `--after`는 해당 담당자의 병합을 계속 기다리므로 독립 개발 루프에는 넘기지 않는다. 실기 확인은 [별도 절차](../docs/decisions/ADR-026-parallel-development.md)로 진행한다.
 - 승인된 담당자만 지정한다. 두 담당자 모두 요청받은 경우에만 `--owner 성근`을 추가한다. 인계받은 미확인 카드 중 지정한 담당자와 단계에 속하는 카드마다 `--after ID`를 붙인다. 명령 인자는 권한을 검증하지 않는다.
 - 이전 PR의 저장소·브랜치·최신 SHA·병합 상태를 먼저 대조한다. `heads`에는 범위 밖 단계라도 같은 담당자의 진행 브랜치가 포함된다. 해당 브랜치의 작업은 직접 시작했거나 인계받은 경우에만 이어간다. 닫힌 PR, 다른 이름의 중복 PR, 사라진 브랜치를 자동 재예약하지 않는다.
-- `ready`이면 착수 가능한 단계 중 앞선 단계, 우선순위, ID 순으로 고른 `next` 한 건을 검토한다. 한 담당자가 대기 중이어도 다른 담당자의 독립 작업이 나올 수 있다. 범위·선행 검증을 확인하고 동일한 main의 깨끗한 폴더에서 해당 담당자와 단계의 `milestone` 결과를 대조한 뒤 `claim`한다. SHA·후보가 바뀌면 다시 조회한다.
+- `ready`이면 착수 가능한 단계 중 앞선 단계, 우선순위, 같은 담당자의 rank, ID 순으로 고른 `next` 한 건을 검토한다. 한 담당자가 대기 중이어도 다른 담당자의 독립 작업이 나올 수 있다. 범위·선행 검증을 확인하고 동일한 main의 깨끗한 폴더에서 해당 담당자와 단계의 `milestone` 결과를 대조한 뒤 `claim`한다. SHA·후보가 바뀌면 다시 조회한다.
 - `pending`이면 진행 중인 PR을 확인한다. `missing`이면 이전 카드의 병합 증거와 브랜치가 모두 없으므로 재개를 중단한다. `blocked`·`unassigned`이면 `roots`에서 의존 관계를 따라가고 `holds`·`unassigned`에서 팀 차원의 결정과 담당자를 확인한다. 변동이 없는 보류 사유는 한 번만 알린다.
 - [한 건 실행](README.md#구현부터-인계까지) 후 최신 커밋의 CI와 독립 리뷰 본문을 확인한다. 리뷰가 생략되거나 실패하면 통과로 처리하지 않는다. 지적을 수정하면 새 커밋을 다시 검토한다. 병합은 [Git 절차](../harness/skills/git-workflow/SKILL.md)를 따른다. 병합 후 main CI와 완료 기록을 확인하고 다시 조회한다.
 - `scope_done`은 지정 담당자 범위가 끝난 상태다. `verification_required`는 지정 단계까지 팀 완료 기록이 모두 모인 상태다. 두 경우 모두 아래 증거를 별도로 확인한다.

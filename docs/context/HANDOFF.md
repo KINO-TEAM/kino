@@ -1,39 +1,39 @@
 # 작업 인계와 재개
 
-**Electron 인계** — [ADR-023](../decisions/ADR-023-electron-pos.md) · [설계와 검증](../architecture/desktop.md) · [로드맵](../roadmap.md). [ADR-025](../decisions/ADR-025-windows-practice.md)에 따라 현석이 BASE-09를 먼저 진행한다. main에 구현과 완료 기록이 병합되면 `./kino tasks milestone 현석 M7`로 선행·예약을 확인하고 DESK-01이 후보일 때 `./kino tasks claim 현석 DESK-01 --milestone M7`로 시작한다. Windows 실기 검증 전에는 초안을 유지한다. DESK-02~04의 보류는 유지한다.
+## ORCA 병렬 개발
 
-## ORCA · AFT-01 실행 이력 (병합 완료)
+[ADR-026](../decisions/ADR-026-parallel-development.md) · [개발 순서](../roadmap.md) · [작업표](../../tasks/backlog.json) · [예약 절차](../../tasks/README.md)
 
-[완료 기록](../../tasks/completed/AFT-01.json) · [PR #114](https://github.com/KINO-TEAM/kino/pull/114) · [병합 a297928](https://github.com/KINO-TEAM/kino/commit/a297928e315ef73dc49c6af3a294d627c8017505). 아래는 당시 요청이다. 다시 실행하지 않는다.
+[AF-03](../../tasks/completed/AF-03.json)과 [BASE-09](../../tasks/completed/BASE-09.json)는 main에 있다. [점주·주방 연습 앱](../../apps/web/companion.md)은 합성 주문만 사용한다. 실기 검증 중인 [#127](https://github.com/KINO-TEAM/kino/pull/127)의 코드나 완료 기록을 다른 PR로 가져오지 않는다. 예전 AFT-01·AF-03 지시문은 실행하지 않는다.
 
-[실행 계획](../architecture/agent-first.md) · [ADR-020](../decisions/ADR-020-agent-tools.md) · [ADR-021](../decisions/ADR-021-agent-async-boundaries.md) · [설계와 합격 기준](../architecture/agent-tools.md) · [작업표](../../tasks/backlog.json)
+두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
-[AF-02](../../tasks/completed/AF-02.json)와 [CLEAN-01~04](../cleanup/CLEAN-04.md)는 종료했다. [이전 CLEAN 지시문](https://github.com/KINO-TEAM/kino/blob/90c7ac4df5fd24c20feebcc60048b7d69d621248/docs/context/HANDOFF.md)은 이력용이다. **아래 AFT-01은 완료된 지시문이다. 예약·실행 금지.**
+### 현석 · 도메인 계약
 
 ```text
-$kino-task-runner 현석 AFT-01 한 건만 진행해. Codex 구현, Claude Code 독립 리뷰. 자동 병합·AF-03 착수 금지.
-기존 작업 공간과 AF-02 대조군을 보존해. 깨끗한 작업 공간에서 git fetch origin main 후 최신 origin/main과 같은 커밋인지 확인해.
-AGENTS.md, docs/context/PROJECT.md, docs/context/HANDOFF.md, tasks/README.md, docs/architecture/agent-first.md, docs/architecture/agent-tools.md와 ADR-020·021을 읽어.
-./kino tasks context, ./kino tasks board, ./kino tasks next 현석으로 PR·이슈·예약·인계를 대조해. main에 ADR-021과 보강된 AFT-01 카드, AF-03의 AFT-01 의존성, AF-02·CLEAN-01~04 완료·병합 근거, CLEAN-04 회귀와 main CI 통과를 확인해.
-하나라도 없거나 후보 불일치·보류·중복·미해결 인계가 있으면 새 예약 없이 보고해. 충족하면 kino-task-runner 절차로 AFT-01만 예약해.
-예약 후 첫 단계로 docs/architecture/agent-tools.md의 폴더 배치와 import 방향을 현재 트리에 대조하고 PR 계획에 먼저 기록해. AF-02 파일은 그대로 두고 실패 테스트부터 작성한 뒤 실제 모듈과 함께 폴더를 만들어. 빈 폴더나 선행 구조 PR은 만들지 마.
-Python 3.12와 기존 잠금 호환성을 확인하고 직접 의존성 버전을 고정해. 기존 고정을 풀어야 하면 중단하고 대안을 보고해.
-두 매장 같은 번호, 권한 회수·창 전환, 잘못된 입출력, 메모 지시, 쓰기 제안, 호출 한도와 비동기 경합에 대한 실패 테스트를 작성해.
-LangChain create_agent + LangGraph 단일 비동기 루프와 합성 모델을 사용해. 질문 시점의 대상·권한을 호스트가 고정하고 ContextProvider에 합성 ScreenContextProvider만 주입해.
-ToolRegistry와 ToolExecutor로 Pydantic 계약·권한·근거를 검사해. get_order, get_latest_order, get_kitchen_load만 허용하고 질문별 정답을 주입하지 마.
-요청 전체 기한과 단계별 남은 시간, 호출·턴·동시 실행 상한을 적용해. 독립 조회만 제한 병렬화하고 취소·만료·대상 변경 시 하위 작업을 정리하고 늦은 결과를 폐기해.
-가상 시계와 대기 신호로 POS 진행, 순서 역전, 2회 한도의 세 번째 실행 0건, 늦은 결과의 모델·화면 전달 0건, 대역 교체와 AF-02 회귀를 검증해.
-PydanticAI·유료 자원·배달앱 조작·외부 추적 전송·실모델·외부 전송·운영 DB·고객 원문·실 MCP·UIA·업무 쓰기·추가 도구·S1·Redis·기억·학습은 제외해.
-카드 검사와 ./kino check 후 근거를 기록해. PR과 최신 SHA, CI·Claude 리뷰 상태, 실패 사례·분모·미검증 범위·AF-02 복구 방법을 보고하고 멈춰.
+$kino-task-runner 현석 SIX-01 한 건을 Codex 구현, Claude Code 독립 리뷰로 진행해.
+AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 현석, milestone 현석 M6 --json과 열린 PR을 대조해.
+#127은 verification_wait의 SHA와 같은 Windows 실기 대기 초안일 때만 그대로 둬. 다른 진행 건이 없고 SIX-01이 첫 후보일 때 ./kino tasks claim 현석 SIX-01 --milestone M6로 예약해.
+기존 Python 계약과 합성 자료로 여섯 업무의 대상 키, 매장, 버전, 상태 출처, 확인·거부 결과를 정리해. 성근의 채점 코드와 실서비스는 건드리지 마.
+같은 입력의 검토 근거를 남기고 ./kino check와 카드별 검사를 통과한 뒤 PR을 열어. 검토 근거가 부족하면 완료 기록 없이 초안으로 인계해.
+```
+
+### 성근 · 비서 평가
+
+```text
+/kino-task-runner 성근 EVAL-00 한 건을 내가 수락할게. Claude Code 구현, Codex 독립 리뷰로 진행해.
+AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 성근, milestone 성근 M6 --json과 열린 PR을 대조해.
+EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근으로 예약해.
+AF-03의 합성 관측 47건을 읽기 전용으로 재사용해 대상·수량·확인 질문·금지 호출을 채점하고 오답, 누락, 분모 0을 검증해.
+harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 .venv/bin/python -m pytest -q harness/evaluations/test_scorecard.py와 ./kino check 후 작업별 인계 기록과 PR을 남겨.
 ```
 
 ## 여섯 업무 인계
 
-[현재 MVP](../mvp-six.md)와 main 작업표를 대조한다. AF-03은 최신 main 작업표와 기존 PR의 상태·담당을 따른다. 이후 공통 계약 SIX-01은 현석 작성·성근 검토다. 미착수 도메인과 비서 담당은 작업표에서 확인한다. 성근 수락·권한·정책 보류를 자동 해제하지 않는다. 위 과거 지시문으로 완료한 작업을 다시 시작하지 않는다.
-
-**AF-03은 기존 진행 건을 먼저 확인하고 새로 시작할 때만 별도 요청을 받는다.** AFT-01의 main 병합·완료 기록과 새 경로의 회귀 통과를 확인한다. 같은 S0-A·B 관측으로 AF-02와 AFT-01을 비교하고 기존 의도 분기와 비교 가능한 범위도 밝힌다.
-
-AF-03 뒤에는 결과와 최소 변경 제안을 검토한다. 승인 없이 S1이나 외부 모델 호출로 넘어가지 않는다.
+- 현석이 SIX-01 예시와 버전을 PR로 공유하면 성근이 같은 입력을 확인한다. 두 PR은 서로의 병합을 기다리지 않는다. 업무 검토와 독립 코드 리뷰는 따로 남긴다. 수락 대상 카드는 PR에 담당자 본인의 수락 근거를 남긴다. 옵션 사용만으로 수락을 판단하지 않는다. 공통 입력에 이견이 있으면 SIX-01에서 먼저 합의한다.
+- 현석의 다음 순서는 QA-01, WORLD-01, CLOSE-01이다. 성근은 EVAL-00과 WORLD-01이 병합되면 EVAL-01을, CLOSE-01이 병합되면 CLOSE-02부터 진행할 수 있다. 둘 다 가능하면 EVAL-01이 먼저다. 하나가 막혀도 두 사람 모두 자기 후보를 다시 조회한다.
+- 첫 카드 이후에는 `./kino tasks milestone 담당자 M6 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
+- Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.
 
 ## 자동으로 갱신되는 기록
 

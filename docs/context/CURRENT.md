@@ -1,5 +1,7 @@
 # 현재 단계 확인
 
+[ADR-026](../decisions/ADR-026-parallel-development.md)의 실기 대기와 일반 진행을 구분한다. 현석·성근의 독립 후보와 수락 방식은 [ORCA 인계](HANDOFF.md)에 있다. 현재 완료 수는 매번 원격에서 조회한다.
+
 비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
 
 ## 새 세션이 확인할 상태
@@ -25,7 +27,7 @@
 
 ## 후속 비서 계획
 
-[여섯 과제](../architecture/store-assistant.md)는 위 기준점 이후의 설계안이다. WORLD-01·EVAL-01 → CTX-02·PROMPT-01 → AI-03 → MEM-01·FLOW-01의 실제 선행 관계와 보류는 최신 작업표를 확인한다.
+[여섯 과제](../architecture/store-assistant.md)는 위 기준점 이후의 설계안이다. WORLD-01·EVAL-00 → EVAL-01 → CTX-02·PROMPT-01 → AI-03 → MEM-01·FLOW-01의 실제 선행 관계와 보류는 최신 작업표를 확인한다.
 
 ## 구현 전에 남은 확인
 

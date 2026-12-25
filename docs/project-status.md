@@ -1,5 +1,11 @@
 # 구현 기준선
 
+2026-12-25 [main 0f35e8e](https://github.com/KINO-TEAM/kino/commit/0f35e8e58bf475c53ade49a986476389191a65cb)에서 완료 41/106을 확인했다. [AF-03](../tasks/completed/AF-03.json)과 [BASE-09](../tasks/completed/BASE-09.json)는 완료됐다. [ADR-026](decisions/ADR-026-parallel-development.md)에서 EVAL-01의 채점 기반을 EVAL-00으로 분리해 계획은 41/107이 됐다. 완료한 작업을 취소하지 않았다. 최신 수치는 `./kino tasks context`로 확인한다.
+
+[점주·주방 연습 앱](../apps/web/companion.md)은 브라우저에서 합성 주문을 공유한다. [Electron 초안 #127](https://github.com/KINO-TEAM/kino/pull/127)은 macOS 개발 시험까지 진행했다. Windows 실기·실푸시·실주문은 미검증이다.
+
+## 이전 진행 기록
+
 2026-12-22 [main 90c7ac4](https://github.com/KINO-TEAM/kino/commit/90c7ac4df5fd24c20feebcc60048b7d69d621248) 기준 85건 중 38건 완료(M6 8/20). [AF-02](../tasks/completed/AF-02.json)와 [CLEAN-04](../tasks/completed/CLEAN-04.json)까지 병합했다. [AFT-01](architecture/agent-tools.md)의 B안은 후속 구현 계획이며 완료 기록을 추가하지 않는다. 최신 상태는 `./kino tasks board`로 확인한다.
 
 ## 이전 기준선
