@@ -731,3 +731,26 @@ def test_parallel_plan_flags_reservation_policy_changes(repo):
     result = cli(repo, "check", "--pr=docs/policy", "--base", "HEAD")
     for row in rows:
         assert "::warning::" + row["id"] in result
+
+
+def test_contract_and_windows_wait_keep_dependencies_closed(repo):
+    head = run(repo, "git", "rev-parse", "HEAD").strip()
+    for name in ("six-01", "desk-01"):
+        run(repo, "git", "push", "origin", f"HEAD:feat/kino-{name}")
+    rows = [
+        dict(task("SIX-01", hold="공동 검토 대기"), verification_head=head),
+        dict(task("DESK-01", hold="실기 대기"), verification_head=head),
+        task("TOSS-01", needs=["SIX-01"], priority="P0"),
+        task("QA-01"),
+    ]
+    publish_plan(repo, rows)
+    result = loop_status(repo)
+    assert result["next"]["id"] == "QA-01"
+    assert result["verification_wait"] == {"SIX-01": head, "DESK-01": head}
+    assert result["team"]["done"] == 0
+    assert "공동 검토 대기" in cli(repo, "context")
+    assert stage(repo, "현석", "M1", "--after", "SIX-01")["state"] == "pending"
+    cli(repo, "claim", "현석", "SIX-01", success=False)
+    run(repo, "git", "push", "origin", "HEAD:feat/kino-six-01")
+    assert stage(repo)["active"] == ["SIX-01"]
+    cli(repo, "claim", "현석", "QA-01", success=False)

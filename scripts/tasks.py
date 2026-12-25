@@ -83,12 +83,12 @@ def load(ref=None):
         )
         if "verification_head" in row:
             require(
-                key == "DESK-01"
+                key in ("DESK-01", "SIX-01")
                 and row["owner"] == "현석"
                 and row["hold"]
                 and isinstance(row["verification_head"], str)
                 and re.fullmatch("[a-f0-9]{40}", row["verification_head"]),
-                f"{key} 실기 대기 조건 오류",
+                f"{key} 검증 대기 조건 오류",
             )
         if "accept_on_claim" in row:
             require(
@@ -400,7 +400,7 @@ def context(preview):
     for owner in PEOPLE:
         for t in tasks.values():
             if t["owner"] == owner and waiting_for_verification(t, refs):
-                print(f"- {owner} · 실기 대기 {t['id']}", branch(t["id"]), t["verification_head"])
+                print(f"- {owner} · {t['id']} {t['hold']}", branch(t["id"]), t["verification_head"])
         candidate, active = select(tasks, records, refs, owner)
         if active:
             for key in active:
@@ -595,7 +595,7 @@ def milestone(args):
     for key, head in result["heads"].items():
         print("진행", key, branch(key), head)
     for key, head in result["verification_wait"].items():
-        print("실기 대기", key, branch(key), head)
+        print("검증 대기", key, branch(key), head)
     for key, reason_text in result["tasks"].items():
         print(key, reason_text)
     for key, root in result["roots"].items():

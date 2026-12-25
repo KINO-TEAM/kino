@@ -2,6 +2,8 @@
 
 ## 지금 시작할 일
 
+[공동 검토 대기 #129](https://github.com/KINO-TEAM/kino/pull/129)와 [Windows 실기 대기 #127](https://github.com/KINO-TEAM/kino/pull/127)을 각각 추적한다. 아래 표에서 선행 완료 기록과 담당 수락을 확인하고 최신 작업표의 후보를 선택한다.
+
 [ADR-026](decisions/ADR-026-parallel-development.md) · [두 사람의 ORCA 지시문](context/HANDOFF.md) · [작업표](../tasks/backlog.json)
 
 | 구간            | 현석 · 도메인과 POS                                              | 성근 · 비서와 공통 기반                                            | 함께 확인할 결과                                                                                                               |
