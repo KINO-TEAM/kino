@@ -302,8 +302,14 @@ type Sheet = {
 export function App({
   practiceName,
   localStore,
+  externalHeader = false,
   initialScreen = "list",
-}: { practiceName?: string; localStore?: "A" | "B"; initialScreen?: "home" | "list" } = {}) {
+}: {
+  externalHeader?: boolean;
+  practiceName?: string;
+  localStore?: "A" | "B";
+  initialScreen?: "home" | "list";
+} = {}) {
   const api = useApi();
   const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
   const [screen, setScreen] = useState<Screen>(initialScreen);
@@ -428,7 +434,13 @@ export function App({
         <span className="topbar__brand">
           <Logo height={18} />
           <span className="topbar__store">
-            {localStore ? "로컬 Core · 매장 " + localStore : practice ? practiceName : null}
+            {externalHeader
+              ? null
+              : localStore
+                ? "로컬 Core · 매장 " + localStore
+                : practice
+                  ? practiceName
+                  : null}
           </span>
         </span>
         {practiceTools && (
@@ -490,7 +502,7 @@ export function App({
         </nav>
         <span className="topbar__right">
           <TodayWindow page={today} />
-          {localStore && (
+          {localStore && !externalHeader && (
             <a className="topnav" href="/?core">
               매장 변경
             </a>

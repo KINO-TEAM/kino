@@ -633,9 +633,7 @@ export function OrderListScreen({
                 )}
               </>
             ) : (
-              <span>
-                {api.local ? "로컬 Core" : "기본 조회"} · 일별, 불러온 주문의 가린 정보만 검색
-              </span>
+              <span>기본 조회 · 일별, 불러온 주문의 가린 정보만 검색</span>
             )}
             <Columns value={layout} change={setLayout} />
           </div>
