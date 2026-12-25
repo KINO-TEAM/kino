@@ -8,21 +8,23 @@
 
 두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
-### 현석 · 도메인 계약
+### 현석 · 독립 개발
 
 ```text
-$kino-task-runner 현석 SIX-01 한 건을 Codex 구현, Claude Code 독립 리뷰로 진행해.
-AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 현석, milestone 현석 M6 --json과 열린 PR을 대조해.
-#127은 verification_wait의 SHA와 같은 Windows 실기 대기 초안일 때만 그대로 둬. 다른 진행 건이 없고 SIX-01이 첫 후보일 때 ./kino tasks claim 현석 SIX-01 --milestone M6로 예약해.
-기존 Python 계약과 합성 자료로 여섯 업무의 대상 키, 매장, 버전, 상태 출처, 확인·거부 결과를 정리해. 성근의 채점 코드와 실서비스는 건드리지 마.
-같은 입력의 검토 근거를 남기고 ./kino check와 카드별 검사를 통과한 뒤 PR을 열어. 검토 근거가 부족하면 완료 기록 없이 초안으로 인계해.
+$kino-milestone-runner 현석 M9까지 Codex 구현, Claude Code 독립 리뷰로 진행해.
+./kino tasks loop --owner 현석 --through M9와 단계별 milestone, 열린 PR을 대조해.
+#127 Windows 시험과 #129 공동 검토는 각각 verification_wait에 표시된 SHA 그대로인 초안일 때만 별도 대기야.
+매번 ready인 첫 카드 한 건만 예약하고 병합 후 최신 main에서 다시 조회해. 권한·정책·담당 수락은 대행하지 마.
 ```
+
+[SIX-01 초안](https://github.com/KINO-TEAM/kino/pull/129)의 공동 입력·검사는 해당 PR에서 확인한다. 두 담당자가 같은 커밋의 결과를 검토하기 전에는 완료로 기록하거나 해당 계약에 의존하는 작업을 시작하지 않는다.
 
 ### 성근 · 비서 평가
 
 ```text
 /kino-task-runner 성근 EVAL-00 한 건을 내가 수락할게. Claude Code 구현, Codex 독립 리뷰로 진행해.
 AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 성근, milestone 성근 M6 --json과 열린 PR을 대조해.
+SIX-01의 검토 요청을 받으면 #129의 동일 커밋에서 합성 입력을 대조하고 이견을 남겨. 검토는 EVAL-00의 선행 조건이 아니야.
 EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근으로 예약해.
 AF-03의 합성 관측 47건을 읽기 전용으로 재사용해 대상·수량·확인 질문·금지 호출을 채점하고 오답, 누락, 분모 0을 검증해.
 harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 .venv/bin/python -m pytest -q harness/evaluations/test_scorecard.py와 ./kino check 후 작업별 인계 기록과 PR을 남겨.
