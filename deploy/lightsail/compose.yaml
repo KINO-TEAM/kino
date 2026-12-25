@@ -1,0 +1,96 @@
+name: kino-dev
+x-dev: &dev
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: "5m", max-file: "3" }
+  security_opt: ["no-new-privileges:true"]
+services:
+  db:
+    <<: *dev
+    image: postgres:17.12-trixie
+    mem_limit: 480m
+    env_file: secrets/db.env
+    environment:
+      POSTGRES_DB: kino_dev
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=peer"
+    command:
+      ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=32", "-c", "work_mem=2MB"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "kino_dev"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+  redis:
+    <<: *dev
+    image: redis:7.4-alpine
+    user: "999:1000"
+    mem_limit: 160m
+    networks: [private]
+    volumes: ["./secrets/redis.conf:/run/redis.conf:ro"]
+    tmpfs: ["/data:uid=999,gid=1000"]
+    command:
+      [
+        "redis-server",
+        "/run/redis.conf",
+        "--maxmemory",
+        "96mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+        "--save",
+        "",
+        "--appendonly",
+        "no",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=$$(cut -d' ' -f2 /run/redis.conf) redis-cli ping | grep -qx PONG",
+        ]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+  migrate:
+    image: kino-core-aws:dev
+    profiles: [maintenance]
+    mem_limit: 384m
+    network_mode: service:db
+    depends_on: { db: { condition: service_healthy } }
+    env_file: secrets/migrate.env
+    environment: { KINO_DB_HOST: "127.0.0.1", KINO_DB_PORT: "5432" }
+    command: ["alembic", "-c", "pyproject.toml", "upgrade", "head"]
+  api:
+    <<: *dev
+    image: kino-core-aws:dev
+    build:
+      context: ../..
+      dockerfile: deploy/lightsail/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    networks: [private, localapi]
+    mem_limit: 384m
+    env_file: [secrets/api.env, secrets/cognito.env]
+    environment: { KINO_DB_HOST: db, KINO_DB_PORT: "5432" }
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=3)",
+        ]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+networks:
+  private: { internal: true }
+  localapi: {}
+volumes:
+  pgdata: {}

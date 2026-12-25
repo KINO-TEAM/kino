@@ -18,3 +18,7 @@ dist/
 /CLAUDE.local.md
 /AGENTS.override.md
 /.claude/settings.local.json
+
+# AWS development host only
+/deploy/lightsail/secrets/
+*.dump

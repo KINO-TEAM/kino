@@ -11,10 +11,10 @@ import {
   DialogRoot,
   DialogTitle,
 } from "@seed-design/react";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
-import { usePractice } from "../shared/practice";
+import { PizzaSetLinks, usePractice } from "../shared/practice";
 import type {
   MenuItem,
   MenuItemDetail,
@@ -64,7 +64,8 @@ export function OptionSheet({
   const [choiceError, setChoiceError] = useState(false);
   const [initialPicks] = useState(picks);
   const [remembered, setRemembered] = useState<Picks>({});
-  const links = usePractice()?.pizzaSets;
+  const catalogLinks = useContext(PizzaSetLinks);
+  const links = usePractice()?.pizzaSets ?? catalogLinks;
   const rank = (group: OptionGroup) => optionRank(group, links?.flavorGroupId);
   useEffect(() => {
     let current = true;
