@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-**현재 순서** — [ORCA 병렬 지시문](../docs/context/HANDOFF.md) · [ADR-026](../docs/decisions/ADR-026-parallel-development.md). [현석의 데모 4건과 기존 35건 재개 조건](../docs/pos-demo-plan.md)을 확인한다. 현석은 기존 #129에서 SIX-01을 마친 후 DEMO-01을 조회한다. 성근은 수락 후 EVAL-00을 병렬 진행한다. DESK-01은 Windows 실기 대기다. 진행 중인 카드와 합성 검증, 현장 시험을 구분한다.
+[ORCA 인계](../docs/context/HANDOFF.md) · [현석 33건과 데모 분리](../docs/pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 

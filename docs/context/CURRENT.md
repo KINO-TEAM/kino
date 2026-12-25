@@ -4,7 +4,7 @@
 
 비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
 
-[데모 개발과 남은 35건](../pos-demo-plan.md)에서 현석의 DEMO-01과 독립 작업 DEMO-03의 선행을 확인한다. #135와 #136의 접수·재조회 결과를 Windows 완료나 주방 상태 저장의 근거로 쓰지 않는다.
+[현석 33건과 데모 분리](../pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다.
 
 ## 새 세션이 확인할 상태
 

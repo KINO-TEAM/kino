@@ -2,7 +2,7 @@
 
 [주문 HTTP 계약과 SIX-01 인계 기준](contracts/pos-agent-v1.md) · [Supabase 데모 개발 순서와 현석 35건 재개 조건](pos-demo-plan.md) · [데모 POS 연결](pos-demo.md) · [전용 DB 준비](supabase-demo.md)
 
-[병렬 개발과 Windows 실기 대기](decisions/ADR-026-parallel-development.md) · [현재 순서](roadmap.md) · [담당별 ORCA 시작 지시문](context/HANDOFF.md)
+[데모와 운영 검증 분리](decisions/ADR-027-demo-boundary.md) · [병렬 개발과 Windows 실기 대기](decisions/ADR-026-parallel-development.md) · [현재 순서](roadmap.md) · [담당별 ORCA 시작 지시문](context/HANDOFF.md)
 
 [Windows POS · 독립 창과 MCP 동기화, 성능 측정](architecture/desktop.md) · [담당과 시험 결정](decisions/ADR-025-windows-practice.md) · [DESK-01 시험 절차](architecture/desk-01-readiness.md) · [Electron 채택 근거](decisions/ADR-023-electron-pos.md)
 
