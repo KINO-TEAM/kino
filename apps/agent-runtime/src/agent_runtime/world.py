@@ -12,9 +12,9 @@ from .assistant_reads import Rejected, Screen, SyntheticReads, Target, matches, 
 VERSION = "world-1"
 
 
-def clarify_number(text: str) -> str | None:
+def clarify_number(text: str, *, business_day_known: bool = False) -> str | None:
     """Only for a standalone display number, never parse requests to modify an order."""
-    if re.fullmatch(r"[1-9][0-9]{0,5}\s*번\s*주문", text.strip()):
+    if not business_day_known and re.fullmatch(r"[1-9][0-9]{0,5}\s*번\s*주문", text.strip()):
         return "어느 영업일의 주문인가요?"
     return None
 
@@ -39,6 +39,7 @@ class Facts(BaseModel):
     cooked: bool | None = None
     collected: bool | None = None
     printed: bool | None = None
+    line: Target | None = None
     original_price: int | None = Field(default=None, ge=0)
     current_price: int | None = Field(default=None, ge=0)
 
@@ -46,16 +47,23 @@ class Facts(BaseModel):
 @dataclass(frozen=True)
 class Finding:
     topic: Topic
-    reason: Literal["verified", "stale", "not_accepted", "missing_evidence"]
+    reason: Literal["snapshot", "stale", "not_accepted", "missing_evidence"]
     value: bool | int | None = None
     version: str = VERSION
 
     @property
     def action(self) -> str:
-        return "show" if self.reason == "verified" else "stop"
+        return "show" if self.reason == "snapshot" else "stop"
 
 
-def explain(live: Screen, source: SyntheticReads, facts: Facts, topic: Topic) -> Finding:
+def explain(
+    live: Screen,
+    source: SyntheticReads,
+    facts: Facts,
+    topic: Topic,
+    *,
+    selected_line: Target | None = None,
+) -> Finding:
     """Keep independent positive, negative and unknown facts separate."""
     if not isinstance(topic, Topic):
         raise ValueError("unknown topic")
@@ -76,10 +84,19 @@ def explain(live: Screen, source: SyntheticReads, facts: Facts, topic: Topic) ->
         return Finding(topic, "missing_evidence")
     if reply.orders[0].accepted_at is None or facts.accepted is not True:
         return Finding(topic, "not_accepted")
+    if topic in (Topic.ORIGINAL, Topic.CATALOG):
+        if selected_line is None or facts.line is None:
+            return Finding(topic, "missing_evidence")
+        if (
+            not valid_target(selected_line)
+            or not valid_target(facts.line)
+            or selected_line != facts.line
+        ):
+            return Finding(topic, "stale")
     value = getattr(facts, topic.value)
     if value is None:
         return Finding(topic, "missing_evidence")
-    return Finding(topic, "verified", value)
+    return Finding(topic, "snapshot", value)
 
 
 @dataclass(frozen=True)

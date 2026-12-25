@@ -35,6 +35,7 @@ async def test_only_the_number_gap_gets_a_new_question():
             assert "영업일" in question
     assert changed == ["number"]
     assert clarify_number(" 42번 주문 ")
+    assert clarify_number("7번 주문", business_day_known=True) is None
     for text in ("7번 주문 취소해", "12월 1일 7번 주문", "7번 테이블", "오늘 주문", ""):
         assert clarify_number(text) is None
 
@@ -50,6 +51,7 @@ def current():
         cooked=True,
         collected=False,
         printed=False,
+        line=Target("L1", 2),
         original_price=23900,
         current_price=24900,
     )
@@ -57,7 +59,10 @@ def current():
 
 def test_no_inference_between_kitchen_payment_and_print(current):
     source, facts = current
-    answers = {topic: explain(source.screen, source, facts, topic) for topic in Topic}
+    answers = {
+        topic: explain(source.screen, source, facts, topic, selected_line=Target("L1", 2))
+        for topic in Topic
+    }
     assert all(a.version == VERSION and a.action == "show" for a in answers.values())
     assert answers[Topic.ORDER].value is True
     assert answers[Topic.KITCHEN].value is True
@@ -66,7 +71,13 @@ def test_no_inference_between_kitchen_payment_and_print(current):
     assert answers[Topic.CATALOG].value == 24900
     assert answers[Topic.ORIGINAL].value == 23900
     for topic, field in ((Topic.PAYMENT, "collected"), (Topic.CATALOG, "current_price")):
-        result = explain(source.screen, source, replace_fact(facts, **{field: None}), topic)
+        result = explain(
+            source.screen,
+            source,
+            replace_fact(facts, **{field: None}),
+            topic,
+            selected_line=facts.line,
+        )
         assert (result.action, result.value, result.reason) == ("stop", None, "missing_evidence")
     with pytest.raises(ValidationError):
         replace_fact(facts, preferred_price=100)
@@ -135,3 +146,11 @@ def test_incomplete_or_untrusted_snapshot_stops(current):
         busy(source.screen, source, raining=False, people=True)
     with pytest.raises(ValidationError):
         replace_fact(facts, current_price=True)
+
+
+@pytest.mark.parametrize("line", [None, Target("L2", 2), Target("L1", 1), Target("L1", True)])
+def test_other_or_ambiguous_line_never_returns_prices(current, line):
+    source, facts = current
+    for topic in (Topic.CATALOG, Topic.ORIGINAL):
+        result = explain(source.screen, source, facts, topic, selected_line=line)
+        assert result.action == "stop" and result.value is None
