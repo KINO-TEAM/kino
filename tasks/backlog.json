@@ -2131,5 +2131,68 @@
       ".tools/uv/bin/uv run --locked --isolated --only-group pos-e2e python harness/skills/kino-pos-e2e/demo_smoke.py"
     ],
     "rollback": "데모 시나리오와 실행 안내만 되돌린다. 원격 데이터와 연습 모드 검사는 유지한다."
+  },
+  {
+    "id": "DEMO-05",
+    "title": "데모 · 직접 주문 수정과 수동 수금",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 5,
+    "depends_on": ["DEMO-04"],
+    "hold": "",
+    "scope": [
+      "apps/web/src/pos/rehearsal",
+      "apps/web/src/shared/api/DemoSession.tsx",
+      "apps/web/src/shared/api/demo.css",
+      "docs/pos-demo.md",
+      "harness/skills/kino-pos-e2e"
+    ],
+    "accept": "관리자만 가격과 품절을 변경한다. 주문 UUID와 기존 단가를 유지하며 버전·부분 취소·수동 수금을 확인한다.",
+    "failure": "이전 버전, 전량 초과 취소, 중복 수금, 원본 변경과 외부 쓰기를 막는다.",
+    "verify": ["./kino check"],
+    "rollback": "데모 전용 화면과 해당 테스트를 되돌린다. 원장과 실환경 설정은 유지한다."
+  },
+  {
+    "id": "DEMO-06",
+    "title": "데모 · 주방 진행과 재고·예약 알림",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 6,
+    "depends_on": ["DEMO-05"],
+    "hold": "",
+    "scope": [
+      "apps/web/src/pos/rehearsal",
+      "apps/web/src/shared/api/DemoSession.tsx",
+      "apps/web/src/shared/api/demo.css",
+      "docs/pos-demo.md",
+      "harness/skills/kino-pos-e2e"
+    ],
+    "accept": "같은 주문으로 대기·조리·완료를 진행한다. g·ml·개 단위 예상 사용과 예약 30분 전 기본 알림, 변경·해제를 확인한다.",
+    "failure": "재시작 중복 차감, 취소분 소비, 미등록 레시피 추측, 예약 변경 뒤 구 알림과 실제 발송을 막는다.",
+    "verify": ["./kino check"],
+    "rollback": "데모 전용 화면과 해당 테스트를 되돌린다. 원장과 실환경 설정은 유지한다."
+  },
+  {
+    "id": "DEMO-07",
+    "title": "데모 · 네 채널 모의 수신과 업무 시연",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 7,
+    "depends_on": ["DEMO-06"],
+    "hold": "",
+    "scope": [
+      "apps/web/src/pos/rehearsal",
+      "apps/web/src/shared/api/DemoSession.tsx",
+      "apps/web/src/shared/api/demo.css",
+      "docs/pos-demo.md",
+      "harness/skills/kino-pos-e2e"
+    ],
+    "accept": "네 채널의 합성 주문을 구분하고 중복 수신, 주방 완료, 전송 실패와 재시도, 전표 미리보기와 마감 요약을 한 흐름에서 시연한다.",
+    "failure": "앱 선결제의 수동 수금, 중복 집계, 외부 접속·출력, 모의 성공의 현장 증거 사용을 막는다.",
+    "verify": ["./kino check"],
+    "rollback": "데모 전용 화면과 해당 테스트를 되돌린다. 원장과 실환경 설정은 유지한다."
   }
 ]

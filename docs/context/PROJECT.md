@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-[병렬 개발 결정](../decisions/ADR-026-parallel-development.md)과 [ORCA 인계](HANDOFF.md)를 먼저 대조한다. AF-03·BASE-09는 완료됐다. 현석은 확정된 SIX-01을 기존 [#129](https://github.com/KINO-TEAM/kino/pull/129)에서 마치고 [데모](../pos-demo-plan.md) DEMO-01을 조회한다. 성근은 회신 없이 본인 수락 후 EVAL-00을 병렬 진행할 수 있다. Windows [Electron](../decisions/ADR-023-electron-pos.md) DESK-01은 [#127](https://github.com/KINO-TEAM/kino/pull/127) 실기 대기다. DESK-02~04는 담당 미정이다. [점주·주방 연습 앱](../../apps/web/companion.md)의 합성 동작은 실제 연동과 구분한다.
+[현석 33건과 데모 분리](../pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다. [ORCA 인계](HANDOFF.md)를 함께 확인한다.
 
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.
 

@@ -1,5 +1,7 @@
 # Decisions and open questions
 
+[ADR-027](ADR-027-demo-boundary.md)에서 D02·D03·D07·D09·D11·D13에 걸친 매장 기본값과 시연 범위를 확정했다. 실제 인증·트랜잭션·발송·기기 권한은 아래 각 행의 남은 검증 조건을 따른다.
+
 [ADR-024](ADR-024-mvp-six.md)에서 [MVP 여섯 업무](../mvp-six.md)를 정했다. D02의 채널별 완료 확인, D09의 알림·학습 자료 동의와 보존, D11의 토스 허용 경로와 직접 접수 품목 식별은 미결이다.
 
 [ADR-019](ADR-019-agent-first.md)에서 단일 비서 우선 검증을 결정했다. [ADR-020](ADR-020-agent-tools.md)은 AFT-01 실행 구성을 확정했다. [ADR-021](ADR-021-agent-async-boundaries.md)은 D16의 B안 중 비동기 실행과 Context·Tool 경계를 확정했다. S1~S8 재개와 운영 한도는 미결이다.
