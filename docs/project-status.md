@@ -1,6 +1,6 @@
 # 구현 기준선
 
-[main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)에서 QA-01·WORLD-01·CLOSE-01·EXT-03까지 45/107 완료를 확인했다. #135·#136으로 전용 합성 DB와 POS 포장 접수·재조회가 연결됐다. [데모 검증 4건](pos-demo-plan.md) 추가 후 기준은 45/111, M6 15/26, 현석 33/72다. 기존 완료 기록과 실매장 기준은 유지한다.
+**2026-12-25 계획 스냅샷** · [main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)에서 QA-01·WORLD-01·CLOSE-01·EXT-03까지 45/107 완료를 확인했다. #135·#136으로 전용 합성 DB와 POS 포장 접수·재조회가 연결됐다. [데모 검증 4건](pos-demo-plan.md) 추가 후 기준은 45/111, M6 15/26, 현석 33/72다. 기존 완료 기록과 실매장 기준은 유지한다.
 
 ## 이전 병렬 개발 기준
 

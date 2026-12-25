@@ -1,6 +1,6 @@
 # Knowledge map
 
-[Supabase 데모 개발 순서와 현석 35건 재개 조건](pos-demo-plan.md) · [데모 POS 연결](pos-demo.md) · [전용 DB 준비](supabase-demo.md)
+[주문 HTTP 계약과 SIX-01 인계 기준](contracts/pos-agent-v1.md) · [Supabase 데모 개발 순서와 현석 35건 재개 조건](pos-demo-plan.md) · [데모 POS 연결](pos-demo.md) · [전용 DB 준비](supabase-demo.md)
 
 [병렬 개발과 Windows 실기 대기](decisions/ADR-026-parallel-development.md) · [현재 순서](roadmap.md) · [담당별 ORCA 시작 지시문](context/HANDOFF.md)
 

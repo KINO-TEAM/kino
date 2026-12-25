@@ -10,7 +10,7 @@
 
 ### 현석 · Supabase 데모
 
-[데모 계획과 기존 35건](../pos-demo-plan.md)을 확인한다. [#135](https://github.com/KINO-TEAM/kino/pull/135)와 [#136](https://github.com/KINO-TEAM/kino/pull/136)은 병합됐다. 새로 초기화하거나 원격에 시험 주문을 반복해서 넣지 않는다.
+[데모 계획과 기존 35건](../pos-demo-plan.md), [주문 HTTP 계약과 SIX-01 인계 기준](../contracts/pos-agent-v1.md)을 확인한다. [#135](https://github.com/KINO-TEAM/kino/pull/135)와 [#136](https://github.com/KINO-TEAM/kino/pull/136)은 병합됐다. 새로 초기화하거나 원격에 시험 주문을 반복해서 넣지 않는다.
 
 ```text
 $kino-task-runner 현석 DEMO-01 한 건을 Codex로 구현하고 Claude Code로 독립 리뷰해.
