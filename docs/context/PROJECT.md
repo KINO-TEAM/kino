@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-2026-12-26 · [현석의 47건 분리와 가상 개발 44건](../virtual-store-plan.md) · [ORCA 실행 지시문](../context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
+[현석의 47건 분리와 가상 개발 44건](../virtual-store-plan.md) · [ORCA 실행 지시문](../context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 
 [GUI Observation과 Context 설계](../architecture/gui-observation.md) · [40개 결정 ADR-030](../decisions/ADR-030-gui-observation.md)을 먼저 대조한다. 기기 관찰은 현석, Host의 근거 선택은 성근이 맡는다.
 

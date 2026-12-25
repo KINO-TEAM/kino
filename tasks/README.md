@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-2026-12-26 · [현석의 47건 분리와 가상 개발 44건](../docs/virtual-store-plan.md) · [ORCA 실행 지시문](../docs/context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
+[현석의 47건 분리와 가상 개발 44건](../docs/virtual-store-plan.md) · [ORCA 실행 지시문](../docs/context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 
 [담당별 아키텍처와 인계 기준](../docs/architecture/parallel-ownership.md) · [개발 분담 ADR-029](../docs/decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../docs/context/HANDOFF.md)
 

@@ -48,7 +48,7 @@ Orca 관리자 Codex에게 기능 구현을 요청하면 [Development Orchestrat
 
 - **구현 담당**은 요청 범위를 확인하고 코드·테스트·문서를 작성한다. 검증 결과와 남은 제한을 PR에 정리하고 리뷰 지적을 재현해 수정한다.
 - **리뷰 담당**은 PR의 대상 브랜치와 최신 커밋을 확인해 독립적으로 리뷰한다. 리뷰 중에는 파일을 수정하거나 커밋하지 않는다. 수정 후에는 새 커밋에서 기존 지적과 회귀 여부를 다시 확인한다.
-- **사람**이 병합을 결정한다. 병합 후 노션 갱신은 기존대로 Claude 담당이다. [진행 순서와 요청 예시](docs/development.md#collaboration)를 따른다.
+- **사람**이 개별 PR 또는 [ADR-031](docs/decisions/ADR-031-virtual-store.md)의 고정 범위에 대해 병합을 결정한다. 병합 후 노션 갱신은 기존대로 Claude 담당이다. [진행 순서와 요청 예시](docs/development.md#collaboration)를 따른다.
 
 ## Code Review Rules
 
