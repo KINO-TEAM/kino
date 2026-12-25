@@ -58,7 +58,8 @@ export function createWorkspace(storeId: string, onLock: () => void) {
       {
         status: 401,
         code: "SESSION_EXPIRED",
-        detail: "로그인 시간이 끝나 저장하지 못했어요. 내용을 확인하고 다시 저장해 주세요.",
+        detail:
+          "로그인 시간이 끝났어요. 저장 결과를 확인한 뒤 필요하면 같은 내용으로 다시 시도해 주세요.",
       },
       { status: 401 },
     );
