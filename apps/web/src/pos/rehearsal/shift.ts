@@ -52,10 +52,18 @@ export function initial(catalog: MenuItem[] = []): Shift {
     ],
   };
 }
+export const subtotal = (line: { price: number; quantity: number }) => line.price * line.quantity;
+export const canAdd = (order: Ticket, product: Product) =>
+  !product.soldOut &&
+  valid(amount(order) + product.price) &&
+  order.lines.reduce((n, l) => n + l.quantity, 0) < 99;
+export const canRemove = (order: Ticket, line: Line) =>
+  line.quantity > 0 && amount(order) > line.price;
+// ADR-027 시연 가정. 운영 취소 승인·폐기·환불 및 일별 집계에는 사용하지 않는다.
 export function amount(order: Ticket) {
-  return order.lines.reduce((total, line) => total + line.price * line.quantity, 0);
+  return order.lines.reduce((total, line) => total + subtotal(line), 0);
 }
-const valid = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
+export const valid = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
 export function copyOrder(
   order: Order,
   row: Pick<OrderSummary, "id" | "business_date" | "order_no">,
@@ -141,7 +149,7 @@ export function reduce(state: Shift, action: Action): Shift {
     if (!target || ![-1, 1].includes(action.delta)) return state;
     const lines = [...order.lines];
     if (action.delta === -1) {
-      if (target.quantity < 1) return state;
+      if (!canRemove(order, target)) return state;
       lines[action.line] = {
         ...target,
         quantity: target.quantity - 1,
@@ -149,16 +157,18 @@ export function reduce(state: Shift, action: Action): Shift {
       };
     } else {
       const product = state.menu.find((item) => item.sku === target.sku);
-      if (
-        !product?.simple ||
-        product.soldOut ||
-        target.options.length ||
-        order.lines.reduce((count, l) => count + l.quantity, 0) >= 99
-      )
+      if (!product?.simple || product.soldOut || target.options.length || !canAdd(order, product))
         return state;
       if (product.price === target.price)
         lines[action.line] = { ...target, quantity: target.quantity + 1 };
-      else lines.push({ ...target, quantity: 1, price: product.price, cancelled: 0 });
+      else {
+        const current = lines.findIndex(
+          (l) => l.sku === target.sku && l.price === product.price && !l.options.length,
+        );
+        const line = lines[current];
+        if (line) lines[current] = { ...line, quantity: line.quantity + 1 };
+        else lines.push({ ...target, quantity: 1, price: product.price, cancelled: 0 });
+      }
     }
     next.lines = lines;
     if (!valid(amount(next))) return state;

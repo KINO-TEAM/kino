@@ -5,7 +5,7 @@ import type { Order } from "../../shared/api/types";
 function first() {
   return reduce(initial(), { type: "sell", sku: "combo", id: "a", quantity: 2 });
 }
-describe("시연 장부", () => {
+describe("ADR-027 시연 가정 · 운영 취소 집계와 무관한 임시 장부", () => {
   it("관리자만 가격과 품절을 변경하며 기존 주문은 원래 가격을 유지한다", () => {
     const start = first();
     const change = { type: "menu" as const, sku: "combo", price: 24900, soldOut: false };

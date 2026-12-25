@@ -3,7 +3,19 @@ import { ActionButton } from "@seed-design/react";
 import { useApi } from "../../shared/api/context";
 import type { OrderSummary } from "../../shared/api/types";
 import { readDemoPages } from "../readDemoPages";
-import { amount, initial, reduce, copyOrder, type Shift, type Ticket, type Action } from "./shift";
+import {
+  canAdd,
+  canRemove,
+  subtotal,
+  valid as validAmount,
+  amount,
+  initial,
+  reduce,
+  copyOrder,
+  type Shift,
+  type Ticket,
+  type Action,
+} from "./shift";
 import "./rehearsal.css";
 
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -13,7 +25,7 @@ function Sale({ shift, send }: { shift: Shift; send: Dispatch<Action> }) {
   const [quantity, count] = useState(1);
   const product = shift.menu.find((m) => m.sku === sku)!;
   const [price, setPrice] = useState(String(product.price));
-  const valid = Number.isInteger(Number(price)) && Number(price) > 0 && Number(price) <= 2147483647;
+  const valid = validAmount(Number(price));
   return (
     <div className="rh-card">
       <h3>메뉴와 가격</h3>
@@ -106,12 +118,10 @@ function Sale({ shift, send }: { shift: Shift; send: Dispatch<Action> }) {
           </div>
           <ActionButton
             variant="brandSolid"
-            disabled={
-              product.soldOut || product.price <= 0 || quantity * product.price > 2147483647
-            }
+            disabled={product.soldOut || !validAmount(subtotal({ price: product.price, quantity }))}
             onClick={() => send({ type: "sell", id: crypto.randomUUID(), sku, quantity })}
           >
-            {won(product.price * quantity)} 시연 접수
+            {won(subtotal({ price: product.price, quantity }))} 시연 접수
           </ActionButton>
         </>
       ) : (
@@ -137,7 +147,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
               <strong>
                 {l.name} × {l.quantity}
               </strong>
-              <b>{won(l.price * l.quantity)}</b>
+              <b>{won(subtotal(l))}</b>
             </div>
             <small>{l.options.join(" · ")}</small>
             <p>
@@ -148,7 +158,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
               <div className="rh-row">
                 <ActionButton
                   variant="neutralWeak"
-                  disabled={!l.quantity || amount(order) <= l.price}
+                  disabled={!canRemove(order, l)}
                   onClick={() => send({ type: "adjust", id, version, line: i, delta: -1 })}
                 >
                   1개 부분 취소
@@ -156,11 +166,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
                 {product?.simple && !l.options.length && (
                   <ActionButton
                     variant="neutralWeak"
-                    disabled={
-                      product.soldOut ||
-                      amount(order) + product.price > 2147483647 ||
-                      order.lines.reduce((n, line) => n + line.quantity, 0) >= 99
-                    }
+                    disabled={!canAdd(order, product)}
                     onClick={() => send({ type: "adjust", id, version, line: i, delta: 1 })}
                   >
                     +1개 · {won(product.price)}
@@ -235,6 +241,7 @@ export function Rehearsal({ close }: { close: () => void }) {
         setRows(
           page.items.filter(
             (row) =>
+              row.business_date === page.business_date &&
               row.channel === "pos" &&
               row.fulfillment_type === "takeout" &&
               row.payment_status === "unpaid" &&
@@ -267,7 +274,7 @@ export function Rehearsal({ close }: { close: () => void }) {
     <dialog ref={dialog} aria-label="매장 업무 시연" onCancel={close} className="rh">
       <header>
         <h2>매장 업무 시연</h2>
-        <span>닫으면 초기화 · 장부에 저장되지 않아요</span>
+        <span>시연 가정 · 일부 수량만 취소 가능 · 수금 후 수정 잠금 · 종료 시 초기화</span>
         <ActionButton variant="neutralWeak" onClick={close}>
           시연 종료
         </ActionButton>
