@@ -8,6 +8,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from . import toss as toss
+
 type Channel = Literal["baemin", "coupang_eats", "yogiyo", "ddangyo"]
 type Money = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
 type Quantity = Annotated[int, Field(strict=True, ge=1, le=999)]
