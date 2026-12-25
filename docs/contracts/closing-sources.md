@@ -83,3 +83,13 @@ CSV 11행은 사람이 읽는 예시다. 아래 대응표는 같은 상황을 �
 | `orders`      | 양쪽 합계·차액과 공통 키별 불일치             | 24,900원과 25,300원이 서로 뒤바뀌면 총차액은 0원이며 +400원·−400원 두 줄 모두 필요 |
 
 [Python 사례](../../packages/contracts/tests/test_closing.py)와 [생성 타입 검사](../../packages/api-client/closing.test.ts)를 함께 사용한다. 화면에는 차이의 원인이 확인되지 않았다고 표시한다. 운영 자료와 합성 자료를 섞지 않는다.
+
+## CLOSE-03 합성 마감 미리보기
+
+기본 `create_app`에는 이 경로가 없다. 검증 전용 `core_api.main.create_preview_app(settings, tokens)`에 로컬 127.0.0.1의 kino_test 또는 kino_dev 설정과 DevTokens를 명시적으로 전달한다. 검증 앱에는 주문·메뉴 라우터를 등록하지 않는다. 실제 자료나 운영 인증을 사용하지 않는다.
+
+- `POST /v1/stores/{store_id}/closing/preview`에 Bearer 인증과 application/json 형식의 ClosingRequest를 보낸다. 본문은 청크 누적 65,536바이트까지 받는다. URL이나 헤더에 장부를 넣지 않는다.
+- 합성 검증에서만 매장 소속과 ORDER_READ 권한을 확인하고 owner로 제한한다. 운영 권한 정책과 별개다. 두 장부의 매장은 인증된 현재 매장과 일치해야 한다. operations의 preview_closing이 확인한 문맥으로 compare_closing을 호출한다.
+- 200 응답은 ClosingResult이며 저장하지 않는다. 예를 들어 공통 키 없는 24,900원과 25,300원은 totals 범위에서 delta 400이다. 차이의 원인은 확인되지 않았다. 업무 데이터 변경·거래 재시도·외부 전송이 없다.
+- 인증 누락 401, 권한 부족 403, 매장 접근 불가·본문 매장 불일치 404, 크기 초과 413, 형식 미지원 415, 입력 검증 실패 422로 처리한다. 공통 Problem과 추적 ID만 사용하고 예외·원문을 기록하지 않는다.
+- `./kino check`에서 기본 경로 부재를, `./kino db test`에서 격리한 두 매장과 거부 후 재조회·오류 비노출을 검사한다. 검증 앱 사용을 중단하면 기본 경로만 남는다.

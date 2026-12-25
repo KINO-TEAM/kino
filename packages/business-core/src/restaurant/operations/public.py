@@ -5,6 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from restaurant.access.public import (
+    AuthenticatedUser,
+    Permission,
+    PermissionDeniedError,
+    Role,
+    StoreAccess,
+    StoreNotFoundError,
+)
+
 if TYPE_CHECKING:
     from kino_contracts.closing import ClosingRequest, ClosingResult, ClosingSheet
 
@@ -48,3 +57,15 @@ def compare_closing(request: ClosingRequest, authenticated_store: UUID) -> Closi
     if scope == "orders":
         payload["differences"] = _differences(snapshot.base, snapshot.other)
     return snapshot.check_result(authenticated_store, payload)
+
+
+def preview_closing(
+    access: StoreAccess, user: AuthenticatedUser, store_id: UUID, request: ClosingRequest
+) -> ClosingResult:
+    """Only a synthetic owner can read both exports in the selected store."""
+    with access.open(user, store_id, Permission.ORDER_READ) as context:
+        if context.role != Role.OWNER:
+            raise PermissionDeniedError
+        if request.base.store_id != context.store_id or request.other.store_id != context.store_id:
+            raise StoreNotFoundError
+        return compare_closing(request, context.store_id)
