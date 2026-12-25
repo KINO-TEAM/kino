@@ -9,6 +9,9 @@ export interface PizzaSets {
   flavors: ({ optionId: Uuid } & Record<Size, Uuid>)[];
 }
 
+// 연결표만 제공해도 실제 API로 세트 구성을 조회할 수 있다. 연습용 쓰기 기능과 분리한다.
+export const PizzaSetLinks = createContext<PizzaSets | undefined>(undefined);
+
 /** 연습 모드(가짜 백엔드)에서만 있는 도구. 실제 서버에서는 null이다. */
 export interface Practice {
   cancellation?: Cancellation;

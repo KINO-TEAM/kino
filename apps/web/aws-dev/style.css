@@ -1,0 +1,86 @@
+.aws-sign {
+  background: #f5f5f3;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  color: #202528;
+}
+.aws-sign form {
+  background: white;
+  width: 410px;
+  padding: 42px 38px;
+  border: 1px solid #dedfdf;
+  border-radius: 18px;
+}
+.aws-sign b {
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #bb3914;
+}
+.aws-sign h1 {
+  font-weight: 750;
+  font-size: 28px;
+  margin: 25px 0 10px;
+}
+.aws-sign p {
+  font-size: 14px;
+  color: #5c6168;
+  line-height: 1.5;
+  margin-bottom: 26px;
+}
+.aws-sign label {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.aws-sign input,
+.aws-sign button {
+  background: white;
+  font: inherit;
+  font-size: 16px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid #c9ced2;
+  border-radius: 9px;
+}
+.aws-sign button {
+  background: #22272b;
+  color: white;
+  border: none;
+  width: 100%;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.aws-sign button:disabled {
+  opacity: 0.6;
+}
+.aws-sign [role="alert"] {
+  color: #ad341b;
+}
+.aws-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  height: 32px;
+  background: #192833;
+  color: #fff;
+  font-size: 13px;
+}
+.aws-bar span {
+  color: #c8d2d7;
+}
+.aws-bar button {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: white;
+  cursor: pointer;
+  line-height: 26px;
+}
+.aws-bar + .app {
+  height: calc(100dvh - 32px);
+  min-height: 0;
+}

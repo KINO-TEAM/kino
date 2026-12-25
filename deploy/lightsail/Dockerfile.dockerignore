@@ -1,0 +1,13 @@
+**
+!pyproject.toml
+!uv.lock
+!apps/agent-runtime/pyproject.toml
+!apps/agent-runtime/src/**/*.py
+!apps/core-api/pyproject.toml
+!apps/core-api/src/**/*.py
+!packages/business-core/pyproject.toml
+!packages/business-core/src/**/*.py
+!packages/contracts/pyproject.toml
+!packages/contracts/src/**/*.py
+!migrations/**/*.py
+!deploy/lightsail/cognito_api.py
