@@ -96,6 +96,12 @@ class SheetState(Closed):
         max_length=3, json_schema_extra={"uniqueItems": True}
     )
 
+    @model_validator(mode="after")
+    def check_dirty(self) -> Self:
+        if self.dirty != bool(self.changed_fields):
+            raise ValueError("dirty must match changed_fields")
+        return self
+
 
 class EditSheet(SheetState):
     mode: Literal["edit"]
@@ -140,16 +146,28 @@ class ContextRef(Closed):
 
 
 class ContextRequest(ContextRef):
-    fields: list[Literal["menu_id", "option_ids", "quantity"]] = Field(
-        min_length=1, max_length=3, json_schema_extra={"uniqueItems": True}
+    fields: list[Literal["menu_id", "options", "quantity"]] = Field(
+        min_length=3, max_length=3, json_schema_extra={"uniqueItems": True}
     )
     expires_at: Utc
 
 
+class QuoteOption(Closed):
+    option_id: Id
+    quantity: int = Field(ge=1, le=10)
+
+
 class QuoteLine(Closed):
     menu_id: Id
-    option_ids: list[Id] = Field(max_length=32)
+    options: list[QuoteOption] = Field(max_length=32)
     quantity: int = Field(ge=1, le=999)
+
+    @field_validator("options")
+    @classmethod
+    def distinct_options(cls, values: list[QuoteOption]) -> list[QuoteOption]:
+        if len({item.option_id for item in values}) != len(values):
+            raise ValueError("duplicate option")
+        return values
 
 
 class QuoteContext(ContextRef):

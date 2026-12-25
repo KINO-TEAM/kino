@@ -152,7 +152,7 @@
       "context_id": "00000000-0000-4000-8000-000000000007",
       "sheet_id": "sheet_02",
       "draft_revision": 5,
-      "fields": ["menu_id", "option_ids", "quantity"],
+      "fields": ["menu_id", "options", "quantity"],
       "expires_at": "2026-12-25T09:31:00Z"
     }
   },
@@ -172,7 +172,7 @@
       "values": [
         {
           "menu_id": "00000000-0000-4000-8000-000000000008",
-          "option_ids": [],
+          "options": [],
           "quantity": 2
         }
       ]

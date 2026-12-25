@@ -1,5 +1,7 @@
 # KINO 실행 구조와 모듈 경계
 
+[관찰 자료의 흐름과 보존](gui-observation.md) · [ADR-030](../decisions/ADR-030-gui-observation.md). 업무 이벤트 전달, 질문 순간의 화면 맥락, 비동기 분석은 별도 경로로 처리한다.
+
 [담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)
 
 [ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서). 질문과 화면 맥락은 WSS, 주문 저장과 재조회는 REST를 사용한다. 클라우드 Host가 MCP Client를 관리하고 Core API가 내부 MCP Server를 제공한다.

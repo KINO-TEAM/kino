@@ -412,7 +412,7 @@ export interface components {
       /** Expires At */
       expires_at: string;
       /** Fields */
-      fields: ("menu_id" | "option_ids" | "quantity")[];
+      fields: ("menu_id" | "options" | "quantity")[];
       /** Sheet Id */
       sheet_id: string;
     };
@@ -1565,8 +1565,15 @@ export interface components {
     QuoteLine: {
       /** Menu Id */
       menu_id: string;
-      /** Option Ids */
-      option_ids: string[];
+      /** Options */
+      options: components["schemas"]["QuoteOption"][];
+      /** Quantity */
+      quantity: number;
+    };
+    /** QuoteOption */
+    QuoteOption: {
+      /** Option Id */
+      option_id: string;
       /** Quantity */
       quantity: number;
     };

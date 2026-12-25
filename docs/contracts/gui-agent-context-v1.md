@@ -8,16 +8,16 @@
 
 - 합성 질문·답변·조각은 정본에 열거한 문구만 허용한다. 원문 정제기를 제공하지 않는다. 거부 시 입력이나 검증 예외 전문을 기록하지 않는다. WireFrame은 x-kino-proposal로 표시한다. 자유 문장 지원은 별도 계약 검토 후 schema_version을 올리고 기존 1.0 소비자를 분리한다.
 - 저장 주문 편집은 order와 edit, 신규는 draft와 new, 대상 없음은 entity와 task 모두 null이다. UUID는 소문자 하이픈 표기, 창·시트·임시 줄 키는 win_, sheet_, line_ 뒤 숫자 1~12자리다. 시각은 Z로 끝나는 UTC만 받는다.
-- 추가 조회 성공은 ok와 견적 줄 1~100개, 각 줄에 메뉴 UUID·옵션 UUID 최대 32개·수량 1~999를 담는다. 이 한도는 합성 전송용이다. 후속 Host는 응답이 요청한 필드와 일치하는지 검사한다. 활성 surface는 visible에 포함한다. visible·capabilities·changed_fields·fields는 중복 없이 보낸다. 동작 요청의 sheet_id와 draft_revision은 질문 시점의 원본 시트와 대조하며 시트가 없으면 둘 다 null이다. 동작 대상은 버전이 확정된 저장 주문 참조로 한정한다. succeeded와 ok는 함께만 허용한다.
+- dirty는 changed_fields가 비어 있지 않을 때만 참이다. 견적 요청 fields는 menu_id·options·quantity 세 필드를 각각 한 번씩 포함해야 한다. 부분 요청은 거절한다. 추가 조회 성공은 ok와 견적 줄 1~100개, 각 줄에 메뉴 UUID·중복 없는 옵션 최대 32개(각 option_id와 quantity 1~10)·수량 1~999를 담는다. 이 한도는 합성 전송용이다. 후속 Host는 응답이 요청한 필드와 일치하는지 검사한다. 활성 surface는 visible에 포함한다. visible·capabilities·changed_fields·fields는 중복 없이 보낸다. 동작 요청의 sheet_id와 draft_revision은 질문 시점의 원본 시트와 대조하며 시트가 없으면 둘 다 null이다. 동작 대상은 버전이 확정된 저장 주문 참조로 한정한다. succeeded와 ok는 함께만 허용한다.
 - Host와 GUI는 세션·창·세대·개정·버전·기한을 다시 확인한다. 프레임 검증만으로 권한이나 실행 성공을 보장하지 않는다. 수신자는 실패 시 동작을 실행하지 않는다. 재연결, 중복 제거, 31번째 행동의 로컬 퇴출과 잠금 후 응답 폐기는 후속 검증 대상이다.
-- `./kino contracts` 후 `.venv/bin/python -m pytest packages/contracts/tests/test_wire.py`로 Python과 생성 TS에 같은 예시를 대조한다. G1은 42번 편집·43번 알림·직접 전환·복귀 시 세대와 늦은 결과를, G2는 두 초안의 분리와 10건·300초 경계를 검사한다.
+- `./kino contracts` 후 `.venv/bin/python -m pytest packages/contracts/tests/test_wire.py`로 Python과 생성 TS에 같은 예시를 대조한다. G1은 42번 편집·43번 알림·직접 전환·복귀 시 표본의 세대와 거절 상태를, G2는 두 초안의 분리와 10건·300초 경계를 검사한다.
 
 ## 통신 책임
 
 1. 매장 기기는 인증된 세션으로 실시간 게이트웨이에 WSS 연결을 연다. 서버가 세션에서 매장·기기·권한을 결정한다. 본문이나 모델이 보낸 매장·권한은 사용하지 않는다. 공용 계정에서 개인을 추정하지 않는다.
 2. GUI는 비서 전송 직전 활성 업무 창과 선택·초안을 함께 읽는다. Host는 이 시점의 맥락을 고정한다. 모델에는 업무에 필요한 값과 요청 안에서만 유효한 대상 별칭을 준다. MCP 조회 전후에 Core에서 매장·대상·버전을 검증한다.
 3. 주문·메뉴·수금 거래는 Core REST 경로와 기존 멱등 키·버전·승인을 사용한다. 비서는 내부 MCP를 통해 같은 업무 서비스를 호출한다. 비서 스트림·화면 요청으로 결제나 가격 변경을 승인하지 않는다.
-4. 질문과 추가 조회에만 맥락을 전송한다. 클릭마다 서버·LLM을 호출하지 않는다. 화면에 보일 수 있는 정보와 모델에 전달할 수 있는 정보를 구분한다. [일곱 맥락](../architecture/agent-context.md)의 시간·매장 상태·대화·기억은 GUI가 대신 확정하지 않는다.
+4. 상세 화면 맥락은 질문과 추가 조회에만 전송한다. [ADR-030의 세 경로](../architecture/gui-observation.md)에 따라 주요 업무 변화는 커밋 직후 알림으로, 선별 분석 자료는 별도 비동기 경로로 전달한다. 분석 자료를 질문 프레임에 덧붙이지 않는다. 클릭마다 서버·LLM을 호출하지 않는다. 화면에 보일 수 있는 정보와 모델에 전달할 수 있는 정보를 구분한다. [일곱 맥락](../architecture/agent-context.md)의 시간·매장 상태·대화·기억은 GUI가 대신 확정하지 않는다.
 
 ### Core와 Host의 신원 위임 초안
 
@@ -75,7 +75,7 @@ WIRE-01에서는 [기존 생성 경로](../../packages/contracts/src/kino_contra
 
 - 활성 창은 마지막으로 직접 선택한 업무 창이다. 비서창과 자동 알림은 대상을 바꾸지 않는다. 창 닫기·선택 변경 시 이전 참조를 무효화한다. 후보가 모호하면 한 가지를 묻는다. 숨은 창, 배경 첫 행, 마우스 위치로 대상을 추정하지 않는다.
 - 저장 주문은 UUID를 사용한다. 목록에 버전이 없으면 상세 조회 전까지 null이다. 신규 초안은 `entity.type=draft`와 임시 줄 키를 사용하며 저장 주문 UUID·버전을 만들지 않는다. 수정 중인 주문은 원본 버전과 초안 개정을 모두 유지한다.
-- 최근 행동은 로컬 메모리에서 필요한 종류·경과 시간만 선택한다. 질문당 recent_actions는 최대 10건이다. 각 항목은 event와 정수 seconds_ago(0~300)만 받는다. event는 ASCII 32바이트 이내의 order_item.selected, order.selected, draft.created, task.interrupted, task.resumed, draft.saved만 허용한다. 기기 기능은 표시 가능성의 힌트다. 원문 질문에 고객 정보가 섞이면 허용 필드로 정제하고, 분리할 수 없으면 로컬 입력을 안내한다. 주소·전화·메모 원문, 결제 정보, PIN, 토큰, 화면 캡처·키 입력 이력은 전송·로그·학습에서 제외한다.
+- 최근 행동은 매장·기기·세션별 메모리에서 5분 이내 최신 30건까지 보관한다. 질문별 recent_actions는 같은 업무의 관련 항목 최대 10개로 제한한다. 각 원소는 event와 seconds_ago 두 필드만 가진다. event는 ASCII 32바이트 이내의 order_item.selected, order.selected, draft.created, task.interrupted, task.resumed, draft.saved만 허용한다. seconds_ago는 0~300의 정수다. 초과·원문·다른 필드는 거절한다. 로컬 이력의 만료와 주문서 수명은 독립적이다. 기기 기능은 표시 가능성의 힌트다. 원문 질문에 고객 정보가 섞이면 허용 필드로 정제하고, 분리할 수 없으면 로컬 입력을 안내한다. 주소·전화·메모 원문, 결제 정보, PIN, 토큰, 화면 캡처·키 입력 이력은 전송·로그·학습에서 제외한다.
 
 ### 추가 맥락, 응답과 실행 결과
 

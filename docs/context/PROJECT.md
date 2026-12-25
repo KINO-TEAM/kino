@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+[GUI Observation과 Context 설계](../architecture/gui-observation.md) · [40개 결정 ADR-030](../decisions/ADR-030-gui-observation.md)을 먼저 대조한다. 기기 관찰은 현석, Host의 근거 선택은 성근이 맡는다.
+
 [담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)
 
 [현석 33건과 데모 분리](../pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](HANDOFF.md)를 확인한다.

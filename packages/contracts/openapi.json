@@ -674,9 +674,9 @@
             "type": "string"
           },
           "fields": {
-            "items": { "enum": ["menu_id", "option_ids", "quantity"], "type": "string" },
+            "items": { "enum": ["menu_id", "options", "quantity"], "type": "string" },
             "maxItems": 3,
-            "minItems": 1,
+            "minItems": 3,
             "title": "Fields",
             "type": "array",
             "uniqueItems": true
@@ -2276,19 +2276,30 @@
             "title": "Menu Id",
             "type": "string"
           },
-          "option_ids": {
-            "items": {
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-              "type": "string"
-            },
+          "options": {
+            "items": { "$ref": "#/components/schemas/QuoteOption" },
             "maxItems": 32,
-            "title": "Option Ids",
+            "title": "Options",
             "type": "array"
           },
           "quantity": { "maximum": 999, "minimum": 1, "title": "Quantity", "type": "integer" }
         },
-        "required": ["menu_id", "option_ids", "quantity"],
+        "required": ["menu_id", "options", "quantity"],
         "title": "QuoteLine",
+        "type": "object"
+      },
+      "QuoteOption": {
+        "additionalProperties": false,
+        "properties": {
+          "option_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Option Id",
+            "type": "string"
+          },
+          "quantity": { "maximum": 10, "minimum": 1, "title": "Quantity", "type": "integer" }
+        },
+        "required": ["option_id", "quantity"],
+        "title": "QuoteOption",
         "type": "object"
       },
       "RecentAction": {

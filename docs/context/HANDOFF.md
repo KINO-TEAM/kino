@@ -12,16 +12,50 @@
 
 [분담 결정](../decisions/ADR-029-parallel-ownership.md)과 [아키텍처](../architecture/parallel-ownership.md)를 먼저 확인한다. 현석은 업무 모델·REST·GUI·워커·기기 WSS, 성근은 Agent Host·맥락·도구·평가와 인증 기반을 맡는다. 최신 main에서 `./kino tasks context`, `./kino tasks board`, `./kino tasks next 담당자`와 열린 PR을 대조한다. 아래 예시는 새 분담이 병합된 뒤 첫 후보가 일치할 때만 사용한다.
 
+### GUI Observation · ORCA 공통 지시문
+
+[ADR-030 결정 01~40](../decisions/ADR-030-gui-observation.md) → [파이프라인과 G1~L2](../architecture/gui-observation.md) → [GUI 계약](../contracts/gui-agent-context-v1.md) → [개발 순서](../roadmap.md)를 대조한다. 아래 문구는 담당별 명령과 함께 사용한다.
+
+```text
+최신 main에서 요청한 담당자와 카드의 선행·수락·보류·열린 PR을 확인해. 작업표 scope 안에서 한 카드만 구현해.
+합성 시계, 가짜 채널, 매장 두 곳과 기기 두 대로 해당 사례를 재현해. 원문 질문·연락처·주소·키 입력·고객 메모·인증값은 fixture와 로그에서도 제외해.
+주문·조리·배차 커밋과 알림, 질문별 화면 맥락, 비동기 분석을 분리해. 워커와 Host를 끈 상태에서도 POS 결과를 대조해.
+실제 운영 계정, 라이브 채널, 장치, 모델 훈련이나 외부 전송을 합성 사례로 대체 승인하지 마.
+카드 verify 명령, 실행한 사례 ID와 실제 결과, 미검증 범위, 기능을 끄는 절차와 다음 담당자에게 넘길 예시를 PR에 남겨.
+```
+
 ### 현석 · 공통 계약 먼저
 
 ```text
 $kino-task-runner 현석 WIRE-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
 docs/contracts/gui-agent-context-v1.md와 기존 SIX-01을 기준으로 Pydantic 모델, OpenAPI 구성요소, 생성 TS와 합성 예시를 제공해.
 주문 42번 편집 중 43번 알림, 저장 전 초안, 대상 없음, 권한 없는 동작과 늦은 응답을 구별해.
+recent_actions는 0~300초의 허용 행동 최대 10건이야. 5분·30건은 GUI 메모리 한도야. 초과·임의 필드·원문이 거절되는 예시를 포함해.
 기존 생성기를 두 번 실행해 차이를 확인하고 성근이 사용할 예시 경로와 검증 명령을 PR에 남겨. Host와 #127은 수정하지 마.
 ```
 
 이후 전체 작업표 기본 순서는 CLOSE-02 → CLOSE-03 → POS-03 → FIELD-02다. 마감 계산과 API부터 화면까지 현석 한 명이 맡는다. M7만 요청한 경우 WIRE-01 병합 뒤 `./kino tasks milestone 현석 M7 --json`에서 WIRE-02를 확인한다. 단계 한정 예약에는 `--milestone M7`을 사용한다. WIRE-02는 합성 대역에서 선택 고정과 허용한 화면 동작만 검증한다.
+
+### 현석 · 합성 검증 후속 명령
+
+각 블록은 해당 카드가 열리고 요청받은 경우에만 개별 실행한다. GUI-01과 OVEN-01은 상호 의존하지 않는다. 기존 Windows 초안과 실제 POS 데이터는 사용하지 않는다.
+
+```text
+$kino-task-runner 현석 GUI-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
+WIRE-02에 허용 행동 수집기를 연결해. G1·G2에서 두 초안, 알림과 직접 전환, 중단·복귀, 저장 ID 연결, 31번째 행동, 300초 경계, 잠금 후 늦은 응답을 검증해.
+```
+
+```text
+$kino-task-runner 현석 OVEN-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
+DEMO-07에서 마지막 판 투입·6분·연장·직원 완료를 재생해. K1~K3에서 목적지별 전송 횟수, 타이머와 실측, 재시도와 상태 대조를 따로 검사해. 실제 배차와 앱 호출은 금지해.
+```
+
+```text
+$kino-task-runner 현석 TRACE-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
+GUI-01과 OVEN-01 결과를 합성 대역에 넣어. L1·L2에서 개인정보 차단, 중복·누락, 피크 중 필수 알림, 큐 포화와 제안 정정을 대조해. DB와 Host에 실제 연결하지 마.
+```
+
+TRACE-02는 TRACE-01·EVENT-01 병합과 보류 해제 뒤 격리 DB에서만 L1을 다시 검증한다. 자료 수집과 훈련을 시작하지 않는다. 후속 KDS·SYNC·LOAD·EXT·WIRE-04는 작업표의 독립 승인 조건을 따른다.
 
 ### 성근 · Agent부터
 
@@ -29,6 +63,7 @@ docs/contracts/gui-agent-context-v1.md와 기존 SIX-01을 기준으로 Pydantic
 /kino-task-runner 성근 EVAL-01 한 건을 Claude Code로 구현하고 Codex 리뷰용 PR까지 올려줘.
 내 요청과 수락 범위를 확인하고 EVAL-00 및 WORLD-01의 합성 사례로 대상·의도·확인·금지 호출과 질문률을 평가해.
 실제 GUI·DB·Redis·외부 LLM을 기다리지 말고 기존 AF-03 재생 입력을 사용해. 업무 계산과 앱 수집 코드를 만들지 마.
+L2의 무응답과 거절, 실측 결측을 구분해. GUI 수집기는 현석 담당이야.
 다음 CTX-02에서 추가할 근거를 실패 사례 ID로 인계해. 이번 PR에는 다음 카드의 구현을 섞지 마.
 ```
 
