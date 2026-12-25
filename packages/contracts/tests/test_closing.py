@@ -191,3 +191,24 @@ def test_missing_order_is_not_a_zero_won_sale():
     payload["differences"].pop()
     with pytest.raises(ValueError):
         req.check_result(STORE, payload)
+
+
+def test_synthetic_input_error_does_not_echo_raw_value():
+    private_value = "PRIVATE-SAMPLE-DO-NOT-LOG"
+    with pytest.raises(ValidationError) as err:
+        request(rows=[sheet()["rows"][0] | {"address": private_value}])
+    assert private_value not in str(err.value)
+    assert private_value not in str(err.value.errors(include_input=False, include_context=False))
+
+
+def test_no_unverified_key_or_undecided_full_cancellation():
+    with pytest.raises(ValidationError):
+        request(rows=[sheet()["rows"][0] | {"common_key": "synthetic-S99"}])
+    with pytest.raises(ValidationError):
+        request(cancellations="full_on_order_day")
+
+
+def test_total_must_fit_the_generated_client_integer_range():
+    rows = sheet()["rows"]
+    rows[0]["total"] = 2**53 - 1
+    assert request(rows=rows).limit(STORE) == "unavailable"

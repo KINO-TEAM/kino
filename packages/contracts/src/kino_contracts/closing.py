@@ -3,7 +3,7 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, RootModel, StringConstraints, model_validator
+from pydantic import ConfigDict, Field, RootModel, StringConstraints, model_validator
 
 from .common import Contract
 from .orders import BusinessDate, OrderChannel
@@ -12,11 +12,15 @@ from .orders import BusinessDate, OrderChannel
 _MAX = 2**53 - 1
 Won = Annotated[int, Field(strict=True, ge=0, le=_MAX)]
 Delta = Annotated[int, Field(strict=True, ge=-_MAX, le=_MAX)]
-DemoKey = Annotated[str, StringConstraints(pattern=r"^synthetic-S[0-9]{2,6}$")]
+DemoKey = Literal["synthetic-S01", "synthetic-S02", "synthetic-S03"]
 Scope = Literal["unavailable", "totals", "orders"]
 
 
-class ClosingRow(Contract):
+class _ClosingContract(Contract):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
+
+class ClosingRow(_ClosingContract):
     """local_id groups repeated order totals within just one document."""
 
     local_id: Annotated[int, Field(strict=True, gt=0, le=_MAX)]
@@ -24,7 +28,7 @@ class ClosingRow(Contract):
     total: Won
 
 
-class ClosingSheet(Contract):
+class ClosingSheet(_ClosingContract):
     source: Literal["synthetic-pos", "synthetic-channel"]
     store_id: UUID
     business_date: BusinessDate
@@ -37,14 +41,12 @@ class ClosingSheet(Contract):
         "no_cancellation",
         "partial_on_order_day",
         "partial_on_cancel_day",
-        "full_on_order_day",
-        "full_on_cancel_day",
     ]
     row_unit: Literal["order", "item"]
     rows: Annotated[list[ClosingRow], Field(min_length=1)]
 
     def coverage(self) -> Scope:
-        """Check identifiers only. Do not select a row or add amounts."""
+        """Reject ambiguous groups or a total outside the client integer range."""
         groups: dict[int, ClosingRow] = {}
         keys: set[str] = set()
         for row in self.rows:
@@ -57,15 +59,17 @@ class ClosingSheet(Contract):
                 if row.common_key in keys:
                     return "unavailable"
                 keys.add(row.common_key)
+        if sum(row.total for row in groups.values()) > _MAX:
+            return "unavailable"
         return "orders" if len(keys) == len(groups) else "totals"
 
 
-class ClosingUnavailable(Contract):
+class ClosingUnavailable(_ClosingContract):
     scope: Literal["unavailable"]
     reason: Literal["scope", "source", "basis", "duplicate", "inconsistent", "unverified"]
 
 
-class ClosingDifference(Contract):
+class ClosingDifference(_ClosingContract):
     common_key: DemoKey
     base: Won | None
     other: Won | None
@@ -79,7 +83,7 @@ class ClosingDifference(Contract):
         return self
 
 
-class _Totals(Contract):
+class _Totals(_ClosingContract):
     base_total: Won
     other_total: Won
     delta: Delta
@@ -118,8 +122,10 @@ class ClosingResult(
 ):
     """Only unavailable results omit amounts. Only order results carry keys."""
 
+    model_config = ConfigDict(hide_input_in_errors=True)
 
-class ClosingRequest(Contract):
+
+class ClosingRequest(_ClosingContract):
     base: ClosingSheet
     other: ClosingSheet
 

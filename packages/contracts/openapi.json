@@ -59,7 +59,7 @@
             "title": "Base"
           },
           "common_key": {
-            "pattern": "^synthetic-S[0-9]{2,6}$",
+            "enum": ["synthetic-S01", "synthetic-S02", "synthetic-S03"],
             "title": "Common Key",
             "type": "string"
           },
@@ -149,7 +149,7 @@
         "properties": {
           "common_key": {
             "anyOf": [
-              { "pattern": "^synthetic-S[0-9]{2,6}$", "type": "string" },
+              { "enum": ["synthetic-S01", "synthetic-S02", "synthetic-S03"], "type": "string" },
               { "type": "null" }
             ],
             "default": null,
@@ -178,13 +178,7 @@
           "basis": { "enum": ["order_total", "settlement"], "title": "Basis", "type": "string" },
           "business_date": { "format": "date", "title": "Business Date", "type": "string" },
           "cancellations": {
-            "enum": [
-              "no_cancellation",
-              "partial_on_order_day",
-              "partial_on_cancel_day",
-              "full_on_order_day",
-              "full_on_cancel_day"
-            ],
+            "enum": ["no_cancellation", "partial_on_order_day", "partial_on_cancel_day"],
             "title": "Cancellations",
             "type": "string"
           },

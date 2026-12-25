@@ -44,8 +44,11 @@ export interface components {
     ClosingDifference: {
       /** Base */
       base: number | null;
-      /** Common Key */
-      common_key: string;
+      /**
+       * Common Key
+       * @enum {string}
+       */
+      common_key: "synthetic-S01" | "synthetic-S02" | "synthetic-S03";
       /** Delta */
       delta: number;
       /** Other */
@@ -92,7 +95,7 @@ export interface components {
        * Common Key
        * @default null
        */
-      common_key?: string | null;
+      common_key?: ("synthetic-S01" | "synthetic-S02" | "synthetic-S03") | null;
       /** Local Id */
       local_id: number;
       /** Total */
@@ -114,12 +117,7 @@ export interface components {
        * Cancellations
        * @enum {string}
        */
-      cancellations:
-        | "no_cancellation"
-        | "partial_on_order_day"
-        | "partial_on_cancel_day"
-        | "full_on_order_day"
-        | "full_on_cancel_day";
+      cancellations: "no_cancellation" | "partial_on_order_day" | "partial_on_cancel_day";
       /**
        * Channel
        * @enum {string}
