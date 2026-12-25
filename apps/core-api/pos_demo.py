@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from secrets import compare_digest
 from time import monotonic as clock
+from time import time as wall_clock
 from uuid import UUID
 
 import uvicorn
@@ -37,10 +38,16 @@ COMMON = {"orders", "menu-items", "menu-groups"}
 class Session:
     def __init__(self, token):
         self._token = token.encode()
-        self._expires = clock() + 8 * 3600
+        lifetime = 8 * 3600
+        self._expires = clock() + lifetime
+        self._wall_expires = wall_clock() + lifetime
+        self._expired = False
 
     def verify(self, token: str) -> AuthenticatedUser:
-        if clock() >= self._expires or not compare_digest(token.encode(), self._token):
+        # Sleep may pause monotonic time. A later clock correction cannot revive a session.
+        if clock() >= self._expires or wall_clock() >= self._wall_expires:
+            self._expired = True
+        if self._expired or not compare_digest(token.encode(), self._token):
             raise UnauthenticatedError
         return AuthenticatedUser(id=OWNER)
 

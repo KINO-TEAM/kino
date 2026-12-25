@@ -141,3 +141,15 @@ def test_authenticated_detail_uses_core_with_owner_scope(client, demo, monkeypat
     response = client.get(ROOT + f"/orders/{UUID(int=4)}", headers=AUTH)
     assert seen == [(demo.OwnerAccess, UUID(int=3), UUID(int=1))]
     assert response.json()["code"] == "ORDER_NOT_FOUND"
+
+
+def test_session_expires_during_sleep_even_if_monotonic_pauses(demo, monkeypatch):
+    monkeypatch.setattr(demo, "clock", lambda: 1)
+    monkeypatch.setattr(demo, "wall_clock", lambda: 100, raising=False)
+    session = demo.Session(TOKEN)
+    monkeypatch.setattr(demo, "wall_clock", lambda: 100 + 28800, raising=False)
+    with pytest.raises(demo.UnauthenticatedError):
+        session.verify(TOKEN)
+    monkeypatch.setattr(demo, "wall_clock", lambda: 200, raising=False)
+    with pytest.raises(demo.UnauthenticatedError):
+        session.verify(TOKEN)
