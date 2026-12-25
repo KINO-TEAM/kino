@@ -100,7 +100,7 @@ function kindText(o: Pick<OrderSummary, "fulfillment_type" | "table_label">) {
     : FULFILLMENT_LABEL[o.fulfillment_type];
 }
 
-function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
+export function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
   const [first, ...rest] = lines;
   if (!first) return <>—</>;
   return (
