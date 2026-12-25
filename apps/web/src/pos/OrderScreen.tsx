@@ -666,7 +666,7 @@ export function OrderScreen({
             >
               <Icon name="phone" size={18} />
               {api.local
-                ? "로컬 테스트 · 포장 및 미수만 가능"
+                ? "포장 및 미수만 가능"
                 : kind === "delivery"
                   ? "손님 번호 (배달 필수)"
                   : "손님 번호"}

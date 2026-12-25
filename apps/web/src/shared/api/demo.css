@@ -1,0 +1,17 @@
+.demo-pos {
+  display: grid;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.demo-pos > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-inline: var(--space-4);
+  background: var(--seed-color-bg-layer-default);
+}
+.demo-pos > header button {
+  margin-left: auto;
+  min-height: var(--touch-min);
+}
