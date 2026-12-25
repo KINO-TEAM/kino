@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-**현재 순서** — [ORCA 병렬 지시문](../docs/context/HANDOFF.md) · [ADR-026](../docs/decisions/ADR-026-parallel-development.md). AF-03과 BASE-09까지 병합됐다. 현석 SIX-01과 성근 EVAL-00은 서로 독립이다. 진행 중인 카드와 합성 검증, 현장 시험을 구분한다.
+**현재 순서** — [ORCA 병렬 지시문](../docs/context/HANDOFF.md) · [ADR-026](../docs/decisions/ADR-026-parallel-development.md). [현석의 데모 4건과 기존 35건 재개 조건](../docs/pos-demo-plan.md)을 확인한다. 현석은 기존 #129에서 SIX-01을 마친 후 DEMO-01을 조회한다. 성근은 수락 후 EVAL-00을 병렬 진행한다. DESK-01은 Windows 실기 대기다. 진행 중인 카드와 합성 검증, 현장 시험을 구분한다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
@@ -31,7 +31,7 @@
 ## 두 담당자의 예약
 
 - `./kino tasks show ID`에서 수락 안내가 있으면 본인이 명시적으로 수락한 한 건만 `./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근`처럼 예약한다. 예약 커밋에는 옵션 사용과 입력한 이름만 남긴다. 이름이 카드 담당자와 다르거나 수락 대상이 아닌 카드에 옵션을 주면 거부한다. 이 옵션으로 선행·보류·권한을 해제할 수 없다. 예약 전 담당자 본인의 요청을 확인한다. PR에서 요청 링크나 본인의 확인 댓글을 검토한다. 옵션 사용 기록만으로 수락을 판단하지 않는다.
-- `verification_wait`는 검토한 실기 대기 브랜치와 SHA다. 새로운 개발 예약과 별도로 추적한다. 해당 카드의 명시적 `--after` 조회는 병합 전까지 대기하고, SHA 변경 시 다른 진행 브랜치와 같은 취급을 받는다. 실기 대기 해제는 별도 계획 PR에서 한다.
+- `verification_wait`는 Windows 실기를 기다리는 브랜치와 SHA다. 새로운 개발 예약과 별도로 추적한다. 해당 카드의 명시적 `--after` 조회는 병합 전까지 대기하고, SHA 변경 시 다른 진행 브랜치와 같은 취급을 받는다. 검증 대기 해제는 별도 계획 PR에서 한다.
 - 서로 다른 폴더에서 담당자마다 하나씩 진행한다. 기존 PR과 겹치는 파일은 미리 대조하고 다른 담당자의 작업 폴더로 전환하지 않는다. 최신 후보와 인계 예시는 [ORCA 지시문](../docs/context/HANDOFF.md)을 본다.
 
 ## 구현부터 인계까지

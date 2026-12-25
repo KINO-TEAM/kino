@@ -653,9 +653,12 @@
     "depends_on": ["AF-03"],
     "hold": "",
     "scope": ["packages/contracts", "fixtures", "docs/contracts", "tests"],
-    "accept": "두 담당자가 같은 합성 입력으로 매장·주문 키, 버전, 상태 출처, 미확인과 거부 결과를 검토한다. 기존 Python 모델을 우선 재사용한다.",
+    "accept": "현석이 확정한 #129의 참조 계약 v1을 기존 Python 모델과 합성 입력 6건으로 검증한다. 매장·대상·버전·근거와 일치·미확인·거부 결과를 대조한다. 성근에게 공유했으며 별도 수락이나 회신은 요구하지 않는다. 기존 PR에서 완료 기록과 독립 리뷰·CI를 확인한다.",
     "failure": "다른 매장·구버전·접수 전 신호로 실행을 허용하면 실패한다.",
-    "verify": ["./kino check"],
+    "verify": [
+      "./kino check",
+      ".venv/bin/python -m pytest -q tests/test_six_contract.py tests/test_mvp_fixtures.py"
+    ],
     "rollback": "새 계약 예시만 철회하고 AF-03 기준을 유지한다."
   },
   {
@@ -2050,5 +2053,83 @@
       "docs/architecture/desktop.md의 재생·성능 표와 원격 접속 조건 대조, Bridge 단절·복귀 및 수동 주문 회귀"
     ],
     "rollback": "추가 창과 자동화를 끄고 기존 웹 검증 경로로 복귀한 뒤 보완 빌드를 같은 조건에서 재측정한다."
+  },
+  {
+    "id": "DEMO-01",
+    "title": "데모 · POS 대기창에서 포장 주문 상세 읽기",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 10,
+    "depends_on": ["MVP-01", "KDS-02", "QA-01"],
+    "hold": "",
+    "scope": [
+      "apps/web/src/App.tsx",
+      "apps/web/src/pos",
+      "apps/web/src/shared/api/DemoSession.tsx",
+      "docs/pos-demo.md"
+    ],
+    "accept": "개발용 ?demo 매장 A의 기존 크게 보기에서 같은 영업일의 접수 주문을 읽기 전용으로 연다. 같은 매장 세션에서 Core 목록과 선택한 상세의 UUID·영업일이 맞을 때만 번호·메뉴·수량·무료 옵션까지 표시한다. 다음 페이지와 빈 장부를 검증한다. 매장 A 세션에서 B 경로를 거절하는 apps/core-api/tests/test_pos_demo.py도 확인한다. CI는 합성 응답을 사용한다. 원격은 기본 미검증이다.",
+    "failure": "동일 번호의 다른 주문 상세가 섞이거나 첫 페이지만 전체로 표시하면 실패한다. 접수를 조리 상태로 단정하거나 쓰기·고객 정보·연습 데이터가 들어가면 실패한다.",
+    "verify": ["./kino check"],
+    "rollback": "데모 분기를 되돌려 기존 장부와 대기창을 유지한다. 주문 데이터는 건드리지 않는다."
+  },
+  {
+    "id": "DEMO-02",
+    "title": "데모 · 장부 새로고침과 POS 대기창 재조회 복구",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 20,
+    "depends_on": ["DEMO-01"],
+    "hold": "",
+    "scope": [
+      "apps/web/src/pos",
+      "apps/web/src/shared/api/DemoSession.tsx",
+      "apps/web/src/App.tsx",
+      "docs/pos-demo.md"
+    ],
+    "accept": "같은 데모 세션에서 수동 새로고침과 화면 복귀 시 Core 장부를 다시 읽는다. 중복·역순 응답과 누락된 페이지를 재현하고 최신 주문을 한 번씩 표시한다. 실패·마지막 성공 시각·재시도를 구분한다. 만료나 종료 시 이전 결과를 비운다.",
+    "failure": "늦은 응답이 다른 영업일이나 종료된 세션을 덮거나 오류가 빈 장부로 보이면 실패한다. 자동 주문 재전송·기기 간 구독·브라우저 영구 저장을 추가하지 않는다.",
+    "verify": ["./kino check"],
+    "rollback": "자동 재조회와 표시 변경을 되돌리고 기존 수동 조회만 둔다."
+  },
+  {
+    "id": "DEMO-03",
+    "title": "데모 · 포장 주문 응답 유실 후 중복 저장 검증",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 30,
+    "depends_on": ["QA-01", "BASE-06", "MVP-01"],
+    "hold": "",
+    "scope": [
+      "apps/core-api/tests/test_demo_order_recovery.py",
+      "apps/web/src/shared/api/demo-session.test.tsx",
+      "apps/web/src/pos/local-order.test.tsx",
+      "docs/pos-demo.md"
+    ],
+    "accept": "기존 웹 대역 검사를 보완한다. 격리된 로컬 PostgreSQL과 Core에서 최초 커밋 직후 응답 유실을 재현한다. 같은 세션·같은 본문과 키의 명시적 재시도에서 최초 ID·번호·금액과 장부 1건을 대조한다. 같은 키로 바꾼 입력은 거부한다. 테스트 전용 HTTP 전송 대역이 성공 응답을 받은 뒤 버린다. 제품 코드에 장애 훅을 추가하지 않는다.",
+    "failure": "새 키 자동 재접수, 중복 집계, 실패를 성공으로 안내, 타 매장 조회, 원격 DB 장애 주입, 세션 종료 후 임의 주문 연결은 실패다.",
+    "verify": ["./kino check", "./kino db test"],
+    "rollback": "전용 테스트와 대역만 되돌리고 로컬 시험 데이터는 기존 격리 절차로 폐기한다."
+  },
+  {
+    "id": "DEMO-04",
+    "title": "데모 · 브라우저에서 장부와 POS 대기창의 주문 대조",
+    "owner": "현석",
+    "milestone": "M6",
+    "priority": "P1",
+    "rank": 40,
+    "depends_on": ["DEMO-02", "DEMO-03"],
+    "hold": "",
+    "scope": ["apps/web", "harness/skills/kino-pos-e2e", "docs/pos-demo.md"],
+    "accept": "로컬 서버를 시작·종료하는 demo_smoke.py를 추가한다. 웹 대역으로 견적·포장 접수·POS 대기창·세션 재입력 후 장부 상세에서 같은 ID·금액·옵션 표시와 접수 요청 1회를 브라우저에서 검증한다. DB 저장은 DEMO-03에서 확인한다. 세션 누락·다른 매장 거절은 웹 대역의 401·404 응답에 대한 화면 동작만 검증한다. 관리자가 기존 합성 주문으로 수행하는 Supabase 읽기 대조는 별도 기록한다.",
+    "failure": "CI가 외부 접속이나 비밀값을 요구하거나 합성 응답을 원격 성공으로 기록하면 실패한다. 기본 연습·?core·배포 빌드에 데모가 섞여도 실패한다.",
+    "verify": [
+      "./kino check",
+      ".tools/uv/bin/uv run --locked --isolated --only-group pos-e2e python harness/skills/kino-pos-e2e/demo_smoke.py"
+    ],
+    "rollback": "데모 시나리오와 실행 안내만 되돌린다. 원격 데이터와 연습 모드 검사는 유지한다."
   }
 ]
