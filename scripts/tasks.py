@@ -439,13 +439,13 @@ def report_loop(args):
     for owner in sorted(set(args.owner)):
         # Explicit --after still waits for this specific PR, even if it is parked.
         previous = [k for k in args.after if k in waiting and tasks[k]["owner"] == owner]
-        if previous:
-            heads.update({k: waiting[k] for k in previous})
-            continue
+        heads.update({k: waiting[k] for k in previous})
         for stage in stages:
             candidate, active = select(tasks, records, refs, owner, stage)
             if active:
                 heads.update({key: refs[branch(key)] for key in active})
+                break
+            if previous:
                 break
             if candidate:
                 choices.append(candidate)

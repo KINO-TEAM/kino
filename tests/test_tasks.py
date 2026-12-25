@@ -683,6 +683,9 @@ def test_reviewed_windows_head_is_parked_not_done(repo):
     cli(repo, "claim", "현석", "SIX-01", "--milestone", "M1")
     cli(other, "claim", "성근", "EVAL-00", "--accept-assignment", "--milestone", "M1")
     assert stage(repo)["active"] == ["SIX-01"]
+    waiting = loop_status(repo, "--after", "DESK-01", "--after", "SIX-01", through="M2")
+    assert waiting["state"] == "pending" and not waiting["missing"]
+    assert set(waiting["heads"]) == {"DESK-01", "SIX-01"}
     assert stage(repo, "성근")["active"] == ["EVAL-00"]
     assert stage(repo, "현석", "M2")["tasks"]["DESK-03"].startswith("대기")
     assert run(repo, "git", "ls-remote", "origin", "feat/kino-desk-01").startswith(old)
