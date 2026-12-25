@@ -1,5 +1,7 @@
 # 현석 담당 33건과 POS 데모 개발 순서
 
+2026-12-26 · [현석의 47건 분리와 가상 개발 44건](virtual-store-plan.md) · [ORCA 실행 지시문](context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
+
 [담당별 아키텍처와 인계 기준](architecture/parallel-ownership.md) · [개발 분담 ADR-029](decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](context/HANDOFF.md)
 
 [분리 결정](decisions/ADR-027-demo-boundary.md) · [실행 안내](pos-demo.md) · [작업표](../tasks/backlog.json)

@@ -1,5 +1,7 @@
 # Decisions and open questions
 
+[ADR-031](ADR-031-virtual-store.md)로 가상 매장 구현과 환경 검증을 분리했다. 합성 시험에서는 아래 미정 항목의 승인·거절·미확인 결과를 입력으로 준다. 실제 권한과 운영 정책은 해당 원래 카드에서 확인한다.
+
 [ADR-030](ADR-030-gui-observation.md)에서 제품 동작 40개와 [합성 시험](../architecture/gui-observation.md)을 정했다. 아래의 운영 검증과 승인 조건은 유지한다.
 
 [ADR-027](ADR-027-demo-boundary.md)의 제품 요구사항 6개와 합성 시험 순서를 각 행에 반영했다. 개별 운영 검증이 필요한 행은 계속 일부 결정 또는 미결 상태다.

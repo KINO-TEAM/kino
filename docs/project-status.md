@@ -1,5 +1,7 @@
 # 구현 기준선
 
+2026-12-26 · [현석의 47건 분리와 가상 개발 44건](virtual-store-plan.md) · [ORCA 실행 지시문](context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
+
 **데모 분리 직전 기준** · main `61cfbe8`에서 팀 52/111건, 현석 39/72건 완료. [현석 33건과 데모 분리](pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](context/HANDOFF.md)를 확인한다. 현재 완료 수는 `./kino tasks context`로 확인한다.
 
 ## 이전 병렬 개발 기준

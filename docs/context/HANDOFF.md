@@ -1,12 +1,27 @@
 # 작업 인계와 재개
 
+## 현석 · 가상 매장 일괄 실행
+
+[47건 대조표](../virtual-store-plan.md) · [고정 범위와 병합 절차](../../tasks/release-loop.md#현석-가상-매장-44건) · [ADR-031](../decisions/ADR-031-virtual-store.md)
+
+현석이 아래와 같이 일괄 실행을 지시하면 개별 카드 예시보다 이 범위를 우선한다. 이 계획과 #152가 main에 반영된 뒤 사용한다.
+
+```text
+$kino-milestone-runner 현석 가상 매장 44건을 M9까지 진행해 줘. Codex 구현, Claude Code 독립 리뷰.
+tasks/release-loop.md의 현석 가상 매장 44건만 구현·검증하고 해당 구현 PR은 조건 통과 시 건별 확인 없이 squash 병합해.
+재개 시 이전 PR과 main 완료 기록부터 확인하고 WIRE-01을 먼저, 이후 현석 loop --through M9 순서로 한 건씩 반복해.
+실제 정책은 주입 가능한 대역으로 분리해. 성근 작업, #127, 실제 데이터·기기·채널, 운영 DB·배포는 건드리지 마.
+CI·리뷰 실패는 수정하고 같은 PR에서 재검사해. 각 병합 후 main을 확인하고 다음 카드로 계속해.
+44건이 끝나면 합성 결과와 실제 검증이 남은 원래 ID를 구분해서 보고해. 중단되면 ID·SHA·PR·재개 명령을 남겨.
+```
+
 ## ORCA 병렬 개발
 
 [ADR-026](../decisions/ADR-026-parallel-development.md) · [개발 순서](../roadmap.md) · [작업표](../../tasks/backlog.json) · [예약 절차](../../tasks/README.md)
 
 [AF-03](../../tasks/completed/AF-03.json)과 [BASE-09](../../tasks/completed/BASE-09.json)는 main에 있다. [점주·주방 연습 앱](../../apps/web/companion.md)은 합성 주문만 사용한다. 실기 검증 중인 [#127](https://github.com/KINO-TEAM/kino/pull/127)의 코드나 완료 기록을 다른 PR로 가져오지 않는다. 예전 AFT-01·AF-03 지시문은 실행하지 않는다.
 
-두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
+두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 개별 명령은 단건 요청용이다. 현석 일괄 실행에서는 같은 검증 기준을 적용한다. 역할 조합은 각자 바꿀 수 있다.
 
 ### 두 세션의 경계
 
@@ -55,7 +70,7 @@ $kino-task-runner 현석 TRACE-01 한 건을 Codex로 구현하고 Claude Code �
 GUI-01과 OVEN-01 결과를 합성 대역에 넣어. L1·L2에서 개인정보 차단, 중복·누락, 피크 중 필수 알림, 큐 포화와 제안 정정을 대조해. DB와 Host에 실제 연결하지 마.
 ```
 
-TRACE-02는 TRACE-01·EVENT-01 병합과 보류 해제 뒤 격리 DB에서만 L1을 다시 검증한다. 자료 수집과 훈련을 시작하지 않는다. 후속 KDS·SYNC·LOAD·EXT·WIRE-04는 작업표의 독립 승인 조건을 따른다.
+TRACE-02는 TRACE-01·EVENT-01·SIM-24 병합과 보류 해제 뒤 격리 DB에서만 L1을 다시 검증한다. 자료 수집과 훈련을 시작하지 않는다. 후속 KDS·SYNC·LOAD·EXT·WIRE-04는 작업표의 독립 승인 조건을 따른다.
 
 ### 성근 · Agent부터
 
