@@ -3,10 +3,11 @@
 from pydantic.json_schema import models_json_schema
 
 from . import catalog as menu
-from . import orders
+from . import closing, orders
 from .common import Money, Page, PageQuery, Problem
 
 REQUESTS = (
+    closing.ClosingRequest,
     PageQuery,
     menu.MenuGroupCreate,
     menu.MenuItemListQuery,
@@ -21,6 +22,7 @@ REQUESTS = (
     orders.OrderPatch,
 )
 RESPONSES = (
+    closing.ClosingResult,
     Money,
     Problem,
     Page[menu.MenuGroup],
@@ -37,6 +39,8 @@ RESPONSES = (
 
 # Draft sections 3-2 through 3-4. These annotations do not change field validation.
 PROPOSALS = (
+    "ClosingRequest",
+    "ClosingResult",
     "MenuGroupPatch",
     "MenuItemPatch",
     "OptionSaleStatusPatch",

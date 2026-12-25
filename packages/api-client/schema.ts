@@ -40,6 +40,146 @@ export interface components {
       order_count: number;
       total: components["schemas"]["Money"];
     };
+    /** ClosingDifference */
+    ClosingDifference: {
+      /** Base */
+      base: number | null;
+      /**
+       * Common Key
+       * @enum {string}
+       */
+      common_key: "synthetic-S01" | "synthetic-S02" | "synthetic-S03";
+      /** Delta */
+      delta: number;
+      /** Other */
+      other: number | null;
+    };
+    /** ClosingOrders */
+    ClosingOrders: {
+      /** Base Total */
+      base_total: number;
+      /** Delta */
+      delta: number;
+      /** Differences */
+      differences: components["schemas"]["ClosingDifference"][];
+      /** Other Total */
+      other_total: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      scope: "orders";
+    };
+    /**
+     * ClosingRequest
+     * @description POS 연습용 제안.
+     */
+    ClosingRequest: {
+      base: components["schemas"]["ClosingSheet"];
+      other: components["schemas"]["ClosingSheet"];
+    };
+    /**
+     * ClosingResult
+     * @description POS 연습용 제안. Only unavailable results omit amounts. Only order results carry keys.
+     */
+    ClosingResult:
+      | components["schemas"]["ClosingUnavailable"]
+      | components["schemas"]["ClosingTotals"]
+      | components["schemas"]["ClosingOrders"];
+    /**
+     * ClosingRow
+     * @description local_id groups repeated order totals within just one document.
+     */
+    ClosingRow: {
+      /**
+       * Common Key
+       * @default null
+       */
+      common_key?: ("synthetic-S01" | "synthetic-S02" | "synthetic-S03") | null;
+      /** Local Id */
+      local_id: number;
+      /** Total */
+      total: number;
+    };
+    /** ClosingSheet */
+    ClosingSheet: {
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: "order_total" | "settlement";
+      /**
+       * Business Date
+       * Format: date
+       */
+      business_date: string;
+      /**
+       * Cancellations
+       * @enum {string}
+       */
+      cancellations: "no_cancellation" | "partial_on_order_day" | "partial_on_cancel_day";
+      /**
+       * Channel
+       * @enum {string}
+       */
+      channel: "pos" | "baemin" | "coupang_eats" | "yogiyo" | "ddangyo";
+      /**
+       * Currency
+       * @constant
+       */
+      currency: "KRW";
+      /** Cutoff */
+      cutoff: string;
+      /**
+       * Discounts
+       * @enum {string}
+       */
+      discounts: "no_discount" | "after_store_discount" | "after_platform_coupon";
+      /**
+       * Row Unit
+       * @enum {string}
+       */
+      row_unit: "order" | "item";
+      /** Rows */
+      rows: components["schemas"]["ClosingRow"][];
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "synthetic-pos" | "synthetic-channel";
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /** ClosingTotals */
+    ClosingTotals: {
+      /** Base Total */
+      base_total: number;
+      /** Delta */
+      delta: number;
+      /** Other Total */
+      other_total: number;
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      scope: "totals";
+    };
+    /** ClosingUnavailable */
+    ClosingUnavailable: {
+      /**
+       * Reason
+       * @enum {string}
+       */
+      reason: "scope" | "source" | "basis" | "duplicate" | "inconsistent" | "unverified";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      scope: "unavailable";
+    };
     /**
      * ContactInput
      * @description POS 연습용 제안.
