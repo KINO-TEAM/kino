@@ -2,15 +2,22 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 
-function createSession({ client, store, socketPath, fetch = globalThis.fetch }) {
+function createSession({ client, store, socketPath, fetch = globalThis.fetch, now = Date.now }) {
   let auth,
+    owner,
     challenge,
     epoch = 0;
   function clear() {
+    owner = undefined;
+    invalidate();
+  }
+  function invalidate() {
     epoch++;
     challenge = undefined;
-    const prev = auth;
+    revoke(auth);
     auth = undefined;
+  }
+  function revoke(prev) {
     if (prev?.RefreshToken)
       void cognito("RevokeToken", { Token: prev.RefreshToken, ClientId: client }).catch(() => {});
   }
@@ -38,7 +45,7 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch }) 
     const values = await req.json();
     if (before !== epoch) return json(401);
     if (route === "/login") {
-      clear();
+      invalidate();
       const attempt = epoch;
       const result = await cognito("InitiateAuth", {
         AuthFlow: "USER_PASSWORD_AUTH",
@@ -66,11 +73,29 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch }) 
       ChallengeName: "SOFTWARE_TOKEN_MFA",
       ChallengeResponses: { USERNAME: step.username, SOFTWARE_TOKEN_MFA_CODE: values.otp },
     });
-    if (attempt !== epoch || !result.AuthenticationResult?.AccessToken) return json(401);
-    auth = result.AuthenticationResult;
-    return json(200, { store });
+    const next = result.AuthenticationResult;
+    if (!next?.AccessToken) return json(401);
+    if (attempt !== epoch) {
+      revoke(next);
+      return json(401);
+    }
+    const expiresAt = now() + next.ExpiresIn * 1000;
+    try {
+      const user = await cognito("GetUser", { AccessToken: next.AccessToken });
+      const subject = user.UserAttributes.find((a) => a.Name === "sub")?.Value;
+      if (attempt !== epoch || !subject || !Number.isFinite(expiresAt) || expiresAt <= now())
+        return json(401);
+      // The store is fixed for this window. Never unlock an existing draft by email alone.
+      if (owner && owner !== subject) return json(403);
+      owner = subject;
+      auth = { ...next, expiresAt };
+      return json(200, { store, expiresAt });
+    } finally {
+      if (auth?.AccessToken !== next.AccessToken) revoke(next);
+    }
   }
   async function api(req, url) {
+    if (auth && now() >= auth.expiresAt) invalidate();
     if (!auth) return json(401);
     const root = "/v1/stores/" + store + "/";
     if (!url.pathname.startsWith(root)) return json(404);
@@ -106,8 +131,9 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch }) 
           r.on("data", (b) => chunks.push(b));
           r.on("error", reject);
           r.on("end", () => {
-            if (attempt !== epoch) return resolve(json(401));
-            if (r.statusCode === 401) clear();
+            if (attempt !== epoch)
+              return resolve(write && op !== "orders/quote" ? Response.error() : json(401));
+            if (r.statusCode === 401) invalidate();
             resolve(
               new Response([204, 205, 304].includes(r.statusCode) ? null : Buffer.concat(chunks), {
                 status: r.statusCode,
@@ -129,6 +155,10 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch }) 
     const url = new URL(req.url);
     if (url.protocol !== "kinoaws:" || url.host !== "pos") return json(403);
     const route = url.pathname;
+    if (req.method === "POST" && route === "/lock") {
+      invalidate();
+      return json(200);
+    }
     if (req.method === "POST" && route === "/logout") {
       clear();
       return json(200);

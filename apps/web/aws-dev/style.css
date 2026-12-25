@@ -52,3 +52,16 @@
   height: calc(100dvh - var(--topbar-h));
   min-height: 0;
 }
+.aws-lock {
+  pointer-events: auto;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+.aws-lock::backdrop {
+  background: var(--seed-color-bg-layer-default);
+}

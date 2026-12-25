@@ -1,30 +1,90 @@
 import "@seed-design/css/all.css";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { PizzaSetLinks } from "../src/shared/practice";
 import pizzaSets from "../../../fixtures/seed/pizzanews-sets.json";
 import { App } from "../src/App";
 import { SettingsProvider } from "../src/shared/settings";
 import { ApiProvider } from "../src/shared/api/context";
-import { createApiClient, type ApiClient } from "../src/shared/api/client";
+import { createWorkspace, checkAccess } from "./transport";
 import "../src/shared/styles/tokens.css";
 import "../src/shared/styles/app.css";
 import "../src/pos/workspace.css";
 import "../src/pos/desktop.css";
 import "./style.css";
 
+function LockScreen({ children }: { children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const node = dialog.current!;
+    // SEED watches Escape on document capture, even behind a native modal.
+    function guard(event: KeyboardEvent) {
+      if (event.key === "Escape" || /^F\d+$/.test(event.key)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }
+    window.addEventListener("keydown", guard, true);
+    node.showModal();
+    return () => {
+      window.removeEventListener("keydown", guard, true);
+      node.close();
+    };
+  }, []);
+  return (
+    <dialog
+      className="aws-lock"
+      aria-label="세션 잠금"
+      aria-modal="true"
+      ref={dialog}
+      onPointerDown={(e) => e.stopPropagation()}
+      onFocus={(e) => e.stopPropagation()}
+      onCancel={(e) => e.preventDefault()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 function Login() {
-  const [api, setApi] = useState<ApiClient | null>(null);
+  const [workspace, setWorkspace] = useState<ReturnType<typeof createWorkspace> | null>(null);
+  const [expiresAt, setExpiresAt] = useState(0);
+  useLayoutEffect(() => {
+    if (!workspace || !expiresAt) return;
+    function check() {
+      if (Date.now() >= expiresAt) workspace?.lock();
+    }
+    const timer = window.setTimeout(workspace.lock, Math.max(0, expiresAt - Date.now()));
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [workspace, expiresAt]);
   const [isPizzaNews, setPizzaNews] = useState(false);
   const [challenge, setChallenge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   function reset(msg = "") {
-    setApi(null);
     setChallenge(false);
     setError(msg);
+  }
+  async function logout() {
+    workspace?.close();
+    setWorkspace(null);
+    setExpiresAt(0);
+    reset();
+    setBusy(true);
+    try {
+      await fetch("/logout", { method: "POST" });
+    } finally {
+      setBusy(false);
+    }
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -40,7 +100,11 @@ function Login() {
         body: JSON.stringify(data),
       });
       if (!response.ok) {
-        reset("로그인에 실패했어요. 계정 정보와 새 인증번호를 확인해 주세요.");
+        reset(
+          response.status === 403
+            ? "작성 중인 주문을 열려면 처음 로그인한 계정을 사용해 주세요."
+            : "로그인에 실패했어요. 계정 정보와 새 인증번호를 확인해 주세요.",
+        );
         return;
       }
       const result = await response.json();
@@ -48,65 +112,28 @@ function Login() {
         setChallenge(true);
         return;
       }
-      const client = createApiClient({
-        local: true,
-        storeId: result.store,
-        baseUrl: "",
-        token: "",
-        fetch: async (url, init) => {
-          const h = new Headers(init?.headers);
-          h.delete("Authorization");
-          const r = await fetch(url, {
-            ...init,
-            headers: h,
-            cache: "no-store",
-            redirect: "error",
-            credentials: "omit",
-          });
-          if (r.status === 401) reset("로그인 시간이 끝났어요. 다시 로그인해 주세요.");
-          return r;
-        },
-      });
-      await client.listOrders({ limit: 1 });
+      await checkAccess(result.store);
+      if (workspace) workspace.resume();
+      else setWorkspace(createWorkspace(result.store, () => setExpiresAt(0)));
+      reset();
+      setExpiresAt(result.expiresAt);
       setPizzaNews(result.store === "00000000-0000-0000-0000-000000000001");
-      setApi(client);
     } catch {
-      await fetch("/logout", { method: "POST" }).catch(() => {});
+      // A failed store check must not detach the draft from its original owner.
+      await fetch(workspace ? "/lock" : "/logout", { method: "POST" }).catch(() => {});
       reset("매장 연결에 실패했어요. AWS 서버 연결을 확인해 주세요.");
     } finally {
       setBusy(false);
     }
   }
-  if (api)
-    return (
-      <ApiProvider value={api}>
-        <div className="aws-bar">
-          <strong>서울 개발 서버 · {isPizzaNews ? "피자뉴스" : "기존 시험 매장"}</strong>
-          <span>시험용 · 실제 고객 정보 입력 금지</span>
-          <ActionButton
-            type="button"
-            variant="neutralWeak"
-            onClick={async () => {
-              try {
-                await fetch("/logout", { method: "POST" });
-              } finally {
-                reset();
-              }
-            }}
-          >
-            로그아웃
-          </ActionButton>
-        </div>
-        <PizzaSetLinks.Provider value={isPizzaNews ? pizzaSets : undefined}>
-          <App localStore="A" externalHeader />
-        </PizzaSetLinks.Provider>
-      </ApiProvider>
-    );
-  return (
+  const form = (
     <main className="aws-sign">
       <form onSubmit={submit} autoComplete="off">
         <strong>KINO · 서울 개발 서버</strong>
         <h1>{challenge ? "2단계 인증" : "매장 로그인"}</h1>
+        {workspace && (
+          <p>로그인 시간이 끝났어요. 같은 계정으로 로그인하면 작성하던 주문을 이어갈 수 있어요.</p>
+        )}
         {challenge ? (
           <div>
             <label htmlFor="otp">인증번호</label>
@@ -164,9 +191,39 @@ function Login() {
             다시 입력
           </ActionButton>
         )}
+        {workspace && (
+          <ActionButton
+            type="button"
+            variant="neutralWeak"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm("작성 중인 주문을 모두 지우고 로그아웃할까요?")) void logout();
+            }}
+          >
+            주문서 버리고 로그아웃
+          </ActionButton>
+        )}
         <span className="muted">시험용 · 실제 고객 정보 입력 금지</span>
       </form>
     </main>
+  );
+  if (!workspace) return form;
+  return (
+    <>
+      <ApiProvider value={workspace.api}>
+        <div className="aws-bar">
+          <strong>서울 개발 서버 · {isPizzaNews ? "피자뉴스" : "기존 시험 매장"}</strong>
+          <span>시험용 · 실제 고객 정보 입력 금지</span>
+          <ActionButton type="button" variant="neutralWeak" onClick={logout}>
+            로그아웃
+          </ActionButton>
+        </div>
+        <PizzaSetLinks.Provider value={isPizzaNews ? pizzaSets : undefined}>
+          <App localStore="A" externalHeader />
+        </PizzaSetLinks.Provider>
+      </ApiProvider>
+      {!expiresAt && <LockScreen>{form}</LockScreen>}
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(
