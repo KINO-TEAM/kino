@@ -1,3 +1,4 @@
+import { Channels, Slip } from "./PlatformPanel";
 import { KitchenPanel, Stock, useClock } from "./KitchenPanel";
 import { alertFor } from "./kitchen";
 import { useEffect, useRef, useState, type Dispatch } from "react";
@@ -184,7 +185,9 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
         <strong className="rh-total">{won(amount(order))}</strong>
       </div>
       {order.payment ? (
-        <p role="status">{order.payment} 수금 기록 완료</p>
+        <p role="status">
+          {order.payment === "선결제" ? "앱 선결제 · 수금 제외" : order.payment + " 수금 기록 완료"}
+        </p>
       ) : (
         <>
           <p>외부 결제 확인 후 수동으로 기록하세요. 시연 중 실제 결제는 발생하지 않아요.</p>
@@ -209,7 +212,9 @@ export function Rehearsal({ close }: { close: () => void }) {
   const api = useApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const now = useClock();
-  const [kitchen, setKitchen] = useState(false);
+  const [tab, setTab] = useState<"주문·수금" | "주방·예약" | "배달앱·마감">("주문·수금");
+  const kitchen = tab === "주방·예약",
+    platform = tab === "배달앱·마감";
   const [shift, update] = useState<Shift>(() => initial());
   const [selected, select] = useState<string>();
   const [rows, setRows] = useState<OrderSummary[]>([]);
@@ -219,6 +224,7 @@ export function Rehearsal({ close }: { close: () => void }) {
   const [pending, setPending] = useState(false);
   const order = shift.orders.find((o) => o.id === selected);
   function send(action: Action) {
+    setError("");
     update((state) => reduce(state, action));
     if (action.type === "sell") select(action.id);
     if (action.type === "copy") select(action.order.id);
@@ -278,26 +284,22 @@ export function Rehearsal({ close }: { close: () => void }) {
     <dialog ref={dialog} aria-label="매장 업무 시연" onCancel={close} className="rh">
       <header>
         <h2>매장 업무 시연</h2>
-        <span>시연 가정 · 일부 수량만 취소 가능 · 수금 후 수정 잠금 · 종료 시 초기화</span>
+        <span>시연 가정 · 조리 시작 또는 수금 후 수량 잠금 · 종료 시 초기화</span>
         <ActionButton variant="neutralWeak" onClick={close}>
           시연 종료
         </ActionButton>
       </header>
       <nav aria-label="시연 업무">
-        <ActionButton
-          variant={kitchen ? "neutralWeak" : "brandSolid"}
-          aria-pressed={!kitchen}
-          onClick={() => setKitchen(false)}
-        >
-          주문·수금
-        </ActionButton>
-        <ActionButton
-          variant={kitchen ? "brandSolid" : "neutralWeak"}
-          aria-pressed={kitchen}
-          onClick={() => setKitchen(true)}
-        >
-          주방·예약
-        </ActionButton>
+        {(["주문·수금", "주방·예약", "배달앱·마감"] as const).map((label) => (
+          <ActionButton
+            key={label}
+            variant={tab === label ? "brandSolid" : "neutralWeak"}
+            aria-pressed={tab === label}
+            onClick={() => setTab(label)}
+          >
+            {label}
+          </ActionButton>
+        ))}
         <span role="status">
           {shift.orders.filter((o) => alertFor(o, now)).length > 0 &&
             "예약 알림 " + shift.orders.filter((o) => alertFor(o, now)).length + "건"}
@@ -323,7 +325,13 @@ export function Rehearsal({ close }: { close: () => void }) {
         !error && <p role="status">메뉴와 장부를 읽고 있어요.</p>
       ) : (
         <div className="rh-layout">
-          {kitchen ? <Stock orders={shift.orders} /> : <Sale shift={shift} send={send} />}
+          {platform ? (
+            <Channels orders={shift.orders} send={send} />
+          ) : kitchen ? (
+            <Stock orders={shift.orders} />
+          ) : (
+            <Sale shift={shift} send={send} />
+          )}
           <section className="rh-card">
             <h3>시연 주문 · {shift.orders.length}건</h3>
             {shift.orders.map((o) => (
@@ -335,7 +343,8 @@ export function Rehearsal({ close }: { close: () => void }) {
                 onClick={() => select(o.id)}
               >
                 <strong>
-                  {o.label} · {o.stage} · {o.payment ? "수금" : "미수"}
+                  {o.label} · {o.stage} ·{" "}
+                  {o.payment === "선결제" ? "선결제" : o.payment ? "수금" : "미수"}
                 </strong>
                 {alertFor(o, now) && <b>{alertFor(o, now)}</b>}
                 <span>
@@ -343,7 +352,9 @@ export function Rehearsal({ close }: { close: () => void }) {
                 </span>
               </button>
             ))}
-            {!shift.orders.length && <p>왼쪽에서 접수하거나 아래에서 주문을 복사하세요.</p>}
+            {!shift.orders.length && (
+              <p>주문·수금에서 접수하거나 배달앱·마감에서 모의 주문을 받아 보세요.</p>
+            )}
             <h3>장부에서 복사</h3>
             <small>오늘 포장 최근 50건 중 직접 접수한 미수 주문</small>
             {rows.length === 0 && <p>가져올 주문이 없어요.</p>}
@@ -359,7 +370,9 @@ export function Rehearsal({ close }: { close: () => void }) {
             ))}
           </section>
           {order ? (
-            kitchen ? (
+            platform ? (
+              <Slip order={order} send={send} />
+            ) : kitchen ? (
               <KitchenPanel
                 key={order.id + "-" + order.version}
                 order={order}
