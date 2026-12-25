@@ -225,7 +225,8 @@
         "selected_item_id": null
       },
       "expires_at": "2026-12-25T09:31:00Z",
-      "draft_revision": 5
+      "draft_revision": 5,
+      "sheet_id": "sheet_02"
     }
   },
   {
@@ -308,10 +309,10 @@
       },
       "task": {
         "mode": "edit",
-        "sheet_id": "sheet_02",
-        "draft_revision": 5,
-        "dirty": true,
-        "changed_fields": ["quantity"]
+        "sheet_id": "sheet_43",
+        "draft_revision": 0,
+        "dirty": false,
+        "changed_fields": []
       },
       "recent_actions": [
         {

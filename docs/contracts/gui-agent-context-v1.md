@@ -6,9 +6,9 @@
 
 [Python 정본](../../packages/contracts/src/kino_contracts/wire.py)의 `WireFrame.model_validate_json(data).root`로 수신하고 [생성 타입](../../packages/api-client/schema.ts)의 `components["schemas"]["WireFrame"]`을 `type`으로 분기한다. [합성 입력](../../fixtures/mvp/wire.json)은 개별 프레임 모음이다. JSON 배열 순서는 통신 순서와 무관하다. 생성 타입만으로 런타임 검증을 대신할 수 없다.
 
-- 합성 질문·답변·조각은 정본에 열거한 문구만 허용한다. 원문 정제기를 제공하지 않는다. 거부 시 입력이나 검증 예외 전문을 기록하지 않는다. 자유 문장 지원은 별도 계약 검토가 필요하다.
+- 합성 질문·답변·조각은 정본에 열거한 문구만 허용한다. 원문 정제기를 제공하지 않는다. 거부 시 입력이나 검증 예외 전문을 기록하지 않는다. WireFrame은 x-kino-proposal로 표시한다. 자유 문장 지원은 별도 계약 검토 후 schema_version을 올리고 기존 1.0 소비자를 분리한다.
 - 저장 주문 편집은 order와 edit, 신규는 draft와 new, 대상 없음은 entity와 task 모두 null이다. UUID는 소문자 하이픈 표기, 창·시트·임시 줄 키는 win_, sheet_, line_ 뒤 숫자 1~12자리다. 시각은 Z로 끝나는 UTC만 받는다.
-- 추가 조회 성공은 ok와 견적 줄 1~100개, 각 줄에 메뉴 UUID·옵션 UUID 최대 32개·수량 1~999를 담는다. 이 한도는 합성 전송용이다. 후속 Host는 응답이 요청한 필드와 일치하는지 검사한다. 동작 대상은 버전이 확정된 저장 주문 참조로 한정한다. succeeded와 ok는 함께만 허용한다.
+- 추가 조회 성공은 ok와 견적 줄 1~100개, 각 줄에 메뉴 UUID·옵션 UUID 최대 32개·수량 1~999를 담는다. 이 한도는 합성 전송용이다. 후속 Host는 응답이 요청한 필드와 일치하는지 검사한다. 활성 surface는 visible에 포함한다. visible·capabilities·changed_fields·fields는 중복 없이 보낸다. 동작 요청의 sheet_id와 draft_revision은 질문 시점의 원본 시트와 대조하며 시트가 없으면 둘 다 null이다. 동작 대상은 버전이 확정된 저장 주문 참조로 한정한다. succeeded와 ok는 함께만 허용한다.
 - Host와 GUI는 세션·창·세대·개정·버전·기한을 다시 확인한다. 프레임 검증만으로 권한이나 실행 성공을 보장하지 않는다. 수신자는 실패 시 동작을 실행하지 않는다. 재연결, 중복 제거, 31번째 행동의 로컬 퇴출과 잠금 후 응답 폐기는 후속 검증 대상이다.
 - `./kino contracts` 후 `.venv/bin/python -m pytest packages/contracts/tests/test_wire.py`로 Python과 생성 TS에 같은 예시를 대조한다. G1은 42번 편집·43번 알림·직접 전환·복귀 시 세대와 늦은 결과를, G2는 두 초안의 분리와 10건·300초 경계를 검사한다.
 

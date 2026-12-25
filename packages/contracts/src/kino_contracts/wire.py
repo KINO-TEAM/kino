@@ -1,9 +1,17 @@
 """ADR-028 synthetic frames. Authentication and correlation belong to the receiver."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, RootModel
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    field_validator,
+    model_validator,
+)
 
 Id = Annotated[
     str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -30,15 +38,30 @@ Action = Literal["open_order_window", "highlight_item", "show_notification"]
 class Closed(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    @field_validator("visible", "capabilities", "changed_fields", "fields", check_fields=False)
+    @classmethod
+    def unique_hints(cls, values: list[str]) -> list[str]:
+        if len(set(values)) != len(values):
+            raise ValueError("duplicate hint")
+        return values
+
 
 class Window(Closed):
     surface: Surface
-    visible: list[Surface] = Field(min_length=1, max_length=3)
+    visible: list[Surface] = Field(
+        min_length=1, max_length=3, json_schema_extra={"uniqueItems": True}
+    )
+
+    @model_validator(mode="after")
+    def active_is_visible(self) -> Self:
+        if self.surface not in self.visible:
+            raise ValueError("active surface must be visible")
+        return self
 
 
 class DeviceHint(Closed):
     type: Literal["pos", "mobile"]
-    capabilities: list[Action] = Field(max_length=3)
+    capabilities: list[Action] = Field(max_length=3, json_schema_extra={"uniqueItems": True})
 
 
 class RecentAction(Closed):
@@ -69,7 +92,9 @@ class SheetState(Closed):
     sheet_id: Sheet
     draft_revision: Counter
     dirty: bool
-    changed_fields: list[Literal["quantity", "menu", "options"]] = Field(max_length=3)
+    changed_fields: list[Literal["quantity", "menu", "options"]] = Field(
+        max_length=3, json_schema_extra={"uniqueItems": True}
+    )
 
 
 class EditSheet(SheetState):
@@ -115,7 +140,9 @@ class ContextRef(Closed):
 
 
 class ContextRequest(ContextRef):
-    fields: list[Literal["menu_id", "option_ids", "quantity"]] = Field(min_length=1, max_length=3)
+    fields: list[Literal["menu_id", "option_ids", "quantity"]] = Field(
+        min_length=1, max_length=3, json_schema_extra={"uniqueItems": True}
+    )
     expires_at: Utc
 
 
@@ -174,12 +201,25 @@ class VersionedTarget(SavedOrder):
     version: Positive
 
 
-class ActionRequest(Closed):
+class ActionBase(Closed):
     action_id: Id
     name: Action
     target: VersionedTarget
     expires_at: Utc
-    draft_revision: Counter | None
+
+
+class SheetAction(ActionBase):
+    sheet_id: Sheet
+    draft_revision: Counter
+
+
+class UnsheetedAction(ActionBase):
+    sheet_id: None
+    draft_revision: None
+
+
+class ActionRequest(RootModel[SheetAction | UnsheetedAction]):
+    pass
 
 
 class SuccessfulAction(Closed):
@@ -296,4 +336,9 @@ class WireFrame(
         ]
     ]
 ):
-    pass
+    model_config = ConfigDict(
+        json_schema_extra={
+            "x-kino-proposal": True,
+            "description": "Synthetic GUI/Host v1.0 only. Production text requires a new version.",
+        }
+    )

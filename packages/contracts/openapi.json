@@ -2,35 +2,11 @@
   "components": {
     "schemas": {
       "ActionRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "action_id": {
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-            "title": "Action Id",
-            "type": "string"
-          },
-          "draft_revision": {
-            "anyOf": [
-              { "maximum": 9007199254740991, "minimum": 0, "type": "integer" },
-              { "type": "null" }
-            ],
-            "title": "Draft Revision"
-          },
-          "expires_at": {
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "name": {
-            "enum": ["open_order_window", "highlight_item", "show_notification"],
-            "title": "Name",
-            "type": "string"
-          },
-          "target": { "$ref": "#/components/schemas/VersionedTarget" }
-        },
-        "required": ["action_id", "name", "target", "expires_at", "draft_revision"],
-        "title": "ActionRequest",
-        "type": "object"
+        "anyOf": [
+          { "$ref": "#/components/schemas/SheetAction" },
+          { "$ref": "#/components/schemas/UnsheetedAction" }
+        ],
+        "title": "ActionRequest"
       },
       "ActionRequestFrame": {
         "additionalProperties": false,
@@ -702,7 +678,8 @@
             "maxItems": 3,
             "minItems": 1,
             "title": "Fields",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "sheet_id": { "pattern": "^sheet_[0-9]{1,12}$", "title": "Sheet Id", "type": "string" }
         },
@@ -851,7 +828,8 @@
             },
             "maxItems": 3,
             "title": "Capabilities",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "type": { "enum": ["pos", "mobile"], "title": "Type", "type": "string" }
         },
@@ -921,7 +899,8 @@
             "items": { "enum": ["quantity", "menu", "options"], "type": "string" },
             "maxItems": 3,
             "title": "Changed Fields",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "dirty": { "title": "Dirty", "type": "boolean" },
           "draft_revision": {
@@ -1298,7 +1277,8 @@
             "items": { "enum": ["quantity", "menu", "options"], "type": "string" },
             "maxItems": 3,
             "title": "Changed Fields",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "dirty": { "title": "Dirty", "type": "boolean" },
           "draft_revision": {
@@ -2452,6 +2432,37 @@
         "title": "SelectedOptionInput",
         "type": "object"
       },
+      "SheetAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Action Id",
+            "type": "string"
+          },
+          "draft_revision": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Draft Revision",
+            "type": "integer"
+          },
+          "expires_at": {
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "name": {
+            "enum": ["open_order_window", "highlight_item", "show_notification"],
+            "title": "Name",
+            "type": "string"
+          },
+          "sheet_id": { "pattern": "^sheet_[0-9]{1,12}$", "title": "Sheet Id", "type": "string" },
+          "target": { "$ref": "#/components/schemas/VersionedTarget" }
+        },
+        "required": ["action_id", "name", "target", "expires_at", "sheet_id", "draft_revision"],
+        "title": "SheetAction",
+        "type": "object"
+      },
       "SuccessfulAction": {
         "additionalProperties": false,
         "properties": {
@@ -2517,6 +2528,32 @@
         "title": "UnconfirmedAction",
         "type": "object"
       },
+      "UnsheetedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action_id": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Action Id",
+            "type": "string"
+          },
+          "draft_revision": { "title": "Draft Revision", "type": "null" },
+          "expires_at": {
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "name": {
+            "enum": ["open_order_window", "highlight_item", "show_notification"],
+            "title": "Name",
+            "type": "string"
+          },
+          "sheet_id": { "title": "Sheet Id", "type": "null" },
+          "target": { "$ref": "#/components/schemas/VersionedTarget" }
+        },
+        "required": ["action_id", "name", "target", "expires_at", "sheet_id", "draft_revision"],
+        "title": "UnsheetedAction",
+        "type": "object"
+      },
       "VersionedTarget": {
         "additionalProperties": false,
         "properties": {
@@ -2560,7 +2597,8 @@
             "maxItems": 3,
             "minItems": 1,
             "title": "Visible",
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": ["surface", "visible"],
@@ -2568,6 +2606,7 @@
         "type": "object"
       },
       "WireFrame": {
+        "description": "Synthetic GUI/Host v1.0 only. Production text requires a new version.",
         "discriminator": {
           "mapping": {
             "action.request": "#/components/schemas/ActionRequestFrame",
@@ -2597,7 +2636,8 @@
           { "$ref": "#/components/schemas/KitchenChangedFrame" },
           { "$ref": "#/components/schemas/NotificationFrame" }
         ],
-        "title": "WireFrame"
+        "title": "WireFrame",
+        "x-kino-proposal": true
       }
     }
   },

@@ -73,24 +73,18 @@ def test_recent_actions():
 
 
 def test_g1_g2():
-    (
-        saved,
-        draft,
-        _,
-        _,
-        response,
-        _,
-        _,
-        action,
-        result,
-        _,
-        notice,
-        _,
-        _,
-        switched,
-        resumed,
-        second,
-    ) = frames()
+    by_id = {item["message_id"][-3:]: item for item in frames()}
+    saved, switched, resumed = by_id["001"], by_id["113"], by_id["114"]
+    draft, second = by_id["101"], by_id["115"]
+    single = {item["type"]: item for item in frames() if item["type"] != "agent.query"}
+    action, result = single["action.request"], single["action.result"]
+    response = single["context.response"]
+    notice = single["notification"]
+    assert notice["payload"]["entity_id"] == single["order.changed"]["payload"]["entity_id"]
+    assert saved["payload"]["task"]["sheet_id"] != switched["payload"]["task"]["sheet_id"]
+    assert saved["payload"]["task"] == resumed["payload"]["task"]
+    for field in ("sheet_id", "draft_revision"):
+        assert action["payload"][field] == saved["payload"]["task"][field]
     assert saved["payload"]["entity"] == resumed["payload"]["entity"]
     assert (
         notice["payload"]["entity_id"]
@@ -111,15 +105,17 @@ def test_generated_client_examples():
     import subprocess
     from tempfile import TemporaryDirectory
 
-    with TemporaryDirectory(dir=ROOT) as directory:
+    compiler = ROOT / "node_modules/.bin/tsc"
+    assert compiler.is_file(), "Run ./kino bootstrap before testing the generated client"
+    with TemporaryDirectory(dir=ROOT / ".venv") as directory:
         source = Path(directory) / "examples.ts"
         source.write_text(
-            'import type { components } from "../packages/api-client/schema";\n'
+            'import type { components } from "../../packages/api-client/schema";\n'
             'const examples: components["schemas"]["WireFrame"][] = ' + json.dumps(frames()) + ";"
         )
         subprocess.run(
             [
-                ROOT / "node_modules/.bin/tsc",
+                compiler,
                 "--strict",
                 "--noEmit",
                 "--skipLibCheck",
@@ -128,6 +124,7 @@ def test_generated_client_examples():
                 source,
             ],
             check=True,
+            timeout=30,
         )
 
 
@@ -137,3 +134,19 @@ def test_action_requires_version_and_consistent_result():
     reject(action)
     result["payload"]["code"] = "ok"
     reject(result)
+
+
+def test_invalid_hints():
+    frame = frames()[0]
+    for visible in (["kitchen"], ["order_editor", "order_editor"]):
+        frame["payload"]["window"]["visible"] = visible
+        reject(frame)
+    frame = frames()[0]
+    frame["payload"]["device"]["capabilities"] = ["highlight_item"] * 2
+    reject(frame)
+    frame = frames()[0]
+    frame["payload"]["task"]["changed_fields"] = ["quantity"] * 2
+    reject(frame)
+    request = frames()[3]
+    request["payload"]["fields"] = ["quantity"] * 2
+    reject(request)

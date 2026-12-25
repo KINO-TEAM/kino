@@ -4,20 +4,7 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /** ActionRequest */
-    ActionRequest: {
-      /** Action Id */
-      action_id: string;
-      /** Draft Revision */
-      draft_revision: number | null;
-      /** Expires At */
-      expires_at: string;
-      /**
-       * Name
-       * @enum {string}
-       */
-      name: "open_order_window" | "highlight_item" | "show_notification";
-      target: components["schemas"]["VersionedTarget"];
-    };
+    ActionRequest: components["schemas"]["SheetAction"] | components["schemas"]["UnsheetedAction"];
     /** ActionRequestFrame */
     ActionRequestFrame: {
       /** Conversation Id */
@@ -1667,6 +1654,23 @@ export interface components {
        */
       quantity?: number;
     };
+    /** SheetAction */
+    SheetAction: {
+      /** Action Id */
+      action_id: string;
+      /** Draft Revision */
+      draft_revision: number;
+      /** Expires At */
+      expires_at: string;
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "open_order_window" | "highlight_item" | "show_notification";
+      /** Sheet Id */
+      sheet_id: string;
+      target: components["schemas"]["VersionedTarget"];
+    };
     /** SuccessfulAction */
     SuccessfulAction: {
       /** Action Id */
@@ -1713,6 +1717,23 @@ export interface components {
        */
       status: "failed" | "rejected" | "expired" | "unknown";
     };
+    /** UnsheetedAction */
+    UnsheetedAction: {
+      /** Action Id */
+      action_id: string;
+      /** Draft Revision */
+      draft_revision: null;
+      /** Expires At */
+      expires_at: string;
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "open_order_window" | "highlight_item" | "show_notification";
+      /** Sheet Id */
+      sheet_id: null;
+      target: components["schemas"]["VersionedTarget"];
+    };
     /** VersionedTarget */
     VersionedTarget: {
       /** Id */
@@ -1737,7 +1758,10 @@ export interface components {
       /** Visible */
       visible: ("order_editor" | "order_ledger" | "kitchen")[];
     };
-    /** WireFrame */
+    /**
+     * WireFrame
+     * @description Synthetic GUI/Host v1.0 only. Production text requires a new version.
+     */
     WireFrame:
       | components["schemas"]["AgentQueryFrame"]
       | components["schemas"]["ContextRequestFrame"]
