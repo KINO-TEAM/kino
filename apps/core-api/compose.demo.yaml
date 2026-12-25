@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:17.12-trixie
+    environment:
+      POSTGRES_DB: kino_demo
+      POSTGRES_PASSWORD: ${DEMO_ADMIN_PASSWORD:?temporary local password required}
+    ports:
+      - "127.0.0.1:55439:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "kino_demo"]
+      interval: 2s
+      retries: 30
