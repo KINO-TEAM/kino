@@ -1,3 +1,4 @@
+import { readDemoPages } from "./readDemoPages";
 import { CancelWindow } from "./cancellation/CancelWindow";
 import { usePractice } from "../shared/practice";
 import { Columns } from "./ledger/Columns";
@@ -123,6 +124,7 @@ function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
 export function OrderListScreen({
   today,
   kitchen = false,
+  demo = false,
   toggleKitchen,
   publishFocus,
   initialFilter = "all",
@@ -133,6 +135,7 @@ export function OrderListScreen({
 }: {
   today?: OrderPage | null;
   kitchen?: boolean;
+  demo?: boolean;
   toggleKitchen?: () => void;
   initialFilter?: Filter;
   onNew?: () => void;
@@ -224,6 +227,7 @@ export function OrderListScreen({
           ) ?? []);
 
   const generation = useRef(0);
+  const depth = useRef(1);
   const [pendingMethod, setPendingMethod] = useState<PaymentMethod | null>(null);
   const [paying, setPaying] = useState(false);
 
@@ -235,6 +239,7 @@ export function OrderListScreen({
     if (nextFilter === filter && nextDay === day) return;
     if (paying) return;
     showOrder(null);
+    depth.current = 1;
     setFilter(nextFilter);
     setDay(nextDay);
     setPage(null);
@@ -242,27 +247,45 @@ export function OrderListScreen({
     setError(null);
   }
 
-  const load = useCallback(() => {
-    const current = ++generation.current;
-    setLoading(true);
-    setLoadingMore(false);
-    api.listOrders({ ...FILTER_QUERY[filter], ...(day && { business_date: day }) }).then(
-      (result) => {
-        if (current !== generation.current) return;
-        setPage(result);
-        setError(null);
-        setUpdatedAt(new Date());
-        setLoading(false);
-      },
-      (e: unknown) => {
-        if (current !== generation.current) return;
-        setError(e);
-        setLoading(false);
-      },
-    );
-  }, [api, filter, day]);
+  const load = useCallback(
+    (more = false) => {
+      const current = ++generation.current;
+      setLoading(!more);
+      setLoadingMore(more);
+      const query = { ...FILTER_QUERY[filter], ...(day && { business_date: day }) };
+      const same = () => current === generation.current;
+      const request = demo
+        ? readDemoPages(api, query, depth.current, same).then((result) => {
+            if (same()) depth.current = result.depth;
+            return result.page;
+          })
+        : api.listOrders(query);
+      request.then(
+        (result) => {
+          if (current !== generation.current) return;
+          setPage(result);
+          setError(null);
+          setUpdatedAt(new Date());
+          setLoading(false);
+          setLoadingMore(false);
+        },
+        (e: unknown) => {
+          if (current !== generation.current) return;
+          setError(e);
+          setLoading(false);
+          setLoadingMore(false);
+        },
+      );
+    },
+    [api, filter, day, demo],
+  );
 
-  useEffect(load, [load, refreshKey]);
+  useEffect(() => {
+    load();
+    return () => {
+      generation.current++;
+    };
+  }, [load, refreshKey]);
 
   // Enter와 더블클릭은 상세 조회보다 먼저 올 수 있다. 조회로 수금을 확인한 주문만 연다.
   const editBlocked =
@@ -373,6 +396,11 @@ export function OrderListScreen({
   // 한 영업일 주문이 한 페이지(100건)를 넘으면 다음 커서로 이어 받는다.
   function loadMore() {
     if (loading || loadingMore || !page?.next_cursor) return;
+    if (demo) {
+      depth.current++;
+      load(true);
+      return;
+    }
     const current = generation.current;
     setLoadingMore(true);
     api
@@ -557,7 +585,8 @@ export function OrderListScreen({
             onClick={refreshOrders}
             disabled={loading}
           >
-            <Icon name="refresh" size={16} /> {loading ? "불러오는 중" : "새로고침"}
+            <Icon name="refresh" size={16} />{" "}
+            {loading ? "불러오는 중" : demo && error ? "다시 시도" : "새로고침"}
           </ActionButton>
         </header>
 
@@ -841,7 +870,7 @@ export function OrderListScreen({
                   size="medium"
                   className="orders__more"
                   onClick={loadMore}
-                  disabled={loading || loadingMore}
+                  disabled={loading || loadingMore || (demo && !!error)}
                 >
                   {loadingMore ? "불러오는 중…" : "이전 주문 더 보기"}
                 </ActionButton>

@@ -306,7 +306,7 @@ export function App({
   externalHeader = false,
   initialScreen = "list",
 }: {
-  demoQueue?: (back: () => void) => ReactNode;
+  demoQueue?: (back: () => void, refreshKey: number, refresh: () => void) => ReactNode;
   externalHeader?: boolean;
   practiceName?: string;
   localStore?: "A" | "B";
@@ -320,6 +320,19 @@ export function App({
   const [today, setToday] = useState<OrderPage | null | undefined>(null);
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
+  const demo = !!demoQueue;
+  useEffect(() => {
+    if (!demo) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") setDataVersion((n) => n + 1);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [demo]);
   const practice = usePractice();
   const queue = useCalls();
   const practiceTools = !localStore && !api.local && practice;
@@ -547,9 +560,10 @@ export function App({
         {(screen === "list" || screen === "kitchen") && (
           <div className="screen__pane" inert={windowOpen}>
             {screen === "kitchen" && demoQueue ? (
-              demoQueue(() => setScreen("list"))
+              demoQueue(() => setScreen("list"), dataVersion, bump)
             ) : (
               <OrderListScreen
+                demo={!!demoQueue}
                 today={today}
                 kitchen={screen === "kitchen"}
                 toggleKitchen={() => setScreen(screen === "kitchen" ? "list" : "kitchen")}
