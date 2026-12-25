@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+[담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)
+
 [현석 33건과 데모 분리](../pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](HANDOFF.md)를 확인한다.
 
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.

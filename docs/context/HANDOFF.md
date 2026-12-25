@@ -8,35 +8,45 @@
 
 두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
-### 현석 · GUI와 Host의 계약
+### 두 세션의 경계
 
-[시연](../pos-demo-plan.md) DEMO-01~07은 병합됐다. [ADR-028](../decisions/ADR-028-cloud-host.md)과 [계약 초안](../contracts/gui-agent-context-v1.md)을 확인한다.
+[분담 결정](../decisions/ADR-029-parallel-ownership.md)과 [아키텍처](../architecture/parallel-ownership.md)를 먼저 확인한다. 현석은 업무 모델·REST·GUI·워커·기기 WSS, 성근은 Agent Host·맥락·도구·평가와 인증 기반을 맡는다. 최신 main에서 `./kino tasks context`, `./kino tasks board`, `./kino tasks next 담당자`와 열린 PR을 대조한다. 아래 예시는 새 분담이 병합된 뒤 첫 후보가 일치할 때만 사용한다.
 
-```text
-$kino-task-runner 현석 WIRE-01. Codex 구현, Claude 독립 리뷰.
-최신 main에서 ./kino tasks context와 board, next 현석, 열린 PR을 대조해.
-WIRE-01만 예약해. 이미 병합됐고 WIRE-02를 요청받았다면 위 카드 ID를 WIRE-02로 바꿔. 계약과 생성 타입을 먼저 검증하고 다음 PR에서 웹 합성 대역을 사용해.
-선택한 42번과 자동 알림 43번, 창 전환과 취소 후 늦은 응답, 비서 장애 중 수동 POS를 시험해.
-기존 #127과 성근 작업을 유지해. 운영 연결, DB 쓰기, 모델 전송, 결제, 출력은 하지 마.
-카드별 테스트와 ./kino check 후 완료 기록과 함께 한 PR로 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.
-```
-
-### 성근 · 비서와 실시간 연결
+### 현석 · 공통 계약 먼저
 
 ```text
-$kino-task-runner 성근 EVAL-01. 구현·리뷰 도구는 성근이 지정한 조합을 확인해. 다른 카드 요청은 해당 ID로 바꿔. 본인 수락을 확인한 뒤 최신 main에서 ./kino tasks context와 board, next 성근, 열린 PR을 대조해.
-EVAL-01과 CTX-02는 현석의 계약 작업과 독립적이야. WIRE-01·CTX-02·AF-03 병합 후 WIRE-03에서 Host와 내부 MCP 조회 대역을 시험해.
-다른 매장·기기 간 격리, 응답 순서, 취소를 검증해. WIRE-04는 WIRE-02·03, AUTH-01·EVENT-01과 D07 운영 조건 및 격리 시험 승인까지 보류해.
-요청한 카드 한 건만 예약하고 테스트와 ./kino check 후 완료 기록과 함께 PR을 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.
+$kino-task-runner 현석 WIRE-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
+docs/contracts/gui-agent-context-v1.md와 기존 SIX-01을 기준으로 Pydantic 모델, OpenAPI 구성요소, 생성 TS와 합성 예시를 제공해.
+주문 42번 편집 중 43번 알림, 저장 전 초안, 대상 없음, 권한 없는 동작과 늦은 응답을 구별해.
+기존 생성기를 두 번 실행해 차이를 확인하고 성근이 사용할 예시 경로와 검증 명령을 PR에 남겨. Host와 #127은 수정하지 마.
 ```
 
-마감 API는 CLOSE-02 → CLOSE-03 이후 현석에게 POS-03을 인계한다. 두 담당자 모두 리뷰와 필수 검사를 통과한 뒤에만 병합하고 최신 main에서 다음 후보를 다시 확인한다.
+이후 전체 작업표 기본 순서는 CLOSE-02 → CLOSE-03 → POS-03 → FIELD-02다. 마감 계산과 API부터 화면까지 현석 한 명이 맡는다. M7만 요청한 경우 WIRE-01 병합 뒤 `./kino tasks milestone 현석 M7 --json`에서 WIRE-02를 확인한다. 단계 한정 예약에는 `--milestone M7`을 사용한다. WIRE-02는 합성 대역에서 선택 고정과 허용한 화면 동작만 검증한다.
+
+### 성근 · Agent부터
+
+```text
+/kino-task-runner 성근 EVAL-01 한 건을 Claude Code로 구현하고 Codex 리뷰용 PR까지 올려줘.
+내 요청과 수락 범위를 확인하고 EVAL-00 및 WORLD-01의 합성 사례로 대상·의도·확인·금지 호출과 질문률을 평가해.
+실제 GUI·DB·Redis·외부 LLM을 기다리지 말고 기존 AF-03 재생 입력을 사용해. 업무 계산과 앱 수집 코드를 만들지 마.
+다음 CTX-02에서 추가할 근거를 실패 사례 ID로 인계해. 이번 PR에는 다음 카드의 구현을 섞지 마.
+```
+
+- Claude Code 예시의 역할은 성근이 선택한다. Codex로 구현하는 경우 `$kino-task-runner`와 Claude Code 리뷰를 쓴다. 본인의 명시적 실행 요청이 있는 카드만 `accept_on_claim`에 따라 `--accept-assignment 성근`으로 예약한다.
+- 다음은 CTX-02 → PROMPT-01 → INTENT-01 → TOOLS-01 순으로 가능한 카드부터 진행한다. CTX-02는 화면 수집 없이 합성 입력으로 동작한다. TOOLS-01은 공개 서비스 대역을 호출한다. 업무 계산과 도구를 함께 구현하지 않는다.
+- WIRE-01·CTX-02·AF-03 병합 후 WIRE-03에서 Host를 합성 연결로 시험하고 공개 호출 규격·취소와 실패 사례를 현석에게 전달한다. 모델·인증·DB 인프라 승인은 관련 카드별로 확인한다.
+
+### 합류와 중단 기준
+
+- 계약 생산자는 입력·성공·실패 예시와 검증 명령을 전달한다. 소비자는 병합 SHA를 확인하고 연결한다. 다른 담당자의 브랜치나 생성물을 복사하지 않는다. 같은 파일 변경은 분리한다.
+- WIRE-04는 현석이 맡는다. WIRE-02·03, AUTH-01·EVENT-01과 D07 다중 서버 전달·위임 검토와 격리 시험 승인 전에는 보류한다. 운영 Redis의 용도를 임의로 늘리지 않는다.
+- 각각 요청받은 한 건을 검증하고 `./kino check`와 해당 카드의 추가 검사를 실행한다. 완료 기록과 PR을 함께 올린다. 병합 지시가 없으면 PR과 SHA를 공유하고 멈춘다. 리뷰와 필수 검사를 통과한 뒤 병합하고 최신 main에서 다음 후보를 조회한다.
 
 ## 여섯 업무 인계
 
 - SIX-01의 결정은 완료됐다. 구현 완료와 병합은 #129에서 확인한다. 다른 카드의 담당 수락은 본인 근거가 필요하다.
-- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~07은 병합됐다. 성근은 EVAL-00 뒤 EVAL-01, CLOSE-01 이후 CLOSE-02부터 진행할 수 있다. POS-03은 CLOSE-03 이후에 열린다.
-- 첫 카드 이후에는 `./kino tasks milestone 담당자 단계 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
+- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~07은 병합됐다. 성근의 EVAL-01과 현석의 WIRE-01은 독립적이다.
+- 첫 카드 이후에는 `./kino tasks milestone 담당자 M번호 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
 - Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.
 
 ## 자동으로 갱신되는 기록

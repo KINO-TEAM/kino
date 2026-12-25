@@ -1,5 +1,7 @@
 # 현재 단계 확인
 
+[담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)
+
 [ADR-026](../decisions/ADR-026-parallel-development.md)의 실기 대기와 일반 진행을 구분한다. 현석·성근의 독립 후보와 수락 방식은 [ORCA 인계](HANDOFF.md)에 있다. 현재 완료 수는 매번 원격에서 조회한다.
 
 비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
