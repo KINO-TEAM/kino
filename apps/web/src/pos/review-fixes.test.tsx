@@ -4,7 +4,7 @@ import { shortGroupName } from "./board";
 import seed from "../../../../fixtures/seed/pizzanews-menu.json";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { createApiClient, NetworkError } from "../shared/api/client";
+import { ApiError, createApiClient, NetworkError } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import { OrderListScreen } from "./OrderListScreen";
@@ -21,45 +21,76 @@ function client() {
 const simple = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
 
 describe("PR 24 리뷰 반영", () => {
-  it("주문 접수 중에는 메뉴 담기·수량·요청사항을 바꿀 수 없다", async () => {
-    const user = userEvent.setup();
-    const api = client();
-    const createOrder = api.createOrder.bind(api);
-    // 실행 속도와 무관하게 잠금 상태를 확인할 때까지 접수 응답을 보류한다.
-    let finishOrder!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      finishOrder = resolve;
-    });
-    vi.spyOn(api, "createOrder").mockImplementationOnce(async (...args) => {
-      await pending;
-      return createOrder(...args);
-    });
-    render(
-      <ApiProvider value={api}>
-        <App />
-      </ApiProvider>,
-    );
-    await user.click(screen.getByRole("button", { name: "새 주문" }));
-    const group = seed.menu_groups.find((g) => g.id === simple.menu_group_id)!;
-    await user.click(await screen.findByRole("button", { name: shortGroupName(group.name) }));
-    const card = await screen.findByRole("button", { name: new RegExp(`^${simple.name}`) });
-    await user.click(card);
-    const cart = screen.getByRole("complementary", { name: "현재 주문" });
-    const submit = screen.getByRole("button", { name: /주문 접수/ });
-    await within(cart).findByText(/원$/, { selector: ".line__total" });
-    await user.click(submit);
+  it.each(["성공", "거절"] as const)(
+    "주문 접수 중 편집·중복 전송 잠금 및 %s 후 상태",
+    async (outcome) => {
+      const user = userEvent.setup();
+      const api = client();
+      const createOrder = api.createOrder.bind(api);
+      // 실행 속도와 무관하게 잠금 상태를 확인할 때까지 접수 응답을 보류한다.
+      let finishOrder!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finishOrder = resolve;
+      });
+      const send = vi.spyOn(api, "createOrder").mockImplementationOnce(async (...args) => {
+        await pending;
+        if (outcome === "거절") {
+          throw new ApiError({
+            type: "about:blank",
+            title: "주문 거절",
+            detail: "주문 내용을 다시 확인해 주세요.",
+            status: 422,
+            code: "INVALID_ORDER",
+            correlation_id: "test",
+          });
+        }
+        return createOrder(...args);
+      });
+      render(
+        <ApiProvider value={api}>
+          <App />
+        </ApiProvider>,
+      );
+      await user.click(screen.getByRole("button", { name: "새 주문" }));
+      const group = seed.menu_groups.find((g) => g.id === simple.menu_group_id)!;
+      await user.click(await screen.findByRole("button", { name: shortGroupName(group.name) }));
+      const card = await screen.findByRole("button", { name: new RegExp(`^${simple.name}`) });
+      await user.click(card);
+      const cart = screen.getByRole("complementary", { name: "현재 주문" });
+      const submit = screen.getByRole("button", { name: /주문 접수/ });
+      await within(cart).findByText(/원$/, { selector: ".line__total" });
+      const memo = screen.getByLabelText("가게 요청");
+      await user.type(memo, "피클 제외");
+      await user.dblClick(submit);
+      expect(send).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByRole("button", { name: /^접수 중…/ })).toBeDisabled();
-    expect(card).toBeDisabled();
-    expect(within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "배달" })).toBeDisabled();
-    expect(screen.getByLabelText("가게 요청")).toBeDisabled();
-    finishOrder();
-    expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
-    // 접수한 주문서는 닫힌다.
-    expect(card).not.toBeInTheDocument();
-  });
+      expect(screen.getByRole("button", { name: /^접수 중…/ })).toBeDisabled();
+      expect(card).toBeDisabled();
+      expect(
+        within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` }),
+      ).toBeDisabled();
+      expect(screen.getByRole("button", { name: /^요청/ })).toBeDisabled();
+      expect(screen.getByRole("radio", { name: "배달" })).toBeDisabled();
+      expect(screen.getByLabelText("가게 요청")).toBeDisabled();
+      finishOrder();
+      if (outcome === "거절") {
+        expect(await screen.findByText("주문 내용을 다시 확인해 주세요.")).toBeVisible();
+        expect(card).toBeEnabled();
+        expect(
+          within(cart).getByRole("button", { name: `${simple.name} 하나 더하기` }),
+        ).toBeEnabled();
+        expect(memo).toHaveValue("피클 제외");
+        await user.type(memo, " 요청");
+        expect(memo).toHaveValue("피클 제외 요청");
+        expect(send).toHaveBeenCalledTimes(1);
+        return;
+      }
+      expect(await screen.findByText(/접수 완료/)).toBeInTheDocument();
+      // 접수한 주문서는 닫힌다.
+      expect(card).not.toBeInTheDocument();
+      expect(send).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("주문 행에서만 상세 창이 열리고 수금은 주문번호와 금액을 확인한 뒤 기록한다", async () => {
     const user = userEvent.setup();
