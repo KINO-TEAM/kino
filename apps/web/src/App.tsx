@@ -302,9 +302,11 @@ type Sheet = {
 export function App({
   practiceName,
   localStore,
+  demoQueue,
   externalHeader = false,
   initialScreen = "list",
 }: {
+  demoQueue?: (back: () => void) => ReactNode;
   externalHeader?: boolean;
   practiceName?: string;
   localStore?: "A" | "B";
@@ -544,18 +546,22 @@ export function App({
         )}
         {(screen === "list" || screen === "kitchen") && (
           <div className="screen__pane" inert={windowOpen}>
-            <OrderListScreen
-              today={today}
-              kitchen={screen === "kitchen"}
-              toggleKitchen={() => setScreen(screen === "kitchen" ? "list" : "kitchen")}
-              publishFocus={publishFocus}
-              key={view.key}
-              initialFilter={view.filter}
-              active={!windowOpen && ringing === null}
-              onNew={() => openSheet()}
-              refreshKey={dataVersion}
-              onChanged={bump}
-            />
+            {screen === "kitchen" && demoQueue ? (
+              demoQueue(() => setScreen("list"))
+            ) : (
+              <OrderListScreen
+                today={today}
+                kitchen={screen === "kitchen"}
+                toggleKitchen={() => setScreen(screen === "kitchen" ? "list" : "kitchen")}
+                publishFocus={publishFocus}
+                key={view.key}
+                initialFilter={view.filter}
+                active={!windowOpen && ringing === null}
+                onNew={() => openSheet()}
+                refreshKey={dataVersion}
+                onChanged={bump}
+              />
+            )}
           </div>
         )}
         {screen === "customers" && (

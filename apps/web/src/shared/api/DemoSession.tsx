@@ -1,3 +1,4 @@
+import { DemoQueue } from "../../pos/DemoQueue";
 import { useState, type FormEvent } from "react";
 import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
 import { App } from "../../App";
@@ -62,7 +63,12 @@ export function DemoSession() {
           </ActionButton>
         </header>
         <ApiProvider value={connected}>
-          <App localStore="A" initialScreen="list" externalHeader />
+          <App
+            localStore="A"
+            initialScreen="list"
+            demoQueue={(back) => <DemoQueue back={back} />}
+            externalHeader
+          />
         </ApiProvider>
       </div>
     );
