@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["vite/client", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["src", "aws-dev/entry.tsx", "vite.config.ts"]
+  "include": ["src", "aws-dev/**/*.ts", "aws-dev/**/*.tsx", "vite.config.ts"]
 }

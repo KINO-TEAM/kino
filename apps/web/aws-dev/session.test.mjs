@@ -11,7 +11,7 @@ const orders = "/v1/stores/" + store + "/orders";
 const begin = () => request("/login", { email: "user@example.invalid", password: "sample" });
 const finish = () => request("/verify", { otp: "123456" });
 
-function setup({ socketPath, verify } = {}) {
+function setup({ socketPath, verify, subject = () => "a", now = () => 1000 } = {}) {
   const fake = async (_url, req) => {
     switch (req.headers["X-Amz-Target"].split(".").pop()) {
       case "InitiateAuth":
@@ -22,12 +22,14 @@ function setup({ socketPath, verify } = {}) {
         });
       case "RespondToAuthChallenge":
         await verify?.();
-        return Response.json({ AuthenticationResult: { AccessToken: "example" } });
+        return Response.json({ AuthenticationResult: { AccessToken: "example", ExpiresIn: 900 } });
+      case "GetUser":
+        return Response.json({ UserAttributes: [{ Name: "sub", Value: subject() }] });
       default:
         throw new Error("unexpected request");
     }
   };
-  return createSession({ client: "desktop", store, socketPath, fetch: fake });
+  return createSession({ client: "desktop", store, socketPath, fetch: fake, now });
 }
 
 test("인증 전, 비허용 경로, 매장 교차 요청, 로그아웃 뒤에는 Core를 호출하지 않는다", async () => {
@@ -36,7 +38,7 @@ test("인증 전, 비허용 경로, 매장 교차 요청, 로그아웃 뒤에는
   assert.equal((await handle(finish())).status, 401);
   assert.deepEqual(await (await handle(begin())).json(), { challenge: true });
   assert.equal((await handle(request(orders))).status, 401);
-  assert.deepEqual(await (await handle(finish())).json(), { store });
+  assert.deepEqual(await (await handle(finish())).json(), { store, expiresAt: 901000 });
   assert.equal((await handle(request(orders.replace("1/orders", "2/orders")))).status, 404);
   assert.equal((await handle(request(orders + "/cancel", {}))).status, 403);
   assert.equal((await handle(request(orders + "/../customers"))).status, 403);
@@ -98,6 +100,57 @@ test("Core 소켓에서 메뉴 등록과 주문 재시도 키를 전달하고 40
     status = 200;
     assert.equal((await handle(request(orders))).status, 401);
     assert.equal(seen.length, 7);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("만료와 재인증 실패는 주문서 주인을 바꾸지 않고 명시적인 로그아웃만 초기화한다", async () => {
+  let now = 1000,
+    user = "original";
+  const { handle } = setup({ now: () => now, subject: () => user });
+  const signIn = async () => {
+    await handle(begin());
+    return (await handle(finish())).status;
+  };
+  assert.equal(await signIn(), 200);
+  now += 900000;
+  assert.equal((await handle(request(orders + "/cancel", {}))).status, 401);
+  user = "other";
+  assert.equal(await signIn(), 403);
+  assert.equal(await signIn(), 403);
+  user = "original";
+  assert.equal(await signIn(), 200);
+  await handle(request("/logout", {}));
+  user = "other";
+  assert.equal(await signIn(), 200);
+});
+
+test("잠금 전에 보낸 견적은 재조회할 수 있고 저장 결과는 불확실한 상태로 남는다", async () => {
+  const dir = mkdtempSync("/tmp/kino-test-");
+  const socketPath = dir + "/api";
+  const started = Promise.withResolvers();
+  const responses = [];
+  const server = createServer((req, res) => {
+    req.resume();
+    responses.push(res);
+    if (responses.length === 2) started.resolve();
+  });
+  try {
+    server.listen(socketPath);
+    await once(server, "listening");
+    const { handle } = setup({ socketPath });
+    await handle(begin());
+    await handle(finish());
+    const quote = handle(request(orders + "/quote", {}));
+    const save = handle(request(orders, {}));
+    await started.promise;
+    await handle(request("/lock", {}));
+    for (const res of responses) res.end("{}");
+    assert.equal((await quote).status, 401);
+    assert.equal((await save).type, "error");
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
