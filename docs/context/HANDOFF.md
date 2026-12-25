@@ -6,7 +6,7 @@
 
 [AF-03](../../tasks/completed/AF-03.json)과 [BASE-09](../../tasks/completed/BASE-09.json)는 main에 있다. [점주·주방 연습 앱](../../apps/web/companion.md)은 합성 주문만 사용한다. 실기 검증 중인 [#127](https://github.com/KINO-TEAM/kino/pull/127)의 코드나 완료 기록을 다른 PR로 가져오지 않는다. 예전 AFT-01·AF-03 지시문은 실행하지 않는다.
 
-두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 이 Mac에서는 기존 저장소의 `git kino-worktree <folder>`로 분리한다. 다른 환경에서는 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
+두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
 ### 현석 · 도메인 계약
 
@@ -23,7 +23,7 @@ AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next
 ```text
 /kino-task-runner 성근 EVAL-00 한 건을 내가 수락할게. Claude Code 구현, Codex 독립 리뷰로 진행해.
 AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 성근, milestone 성근 M6 --json과 열린 PR을 대조해.
-EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment로 예약해.
+EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근으로 예약해.
 AF-03의 합성 관측 47건을 읽기 전용으로 재사용해 대상·수량·확인 질문·금지 호출을 채점하고 오답, 누락, 분모 0을 검증해.
 harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 ./kino check 후 작업별 인계 기록과 PR을 남겨.
 ```

@@ -3,7 +3,7 @@ name: kino-project-manager
 description: KINO에서 다음에 할 일, 담당별 진행률, 중복 작업, 선행 조건, 보류 사유와 Git·노션 차이를 조회하거나 작업 계획을 조정할 때 쓴다. 조회 요청에서는 예약하거나 구현하지 않는다.
 ---
 
-[병렬 개발](../../../docs/decisions/ADR-026-parallel-development.md)과 [ORCA 인계](../../../docs/context/HANDOFF.md)를 확인한다. `verification_wait`의 SHA가 일치하는 DESK-01 초안만 별도 보류다. 일반 진행 작업은 계속 한 사람당 하나다. `accept_on_claim` 후보는 본인이 명시적으로 수락한 경우에만 예약 명령에 `--accept-assignment`를 붙인다. 조회는 수락이 아니다.
+[두 담당자의 예약](../../../tasks/README.md#두-담당자의-예약)과 [ORCA 인계](../../../docs/context/HANDOFF.md)에 따라 실기 대기와 본인 수락 조건을 확인한다.
 
 1. 루트 AGENTS.md와 [운영 절차](../../../tasks/README.md), [현재 기준](../../../docs/project-status.md)을 읽는다. origin/main과 열린 PR·이슈를 확인한다. 문서의 기준일 이후 병합된 작업을 대조한다.
 2. 최신 main에서 `./kino tasks board`와 요청한 사람의 `./kino tasks next 현석` 또는 `./kino tasks next 성근`을 실행한다. 오프라인에서는 `--preview`라고 명시하고 착수하지 않는다. 진행 브랜치가 있으면 기존 PR의 최신 SHA와 `handoff`부터 찾는다.

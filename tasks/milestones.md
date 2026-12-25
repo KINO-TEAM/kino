@@ -12,7 +12,7 @@ $kino-milestone-runner 현석 M1을 진행해 줘. Codex 구현, Claude Code 리
 ## 진행 방법
 
 1. `./kino tasks milestone 현석 M1`으로 조회한다. `--json`은 도구용 출력이다. 개인·팀 완료 수, 가장 먼저 착수 가능한 카드, 진행 브랜치의 SHA, 대기와 보류의 원인을 보여 준다. 원격 main의 파일을 읽으므로 작업 중인 브랜치를 바꿀 필요가 없다. `--preview`는 원격을 조회하지 않고 현재 폴더를 사용한다.
-2. `ready`라면 다른 브랜치의 진행 작업을 대조한다. [깨끗한 작업 폴더](README.md#조회와-예약)를 준비하고 `git fetch origin main` 후 최신 main에서 예약한다. 예를 들어 후보가 DB-01이면 `./kino tasks claim 현석 DB-01 --milestone M1`을 사용한다. 이름과 단계가 맞아야 하며 같은 담당자의 일반 진행 브랜치는 단계가 달라도 막는다. `verification_wait`에 표시된 DESK-01은 별도 보류다. `accept_on_claim`이 참이면 담당자의 명시적 수락 후 `--accept-assignment`를 붙인다. [예약 기준](../docs/decisions/ADR-026-parallel-development.md)을 확인한다.
+2. `ready`라면 다른 브랜치의 진행 작업을 대조한다. [깨끗한 작업 폴더](README.md#조회와-예약)를 준비하고 `git fetch origin main` 후 최신 main에서 예약한다. 예를 들어 후보가 DB-01이면 `./kino tasks claim 현석 DB-01 --milestone M1`을 사용한다. 이름과 단계가 맞아야 하며 같은 담당자의 일반 진행 브랜치는 단계가 달라도 막는다. `verification_wait`에 표시된 DESK-01은 별도 보류다. `accept_on_claim`이 참이면 담당자의 명시적 수락 후 `--accept-assignment 성근`를 붙인다. [예약 기준](../docs/decisions/ADR-026-parallel-development.md)을 확인한다.
 3. [한 건 실행 절차](README.md#구현부터-인계까지)에 따라 구현하고 검증한다. 하나의 PR에 여러 완료 기록을 넣지 않는다. 담당자와 단계, 카드 ID, 구현·리뷰 도구, 실제 검사와 복구 방법을 남긴다. POS-02·MVP-01은 새 브라우저에서 저장한 주문을 재조회한 결과도 남긴다.
 4. 해당 PR의 CI와 리뷰를 확인하고 병합 결정을 사람에게 알린다. 마일스톤 요청은 개별 PR 병합 권한을 주지 않는다. 자동 리뷰 적용 범위는 [개발 가이드](../docs/development.md#collaboration)를 확인한다.
 5. 세션이 실행 중이면 아래 명령으로 최대 5분 동안 대기한다. 완료 기록이 main에 들어오면 같은 목표에서 다음 후보를 다시 계산한다. 에이전트가 PR의 병합과 검증 결과를 대조한 뒤 1단계로 돌아간다. 대기가 끝나도 미병합이면 PR 링크와 재개 방법을 남기고 멈춘다. 다음 단계로 자동 전환하지 않는다.

@@ -194,7 +194,7 @@ def select(tasks, records, refs, owner, milestone=None):
 def show(t):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
     if t.get("accept_on_claim"):
-        print("본인 수락 후 예약 시 --accept-assignment 필요")
+        print(f"본인 수락 후 예약 시 --accept-assignment {t['owner']} 필요")
     if "issue" in t:
         print("이슈", f"#{t['issue']}")
     print("선행", ", ".join(t["depends_on"]) or "없음", "· 보류", t["hold"] or "없음")
@@ -206,8 +206,12 @@ def show(t):
 
 
 def reserve(t, base, accepted):
+    expected = t["owner"] if t.get("accept_on_claim") else None
     require(
-        not t.get("accept_on_claim") or accepted, "담당자 수락 확인 후 --accept-assignment 필요"
+        accepted == expected,
+        f"본인 수락 후 --accept-assignment {expected} 필요"
+        if expected
+        else "수락 옵션이 없는 카드입니다.",
     )
     name = branch(t["id"])
     require(
@@ -218,7 +222,7 @@ def reserve(t, base, accepted):
     # Each contender must push a distinct SHA. Identical tips could both report 'up to date'.
     message = f"chore(tasks): {t['id']} {t['owner']} 시작 {secrets.token_hex(6)}"
     if t.get("accept_on_claim"):
-        message += " (담당 수락)"
+        message += f" (--accept-assignment {accepted} 사용)"
     commit = git("commit-tree", git("rev-parse", base + "^{tree}"), "-p", base, "-m", message)
     ref = "refs/heads/" + name
     git("push", "--force-with-lease=" + ref + ":", "origin", f"{commit}:{ref}")
@@ -404,7 +408,7 @@ def context(preview):
         elif candidate:
             print(f"- {owner} · 후보 {candidate['id']}", candidate["milestone"])
             if candidate.get("accept_on_claim"):
-                print("  - 본인 수락 후 --accept-assignment 필요")
+                print(f"  - 본인 수락 후 --accept-assignment {owner} 필요")
             for key in candidate["depends_on"]:
                 print(f"  - 선행 기록 tasks/completed/{key}.json")
         else:
@@ -587,7 +591,7 @@ def milestone(args):
     if result["next"]:
         print("다음", result["next"])
         if result["accept_on_claim"]:
-            print("본인 수락 후 예약 시 --accept-assignment 필요")
+            print(f"본인 수락 후 예약 시 --accept-assignment {args.owner} 필요")
     for key, head in result["heads"].items():
         print("진행", key, branch(key), head)
     for key, head in result["verification_wait"].items():
@@ -641,7 +645,7 @@ def main():
             sub.add_argument("id")
         if cmd == "claim":
             sub.add_argument(
-                "--accept-assignment", action="store_true", help="요청한 담당자가 해당 카드를 수락"
+                "--accept-assignment", choices=PEOPLE, help="수락 요청한 담당자명 (신원 인증 아님)"
             )
             sub.add_argument("--milestone", help="선택과 예약을 해당 단계에 한정")
         if cmd == "record":

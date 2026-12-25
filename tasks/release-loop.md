@@ -7,7 +7,7 @@
 ./kino tasks loop --owner 현석 --through M5 --after ORD-01
 ```
 
-- 병렬 진행은 [ORCA 지시문](../docs/context/HANDOFF.md)대로 두 작업 폴더에서 `./kino tasks loop --owner 현석 --through M6`와 `./kino tasks loop --owner 성근 --through M6`를 각각 실행한다. `next.accept_on_claim`이 참이면 해당 담당자가 수락한 범위에만 `--accept-assignment`를 사용한다.
+- 병렬 진행은 [ORCA 지시문](../docs/context/HANDOFF.md)대로 두 작업 폴더에서 `./kino tasks loop --owner 현석 --through M6`와 `./kino tasks loop --owner 성근 --through M6`를 각각 실행한다. `next.accept_on_claim`이 참이면 해당 담당자가 수락한 범위에만 `--accept-assignment 성근`를 사용한다.
 - `verification_wait`의 DESK-01은 완료·자동 재개 대상에서 제외한다. 그 카드를 명시한 `--after`는 해당 담당자의 병합을 계속 기다리므로 독립 개발 루프에는 넘기지 않는다. 실기 확인은 [별도 절차](../docs/decisions/ADR-026-parallel-development.md)로 진행한다.
 - 승인된 담당자만 지정한다. 두 담당자 모두 요청받은 경우에만 `--owner 성근`을 추가한다. 인계받은 미확인 카드 중 지정한 담당자와 단계에 속하는 카드마다 `--after ID`를 붙인다. 명령 인자는 권한을 검증하지 않는다.
 - 이전 PR의 저장소·브랜치·최신 SHA·병합 상태를 먼저 대조한다. `heads`에는 범위 밖 단계라도 같은 담당자의 진행 브랜치가 포함된다. 해당 브랜치의 작업은 직접 시작했거나 인계받은 경우에만 이어간다. 닫힌 PR, 다른 이름의 중복 PR, 사라진 브랜치를 자동 재예약하지 않는다.

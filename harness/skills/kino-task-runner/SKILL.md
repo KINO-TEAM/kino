@@ -3,7 +3,7 @@ name: kino-task-runner
 description: KINO에서 현석 또는 성근의 다음 작업 하나를 직접 진행하거나 진행 중인 카드의 구현과 검증을 이어서 PR로 인계할 때 사용한다. 리뷰 전용 요청과 단순 상태 조회는 제외한다.
 ---
 
-[병렬 개발](../../../docs/decisions/ADR-026-parallel-development.md)과 [ORCA 인계](../../../docs/context/HANDOFF.md)를 확인한다. `verification_wait`의 SHA가 일치하는 DESK-01 초안만 별도 보류다. 일반 진행 작업은 계속 한 사람당 하나다. `accept_on_claim` 후보는 본인이 명시적으로 수락한 경우에만 예약 명령에 `--accept-assignment`를 붙인다. 조회는 수락이 아니다.
+[두 담당자의 예약](../../../tasks/README.md#두-담당자의-예약)과 [ORCA 인계](../../../docs/context/HANDOFF.md)에 따라 실기 대기와 본인 수락 조건을 확인한다.
 
 1. AGENTS.md와 [공통 절차](../../../tasks/README.md)에서 담당자, 이번 구현·리뷰 도구, 허용 범위를 확인한다. 모호하면 조회까지만 하고 필요한 정보만 묻는다. 계정으로 역할을 추정하지 않는다.
 2. [작업표 관리](../kino-project-manager/SKILL.md) 1~3단계를 적용한다. 기존 작업이면 동시 편집 여부, 브랜치와 PR 최신 SHA, 검증 실패를 먼저 확인한다. 명시적으로 인계받았을 때만 이어간다. 신규면 깨끗한 최신 main에서 `./kino tasks claim 담당자 ID`로 하나만 확보한다. 실패 시 강제로 다시 푸시하지 않는다.

@@ -678,10 +678,13 @@ def test_reviewed_windows_head_is_parked_not_done(repo):
     assert loop_status(repo, "--after", "DESK-01", through="M2")["state"] == "pending"
     cli(repo, "claim", "현석", "DESK-01", "--milestone", "M2", success=False)
     cli(repo, "claim", "성근", "EVAL-00", success=False)
+    cli(repo, "claim", "성근", "EVAL-00", "--accept-assignment", "현석", success=False)
+    cli(repo, "claim", "현석", "SIX-01", "--accept-assignment", "현석", success=False)
     other = repo.parent / "other"
     run(repo, "git", "clone", str(repo.parent / "origin.git"), str(other))
     cli(repo, "claim", "현석", "SIX-01", "--milestone", "M1")
-    cli(other, "claim", "성근", "EVAL-00", "--accept-assignment", "--milestone", "M1")
+    cli(other, "claim", "성근", "EVAL-00", "--accept-assignment", "성근", "--milestone", "M1")
+    assert "--accept-assignment 성근" in run(other, "git", "log", "-1", "--format=%s")
     assert stage(repo)["active"] == ["SIX-01"]
     waiting = loop_status(repo, "--after", "DESK-01", "--after", "SIX-01", through="M2")
     assert waiting["state"] == "pending" and not waiting["missing"]
@@ -709,9 +712,22 @@ def test_changed_windows_branch_blocks_again(repo):
         dict(task("DESK-01", hold="보류"), verification_head="abc"),
         dict(task("TEST-01", hold="보류"), verification_head="1" * 40),
         dict(task(), rank=True),
+        dict(task(owner="미정"), accept_on_claim=True),
         dict(task("TEST-02", "성근", hold="D02"), accept_on_claim=True),
     ],
 )
 def test_parallel_plan_rejects_unsafe_metadata(repo, bad):
     (repo / "tasks/backlog.json").write_text(json.dumps([bad]))
     cli(repo, "check", success=False)
+
+
+def test_parallel_plan_flags_reservation_policy_changes(repo):
+    rows = [task("DESK-01", hold="실기 대기"), task("TEST-01"), task("TEST-02", "성근")]
+    publish_plan(repo, rows)
+    rows[0]["verification_head"] = "1" * 40
+    rows[1]["rank"] = 1
+    rows[2]["accept_on_claim"] = True
+    (repo / "tasks/backlog.json").write_text(json.dumps(rows))
+    result = cli(repo, "check", "--pr=docs/policy", "--base", "HEAD")
+    for row in rows:
+        assert "::warning::" + row["id"] in result
