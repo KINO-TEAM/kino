@@ -15,7 +15,8 @@
 ```text
 $kino-task-runner 현석 DEMO-01 한 건을 Codex로 구현하고 Claude Code로 독립 리뷰해.
 최신 main에서 ./kino tasks context, board, next 현석, milestone 현석 M6 --json과 열린 PR을 확인해.
-기존 SIX-01 PR #129가 병합됐고 #127이 검토한 SHA의 실기 대기 초안인지 확인해. DEMO-01이 첫 후보이며 다른 진행 건이 없을 때만 ./kino tasks claim 현석 DEMO-01 --milestone M6으로 예약해.
+GitHub에서 #129의 병합 여부와 최신 main의 tasks/completed/SIX-01.json을 대조해. 둘 중 하나라도 확인할 수 없으면 DEMO-01을 예약하지 말고 기존 #129를 확인해.
+#127의 초안·실기 대기 SHA가 일치하고 #129 병합 후 재조회한 DEMO-01이 첫 후보이며 다른 진행 건이 없을 때만 ./kino tasks claim 현석 DEMO-01 --milestone M6으로 예약해.
 기존 ?demo의 오더 대기창 크게 보기에서 매장 A 포장 주문과 선택한 상세를 읽기 전용으로 대조해.
 실데이터·외부 앱·DB 변경·조리 완료 쓰기는 제외해. 로컬 합성 검사와 원격 확인 여부를 나눠 기록하고 PR까지 진행해.
 ```
