@@ -1,3 +1,5 @@
+import { KitchenPanel, Stock, useClock } from "./KitchenPanel";
+import { alertFor } from "./kitchen";
 import { useEffect, useRef, useState, type Dispatch } from "react";
 import { ActionButton } from "@seed-design/react";
 import { useApi } from "../../shared/api/context";
@@ -154,7 +156,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
               단가 {won(l.price)}
               {l.cancelled > 0 && " · 취소 " + l.cancelled + "개"}
             </p>
-            {!order.payment && (
+            {!order.payment && order.stage === "대기" && (
               <div className="rh-row">
                 <ActionButton
                   variant="neutralWeak"
@@ -206,6 +208,8 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
 export function Rehearsal({ close }: { close: () => void }) {
   const api = useApi();
   const dialog = useRef<HTMLDialogElement>(null);
+  const now = useClock();
+  const [kitchen, setKitchen] = useState(false);
   const [shift, update] = useState<Shift>(() => initial());
   const [selected, select] = useState<string>();
   const [rows, setRows] = useState<OrderSummary[]>([]);
@@ -279,6 +283,26 @@ export function Rehearsal({ close }: { close: () => void }) {
           시연 종료
         </ActionButton>
       </header>
+      <nav aria-label="시연 업무">
+        <ActionButton
+          variant={kitchen ? "neutralWeak" : "brandSolid"}
+          aria-pressed={!kitchen}
+          onClick={() => setKitchen(false)}
+        >
+          주문·수금
+        </ActionButton>
+        <ActionButton
+          variant={kitchen ? "brandSolid" : "neutralWeak"}
+          aria-pressed={kitchen}
+          onClick={() => setKitchen(true)}
+        >
+          주방·예약
+        </ActionButton>
+        <span role="status">
+          {shift.orders.filter((o) => alertFor(o, now)).length > 0 &&
+            "예약 알림 " + shift.orders.filter((o) => alertFor(o, now)).length + "건"}
+        </span>
+      </nav>
       {error && (
         <div role="alert">
           {error}{" "}
@@ -299,7 +323,7 @@ export function Rehearsal({ close }: { close: () => void }) {
         !error && <p role="status">메뉴와 장부를 읽고 있어요.</p>
       ) : (
         <div className="rh-layout">
-          <Sale shift={shift} send={send} />
+          {kitchen ? <Stock orders={shift.orders} /> : <Sale shift={shift} send={send} />}
           <section className="rh-card">
             <h3>시연 주문 · {shift.orders.length}건</h3>
             {shift.orders.map((o) => (
@@ -311,8 +335,9 @@ export function Rehearsal({ close }: { close: () => void }) {
                 onClick={() => select(o.id)}
               >
                 <strong>
-                  {o.label} · {o.payment ? "수금" : "미수"}
+                  {o.label} · {o.stage} · {o.payment ? "수금" : "미수"}
                 </strong>
+                {alertFor(o, now) && <b>{alertFor(o, now)}</b>}
                 <span>
                   {o.lines[0]?.name} · {won(amount(o))}
                 </span>
@@ -334,11 +359,20 @@ export function Rehearsal({ close }: { close: () => void }) {
             ))}
           </section>
           {order ? (
-            <Details shift={shift} order={order} send={send} />
+            kitchen ? (
+              <KitchenPanel
+                key={order.id + "-" + order.version}
+                order={order}
+                send={send}
+                now={now}
+              />
+            ) : (
+              <Details shift={shift} order={order} send={send} />
+            )
           ) : (
             <article className="rh-card">
               <h3>주문 상세</h3>
-              <p>주문을 선택하면 수량 조정과 수금 확인을 할 수 있어요.</p>
+              <p>가운데 목록에서 시연 주문을 선택하세요.</p>
             </article>
           )}
         </div>

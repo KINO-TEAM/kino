@@ -121,3 +121,37 @@
   color: var(--seed-color-fg-brand);
   font-size: var(--text-xl);
 }
+.rh > nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) 0;
+}
+.rh > nav span,
+.rh-reminder {
+  color: var(--seed-color-fg-brand);
+  font-weight: 700;
+}
+.rh-reminder {
+  background: var(--seed-color-bg-brand-weak);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+.rh th,
+.rh td {
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--seed-color-stroke-neutral-muted);
+  padding: var(--space-3) var(--space-1);
+  text-align: right;
+}
+.rh th:first-child {
+  text-align: left;
+}
+.rh-kitchen,
+.rh-kitchen label {
+  gap: var(--space-2);
+}
+.rh-kitchen .rh-line,
+.rh-kitchen h3:not(:first-child) {
+  padding-top: var(--space-2);
+}
