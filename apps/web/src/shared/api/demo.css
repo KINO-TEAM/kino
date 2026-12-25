@@ -12,6 +12,8 @@
   background: var(--seed-color-bg-layer-default);
 }
 .demo-pos > header button {
-  margin-left: auto;
   min-height: var(--touch-min);
+}
+.demo-pos > header button:first-of-type {
+  margin-left: auto;
 }

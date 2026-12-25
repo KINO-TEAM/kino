@@ -1,0 +1,167 @@
+import type { Order, OrderSummary, MenuItem } from "../../shared/api/types";
+
+export type Product = {
+  sku: string;
+  name: string;
+  price: number;
+  soldOut: boolean;
+  simple: boolean;
+};
+export type Line = {
+  sku: string | null;
+  name: string;
+  price: number;
+  quantity: number;
+  cancelled: number;
+  options: string[];
+};
+export type Ticket = {
+  id: string;
+  label: string;
+  version: number;
+  lines: Line[];
+  payment: null | "현금" | "카드";
+};
+export type Shift = { manager: boolean; menu: Product[]; orders: Ticket[] };
+export type Action =
+  | { type: "role"; manager: boolean }
+  | { type: "menu"; sku: string; price: number; soldOut: boolean }
+  | { type: "sell"; id: string; sku: string; quantity: number }
+  | { type: "copy"; order: Ticket }
+  | { type: "adjust"; id: string; version: number; line: number; delta: 1 | -1 }
+  | { type: "collect"; id: string; version: number; method: "현금" | "카드" };
+
+const samples: Product[] = [
+  { sku: "combo", name: "콤비네이션 L", price: 23900, soldOut: false, simple: true },
+  { sku: "beef", name: "불고기 R", price: 19900, soldOut: false, simple: true },
+  { sku: "pasta", name: "토마토 스파게티", price: 6500, soldOut: false, simple: true },
+];
+export function initial(catalog: MenuItem[] = []): Shift {
+  return {
+    manager: false,
+    orders: [],
+    menu: [
+      ...samples,
+      ...catalog.map((m) => ({
+        sku: m.id,
+        name: m.name,
+        price: m.price.amount,
+        soldOut: m.sale_status !== "on_sale",
+        simple: m.option_group_ids.length === 0,
+      })),
+    ],
+  };
+}
+export function amount(order: Ticket) {
+  return order.lines.reduce((total, line) => total + line.price * line.quantity, 0);
+}
+const valid = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
+export function copyOrder(
+  order: Order,
+  row: Pick<OrderSummary, "id" | "business_date" | "order_no">,
+): Ticket | null {
+  if (
+    order.id !== row.id ||
+    order.business_date !== row.business_date ||
+    order.order_no !== row.order_no ||
+    order.channel !== "pos" ||
+    order.fulfillment_type !== "takeout" ||
+    order.status !== "accepted" ||
+    order.payment_status !== "unpaid" ||
+    order.adjustments.length > 0
+  )
+    return null;
+  const ticket: Ticket = {
+    id: order.id,
+    label: "포장 " + order.order_no + "번",
+    version: order.version,
+    payment: null,
+    lines: order.items.map((i) => ({
+      sku: i.menu_item_id,
+      name: i.name,
+      quantity: i.quantity,
+      cancelled: 0,
+      price: i.unit_price.amount,
+      options: i.selected_options.map((o) => o.name + " × " + o.quantity),
+    })),
+  };
+  return valid(order.total.amount) && amount(ticket) === order.total.amount ? ticket : null;
+}
+
+export function reduce(state: Shift, action: Action): Shift {
+  switch (action.type) {
+    case "role":
+      return { ...state, manager: action.manager };
+    case "menu": {
+      if (!state.manager || !valid(action.price) || !state.menu.some((m) => m.sku === action.sku))
+        return state;
+      return {
+        ...state,
+        menu: state.menu.map((m) =>
+          m.sku === action.sku ? { ...m, price: action.price, soldOut: action.soldOut } : m,
+        ),
+      };
+    }
+    case "sell": {
+      const product = state.menu.find((item) => item.sku === action.sku);
+      if (
+        !product?.simple ||
+        product.soldOut ||
+        !valid(product.price) ||
+        !valid(action.quantity) ||
+        action.quantity > 99 ||
+        !valid(action.quantity * product.price)
+      )
+        return state;
+      const { name, sku, price } = product;
+      return reduce(state, {
+        type: "copy",
+        order: {
+          id: action.id,
+          label: "시연 " + (state.orders.length + 1) + "번",
+          version: 1,
+          payment: null,
+          lines: [{ sku, name, price, quantity: action.quantity, cancelled: 0, options: [] }],
+        },
+      });
+    }
+    case "copy":
+      return state.orders.some((o) => o.id === action.order.id)
+        ? state
+        : { ...state, orders: [action.order, ...state.orders] };
+  }
+  const order = state.orders.find((o) => o.id === action.id);
+  if (!order || order.version !== action.version || order.payment) return state;
+  const next = { ...order, version: order.version + 1 };
+  if (action.type === "collect") {
+    if (!valid(amount(order))) return state;
+    next.payment = action.method;
+  } else {
+    const target = order.lines[action.line];
+    if (!target || ![-1, 1].includes(action.delta)) return state;
+    const lines = [...order.lines];
+    if (action.delta === -1) {
+      if (target.quantity < 1) return state;
+      lines[action.line] = {
+        ...target,
+        quantity: target.quantity - 1,
+        cancelled: target.cancelled + 1,
+      };
+    } else {
+      const product = state.menu.find((item) => item.sku === target.sku);
+      if (
+        !product?.simple ||
+        product.soldOut ||
+        target.options.length ||
+        order.lines.reduce((count, l) => count + l.quantity, 0) >= 99
+      )
+        return state;
+      if (product.price === target.price)
+        lines[action.line] = { ...target, quantity: target.quantity + 1 };
+      else lines.push({ ...target, quantity: 1, price: product.price, cancelled: 0 });
+    }
+    next.lines = lines;
+    if (!valid(amount(next))) return state;
+  }
+  return { ...state, orders: state.orders.map((o) => (o === order ? next : o)) };
+}

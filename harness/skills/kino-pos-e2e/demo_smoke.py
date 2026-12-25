@@ -26,10 +26,11 @@ const api="http://127.0.0.1:8197/v1/stores/00000000-0000-0000-0000-000000000001/
 let server;
 const other="00000000-0000-4000-8000-00000000d002";
 const original=window.fetch.bind(window);
-const checks=window.demoChecks={posts:0,quotes:0,reads:[],denied:[],other:false};
+const checks=window.demoChecks={writes:0,posts:0,quotes:0,reads:[],denied:[],other:false};
 window.fetch=async (url,init)=>{
   if(typeof url!=="string"||!url.startsWith(api))return original(url,init);
   const path=url.slice(api.length);
+  if((init.method??"GET")!=="GET")checks.writes++;
   if(path==="orders"&&init.method==="POST")checks.posts++;
   const auth=new Headers(init.headers).get("Authorization");
   if(auth!=="Bearer synthetic-only"){
@@ -153,6 +154,27 @@ def exercise(page):
         expect(detail).to_contain_text(name)
     assert page.evaluate("window.demoChecks.reads.at(-1)") == [saved["id"], 20900]
     button("주문 상세 닫기").click()
+    before = page.evaluate("window.demoChecks.writes")
+    button("^업무 시연$").click()
+    lab = page.get_by_role("dialog", name="매장 업무 시연")
+    button("포장 .*번 복사", lab).click()
+    local = lab.get_by_role("article", name="시연 주문 상세")
+    expect(local).to_contain_text("코카콜라500ml 변경")
+    button("수량 늘리기", lab).click()
+    button("47,800원 시연 접수", lab).click()
+    expect(lab.get_by_label("변경 단가 (원)")).to_have_count(0)
+    button("관리자로 전환", lab).click()
+    lab.get_by_label("변경 단가 (원)").fill("25900")
+    button("가격 적용", lab).click()
+    button(r"^\+1개", local).click()
+    expect(local).to_contain_text("73,700원")
+    button("1개 부분 취소", local).first.click()
+    expect(local).to_contain_text("49,800원")
+    button("카드 수금 확인", local).click()
+    expect(local).to_contain_text("카드 수금 기록 완료")
+    button("시연 종료", lab).click()
+    expect(row).to_contain_text("20,900")
+    assert page.evaluate("window.demoChecks.writes") == before
     page.evaluate("window.demoChecks.other=true")
     button("오더 대기창 크게 보기").click()
     ticket.click()

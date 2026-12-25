@@ -1,3 +1,4 @@
+import { Rehearsal } from "../../pos/rehearsal/Rehearsal";
 import { DemoQueue } from "../../pos/DemoQueue";
 import { useState, type FormEvent } from "react";
 import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
@@ -29,6 +30,7 @@ const title = "피자뉴스 · Supabase 데모";
 const warning = "실제 고객 정보 입력 금지";
 
 export function DemoSession() {
+  const [show, setShow] = useState(false);
   const [connected, setConnected] = useState<ApiClient | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -40,6 +42,7 @@ export function DemoSession() {
     const token = String(new FormData(form).get("demo-session") ?? "");
     form.reset();
     setAttempt((n) => n + 1);
+    setShow(false);
     setBusy(true);
     setError(false);
     try {
@@ -64,11 +67,15 @@ export function DemoSession() {
         <header>
           <strong>{title}</strong>
           <span>{warning}</span>
+          <ActionButton variant="neutralWeak" onClick={() => setShow(true)}>
+            업무 시연
+          </ActionButton>
           <ActionButton variant="neutralWeak" onClick={() => setConnected(null)}>
             연결 종료
           </ActionButton>
         </header>
         <ApiProvider value={connected}>
+          {show && <Rehearsal close={() => setShow(false)} />}
           <App
             localStore="A"
             initialScreen="list"
