@@ -1,3 +1,4 @@
+import { validBooking } from "./kitchen";
 import type { Order, OrderSummary, MenuItem } from "../../shared/api/types";
 
 export type Product = {
@@ -20,10 +21,14 @@ export type Ticket = {
   label: string;
   version: number;
   lines: Line[];
+  stage: "대기" | "조리 중" | "완료";
+  booking?: { at: number; lead: number } | null;
   payment: null | "현금" | "카드";
 };
 export type Shift = { manager: boolean; menu: Product[]; orders: Ticket[] };
 export type Action =
+  | { type: "advance"; id: string; version: number; from: "대기" | "조리 중" }
+  | { type: "reserve"; id: string; version: number; at: number | null; lead: number; now: number }
   | { type: "role"; manager: boolean }
   | { type: "menu"; sku: string; price: number; soldOut: boolean }
   | { type: "sell"; id: string; sku: string; quantity: number }
@@ -84,6 +89,7 @@ export function copyOrder(
     label: "포장 " + order.order_no + "번",
     version: order.version,
     payment: null,
+    stage: "대기",
     lines: order.items.map((i) => ({
       sku: i.menu_item_id,
       name: i.name,
@@ -129,6 +135,7 @@ export function reduce(state: Shift, action: Action): Shift {
           label: "시연 " + (state.orders.length + 1) + "번",
           version: 1,
           payment: null,
+          stage: "대기",
           lines: [{ sku, name, price, quantity: action.quantity, cancelled: 0, options: [] }],
         },
       });
@@ -139,12 +146,22 @@ export function reduce(state: Shift, action: Action): Shift {
         : { ...state, orders: [action.order, ...state.orders] };
   }
   const order = state.orders.find((o) => o.id === action.id);
-  if (!order || order.version !== action.version || order.payment) return state;
+  if (!order || order.version !== action.version) return state;
   const next = { ...order, version: order.version + 1 };
-  if (action.type === "collect") {
+  if (action.type === "advance") {
+    if (order.stage === "완료" || order.stage !== action.from) return state;
+    next.stage = action.from === "대기" ? "조리 중" : "완료";
+    next.booking = null;
+  } else if (action.type === "reserve") {
+    const { at, lead, now } = action;
+    if (order.stage !== "대기" || (at !== null && !validBooking(at, lead, now))) return state;
+    next.booking = at === null ? null : { at, lead };
+  } else if (order.payment) return state;
+  else if (action.type === "collect") {
     if (!valid(amount(order))) return state;
     next.payment = action.method;
   } else {
+    if (order.stage !== "대기") return state;
     const target = order.lines[action.line];
     if (!target || ![-1, 1].includes(action.delta)) return state;
     const lines = [...order.lines];
