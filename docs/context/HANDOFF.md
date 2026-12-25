@@ -25,12 +25,12 @@ AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next
 AGENTS.md와 docs/context/HANDOFF.md를 읽고 ./kino tasks context, board, next 성근, milestone 성근 M6 --json과 열린 PR을 대조해.
 EVAL-00이 첫 후보이고 다른 진행 건이 없을 때 ./kino tasks claim 성근 EVAL-00 --milestone M6 --accept-assignment 성근으로 예약해.
 AF-03의 합성 관측 47건을 읽기 전용으로 재사용해 대상·수량·확인 질문·금지 호출을 채점하고 오답, 누락, 분모 0을 검증해.
-harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 ./kino check 후 작업별 인계 기록과 PR을 남겨.
+harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계약·fixture·업무 규칙은 바꾸지 마. 실제 모델 호출 없이 .venv/bin/python -m pytest -q harness/evaluations/test_scorecard.py와 ./kino check 후 작업별 인계 기록과 PR을 남겨.
 ```
 
 ## 여섯 업무 인계
 
-- 현석이 SIX-01 예시와 버전을 PR로 공유하면 성근이 같은 입력을 확인한다. 두 PR은 서로의 병합을 기다리지 않는다. 업무 검토와 독립 코드 리뷰는 따로 남긴다. 공통 입력에 이견이 있으면 SIX-01에서 먼저 합의한다.
+- 현석이 SIX-01 예시와 버전을 PR로 공유하면 성근이 같은 입력을 확인한다. 두 PR은 서로의 병합을 기다리지 않는다. 업무 검토와 독립 코드 리뷰는 따로 남긴다. 수락 대상 카드는 PR에 담당자 본인의 수락 근거를 남긴다. 옵션 사용만으로 수락을 판단하지 않는다. 공통 입력에 이견이 있으면 SIX-01에서 먼저 합의한다.
 - 현석의 다음 순서는 QA-01, WORLD-01, CLOSE-01이다. 성근은 EVAL-00과 WORLD-01이 병합되면 EVAL-01을, CLOSE-01이 병합되면 CLOSE-02부터 진행할 수 있다. 둘 다 가능하면 EVAL-01이 먼저다. 하나가 막혀도 두 사람 모두 자기 후보를 다시 조회한다.
 - 첫 카드 이후에는 `./kino tasks milestone 담당자 M6 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
 - Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.

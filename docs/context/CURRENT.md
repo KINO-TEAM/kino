@@ -27,7 +27,7 @@
 
 ## 후속 비서 계획
 
-[여섯 과제](../architecture/store-assistant.md)는 위 기준점 이후의 설계안이다. WORLD-01·EVAL-01 → CTX-02·PROMPT-01 → AI-03 → MEM-01·FLOW-01의 실제 선행 관계와 보류는 최신 작업표를 확인한다.
+[여섯 과제](../architecture/store-assistant.md)는 위 기준점 이후의 설계안이다. WORLD-01·EVAL-00 → EVAL-01 → CTX-02·PROMPT-01 → AI-03 → MEM-01·FLOW-01의 실제 선행 관계와 보류는 최신 작업표를 확인한다.
 
 ## 구현 전에 남은 확인
 
