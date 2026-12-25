@@ -1,5 +1,7 @@
 # Agent First · 첫 비서가 풀 문제
 
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서). 질문과 화면 맥락은 WSS, 주문 저장과 재조회는 REST를 사용한다. 클라우드 Host가 MCP Client를 관리하고 Core API가 내부 MCP Server를 제공한다.
+
 [ADR-019](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json) · [ORCA 지시문](../context/HANDOFF.md) · [노션 v2](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
 [AF-03](../../tasks/completed/AF-03.json)까지 병합됐다. [병렬 계획](../roadmap.md)에 따라 성근이 EVAL-00에서 기존 관측의 채점을 분리한다. 현석이 SIX-01과 WORLD-01을 진행하며 두 작업의 결과를 평가·맥락·도구 검증에 사용한다.

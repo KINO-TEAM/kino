@@ -30,7 +30,7 @@
 
 ## 현석
 
-1. [현석 33건과 데모 분리](pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다.
+1. [현석 33건과 데모 분리](pos-demo-plan.md)의 DEMO-01~07과 SIX-01·TOSS-01·EVAL-00은 병합됐다. [클라우드 비서 연결](contracts/gui-agent-context-v1.md)은 현석 WIRE-01 → WIRE-02, 성근은 본인 수락 후 EVAL-01과 CTX-02를 준비하고 WIRE-01·CTX-02 이후 WIRE-03을 진행한다. Windows #127은 실기 대기다.
 2. ORD-05~07·EVENT-01의 복구와 전달 기반 위에서 KDS-03·04, EXT-02 → SYNC-01 → 각 채널 검증을 맡는다. POS 선택 창과 주문 버전은 성근에게 공개 계약으로 전달한다.
 3. RES-01 예약, CAT-03 → PRICE-01 가격, INV-03·04 재료, TOSS-01·02 대조, LOAD-01 혼잡 근거를 담당한다. 주문·메뉴·재고 계산은 Core에서 끝낸다. DB 변경은 성근과 교차 검토한다.
 

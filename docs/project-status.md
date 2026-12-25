@@ -1,6 +1,6 @@
 # 구현 기준선
 
-**데모 분리 직전 기준** · main `61cfbe8`에서 팀 52/111건, 현석 39/72건 완료. [현석 33건과 데모 분리](pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다. 새 시연 3건을 포함한 현재 완료 수는 `./kino tasks context`로 확인한다.
+**데모 분리 직전 기준** · main `61cfbe8`에서 팀 52/111건, 현석 39/72건 완료. [현석 33건과 데모 분리](pos-demo-plan.md)의 DEMO-01~07과 SIX-01·TOSS-01·EVAL-00은 병합됐다. [클라우드 비서 연결](contracts/gui-agent-context-v1.md)은 현석 WIRE-01 → WIRE-02, 성근은 본인 수락 후 EVAL-01과 CTX-02를 준비하고 WIRE-01·CTX-02 이후 WIRE-03을 진행한다. Windows #127은 실기 대기다. 기준 main c383a2f는 55/114건 완료다. WIRE 4건 추가 시 55/118건이다. 현재 완료 수는 `./kino tasks context`로 확인한다.
 
 ## 이전 병렬 개발 기준
 

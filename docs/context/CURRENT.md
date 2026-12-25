@@ -4,7 +4,7 @@
 
 비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
 
-[현석 33건과 데모 분리](../pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다.
+[현석 33건과 데모 분리](../pos-demo-plan.md)의 DEMO-01~07과 SIX-01·TOSS-01·EVAL-00은 병합됐다. [클라우드 비서 연결](../contracts/gui-agent-context-v1.md)은 현석 WIRE-01 → WIRE-02, 성근은 본인 수락 후 EVAL-01과 CTX-02를 준비하고 WIRE-01·CTX-02 이후 WIRE-03을 진행한다. Windows #127은 실기 대기다.
 
 ## 새 세션이 확인할 상태
 

@@ -1,5 +1,7 @@
 # KINO 실행 구조와 모듈 경계
 
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서). 질문과 화면 맥락은 WSS, 주문 저장과 재조회는 REST를 사용한다. 클라우드 Host가 MCP Client를 관리하고 Core API가 내부 MCP Server를 제공한다.
+
 **Windows POS** — [ADR-023](../decisions/ADR-023-electron-pos.md)에서 Electron을 채택했다. [독립 창과 도구 동기화](desktop.md)에 창별 책임, Bridge 분리, 장애 시 복귀와 성능 검증을 정리했다. 아래 그림은 목표 구조다.
 
 **개발 순서 변경** — [ADR-019](../decisions/ADR-019-agent-first.md)에 따라 [Agent First](agent-first.md)를 먼저 검증한다. [ADR-020](../decisions/ADR-020-agent-tools.md)에 따라 AF-02 뒤에 [조회 도구 계약과 실행 구성](agent-tools.md)을 적용한다. [ADR-021](../decisions/ADR-021-agent-async-boundaries.md)의 B안에서 비동기 실행과 Context·Tool 확장 경계를 먼저 검증한다. 아래의 전체 구조와 S1~S8은 장기 참고 설계다. 첫 비서의 필수 구성이나 착수 순서로 사용하지 않는다.
@@ -17,15 +19,19 @@ Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향
 flowchart LR
   Staff[사장님·직원] --> Desktop[Electron POS · 독립 업무 창]
   Staff --> Web[웹 검증 화면 · 태블릿 KDS]
-  Desktop <-->|맥락과 제안| Agent[AI Runtime · LangGraph]
+  Desktop <-->|WSS| Gateway[인증된 실시간 연결]
+  Gateway <-->|질문과 맥락·응답| Agent[클라우드 Host · LangGraph · MCP Client]
+  Gateway <-->|WSS| Web
   Desktop -->|REST| API
   Agent --> LLM[외부 LLM]
-  Agent -->|제한된 MCP| API[Core API: REST · MCP]
+  Agent -->|제한된 MCP| API[Core API · REST · 내부 MCP Server]
   Web -->|REST| API
   API --> Core[Business Core]
   Worker[Core Worker] --> Core
   Core --> DB[(PostgreSQL)]
   Worker --> DB
+  Worker -->|커밋된 변경 신호| Gateway
+  Core --> Cache[(Redis · 단기 참조)]
   Mock[Mock Adapter] --> API
   Bridge[Windows KINO Bridge · 계획] -->|등록 기기 인증| API
   Bridge --> Printers[승인된 매장 프린터]

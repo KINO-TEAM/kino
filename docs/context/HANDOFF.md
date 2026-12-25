@@ -8,27 +8,35 @@
 
 두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
-### 현석 · 합성 매장 시연
+### 현석 · GUI와 Host의 계약
 
-[원래 33건과 데모 작업](../pos-demo-plan.md)을 대조한다. #129와 DEMO-01~04는 병합됐다.
+[시연](../pos-demo-plan.md) DEMO-01~07은 병합됐다. [ADR-028](../decisions/ADR-028-cloud-host.md)과 [계약 초안](../contracts/gui-agent-context-v1.md)을 확인한다.
 
 ```text
-$kino-milestone-runner 현석 M6. Codex 구현, Claude 독립 리뷰.
+$kino-milestone-runner 현석 M7. Codex 구현, Claude 독립 리뷰.
 최신 main에서 ./kino tasks context와 board, next 현석, 열린 PR을 대조해.
-DEMO-05 → DEMO-06 → DEMO-07 중 미완료인 첫 후보만 예약해. 카드별로 테스트와 ./kino check를 실행하고 완료 기록과 한 PR로 올려.
-기존 #127 실기 대기와 성근의 작업을 유지해. 합성 화면에서 DB 쓰기, 실제 결제·알림·출력·플랫폼 전송을 하지 마.
-사용자가 해당 PR의 병합을 명시적으로 지시했을 때만 리뷰와 필수 검사 통과 후 병합해. 지시가 없으면 PR 주소와 SHA를 알리고 멈춰. 병합 후 최신 main에서 다음 후보를 다시 확인해.
+WIRE-01 → WIRE-02 중 선행이 끝난 첫 후보만 예약해. 계약과 생성 타입을 먼저 검증하고 다음 PR에서 웹 합성 대역을 사용해.
+선택한 42번과 자동 알림 43번, 창 전환과 취소 후 늦은 응답, 비서 장애 중 수동 POS를 시험해.
+기존 #127과 성근 작업을 유지해. 운영 연결, DB 쓰기, 모델 전송, 결제, 출력은 하지 마.
+카드별 테스트와 ./kino check 후 완료 기록과 함께 한 PR로 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.
 ```
 
-### 성근 · 비서와 마감 API
+### 성근 · 비서와 실시간 연결
 
-EVAL-00은 병합됐다. 본인 수락 후 EVAL-01, CTX-02와 CLOSE-02의 후보 순서를 확인한다. CLOSE-02 → CLOSE-03 이후 현석에게 POS-03을 인계한다. 작업표의 본인 수락과 예약 규칙을 유지한다.
+```text
+$kino-milestone-runner 성근. 본인 수락을 확인한 뒤 최신 main에서 ./kino tasks context와 board, next 성근, 열린 PR을 대조해.
+EVAL-01과 CTX-02는 현석의 계약 작업과 독립적이야. WIRE-01·CTX-02·AF-03 병합 후 WIRE-03에서 Host와 내부 MCP 조회 대역을 시험해.
+다른 매장·기기 간 격리, 응답 순서, 취소를 검증해. WIRE-04는 WIRE-02·03, AUTH-01·EVENT-01과 D07 운영 조건 및 격리 시험 승인까지 보류해.
+요청한 카드 한 건만 예약하고 테스트와 ./kino check 후 완료 기록과 함께 PR을 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.
+```
+
+마감 API는 CLOSE-02 → CLOSE-03 이후 현석에게 POS-03을 인계한다. 두 담당자 모두 리뷰와 필수 검사를 통과한 뒤에만 병합하고 최신 main에서 다음 후보를 다시 확인한다.
 
 ## 여섯 업무 인계
 
 - SIX-01의 결정은 완료됐다. 구현 완료와 병합은 #129에서 확인한다. 다른 카드의 담당 수락은 본인 근거가 필요하다.
-- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~04는 병합됐다. 성근은 EVAL-00 뒤 EVAL-01, CLOSE-01 이후 CLOSE-02부터 진행할 수 있다. POS-03은 CLOSE-03 이후에 열린다.
-- 첫 카드 이후에는 `./kino tasks milestone 담당자 M6 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
+- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~07은 병합됐다. 성근은 EVAL-00 뒤 EVAL-01, CLOSE-01 이후 CLOSE-02부터 진행할 수 있다. POS-03은 CLOSE-03 이후에 열린다.
+- 첫 카드 이후에는 `./kino tasks milestone 담당자 단계 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
 - Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.
 
 ## 자동으로 갱신되는 기록
