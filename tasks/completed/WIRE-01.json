@@ -1,0 +1,9 @@
+{
+  "id": "WIRE-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "GUI·Host v1.0 프레임 11종과 생성 TS, G1·G2 합성 표본 및 거부 검사를 추가했다.",
+  "checks": "./kino contracts 2회 생성 해시 일치, .venv/bin/python -m pytest packages/contracts/tests/test_wire.py -q 12건 통과, VITEST_MAX_WORKERS=2 ./kino check 통과",
+  "remaining": "실제 연결·세션 검증과 GUI 이력 퇴출·잠금 복구는 후속 범위다."
+}

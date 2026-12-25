@@ -3,6 +3,94 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ActionRequest */
+    ActionRequest: {
+      /** Action Id */
+      action_id: string;
+      /** Draft Revision */
+      draft_revision: number | null;
+      /** Expires At */
+      expires_at: string;
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "open_order_window" | "highlight_item" | "show_notification";
+      target: components["schemas"]["VersionedTarget"];
+    };
+    /** ActionRequestFrame */
+    ActionRequestFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ActionRequest"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "action.request";
+      /** Window Id */
+      window_id: string;
+    };
+    /** ActionResponse */
+    ActionResponse: {
+      /** Action Id */
+      action_id: string;
+      /** As Of */
+      as_of: string;
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: "latest_accepted" | "selection" | "draft" | "unknown";
+      /**
+       * Message
+       * @enum {string}
+       */
+      message: "43번 주문을 열게요." | "항목을 강조할게요." | "알림을 표시할게요.";
+      /**
+       * Response Type
+       * @constant
+       */
+      response_type: "action";
+    };
+    /** ActionResult */
+    ActionResult:
+      components["schemas"]["SuccessfulAction"] | components["schemas"]["UnconfirmedAction"];
+    /** ActionResultFrame */
+    ActionResultFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ActionResult"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "action.result";
+      /** Window Id */
+      window_id: string;
+    };
     /** Adjustment */
     Adjustment: {
       amount: components["schemas"]["Money"];
@@ -25,6 +113,140 @@ export interface components {
       kind: "discount" | "delivery_fee" | "packaging_fee" | "other_fee";
       /** Name */
       name: string;
+    };
+    /** AgentCancelFrame */
+    AgentCancelFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["Cancel"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "agent.cancel";
+      /** Window Id */
+      window_id: string;
+    };
+    /** AgentCompletedFrame */
+    AgentCompletedFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["AgentResponse"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "agent.completed";
+      /** Window Id */
+      window_id: string;
+    };
+    /** AgentDeltaFrame */
+    AgentDeltaFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["Delta"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "agent.delta";
+      /** Window Id */
+      window_id: string;
+    };
+    /** AgentQueryFrame */
+    AgentQueryFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ContextSnapshot"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "agent.query";
+      /** Window Id */
+      window_id: string;
+    };
+    /** AgentResponse */
+    AgentResponse:
+      | components["schemas"]["Answer"]
+      | components["schemas"]["ActionResponse"]
+      | components["schemas"]["ErrorResponse"];
+    /** Answer */
+    Answer: {
+      /** As Of */
+      as_of: string;
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: "latest_accepted" | "selection" | "draft" | "unknown";
+      /**
+       * Message
+       * @enum {string}
+       */
+      message: "주문을 확인했습니다." | "어떤 주문인가요?" | "주문을 열까요?";
+      /**
+       * Response Type
+       * @enum {string}
+       */
+      response_type: "answer" | "clarification" | "proposal";
+    };
+    /** Cancel */
+    Cancel: Record<string, never>;
+    /** ChangeHint */
+    ChangeHint: {
+      /** Entity Id */
+      entity_id: string;
+      /** Event Id */
+      event_id: string;
+      /** Occurred At */
+      occurred_at: string;
+      /** Version */
+      version: number;
     };
     /**
      * ChannelStats
@@ -194,6 +416,73 @@ export interface components {
       /** Phone */
       phone?: string | null;
     };
+    /** ContextRequest */
+    ContextRequest: {
+      /** Context Id */
+      context_id: string;
+      /** Draft Revision */
+      draft_revision: number;
+      /** Expires At */
+      expires_at: string;
+      /** Fields */
+      fields: ("menu_id" | "option_ids" | "quantity")[];
+      /** Sheet Id */
+      sheet_id: string;
+    };
+    /** ContextRequestFrame */
+    ContextRequestFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ContextRequest"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "context.request";
+      /** Window Id */
+      window_id: string;
+    };
+    /** ContextResponseFrame */
+    ContextResponseFrame: {
+      /** Conversation Id */
+      conversation_id: string;
+      /** Focus Epoch */
+      focus_epoch: number;
+      /** Message Id */
+      message_id: string;
+      /** Payload */
+      payload: components["schemas"]["QuoteContext"] | components["schemas"]["UnavailableContext"];
+      /** Request Id */
+      request_id: string;
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "context.response";
+      /** Window Id */
+      window_id: string;
+    };
+    /** ContextSnapshot */
+    ContextSnapshot:
+      | components["schemas"]["SavedSnapshot"]
+      | components["schemas"]["DraftSnapshot"]
+      | components["schemas"]["EmptySnapshot"];
     /** CreatedBy */
     CreatedBy: {
       /**
@@ -206,6 +495,121 @@ export interface components {
        * @enum {string}
        */
       actor_type: "user" | "ai" | "system";
+    };
+    /** Delta */
+    Delta: {
+      /** Seq */
+      seq: number;
+      /**
+       * Text
+       * @enum {string}
+       */
+      text: "주문" | "을 확인했습니다." | "43번 주문을 열게요.";
+    };
+    /** DeviceHint */
+    DeviceHint: {
+      /** Capabilities */
+      capabilities: ("open_order_window" | "highlight_item" | "show_notification")[];
+      /**
+       * Type
+       * @enum {string}
+       */
+      type: "pos" | "mobile";
+    };
+    /** DraftEntity */
+    DraftEntity: {
+      /** Line Key */
+      line_key: string | null;
+      /**
+       * Type
+       * @constant
+       */
+      type: "draft";
+    };
+    /** DraftSnapshot */
+    DraftSnapshot: {
+      /** Captured At */
+      captured_at: string;
+      /**
+       * Completeness
+       * @enum {string}
+       */
+      completeness: "complete" | "partial" | "unknown";
+      device: components["schemas"]["DeviceHint"];
+      entity: components["schemas"]["DraftEntity"];
+      /**
+       * Message
+       * @enum {string}
+       */
+      message: "이거 한 판 더 추가하면 얼마야?" | "이 주문 보여줘" | "방금 받은 주문은?";
+      /** Recent Actions */
+      recent_actions: components["schemas"]["RecentAction"][];
+      task: components["schemas"]["NewSheet"];
+      window: components["schemas"]["Window"];
+    };
+    /** EditSheet */
+    EditSheet: {
+      /** Changed Fields */
+      changed_fields: ("quantity" | "menu" | "options")[];
+      /** Dirty */
+      dirty: boolean;
+      /** Draft Revision */
+      draft_revision: number;
+      /**
+       * Mode
+       * @constant
+       */
+      mode: "edit";
+      /** Sheet Id */
+      sheet_id: string;
+    };
+    /** EmptySnapshot */
+    EmptySnapshot: {
+      /** Captured At */
+      captured_at: string;
+      /**
+       * Completeness
+       * @enum {string}
+       */
+      completeness: "complete" | "partial" | "unknown";
+      device: components["schemas"]["DeviceHint"];
+      /** Entity */
+      entity: null;
+      /**
+       * Message
+       * @enum {string}
+       */
+      message: "이거 한 판 더 추가하면 얼마야?" | "이 주문 보여줘" | "방금 받은 주문은?";
+      /** Recent Actions */
+      recent_actions: components["schemas"]["RecentAction"][];
+      /** Task */
+      task: null;
+      window: components["schemas"]["Window"];
+    };
+    /** ErrorResponse */
+    ErrorResponse: {
+      /** As Of */
+      as_of: string;
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: "latest_accepted" | "selection" | "draft" | "unknown";
+      /**
+       * Code
+       * @enum {string}
+       */
+      code: "unavailable" | "stale" | "denied";
+      /**
+       * Message
+       * @constant
+       */
+      message: "확인할 수 없습니다.";
+      /**
+       * Response Type
+       * @constant
+       */
+      response_type: "error";
     };
     /**
      * FulfillmentStats
@@ -231,6 +635,22 @@ export interface components {
       /** Order Count */
       order_count: number;
       total: components["schemas"]["Money"];
+    };
+    /** KitchenChangedFrame */
+    KitchenChangedFrame: {
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ChangeHint"];
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "kitchen.changed";
     };
     /**
      * MaskedContact
@@ -424,6 +844,50 @@ export interface components {
        * @constant
        */
       currency: "KRW";
+    };
+    /** NewSheet */
+    NewSheet: {
+      /** Changed Fields */
+      changed_fields: ("quantity" | "menu" | "options")[];
+      /** Dirty */
+      dirty: boolean;
+      /** Draft Revision */
+      draft_revision: number;
+      /**
+       * Mode
+       * @constant
+       */
+      mode: "new";
+      /** Sheet Id */
+      sheet_id: string;
+    };
+    /** Notification */
+    Notification: {
+      /** Entity Id */
+      entity_id: string;
+      /** Expires At */
+      expires_at: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "order_accepted" | "kitchen_ready";
+    };
+    /** NotificationFrame */
+    NotificationFrame: {
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["Notification"];
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "notification";
     };
     /** Option */
     Option: {
@@ -620,6 +1084,22 @@ export interface components {
       utensils_needed: boolean;
       /** Version */
       version: number;
+    };
+    /** OrderChangedFrame */
+    OrderChangedFrame: {
+      /** Message Id */
+      message_id: string;
+      payload: components["schemas"]["ChangeHint"];
+      /**
+       * Schema Version
+       * @constant
+       */
+      schema_version: "1.0";
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: "order.changed";
     };
     /**
      * OrderContact
@@ -1078,6 +1558,83 @@ export interface components {
       /** Type */
       type: string;
     };
+    /** QuoteContext */
+    QuoteContext: {
+      /** Context Id */
+      context_id: string;
+      /** Draft Revision */
+      draft_revision: number;
+      /** Sheet Id */
+      sheet_id: string;
+      /**
+       * Status
+       * @constant
+       */
+      status: "ok";
+      /** Values */
+      values: components["schemas"]["QuoteLine"][];
+    };
+    /** QuoteLine */
+    QuoteLine: {
+      /** Menu Id */
+      menu_id: string;
+      /** Option Ids */
+      option_ids: string[];
+      /** Quantity */
+      quantity: number;
+    };
+    /** RecentAction */
+    RecentAction: {
+      /**
+       * Event
+       * @description ASCII allowlist, at most 32 bytes
+       * @enum {string}
+       */
+      event:
+        | "order_item.selected"
+        | "order.selected"
+        | "draft.created"
+        | "task.interrupted"
+        | "task.resumed"
+        | "draft.saved";
+      /** Seconds Ago */
+      seconds_ago: number;
+    };
+    /** SavedOrder */
+    SavedOrder: {
+      /** Id */
+      id: string;
+      /** Selected Item Id */
+      selected_item_id: string | null;
+      /**
+       * Type
+       * @constant
+       */
+      type: "order";
+      /** Version */
+      version: number | null;
+    };
+    /** SavedSnapshot */
+    SavedSnapshot: {
+      /** Captured At */
+      captured_at: string;
+      /**
+       * Completeness
+       * @enum {string}
+       */
+      completeness: "complete" | "partial" | "unknown";
+      device: components["schemas"]["DeviceHint"];
+      entity: components["schemas"]["SavedOrder"];
+      /**
+       * Message
+       * @enum {string}
+       */
+      message: "이거 한 판 더 추가하면 얼마야?" | "이 주문 보여줘" | "방금 받은 주문은?";
+      /** Recent Actions */
+      recent_actions: components["schemas"]["RecentAction"][];
+      task: components["schemas"]["EditSheet"];
+      window: components["schemas"]["Window"];
+    };
     /** SelectedOption */
     SelectedOption: {
       /** Name */
@@ -1110,6 +1667,89 @@ export interface components {
        */
       quantity?: number;
     };
+    /** SuccessfulAction */
+    SuccessfulAction: {
+      /** Action Id */
+      action_id: string;
+      /**
+       * Code
+       * @constant
+       */
+      code: "ok";
+      /**
+       * Status
+       * @constant
+       */
+      status: "succeeded";
+    };
+    /** UnavailableContext */
+    UnavailableContext: {
+      /** Context Id */
+      context_id: string;
+      /** Draft Revision */
+      draft_revision: number;
+      /** Sheet Id */
+      sheet_id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "stale" | "denied" | "expired";
+      /** Values */
+      values: components["schemas"]["QuoteLine"][];
+    };
+    /** UnconfirmedAction */
+    UnconfirmedAction: {
+      /** Action Id */
+      action_id: string;
+      /**
+       * Code
+       * @enum {string}
+       */
+      code: "unavailable" | "stale" | "denied" | "expired" | "unknown";
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "failed" | "rejected" | "expired" | "unknown";
+    };
+    /** VersionedTarget */
+    VersionedTarget: {
+      /** Id */
+      id: string;
+      /** Selected Item Id */
+      selected_item_id: string | null;
+      /**
+       * Type
+       * @constant
+       */
+      type: "order";
+      /** Version */
+      version: number;
+    };
+    /** Window */
+    Window: {
+      /**
+       * Surface
+       * @enum {string}
+       */
+      surface: "order_editor" | "order_ledger" | "kitchen";
+      /** Visible */
+      visible: ("order_editor" | "order_ledger" | "kitchen")[];
+    };
+    /** WireFrame */
+    WireFrame:
+      | components["schemas"]["AgentQueryFrame"]
+      | components["schemas"]["ContextRequestFrame"]
+      | components["schemas"]["ContextResponseFrame"]
+      | components["schemas"]["AgentDeltaFrame"]
+      | components["schemas"]["AgentCompletedFrame"]
+      | components["schemas"]["AgentCancelFrame"]
+      | components["schemas"]["ActionRequestFrame"]
+      | components["schemas"]["ActionResultFrame"]
+      | components["schemas"]["OrderChangedFrame"]
+      | components["schemas"]["KitchenChangedFrame"]
+      | components["schemas"]["NotificationFrame"];
   };
   responses: never;
   parameters: never;

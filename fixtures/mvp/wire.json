@@ -1,0 +1,444 @@
+[
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000001",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "message": "이거 한 판 더 추가하면 얼마야?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": {
+        "type": "order",
+        "id": "00000000-0000-4000-8000-000000000042",
+        "version": 3,
+        "selected_item_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "task": {
+        "mode": "edit",
+        "sheet_id": "sheet_02",
+        "draft_revision": 5,
+        "dirty": true,
+        "changed_fields": ["quantity"]
+      },
+      "recent_actions": [
+        {
+          "event": "order_item.selected",
+          "seconds_ago": 3
+        }
+      ],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000101",
+    "request_id": "00000000-0000-4000-8000-000000000005",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_03",
+    "focus_epoch": 17,
+    "payload": {
+      "message": "이거 한 판 더 추가하면 얼마야?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": {
+        "type": "draft",
+        "line_key": "line_01"
+      },
+      "task": {
+        "mode": "new",
+        "sheet_id": "sheet_03",
+        "draft_revision": 5,
+        "dirty": true,
+        "changed_fields": ["quantity"]
+      },
+      "recent_actions": [
+        {
+          "event": "draft.created",
+          "seconds_ago": 0
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 33
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 66
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 99
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 132
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 165
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 198
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 231
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 264
+        },
+        {
+          "event": "order_item.selected",
+          "seconds_ago": 300
+        }
+      ],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000102",
+    "request_id": "00000000-0000-4000-8000-000000000006",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_04",
+    "focus_epoch": 17,
+    "payload": {
+      "message": "방금 받은 주문은?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": null,
+      "task": null,
+      "recent_actions": [],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "context.request",
+    "message_id": "00000000-0000-4000-8000-000000000103",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "context_id": "00000000-0000-4000-8000-000000000007",
+      "sheet_id": "sheet_02",
+      "draft_revision": 5,
+      "fields": ["menu_id", "option_ids", "quantity"],
+      "expires_at": "2026-12-25T09:31:00Z"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "context.response",
+    "message_id": "00000000-0000-4000-8000-000000000104",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "context_id": "00000000-0000-4000-8000-000000000007",
+      "sheet_id": "sheet_02",
+      "draft_revision": 5,
+      "status": "ok",
+      "values": [
+        {
+          "menu_id": "00000000-0000-4000-8000-000000000008",
+          "option_ids": [],
+          "quantity": 2
+        }
+      ]
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.delta",
+    "message_id": "00000000-0000-4000-8000-000000000105",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "seq": 1,
+      "text": "43번 주문을 열게요."
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.completed",
+    "message_id": "00000000-0000-4000-8000-000000000106",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "response_type": "action",
+      "message": "43번 주문을 열게요.",
+      "action_id": "00000000-0000-4000-8000-000000000009",
+      "as_of": "2026-12-25T09:30:00Z",
+      "basis": "latest_accepted"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "action.request",
+    "message_id": "00000000-0000-4000-8000-000000000107",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "action_id": "00000000-0000-4000-8000-000000000009",
+      "name": "open_order_window",
+      "target": {
+        "type": "order",
+        "id": "00000000-0000-4000-8000-000000000043",
+        "version": 1,
+        "selected_item_id": null
+      },
+      "expires_at": "2026-12-25T09:31:00Z",
+      "draft_revision": 5
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "action.result",
+    "message_id": "00000000-0000-4000-8000-000000000108",
+    "request_id": "00000000-0000-4000-8000-000000000002",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 17,
+    "payload": {
+      "action_id": "00000000-0000-4000-8000-000000000009",
+      "status": "rejected",
+      "code": "stale"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.cancel",
+    "message_id": "00000000-0000-4000-8000-000000000109",
+    "request_id": "00000000-0000-4000-8000-000000000006",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_04",
+    "focus_epoch": 17,
+    "payload": {}
+  },
+  {
+    "schema_version": "1.0",
+    "type": "order.changed",
+    "message_id": "00000000-0000-4000-8000-000000000110",
+    "payload": {
+      "event_id": "00000000-0000-4000-8000-000000000010",
+      "entity_id": "00000000-0000-4000-8000-000000000043",
+      "version": 1,
+      "occurred_at": "2026-12-25T09:30:00Z"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "kitchen.changed",
+    "message_id": "00000000-0000-4000-8000-000000000111",
+    "payload": {
+      "event_id": "00000000-0000-4000-8000-000000000011",
+      "entity_id": "00000000-0000-4000-8000-000000000043",
+      "version": 1,
+      "occurred_at": "2026-12-25T09:30:00Z"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "notification",
+    "message_id": "00000000-0000-4000-8000-000000000112",
+    "payload": {
+      "kind": "order_accepted",
+      "entity_id": "00000000-0000-4000-8000-000000000043",
+      "expires_at": "2026-12-25T09:31:00Z"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000113",
+    "request_id": "00000000-0000-4000-8000-000000000012",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 18,
+    "payload": {
+      "message": "이거 한 판 더 추가하면 얼마야?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": {
+        "type": "order",
+        "id": "00000000-0000-4000-8000-000000000043",
+        "version": 1,
+        "selected_item_id": null
+      },
+      "task": {
+        "mode": "edit",
+        "sheet_id": "sheet_02",
+        "draft_revision": 5,
+        "dirty": true,
+        "changed_fields": ["quantity"]
+      },
+      "recent_actions": [
+        {
+          "event": "task.interrupted",
+          "seconds_ago": 0
+        }
+      ],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000114",
+    "request_id": "00000000-0000-4000-8000-000000000013",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_02",
+    "focus_epoch": 19,
+    "payload": {
+      "message": "이거 한 판 더 추가하면 얼마야?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": {
+        "type": "order",
+        "id": "00000000-0000-4000-8000-000000000042",
+        "version": 3,
+        "selected_item_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "task": {
+        "mode": "edit",
+        "sheet_id": "sheet_02",
+        "draft_revision": 5,
+        "dirty": true,
+        "changed_fields": ["quantity"]
+      },
+      "recent_actions": [
+        {
+          "event": "task.resumed",
+          "seconds_ago": 0
+        }
+      ],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "type": "agent.query",
+    "message_id": "00000000-0000-4000-8000-000000000115",
+    "request_id": "00000000-0000-4000-8000-000000000014",
+    "conversation_id": "00000000-0000-4000-8000-000000000003",
+    "window_id": "win_05",
+    "focus_epoch": 17,
+    "payload": {
+      "message": "이거 한 판 더 추가하면 얼마야?",
+      "captured_at": "2026-12-25T09:30:00Z",
+      "completeness": "complete",
+      "window": {
+        "surface": "order_editor",
+        "visible": ["order_editor", "order_ledger"]
+      },
+      "entity": {
+        "type": "draft",
+        "line_key": "line_01"
+      },
+      "task": {
+        "mode": "new",
+        "sheet_id": "sheet_05",
+        "draft_revision": 5,
+        "dirty": true,
+        "changed_fields": ["quantity"]
+      },
+      "recent_actions": [
+        {
+          "event": "draft.created",
+          "seconds_ago": 0
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 33
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 66
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 99
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 132
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 165
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 198
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 231
+        },
+        {
+          "event": "draft.created",
+          "seconds_ago": 264
+        },
+        {
+          "event": "order_item.selected",
+          "seconds_ago": 300
+        }
+      ],
+      "device": {
+        "type": "pos",
+        "capabilities": ["open_order_window", "highlight_item"]
+      }
+    }
+  }
+]
