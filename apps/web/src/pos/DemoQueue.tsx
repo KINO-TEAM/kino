@@ -1,5 +1,6 @@
+import { readDemoPages } from "./readDemoPages";
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { Order, OrderSummary } from "../shared/api/types";
 import { formatTime } from "../shared/format";
@@ -17,10 +18,13 @@ function matches(row: OrderSummary | Order, day: string) {
 
 function Ticket({ row }: { row: OrderSummary }) {
   const api = useApi();
+  const [retry, setRetry] = useState(0);
   const [order, setOrder] = useState<Order | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
+    setOrder(null);
+    setFailed(false);
     api
       .getOrder(row.id)
       .then((result) => {
@@ -39,8 +43,16 @@ function Ticket({ row }: { row: OrderSummary }) {
     return () => {
       active = false;
     };
-  }, [api, row]);
-  if (failed) return <p role="alert">주문 상세를 확인할 수 없어요. 장부에서 다시 확인해 주세요.</p>;
+  }, [api, row, retry]);
+  if (failed)
+    return (
+      <p role="alert">
+        주문 상세를 확인할 수 없어요.{" "}
+        <ActionButton variant="neutralWeak" onClick={() => setRetry((n) => n + 1)}>
+          상세 다시 시도
+        </ActionButton>
+      </p>
+    );
   if (!order) return <p role="status">주문 상세를 읽고 있어요.</p>;
   return (
     <>
@@ -64,36 +76,43 @@ function Ticket({ row }: { row: OrderSummary }) {
   );
 }
 
-type Batch = { day: string; rows: OrderSummary[]; cursor: string | null };
-export function DemoQueue({ back }: { back: () => void }) {
+type Batch = { day: string; rows: OrderSummary[]; cursor: string | null; updated: Date };
+export function DemoQueue({
+  back,
+  refreshKey = 0,
+  refresh,
+}: {
+  back: () => void;
+  refreshKey?: number;
+  refresh?: () => void;
+}) {
   const api = useApi();
   const [batch, setBatch] = useState<Batch | null>(null);
   const [selected, setSelected] = useState<OrderSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [request, setRequest] = useState(0);
+  const pages = useRef(1);
   useEffect(() => {
-    if (!loading) return;
     let active = true;
-    api
-      .listOrders({
-        status: "accepted",
-        fulfillment_type: "takeout",
-        limit: 50,
-        business_date: batch?.day,
-        cursor: batch?.cursor,
-      })
-      .then((page) => {
+    setLoading(true);
+    setFailed(false);
+    setSelected(null);
+    readDemoPages(
+      api,
+      { status: "accepted", fulfillment_type: "takeout", limit: 50 },
+      pages.current,
+      () => active,
+    )
+      .then(({ page, depth }) => {
         if (!active) return;
-        const day = page.business_date;
-        if (
-          !day ||
-          (batch && batch.day !== day) ||
-          (page.next_cursor && page.next_cursor === batch?.cursor)
-        )
-          throw new Error();
-        const rows = new Map(batch?.rows.map((row) => [row.id, row]));
-        for (const row of page.items) if (matches(row, day)) rows.set(row.id, row);
-        setBatch({ day, rows: [...rows.values()], cursor: page.next_cursor });
+        pages.current = depth;
+        setBatch({
+          day: page.business_date,
+          rows: page.items.filter((row) => matches(row, page.business_date)),
+          cursor: page.next_cursor,
+          updated: new Date(),
+        });
       })
       .catch(() => {
         if (active) setFailed(true);
@@ -104,7 +123,11 @@ export function DemoQueue({ back }: { back: () => void }) {
     return () => {
       active = false;
     };
-  }, [api, batch, loading]);
+  }, [api, refreshKey, request]);
+  function reload() {
+    if (refresh) refresh();
+    else setRequest((n) => n + 1);
+  }
   return (
     <section className="demo-queue" aria-label="포장 주문 대기창">
       <header>
@@ -114,15 +137,27 @@ export function DemoQueue({ back }: { back: () => void }) {
         <h2>포장 접수 내역</h2>
         {batch && (
           <span>
-            {batch.day} · 불러온 주문 {batch.rows.length}건{batch.cursor && " · 더 있음"}
+            {batch.day} · 불러온 주문 {batch.rows.length}건{batch.cursor && " · 더 있음"} · 마지막
+            갱신 {formatTime(batch.updated.toISOString())}
           </span>
         )}
+        <ActionButton variant="neutralWeak" onClick={reload} disabled={loading}>
+          {failed ? "다시 시도" : "새로고침"}
+        </ActionButton>
       </header>
       <div className="demo-queue__rows">
+        {failed ? (
+          <p role="alert">장부를 불러오지 못했어요.{batch && " 마지막 조회 결과예요."}</p>
+        ) : loading ? (
+          <p role="status">접수 내역을 읽고 있어요.</p>
+        ) : (
+          batch && !batch.rows.length && !batch.cursor && <p>매장 직접 포장 접수분이 없어요.</p>
+        )}
         {batch?.rows.map((row) => (
           <button
             type="button"
             key={row.id}
+            disabled={failed || loading}
             aria-pressed={selected?.id === row.id}
             onClick={() => setSelected(row)}
           >
@@ -133,19 +168,12 @@ export function DemoQueue({ back }: { back: () => void }) {
             <time>{formatTime(row.ordered_at)}</time>
           </button>
         ))}
-        {failed ? (
-          <p role="alert">장부를 불러오지 못했어요.</p>
-        ) : loading ? (
-          <p role="status">접수 내역을 읽고 있어요.</p>
-        ) : (
-          batch && !batch.rows.length && !batch.cursor && <p>접수된 포장 주문이 없어요.</p>
-        )}
-        {batch?.cursor && !loading && (
+        {batch?.cursor && !loading && !failed && (
           <ActionButton
             variant="neutralWeak"
             onClick={() => {
-              setFailed(false);
-              setLoading(true);
+              pages.current++;
+              setRequest((n) => n + 1);
             }}
           >
             다음 주문 보기

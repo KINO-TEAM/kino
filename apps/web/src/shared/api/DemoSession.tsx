@@ -43,7 +43,13 @@ export function DemoSession() {
     setBusy(true);
     setError(false);
     try {
-      const api = demoApi(token, window.fetch.bind(window));
+      const api = demoApi(token, async (url, init) => {
+        const response = await window.fetch(url, init);
+        if (response.status === 401 || response.status === 403) {
+          setConnected((current) => (current === api ? null : current));
+        }
+        return response;
+      });
       await api.listOrders({ limit: 1 });
       setConnected(api);
     } catch {
@@ -66,7 +72,9 @@ export function DemoSession() {
           <App
             localStore="A"
             initialScreen="list"
-            demoQueue={(back) => <DemoQueue back={back} />}
+            demoQueue={(back, key, refresh) => (
+              <DemoQueue back={back} refreshKey={key} refresh={refresh} />
+            )}
             externalHeader
           />
         </ApiProvider>
@@ -89,7 +97,7 @@ export function DemoSession() {
             required
           />
         </TextFieldRoot>
-        <p>새로고침하거나 연결을 종료하면 세션을 다시 입력해야 해요.</p>
+        <p>브라우저를 새로고침하거나 연결을 종료하면 세션을 다시 입력해야 해요.</p>
         {error && (
           <p role="alert">인증할 수 없어요. 데모 서버와 세션을 확인하고 다시 시도하세요.</p>
         )}
