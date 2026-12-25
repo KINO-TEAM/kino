@@ -1,6 +1,6 @@
 # 구현 기준선
 
-**데모 분리 직전 기준** · main `61cfbe8`에서 팀 52/111건, 현석 39/72건 완료. [현석 33건과 데모 분리](pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다. 새 시연 3건을 포함한 현재 완료 수는 `./kino tasks context`로 확인한다.
+**데모 분리 직전 기준** · main `61cfbe8`에서 팀 52/111건, 현석 39/72건 완료. [현석 33건과 데모 분리](pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](context/HANDOFF.md)를 확인한다. 현재 완료 수는 `./kino tasks context`로 확인한다.
 
 ## 이전 병렬 개발 기준
 

@@ -1,5 +1,7 @@
 # Knowledge map
 
+[ADR-028](decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](roadmap.md#클라우드-비서-연결-순서)
+
 [주문 HTTP 계약과 SIX-01 인계 기준](contracts/pos-agent-v1.md) · [Supabase 데모 개발 순서와 현석 35건 재개 조건](pos-demo-plan.md) · [데모 POS 연결](pos-demo.md) · [전용 DB 준비](supabase-demo.md)
 
 [데모와 운영 검증 분리](decisions/ADR-027-demo-boundary.md) · [병렬 개발과 Windows 실기 대기](decisions/ADR-026-parallel-development.md) · [현재 순서](roadmap.md) · [담당별 ORCA 시작 지시문](context/HANDOFF.md)

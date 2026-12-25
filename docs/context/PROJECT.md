@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-[현석 33건과 데모 분리](../pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다. [ORCA 인계](HANDOFF.md)를 함께 확인한다.
+[현석 33건과 데모 분리](../pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](HANDOFF.md)를 확인한다.
 
 비서 개발은 [Agent First의 M6 합성 검증 순서](../architecture/agent-first.md)와 [ORCA 지시문](HANDOFF.md)을 먼저 읽는다. S1은 보류 중이며 예약 기준은 최신 main 작업표다.
 

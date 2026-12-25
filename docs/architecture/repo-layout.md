@@ -43,7 +43,7 @@ apps/web/src/                             ✅ pos/, shared/(api·mock·styles) /
 - REST 라우터와 MCP Tool은 같은 Application Service(`<module>/public.py`)를 부른다. 입력 변환과 권한 문맥만 다르다.
 - [LangGraph](../decisions/ADR-012-langgraph-agent-runtime.md)로 작업 흐름을 구성할 `agent-runtime`은 `restaurant`, SQLAlchemy, DB 드라이버를 import하지 못한다(`agent_forbidden`). 실행은 Core API의 MCP로만, 승인은 [ADR-017](../decisions/ADR-017-release-operations.md)의 건별 확인과 업무별 권한을 따른다.
 - `web`은 React + TypeScript + Vite로 시작했다(2026-12-17, POS 화면 MVP). UI 부품은 SEED, 글꼴은 Pretendard([ADR-007](../decisions/ADR-007-ui-library-font.md)). 라우팅은 화면이 늘 때, 브랜드 색은 [D12](../decisions/open-questions.md)에서 정한다. 위 `pos/`·`kds/`·`owner/`는 화면 묶음 후보다. 기기 역할은 [제품 기획](../product.md).
-- 실시간 알림 방식(WebSocket·Realtime)은 [D07](../decisions/open-questions.md) 뒤에 자리를 정한다.
+- [ADR-028](../decisions/ADR-028-cloud-host.md)에 따라 Core API에 WSS 접점과 내부 MCP Server를 두고 Agent Runtime에서 MCP Client를 관리한다. 운영 게이트웨이는 [D07](../decisions/open-questions.md)에 남아 있다.
 
 ## 3. Business Core (`packages/business-core/src/restaurant/`)
 

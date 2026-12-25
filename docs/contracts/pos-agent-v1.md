@@ -1,5 +1,7 @@
 # POS와 비서가 같은 주문을 찾는 기준 v1
 
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서)
+
 주문 HTTP 계약은 [main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)을 따른다. DEMO-01~04는 기존 HTTP 경로만 사용한다. 여섯 업무에서 쓰는 Python 내부 참조 계약 v1도 확정했다. 이 결정으로 새 HTTP 경로나 MCP 쓰기 권한을 열지 않는다.
 
 ## 주문 HTTP 계약

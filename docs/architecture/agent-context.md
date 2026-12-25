@@ -1,5 +1,7 @@
 # 키노 비서가 주문 대상을 찾고 변경을 확인하는 방법
 
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서)
+
 **설계 제안 v0.1 · 2026-12-19** · POS 기준 [#37](https://github.com/KINO-TEAM/kino/pull/37), [#34](https://github.com/KINO-TEAM/kino/pull/34). [ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에서 채택한 Python LangGraph를 전제로 한다. 아래 내부 필드·단계·평가 방법은 구현 전 제안이다.
 
 > “이거 한 판 더.” 새 주문서를 편집 중이면 장바구니 변경안을, 접수한 주문을 열었다면 기존 주문의 추가 견적을 보여 준다. 화면에 서로 다른 단가의 두 줄이 보이고 어느 줄인지 모르면 먼저 묻는다. 어느 경우에도 이 한마디로 주문을 접수하지 않는다.

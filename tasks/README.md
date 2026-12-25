@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-[ORCA 인계](../docs/context/HANDOFF.md) · [현석 33건과 데모 분리](../docs/pos-demo-plan.md)에 따라 DEMO-05 → DEMO-06 → DEMO-07 순으로 진행한다. SIX-01·DEMO-01~04·TOSS-01·EVAL-00은 병합됐다. 성근은 본인 수락 후 평가와 마감 API를 병렬로 준비한다. Windows #127은 실기 대기다.
+[현석 33건과 데모 분리](../docs/pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](../docs/context/HANDOFF.md)를 확인한다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
