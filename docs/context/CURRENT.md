@@ -4,6 +4,8 @@
 
 비서 작업은 [Agent First 실행 계획](../architecture/agent-first.md)과 [ORCA 지시문](HANDOFF.md)을 확인하고 최신 main 작업표에서만 예약한다. S1은 보류 중이다.
 
+[데모 개발과 남은 35건](../pos-demo-plan.md)에서 현석의 DEMO-01과 독립 작업 DEMO-03의 선행을 확인한다. #135와 #136의 접수·재조회 결과를 Windows 완료나 주방 상태 저장의 근거로 쓰지 않는다.
+
 ## 새 세션이 확인할 상태
 
 `./kino tasks context`는 현재 브랜치를 바꾸지 않고 조회 시점의 원격 main 커밋, 단계별 완료 기록 수, 최근 인계 경로, 담당별 진행 브랜치와 SHA 또는 다음 후보, 보류 ID를 출력한다. [작업 절차](../../tasks/README.md)와 [열린 PR](https://github.com/KINO-TEAM/kino/pulls)을 대조한다. 명령은 카드나 PR을 만들지 않는다.
