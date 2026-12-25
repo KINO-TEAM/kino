@@ -30,9 +30,9 @@ def expected_loads():
     for time in af03_inputs.DAY:
         total = day.EXPECTED[time].total
         if total is not None:
-            loads[f"day-{time}"] = (*total[:2], 0)
+            loads[f"day-{time}"] = (time, (*total[:2], 0))
     for key, n in af03.PARTIAL.items():
-        loads[key] = (n, n, 0)
+        loads[key] = (af03_inputs.FAULTS[key][0], (n, n, 0))
     for key in ("combined", "variation"):
         loads[key] = loads["day-19:25"]
     return loads
@@ -60,15 +60,17 @@ def kitchen_errors(key, r, expected):
     if r.reason != "answer" or not isinstance(r.text, str) or not r.text:
         return "no_answer", "no_answer"
     stamp, _, body = r.text.partition(" 기준 · ")
-    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}\+09:00", stamp):
-        return "invalid_load", "invalid_load"
+    # Both fields describe the same snapshot. Only the display is graded here.
+    at, counts = expected
+    if stamp != day.clock(at).isoformat():
+        return "wrong_as_of", "wrong_as_of"
     if key == "combined":
         body = body.partition(" / ")[2]
     count, sep, suffix = body.partition(" (")
     match = LOAD.fullmatch(count)
     if not match:
         return "invalid_load", "invalid_load"
-    quantity = None if match.groups() == tuple(map(str, expected)) else "wrong_quantity"
+    quantity = None if match.groups() == tuple(map(str, counts)) else "wrong_quantity"
     marker = PARTIAL_MARK if key in af03.PARTIAL else ""
     return quantity, None if sep + suffix == marker else "wrong_scope"
 

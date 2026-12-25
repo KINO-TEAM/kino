@@ -102,6 +102,34 @@ def test_combined_localizes_the_failure(replay, old, new, failed):
         assert result["metrics"][name]["failed_ids"] == (["combined"] if name == failed else [])
 
 
+@pytest.mark.parametrize(
+    "path,key,stamp",
+    [
+        ("AFT-01", "day-19:25", "2026-02-30T19:25:00+09:00"),
+        ("AFT-01", "variation", "2026-12-18T25:61:00+09:00"),
+        ("AFT-01", "delay-after", "2026-12-18T19:00:00+09:00"),
+        ("AFT-01", "combined", "2026-12-18T19:25:01+09:00"),
+        ("AF-02", "day-00:00", "2026-12-18T00:00:00+09:00"),
+    ],
+)
+def test_wrong_as_of_invalidates_both_kitchen_metrics(replay, path, key, stamp):
+    original, sep, body = replay[path, key].text.partition(" 기준 · ")
+    assert sep and stamp != original
+    result = change(replay, key, path, text=stamp + sep + body)
+    assert result["af03"][key] == "fail"
+    for name in ("quantity", "scope"):
+        metric = result["metrics"][name]
+        assert metric["total"] == 27
+        assert metric["failures"].get(key) == "wrong_as_of"
+
+
+def test_call_mismatch_does_not_invalidate_correct_kitchen_display(replay):
+    result = change(replay, "day-19:25", calls=())
+    assert result["af03"]["day-19:25"] == "fail"
+    for name in ("quantity", "scope"):
+        assert result["metrics"][name]["correct"] == 27
+
+
 def test_partial_needs_scope_even_when_count_matches(replay):
     key = "delay-before"
     text = replay["AFT-01", key].text.split(" (")[0]
