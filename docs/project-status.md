@@ -1,5 +1,9 @@
 # 구현 기준선
 
+[main b05a2b3](https://github.com/KINO-TEAM/kino/commit/b05a2b3eb8acbc67c80b947612d06640f8848725)에서 QA-01·WORLD-01·CLOSE-01·EXT-03까지 45/107 완료를 확인했다. #135·#136으로 전용 합성 DB와 POS 포장 접수·재조회가 연결됐다. [데모 검증 4건](pos-demo-plan.md) 추가 후 기준은 45/111, M6 15/26, 현석 33/72다. 기존 완료 기록과 실매장 기준은 유지한다.
+
+## 이전 병렬 개발 기준
+
 2026-12-25 [main 0f35e8e](https://github.com/KINO-TEAM/kino/commit/0f35e8e58bf475c53ade49a986476389191a65cb)에서 완료 41/106을 확인했다. [AF-03](../tasks/completed/AF-03.json)과 [BASE-09](../tasks/completed/BASE-09.json)는 완료됐다. [ADR-026](decisions/ADR-026-parallel-development.md)에서 EVAL-01의 채점 기반을 EVAL-00으로 분리해 계획은 41/107이 됐다. 완료한 작업을 취소하지 않았다. 최신 수치는 `./kino tasks context`로 확인한다.
 
 [점주·주방 연습 앱](../apps/web/companion.md)은 브라우저에서 합성 주문을 공유한다. [Electron 초안 #127](https://github.com/KINO-TEAM/kino/pull/127)은 macOS 개발 시험까지 진행했다. Windows 실기·실푸시·실주문은 미검증이다.

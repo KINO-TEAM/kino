@@ -8,7 +8,19 @@
 
 두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 문구는 해당 담당자가 직접 한 건을 요청할 때만 사용한다. 역할 조합은 각자 바꿀 수 있다.
 
-### 현석 · 독립 개발
+### 현석 · Supabase 데모
+
+[데모 계획과 기존 35건](../pos-demo-plan.md)을 확인한다. [#135](https://github.com/KINO-TEAM/kino/pull/135)와 [#136](https://github.com/KINO-TEAM/kino/pull/136)은 병합됐다. 새로 초기화하거나 원격에 시험 주문을 반복해서 넣지 않는다.
+
+```text
+$kino-task-runner 현석 DEMO-01 한 건을 Codex로 구현하고 Claude Code로 독립 리뷰해.
+최신 main에서 ./kino tasks context, board, next 현석, milestone 현석 M6 --json과 열린 PR을 확인해.
+#127·#129의 초안과 대기 SHA를 대조하고, DEMO-01이 첫 후보이며 다른 진행 건이 없을 때만 ./kino tasks claim 현석 DEMO-01 --milestone M6으로 예약해.
+기존 ?demo의 오더 대기창 크게 보기에서 매장 A 포장 주문과 선택한 상세를 읽기 전용으로 대조해.
+실데이터·외부 앱·DB 변경·조리 완료 쓰기는 제외해. 로컬 합성 검사와 원격 확인 여부를 나눠 기록하고 PR까지 진행해.
+```
+
+### 현석 · 여러 단계 실행을 별도로 요청한 경우
 
 ```text
 $kino-milestone-runner 현석 M9까지 Codex 구현, Claude Code 독립 리뷰로 진행해.
@@ -33,7 +45,7 @@ harness/evaluations/scorecard.py와 test_scorecard.py만 구현하고 공유 계
 ## 여섯 업무 인계
 
 - 현석이 SIX-01 예시와 버전을 PR로 공유하면 성근이 같은 입력을 확인한다. 두 PR은 서로의 병합을 기다리지 않는다. 업무 검토와 독립 코드 리뷰는 따로 남긴다. 수락 대상 카드는 PR에 담당자 본인의 수락 근거를 남긴다. 옵션 사용만으로 수락을 판단하지 않는다. 공통 입력에 이견이 있으면 SIX-01에서 먼저 합의한다.
-- 현석의 다음 순서는 QA-01, WORLD-01, CLOSE-01이다. 성근은 EVAL-00과 WORLD-01이 병합되면 EVAL-01을, CLOSE-01이 병합되면 CLOSE-02부터 진행할 수 있다. 둘 다 가능하면 EVAL-01이 먼저다. 하나가 막혀도 두 사람 모두 자기 후보를 다시 조회한다.
+- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01 후 DEMO-02가 열린다. DEMO-03은 독립 후보이며 두 결과가 있어야 DEMO-04를 시작한다. 성근은 EVAL-00 뒤 EVAL-01, CLOSE-01 이후 CLOSE-02부터 진행할 수 있다. POS-03은 CLOSE-03 이후에 열린다.
 - 첫 카드 이후에는 `./kino tasks milestone 담당자 M6 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
 - Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.
 

@@ -1,6 +1,6 @@
 # 두 사람이 같은 작업표로 개발하기
 
-**현재 순서** — [ORCA 병렬 지시문](../docs/context/HANDOFF.md) · [ADR-026](../docs/decisions/ADR-026-parallel-development.md). AF-03과 BASE-09까지 병합됐다. 현석 SIX-01과 성근 EVAL-00은 서로 독립이다. 진행 중인 카드와 합성 검증, 현장 시험을 구분한다.
+**현재 순서** — [ORCA 병렬 지시문](../docs/context/HANDOFF.md) · [ADR-026](../docs/decisions/ADR-026-parallel-development.md). [현석의 데모 4건과 기존 35건 재개 조건](../docs/pos-demo-plan.md)을 확인한다. 현석 DEMO-01과 성근 EVAL-00은 서로 독립이다. SIX-01과 DESK-01은 기존 초안에서 재개한다. 진행 중인 카드와 합성 검증, 현장 시험을 구분한다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 
