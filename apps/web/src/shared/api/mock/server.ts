@@ -1,3 +1,4 @@
+import { mockClosing } from "./closing";
 // 가짜 백엔드. 계약 경로를 그대로 받는 fetch 대용 함수라서, 실제 서버가 생기면
 // createApiClient의 fetch만 window.fetch로 바꾸면 된다. 데이터는 메모리에만 있고 새로고침하면 사라진다.
 // 메뉴는 fixtures/seed/pizzanews-menu.json(개발용 시드)을 쓴다.
@@ -750,6 +751,8 @@ export function createMockServer(options: MockServerOptions = {}) {
       );
     }
 
+    if (method === "POST" && path === "/closing/preview")
+      return [200, mockClosing(rawBody, MOCK_STORE_ID)];
     if (method === "GET" && path === "/menu-groups") return [200, page(menuGroups, url)];
     if (method === "GET" && path === "/menu-items") {
       const status = url.searchParams.get("sale_status");
