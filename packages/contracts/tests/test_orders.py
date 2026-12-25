@@ -286,3 +286,31 @@ def test_order_phone_digit_limits(length):
     else:
         with pytest.raises(ValidationError):
             OrderCreateRequest.model_validate(body)
+
+
+def test_kitchen_reference_uses_detail_identity_not_receipt_number():
+    from uuid import UUID
+
+    from kino_contracts.six import Evidence, Kitchen, Reference, compare_reference
+
+    store = UUID(int=1)
+    detail = Order.model_validate(DETAIL)
+    assert "version" not in OrderSummary.model_fields
+
+    def selected(order: Order) -> Reference:
+        return Reference(
+            store_id=store,
+            target=Kitchen(kind="kitchen", order_id=order.id, channel=order.channel),
+            version=order.version,
+        )
+
+    evidence = Evidence(source="accepted_order", current=selected(detail))
+
+    def compare(**changes):
+        ref = selected(Order.model_validate(DETAIL | changes))
+        return compare_reference(ref, evidence, authenticated_store=store)
+
+    assert compare().status == "matched"
+    assert compare(id=str(UUID(int=2))).reason == "wrong_target"
+    assert compare(version=detail.version + 1).reason == "stale_version"
+    assert compare(channel="baemin").reason == "wrong_target"
