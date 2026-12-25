@@ -85,6 +85,8 @@ check는 기준 커밋 이후의 추적·미추적 경로 위반을 검사하고
 
 ## Local database (Docker)
 
+[전용 PostgreSQL 합성 데모](supabase-demo.md)는 별도 초기화와 프로세스 내부 검증만 지원한다. 기존 로컬 명령과 개발 인증의 대상은 그대로 유지한다.
+
 로컬 개발 DB는 Docker Compose로 띄우는 PostgreSQL 17이다([ADR-003](decisions/ADR-003-local-dev-database.md)). 개발자 PC 전용이며 운영 DB, 실매장 데이터, 공유 원격 DB와 연결하지 않는다. 운영은 [ADR-017](decisions/ADR-017-release-operations.md)에서 AWS 서울의 RDS PostgreSQL로 정했다. 이미지 버전은 [compose.yaml](../compose.yaml)과 [harness/toolchain.json](../harness/toolchain.json)의 `postgres`가 같아야 하며 `./kino check`가 확인한다.
 
 ### Docker 설치
