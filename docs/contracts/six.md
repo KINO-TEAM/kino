@@ -1,6 +1,6 @@
 # SIX-01 · POS와 비서가 같은 대상을 가리키는지 확인하기
 
-[여섯 업무](../mvp-six.md)의 조회와 초안에서 쓰는 [Python 계약](../../packages/contracts/src/kino_contracts/six.py)이다. 이 단계는 합성 검토용이다. HTTP 경로, 생성 타입, MCP 실행 도구, DB, 결제·플랫폼 전송은 바뀌지 않는다.
+[여섯 업무](../mvp-six.md)의 조회와 초안에서 쓰는 [Python 계약](../../packages/contracts/src/kino_contracts/six.py)이다. 현석이 확정한 v1을 합성 입력으로 검증한다. HTTP 경로, 생성 타입, MCP 실행 도구, DB, 결제·플랫폼 전송은 바뀌지 않는다.
 
 ## 입력과 신뢰 범위
 
@@ -21,12 +21,14 @@
 - `unknown / unconfirmed`는 재조회가 필요하다. 전표·재출력·팝업은 접수 증거로 사용할 수 없다. 신호에 확정 대상을 붙이거나 다른 업무의 출처를 붙이면 입력 검증이 실패한다.
 - `rejected`는 다른 매장(`wrong_store`), 다른 대상(`wrong_target`), 버전 차이(`stale_version`)다. 후보를 자동 교체하지 말고 각각 접근 중단, 대상 재선택, 최신본 재조회로 처리한다.
 
-## 공동 검토 방법
+## 적용과 검증
 
-[같은 예시 6건](../../fixtures/mvp/six.json)의 `reference`와 Core 대역의 `evidence`를 분리해 읽는다. `expected`는 테스트 전용이다. 예약 UUID와 원본에 없는 개정 번호는 이 파일에서만 쓰는 합성 값이다. 현석과 성근은 같은 커밋에서 아래 검사를 실행하고 업무별 키와 출처, 미확인과 거부의 구분에 대한 확인 또는 이견을 PR에 남긴다.
+[결정 기록](../decisions/ADR-026-parallel-development.md)에 따라 현석이 v1을 확정하고 [성근에게 공유](https://github.com/KINO-TEAM/kino/pull/129#issuecomment-8061136189)했다. 추가 회신은 필요 없다. [주문 HTTP 계약](pos-agent-v1.md)을 쓰는 소비자는 선택된 주문의 상세에서 UUID, 원래 채널과 버전을 읽는다. 목록에는 버전이 없으므로 표시 번호나 임의 버전으로 대체하지 않는다.
+
+[합성 예시 6건](../../fixtures/mvp/six.json)의 reference와 서버 근거를 따로 검증한다. expected는 테스트 전용이다. 예시의 예약 UUID와 합성 개정 번호는 실제 저장값으로 사용할 수 없다.
 
 ```sh
-.venv/bin/python -m pytest -q tests/test_six_contract.py tests/test_mvp_fixtures.py
+.venv/bin/python -m pytest -q tests/test_six_contract.py tests/test_mvp_fixtures.py packages/contracts/tests/test_orders.py
 ```
 
-배민 주문의 출력 신호만 주면 미확인이고 접수 뒤 같은 주문은 일치한다. 예약 P-1을 P-2와 비교하면 버전 거부다. 동일 메뉴의 매장 견적을 배민 견적으로 바꾸면 대상 거부다. 매장이 다르면 어느 업무에서도 상대 주문 정보가 반환되지 않는다.
+같은 번호의 다른 주문과 다른 채널은 대상 거부, 버전이 달라진 주문은 버전 거부다. 접수 전 출력과 팝업은 미확인이다. 이 검사는 외부 채널 통지나 실제 MCP 실행을 포함하지 않는다.

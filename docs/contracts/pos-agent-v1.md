@@ -22,8 +22,6 @@
 
 ## SIX-01 내부 참조 계약 v1
 
-아래 링크는 #129 병합 전의 검증용 SHA를 가리킨다. 병합 후에는 main의 `packages/contracts/src/kino_contracts/six.py`와 `fixtures/mvp/six.json`을 참조한다.
+[모델](../../packages/contracts/src/kino_contracts/six.py), [판정 규칙](six.md), [합성 입력](../../fixtures/mvp/six.json)이 적용 기준이다. 주방·예약·가격·재고·토스·혼잡에서 매장과 업무 대상 전체, 버전을 Core의 근거와 대조한다. 근거 부족은 미확인, 매장·대상·버전 불일치는 거부다. 일치 판정만으로 쓰기나 발송을 실행하지 않는다.
 
-[확정 모델](https://github.com/KINO-TEAM/kino/blob/a2f9f3878d49798c3e1e6e0566f91f51f4ffa583/packages/contracts/src/kino_contracts/six.py)과 [합성 입력 6건](https://github.com/KINO-TEAM/kino/blob/a2f9f3878d49798c3e1e6e0566f91f51f4ffa583/fixtures/mvp/six.json)이 적용 기준이다. 주방·예약·가격·재고·토스·혼잡에서 매장과 업무 대상 전체, 버전을 Core의 근거와 대조한다. 근거 부족은 미확인, 매장·대상·버전 불일치는 거부다. 일치 판정만으로 쓰기나 발송을 실행하지 않는다.
-
-현석이 확정하고 성근에게 알렸다. [확정·공유 기록](https://github.com/KINO-TEAM/kino/pull/129#issuecomment-8061136189)에 따라 별도 회신은 필요 없다. [ADR-026](../decisions/ADR-026-parallel-development.md)의 절차로 기존 #129를 마친 뒤 의존 작업에서 사용한다.
+현석이 확정하고 성근에게 알렸다. [확정·공유 기록](https://github.com/KINO-TEAM/kino/pull/129#issuecomment-8061136189)에 따라 별도 회신은 필요 없다. 의존 작업은 [ADR-026](../decisions/ADR-026-parallel-development.md)에 따라 SIX-01의 main 완료 기록을 확인한 뒤 진행한다.
