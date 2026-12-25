@@ -4,9 +4,11 @@ import { expect, it, vi } from "vitest";
 import { App } from "../App";
 import { ApiProvider } from "../shared/api/context";
 import { localApi } from "../shared/api/local";
-import { createMockServer } from "../shared/api/mock/server";
+import { demoApi } from "../shared/api/DemoSession";
+import type { FetchLike } from "../shared/api/client";
+import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 
-it.each(["응답 유실", "JSON 잘림"])(
+it.each(["응답 유실", "JSON 잘림", "데모 응답 유실"])(
   "%s 뒤 주문서를 잠그고 처음 키로 한 건만 확인한다",
   async (mode) => {
     const mock = createMockServer();
@@ -15,8 +17,14 @@ it.each(["응답 유실", "JSON 잘림"])(
     const wait = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const api = localApi("A", "dev", async (input, init) => {
-      const path = input.replace("/__kino_core", "");
+    const demo = mode === "데모 응답 유실";
+    const transport: FetchLike = async (input, init) => {
+      const path = demo
+        ? input.replace(
+            "http://127.0.0.1:8197/v1/stores/00000000-0000-0000-0000-000000000001",
+            "/v1/stores/" + MOCK_STORE_ID,
+          )
+        : input.replace("/__kino_core", "");
       if (init?.method !== "POST" || !path.endsWith("/orders")) return mock.fetch(path, init);
       sent.push({ key: new Headers(init.headers).get("Idempotency-Key"), body: init.body });
       if (sent.length === 2)
@@ -27,9 +35,10 @@ it.each(["응답 유실", "JSON 잘림"])(
       const saved = await mock.fetch(path, init);
       if (sent.length > 1) return saved;
       await wait;
-      if (mode === "응답 유실") throw new Error("offline");
+      if (mode !== "JSON 잘림") throw new Error("offline");
       return new Response("{", { status: 201 });
-    });
+    };
+    const api = demo ? demoApi("synthetic", transport) : localApi("A", "dev", transport);
     const user = userEvent.setup();
     render(
       <ApiProvider value={api}>
@@ -51,6 +60,10 @@ it.each(["응답 유실", "JSON 잘림"])(
     expect(sent).toHaveLength(1);
     release();
     expect(await screen.findByText(/연결이 끊겨 저장/)).toBeVisible();
+    expect(sent).toHaveLength(1);
+    const saved = (await api.listOrders()).items;
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.fulfillment_type).toBe("takeout");
     expect(screen.getByRole("button", { name: /주문 초기화/ })).toBeDisabled();
     const leave = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(leave);
@@ -70,7 +83,7 @@ it.each(["응답 유실", "JSON 잘림"])(
     await waitFor(() => expect(screen.queryByRole("region", { name: "주문서 창" })).toBeNull());
     expect(sent[0]?.key).toBeTruthy();
     expect(sent).toEqual([sent[0], sent[0], sent[0]]);
-    expect((await api.listOrders()).items).toHaveLength(1);
+    expect((await api.listOrders()).items).toEqual(saved);
     const after = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(after);
     expect(after.defaultPrevented).toBe(false);
