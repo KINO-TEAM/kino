@@ -1,0 +1,9 @@
+{
+  "id": "CLOSE-02",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "마감 자료를 저장하지 않고 주문별 반복 합계를 한 번만 세며, 총차액 0원에서도 +400원·-400원 차이 두 건을 반환한다.",
+  "checks": ".venv/bin/python -m pytest packages/business-core/tests/operations -q 9건 통과",
+  "remaining": "인증된 호출 연결은 CLOSE-03이다. 실제 매장 자료와 DB 격리는 검증하지 않았다."
+}
