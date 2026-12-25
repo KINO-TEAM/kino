@@ -1,3 +1,4 @@
+import type { AppOrder } from "./platform";
 import { validBooking } from "./kitchen";
 import type { Order, OrderSummary, MenuItem } from "../../shared/api/types";
 
@@ -23,10 +24,12 @@ export type Ticket = {
   lines: Line[];
   stage: "대기" | "조리 중" | "완료";
   booking?: { at: number; lead: number } | null;
-  payment: null | "현금" | "카드";
+  app?: AppOrder;
+  payment: null | "현금" | "카드" | "선결제";
 };
 export type Shift = { manager: boolean; menu: Product[]; orders: Ticket[] };
 export type Action =
+  | { type: "notify"; id: string; version: number; fail: boolean }
   | { type: "advance"; id: string; version: number; from: "대기" | "조리 중" }
   | { type: "reserve"; id: string; version: number; at: number | null; lead: number; now: number }
   | { type: "role"; manager: boolean }
@@ -140,15 +143,39 @@ export function reduce(state: Shift, action: Action): Shift {
         },
       });
     }
-    case "copy":
+    case "copy": {
+      const { app } = action.order;
+      if (
+        app &&
+        (app.storeId !== "00000000-0000-0000-0000-000000000001" ||
+          action.order.payment !== "선결제" ||
+          !app.external.trim() ||
+          state.orders.some(
+            (o) =>
+              o.app?.storeId === app.storeId &&
+              o.app.channel === app.channel &&
+              o.app.external === app.external,
+          ))
+      )
+        return state;
       return state.orders.some((o) => o.id === action.order.id)
         ? state
         : { ...state, orders: [action.order, ...state.orders] };
+    }
   }
   const order = state.orders.find((o) => o.id === action.id);
   if (!order || order.version !== action.version) return state;
   const next = { ...order, version: order.version + 1 };
-  if (action.type === "advance") {
+  if (action.type === "notify") {
+    if (
+      !order.app ||
+      order.stage !== "완료" ||
+      order.app.delivery === "전송됨" ||
+      (action.fail && order.app.delivery === "실패")
+    )
+      return state;
+    next.app = { ...order.app, delivery: action.fail ? "실패" : "전송됨" };
+  } else if (action.type === "advance") {
     if (order.stage === "완료" || order.stage !== action.from) return state;
     next.stage = action.from === "대기" ? "조리 중" : "완료";
     next.booking = null;
