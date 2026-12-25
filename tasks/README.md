@@ -1,5 +1,7 @@
 # 두 사람이 같은 작업표로 개발하기
 
+[담당별 아키텍처와 인계 기준](../docs/architecture/parallel-ownership.md) · [개발 분담 ADR-029](../docs/decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../docs/context/HANDOFF.md)
+
 [현석 33건과 데모 분리](../docs/pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](../docs/context/HANDOFF.md)를 확인한다.
 
 [목표](../docs/goals.md) · [순서](../docs/roadmap.md) · [기준선](../docs/project-status.md) · [카드 원본](backlog.json) · [v2 개발 태스크 DB 이관 기록](https://app.notion.com/p/43caea34554c8164ab0fcede740393a7) · [노션 v2 로드맵](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)

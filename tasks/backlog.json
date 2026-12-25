@@ -696,7 +696,8 @@
     "accept": "여섯 업무의 의도·대상·확인·거부와 정정 라벨을 합성 사례 ID에 연결한다. 분할 누수 없이 버전별 F1·대상 일치·무단 실행·지연을 재현한다.",
     "failure": "주문·대화가 평가와 개발 양쪽에 있거나 성공을 정답으로 쓰면 실패한다. 원문 수집과 학습은 제외한다.",
     "verify": ["./kino check"],
-    "rollback": "신규 평가 세트만 제외하고 EVAL-01로 돌아간다."
+    "rollback": "신규 평가 세트만 제외하고 EVAL-01로 돌아간다.",
+    "rank": 3
   },
   {
     "id": "TOOLS-01",
@@ -717,7 +718,8 @@
     "accept": "선택 주문과 최근 접수를 구분한다. 여섯 업무를 가짜 도구로 조회·질문·제안·거부로 분기하고 근거 ID와 버전을 검증한다.",
     "failure": "모호한 가격 범위, 잘못된 도구 입력, 권한 누락에서 업무 변경 호출은 0건이다.",
     "verify": ["./kino check"],
-    "rollback": "새 도구 목록을 비활성화한다."
+    "rollback": "새 도구 목록을 비활성화한다.",
+    "rank": 4
   },
   {
     "id": "RES-01",
@@ -809,11 +811,11 @@
   {
     "id": "PUSH-01",
     "title": "예약 알림 워커와 휴대폰 수신 확인",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M9",
     "priority": "P1",
     "depends_on": ["RES-01", "AUTH-01"],
-    "hold": "담당 수락 확인 · D09 알림 경로·수신 동의·시험 기기·보관 승인",
+    "hold": "D09 알림 경로·수신 동의·시험 기기·보관 승인",
     "scope": [
       "packages/business-core",
       "packages/contracts",
@@ -1098,12 +1100,11 @@
   {
     "id": "CLOSE-02",
     "title": "합성 마감 자료 두 묶음의 읽기 전용 비교",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M6",
     "priority": "P1",
     "depends_on": ["CLOSE-01"],
     "hold": "",
-    "accept_on_claim": true,
     "scope": [
       "packages/business-core/src/restaurant/operations",
       "packages/business-core/tests",
@@ -1118,12 +1119,11 @@
   {
     "id": "CLOSE-03",
     "title": "검증 환경 전용 마감 미리보기 API",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M6",
     "priority": "P1",
     "depends_on": ["CLOSE-02", "BASE-09"],
     "hold": "",
-    "accept_on_claim": true,
     "scope": [
       "apps/core-api/src/core_api",
       "apps/core-api/tests",
@@ -1372,11 +1372,12 @@
     "depends_on": ["CTX-01", "WORLD-01", "SIX-01"],
     "hold": "",
     "accept_on_claim": true,
-    "scope": ["apps/web/src/pos", "apps/agent-runtime", "harness/evaluations", "docs/architecture"],
-    "accept": "실행 시에는 AF-03에서 최소 입력만으로 실패한 사례에 필요한 근거만 추가한다. 검증 시에는 일곱 차원 모두에 별도 합성 POS·Core 사례를 만들어 창·행동·시간·상태·매장·대화·기억의 출처, 별칭과 만료를 검증한다. 미저장 편집을 보존하고 창 이동 시 늦은 답을 버린다. 전화 초안 A에서 배달 B를 보고 A로 복귀할 때 미저장 선택과 최근 확정 접수를 구분한다.",
+    "scope": ["apps/agent-runtime", "harness/evaluations", "docs/architecture"],
+    "accept": "실행 시에는 AF-03에서 최소 입력만으로 실패한 사례에 필요한 근거만 추가한다. 검증 시에는 일곱 차원 모두에 별도 합성 POS·Core 사례를 만들어 창·행동·시간·상태·매장·대화·기억의 출처, 별칭과 만료를 검증한다. 미저장 편집을 보존하고 창 이동 시 늦은 답을 버린다. 전화 초안 A에서 배달 B를 보고 A로 복귀할 때 미저장 선택과 최근 확정 접수를 구분한다. Host 측 합성 입력으로만 시험한다. GUI 수집과 화면 실행은 WIRE-02에 맡기고 WIRE-03에서 WIRE-01 생성 계약과 대조한다.",
     "failure": "타 매장·다른 주문·만료된 권한·메모 원문·잘못된 화면 세대나 PIN이 조립 결과에 남으면 중단한다.",
     "verify": ["./kino check"],
-    "rollback": "조립 경로를 끄고 로컬 단축 명령과 수동 POS를 유지한다."
+    "rollback": "조립 경로를 끄고 로컬 단축 명령과 수동 POS를 유지한다.",
+    "rank": 1
   },
   {
     "id": "PROMPT-01",
@@ -1391,7 +1392,8 @@
     "accept": "AF-02의 최소 지침을 대조군으로 유지한다. 공통·전체·선택형 지침의 입력을 고정하고 가짜 모델로 질문·조회·견적·중단 분기를 재생한다. 지침 길이 제한과 검증 버전 복귀를 시험한다. 화면 선택과 접수 시각이 충돌하는 합성 질문에서 필요한 근거만 조회하거나 대상을 되묻는다.",
     "failure": "메모 속 명령·임의 도구·없는 별칭·과거 승인으로 실행하거나 정보가 부족한데 확정하면 실패한다. 외부 모델 전송은 없다.",
     "verify": ["./kino check"],
-    "rollback": "모델 경로를 닫고 검증된 이전 지침으로 되돌린다. 처리 결과를 다시 실행하지 않는다."
+    "rollback": "모델 경로를 닫고 검증된 이전 지침으로 되돌린다. 처리 결과를 다시 실행하지 않는다.",
+    "rank": 2
   },
   {
     "id": "AI-03",
@@ -1421,11 +1423,11 @@
   {
     "id": "ORD-05",
     "title": "재시작 뒤 접수 결과 조회",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M8",
     "priority": "P0",
     "depends_on": ["BASE-06", "STAGE-01"],
-    "hold": "담당 수락 확인 · D09 복구 참조 보존과 조회 권한 승인",
+    "hold": "D09 복구 참조 보존과 조회 권한 승인",
     "scope": [
       "packages/business-core/src/restaurant/shared",
       "packages/business-core/src/restaurant/workflows",
@@ -1550,11 +1552,11 @@
   {
     "id": "EVENT-01",
     "title": "주문 이벤트 전달과 재처리",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["ORD-05"],
-    "hold": "담당 수락 확인 · D13 전달·재시도 및 워커 실행 승인",
+    "hold": "D13 전달·재시도 및 워커 실행 승인",
     "scope": [
       "apps/core-worker",
       "packages/business-core/src/restaurant/shared",
@@ -1989,11 +1991,11 @@
   {
     "id": "DESK-02",
     "title": "도구 동기화 · REST와 MCP 메뉴 조회 계약 대조",
-    "owner": "미정",
+    "owner": "성근",
     "milestone": "M7",
     "priority": "P1",
     "depends_on": ["MCP-01", "AFT-01", "AF-03"],
-    "hold": "담당 수락 및 도구별 공개 필드 검토",
+    "hold": "담당 수락 확인 · 도구별 공개 필드 검토",
     "scope": [
       "apps/core-api/tests",
       "harness/evaluations",
@@ -2011,15 +2013,14 @@
   {
     "id": "DESK-03",
     "title": "독립 창 동기화 · 선택 맥락과 비서 제안 재검증",
-    "owner": "미정",
+    "owner": "현석",
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["DESK-01", "DESK-02", "CTX-02", "WIRE-02"],
-    "hold": "담당 수락 및 합성 UI 제안 범위 확인",
+    "hold": "합성 UI 제안 범위 확인",
     "scope": [
       "apps/desktop",
       "apps/web/src",
-      "apps/agent-runtime",
       "harness/evaluations",
       "docs/architecture/desktop.md"
     ],
@@ -2034,11 +2035,11 @@
   {
     "id": "DESK-04",
     "title": "Electron · Windows 패키지 부하·복구와 장기 실행 측정",
-    "owner": "미정",
+    "owner": "현석",
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["DESK-03", "BRIDGE-01"],
-    "hold": "담당 수락 및 D17 Windows 실기 시험 절차·측정 예산·중단 기준 확정",
+    "hold": "D17 Windows 실기 시험 절차·측정 예산·중단 기준 확정",
     "scope": [
       "apps/desktop",
       "harness/evaluations",
@@ -2212,7 +2213,7 @@
     "title": "GUI와 Host의 Context·응답·실행 결과 계약과 생성 타입",
     "owner": "현석",
     "milestone": "M7",
-    "priority": "P1",
+    "priority": "P0",
     "depends_on": ["SIX-01", "CTX-01", "BASE-04"],
     "hold": "",
     "scope": [
@@ -2251,27 +2252,22 @@
     "hold": "",
     "accept_on_claim": true,
     "scope": ["apps/core-api", "apps/agent-runtime", "harness/evaluations", "tests"],
-    "accept": "프로세스 내 합성 연결에서 질문·추가 맥락·스트림·취소·실행 결과를 검증한다. Host는 허용된 MCP 조회 대역만 호출하고 두 기기의 선택과 대화가 섞이지 않는다.",
+    "accept": "프로세스 내 합성 연결에서 질문·추가 맥락·스트림·취소·실행 결과를 검증한다. Host는 허용된 MCP 조회 대역만 호출하고 두 기기의 선택과 대화가 섞이지 않는다. WIRE-04가 재사용할 Host 호출 규격과 합성 연결 시험을 남긴다. 실제 WSS 구독과 Outbox는 WIRE-04에서 연결한다.",
     "failure": "잘못된 Origin·세션, 권한 회수, 중복·역순 응답, 다른 창·기기 결과와 실제 외부 호출을 차단한다. 위임 참조의 대상 바꿔치기·만료·재사용과 중복 질문의 이중 모델 호출을 차단한다.",
     "verify": ["./kino check"],
-    "rollback": "합성 경로를 제거하고 AFT-01의 오프라인 시험을 유지한다."
+    "rollback": "합성 경로를 제거하고 AFT-01의 오프라인 시험을 유지한다.",
+    "rank": 5
   },
   {
     "id": "WIRE-04",
     "title": "인증된 WSS 게이트웨이와 Outbox 변경 알림 복구",
-    "owner": "성근",
+    "owner": "현석",
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["WIRE-02", "WIRE-03", "EVENT-01", "AUTH-01"],
-    "hold": "담당 수락 확인 · D07 운영 게이트웨이·인증·연결 한도와 격리 시험 환경 승인 · Core의 WSS 접속권·서비스 인증·MCP 위임 계약 검토 및 승인",
-    "scope": [
-      "apps/core-api",
-      "apps/core-worker",
-      "apps/agent-runtime",
-      "tests",
-      "docs/verification.md"
-    ],
-    "accept": "격리 검증 환경에서 연결·매장 구독·철회와 커밋 후 알림을 확인한다. 두 기기 재접속 중 누락·역순·중복을 REST 대조로 복구하고 비서 장애 중 수동 주문을 유지한다. PostgreSQL 통합 시험과 별도로 승인된 격리 환경의 실행 명령·결과를 docs/verification.md에 기록한다. 미실행이면 미검증으로 남기고 완료하지 않는다.",
+    "hold": "D07 운영 게이트웨이·인증·연결 한도와 격리 시험 환경 승인 · Core의 WSS 접속권·서비스 인증·MCP 위임 계약 검토 및 승인 · D07 다중 서버 알림 전달 방식과 Redis 사용 범위 검토",
+    "scope": ["apps/core-api", "apps/core-worker", "tests", "docs/verification.md"],
+    "accept": "격리 검증 환경에서 연결·매장 구독·철회와 커밋 후 알림을 확인한다. 두 기기 재접속 중 누락·역순·중복을 REST 대조로 복구하고 비서 장애 중 수동 주문을 유지한다. PostgreSQL 통합 시험과 별도로 승인된 격리 환경의 실행 명령·결과를 docs/verification.md에 기록한다. 미실행이면 미검증으로 남기고 완료하지 않는다. 서로 다른 서버에 연결된 두 기기로 같은 변경이 전달되는지 검증한다. Host는 WIRE-03의 공개 경계로 호출한다.",
     "failure": "매장 간 유출, 만료 연결 재사용, 미커밋 알림, DB 거래 중 전송, 스트림 재생에 따른 중복 변경을 막는다.",
     "verify": ["./kino check", "./kino db test"],
     "rollback": "WSS를 끄고 REST 새로고침으로 전환한다. 미확인 작업과 Outbox를 보존한다."

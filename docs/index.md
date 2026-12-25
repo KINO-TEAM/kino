@@ -1,5 +1,7 @@
 # Knowledge map
 
+[담당별 아키텍처와 인계 기준](architecture/parallel-ownership.md) · [개발 분담 ADR-029](decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](context/HANDOFF.md)
+
 [ADR-028](decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](roadmap.md#클라우드-비서-연결-순서)
 
 [주문 HTTP 계약과 SIX-01 인계 기준](contracts/pos-agent-v1.md) · [Supabase 데모 개발 순서와 현석 35건 재개 조건](pos-demo-plan.md) · [데모 POS 연결](pos-demo.md) · [전용 DB 준비](supabase-demo.md)
