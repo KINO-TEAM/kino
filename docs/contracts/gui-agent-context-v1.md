@@ -1,6 +1,16 @@
 # GUI와 Agent Host 사이의 Context 계약 v1
 
-[ADR-028](../decisions/ADR-028-cloud-host.md)에서 배치와 통신 방향을 확정했다. 아래 메시지·필드·한도는 WIRE-01의 구현 초안이다. 현재 제품에 열린 API가 아니다. [기존 주문 API](pos-agent-v1.md)와 [SIX-01 참조 계약](six.md)은 유지한다.
+[ADR-028](../decisions/ADR-028-cloud-host.md)에서 배치와 통신 방향을 확정했다. WIRE-01은 아래 메시지를 합성 검증용 v1.0으로 고정한다. 현재 제품에 열린 API가 아니다. [기존 주문 API](pos-agent-v1.md)와 [SIX-01 참조 계약](six.md)은 유지한다.
+
+## WIRE-01 사용법
+
+[Python 정본](../../packages/contracts/src/kino_contracts/wire.py)의 `WireFrame.model_validate_json(data).root`로 수신하고 [생성 타입](../../packages/api-client/schema.ts)의 `components["schemas"]["WireFrame"]`을 `type`으로 분기한다. [합성 입력](../../fixtures/mvp/wire.json)은 개별 프레임 모음이다. JSON 배열 순서는 통신 순서와 무관하다. 생성 타입만으로 런타임 검증을 대신할 수 없다.
+
+- 합성 질문·답변·조각은 정본에 열거한 문구만 허용한다. 원문 정제기를 제공하지 않는다. 거부 시 입력이나 검증 예외 전문을 기록하지 않는다. WireFrame은 x-kino-proposal로 표시한다. 자유 문장 지원은 별도 계약 검토 후 schema_version을 올리고 기존 1.0 소비자를 분리한다.
+- 저장 주문 편집은 order와 edit, 신규는 draft와 new, 대상 없음은 entity와 task 모두 null이다. UUID는 소문자 하이픈 표기, 창·시트·임시 줄 키는 win_, sheet_, line_ 뒤 숫자 1~12자리다. 시각은 Z로 끝나는 UTC만 받는다.
+- dirty는 changed_fields가 비어 있지 않을 때만 참이다. 견적 요청 fields는 menu_id·options·quantity 세 필드를 각각 한 번씩 포함해야 한다. 부분 요청은 거절한다. 추가 조회 성공은 ok와 견적 줄 1~100개, 각 줄에 메뉴 UUID·중복 없는 옵션 최대 32개(각 option_id와 quantity 1~10)·수량 1~999를 담는다. 이 한도는 합성 전송용이다. 후속 Host는 응답이 요청한 필드와 일치하는지 검사한다. 활성 surface는 visible에 포함한다. visible·capabilities·changed_fields·fields는 중복 없이 보낸다. 동작 요청의 sheet_id와 draft_revision은 질문 시점의 원본 시트와 대조하며 시트가 없으면 둘 다 null이다. 동작 대상은 버전이 확정된 저장 주문 참조로 한정한다. succeeded와 ok는 함께만 허용한다.
+- Host와 GUI는 세션·창·세대·개정·버전·기한을 다시 확인한다. 프레임 검증만으로 권한이나 실행 성공을 보장하지 않는다. 수신자는 실패 시 동작을 실행하지 않는다. 재연결, 중복 제거, 31번째 행동의 로컬 퇴출과 잠금 후 응답 폐기는 후속 검증 대상이다.
+- `./kino contracts` 후 `.venv/bin/python -m pytest packages/contracts/tests/test_wire.py`로 Python과 생성 TS에 같은 예시를 대조한다. G1은 42번 편집·43번 알림·직접 전환·복귀 시 표본의 세대와 거절 상태를, G2는 두 초안의 분리와 10건·300초 경계를 검사한다.
 
 ## 통신 책임
 
@@ -65,7 +75,7 @@ WIRE-01에서는 [기존 생성 경로](../../packages/contracts/src/kino_contra
 
 - 활성 창은 마지막으로 직접 선택한 업무 창이다. 비서창과 자동 알림은 대상을 바꾸지 않는다. 창 닫기·선택 변경 시 이전 참조를 무효화한다. 후보가 모호하면 한 가지를 묻는다. 숨은 창, 배경 첫 행, 마우스 위치로 대상을 추정하지 않는다.
 - 저장 주문은 UUID를 사용한다. 목록에 버전이 없으면 상세 조회 전까지 null이다. 신규 초안은 `entity.type=draft`와 임시 줄 키를 사용하며 저장 주문 UUID·버전을 만들지 않는다. 수정 중인 주문은 원본 버전과 초안 개정을 모두 유지한다.
-- 최근 행동은 매장·기기·세션별 메모리에서 5분 이내 최신 30건까지 보관한다. 질문별 recent_actions는 같은 업무의 관련 항목 최대 10개로 제한한다. 각 원소는 event와 seconds_ago 두 필드만 가진다. WIRE-01에서 event의 허용 열거형과 최대 바이트 수를 Python 계약과 생성 타입으로 확정하고 목록 밖 값과 초과 길이를 거부한다. seconds_ago는 0~300의 정수다. 초과·원문·다른 필드는 거절한다. 로컬 이력의 만료와 주문서 수명은 독립적이다. 기기 기능은 표시 가능성의 힌트다. 원문 질문에 고객 정보가 섞이면 허용 필드로 정제하고, 분리할 수 없으면 로컬 입력을 안내한다. 주소·전화·메모 원문, 결제 정보, PIN, 토큰, 화면 캡처·키 입력 이력은 전송·로그·학습에서 제외한다.
+- 최근 행동은 매장·기기·세션별 메모리에서 5분 이내 최신 30건까지 보관한다. 질문별 recent_actions는 같은 업무의 관련 항목 최대 10개로 제한한다. 각 원소는 event와 seconds_ago 두 필드만 가진다. event는 ASCII 32바이트 이내의 order_item.selected, order.selected, draft.created, task.interrupted, task.resumed, draft.saved만 허용한다. seconds_ago는 0~300의 정수다. 초과·원문·다른 필드는 거절한다. 로컬 이력의 만료와 주문서 수명은 독립적이다. 기기 기능은 표시 가능성의 힌트다. 원문 질문에 고객 정보가 섞이면 허용 필드로 정제하고, 분리할 수 없으면 로컬 입력을 안내한다. 주소·전화·메모 원문, 결제 정보, PIN, 토큰, 화면 캡처·키 입력 이력은 전송·로그·학습에서 제외한다.
 
 ### 추가 맥락, 응답과 실행 결과
 

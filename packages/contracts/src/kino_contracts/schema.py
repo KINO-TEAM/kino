@@ -3,10 +3,11 @@
 from pydantic.json_schema import models_json_schema
 
 from . import catalog as menu
-from . import closing, orders
+from . import closing, orders, wire
 from .common import Money, Page, PageQuery, Problem
 
 REQUESTS = (
+    wire.WireFrame,
     closing.ClosingRequest,
     PageQuery,
     menu.MenuGroupCreate,
