@@ -19,7 +19,7 @@ Monorepo, Modular Monolith, 도메인 소유권, Contract-First를 기본 방향
 flowchart LR
   Staff[사장님·직원] --> Desktop[Electron POS · 독립 업무 창]
   Staff --> Web[웹 검증 화면 · 태블릿 KDS]
-  Desktop <-->|WSS| Gateway[인증된 실시간 연결]
+  Desktop <-->|WSS| Gateway[Core API 내부 WSS 접점]
   Gateway <-->|질문과 맥락·응답| Agent[클라우드 Host · LangGraph · MCP Client]
   Gateway <-->|WSS| Web
   Desktop -->|REST| API

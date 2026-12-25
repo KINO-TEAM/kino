@@ -1,6 +1,6 @@
 # Agent First · 첫 비서가 풀 문제
 
-[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서). 질문과 화면 맥락은 WSS, 주문 저장과 재조회는 REST를 사용한다. 클라우드 Host가 MCP Client를 관리하고 Core API가 내부 MCP Server를 제공한다.
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서)
 
 [ADR-019](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json) · [ORCA 지시문](../context/HANDOFF.md) · [노션 v2](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
 

@@ -4,7 +4,7 @@
 
 [ADR-026](../../decisions/ADR-026-parallel-development.md) · [현행 작업표](../../../tasks/backlog.json) · [ORCA 인계](../../context/HANDOFF.md)
 
-- [현석 33건과 데모 분리](../../pos-demo-plan.md)의 DEMO-01~07과 SIX-01·TOSS-01·EVAL-00은 병합됐다. [클라우드 비서 연결](../../contracts/gui-agent-context-v1.md)은 현석 WIRE-01 → WIRE-02, 성근은 본인 수락 후 EVAL-01과 CTX-02를 준비하고 WIRE-01·CTX-02 이후 WIRE-03을 진행한다. Windows #127은 실기 대기다.
+- [현석 33건과 데모 분리](../../pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](../../context/HANDOFF.md)를 확인한다.
 - #124·#126의 점주·주방 연습 결과는 실제 기기 간 주문 전달이나 푸시 수신 증거로 집계하지 않는다. #127 실기 대기는 개발 예약과 분리하고 DESK-01의 Windows 검증과 main 병합을 RELEASE-01의 선행으로 둔다. DESK-04 성능·복구 검증 없이 Electron을 배포하지 않는다.
 - 아래 최초 단계표보다 [현재 개발 순서](../../roadmap.md)와 최신 main의 작업표가 우선한다.
 

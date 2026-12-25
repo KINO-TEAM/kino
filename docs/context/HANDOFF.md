@@ -13,9 +13,9 @@
 [시연](../pos-demo-plan.md) DEMO-01~07은 병합됐다. [ADR-028](../decisions/ADR-028-cloud-host.md)과 [계약 초안](../contracts/gui-agent-context-v1.md)을 확인한다.
 
 ```text
-$kino-milestone-runner 현석 M7. Codex 구현, Claude 독립 리뷰.
+$kino-task-runner 현석 WIRE-01. Codex 구현, Claude 독립 리뷰.
 최신 main에서 ./kino tasks context와 board, next 현석, 열린 PR을 대조해.
-WIRE-01 → WIRE-02 중 선행이 끝난 첫 후보만 예약해. 계약과 생성 타입을 먼저 검증하고 다음 PR에서 웹 합성 대역을 사용해.
+WIRE-01만 예약해. 이미 병합됐고 WIRE-02를 요청받았다면 위 카드 ID를 WIRE-02로 바꿔. 계약과 생성 타입을 먼저 검증하고 다음 PR에서 웹 합성 대역을 사용해.
 선택한 42번과 자동 알림 43번, 창 전환과 취소 후 늦은 응답, 비서 장애 중 수동 POS를 시험해.
 기존 #127과 성근 작업을 유지해. 운영 연결, DB 쓰기, 모델 전송, 결제, 출력은 하지 마.
 카드별 테스트와 ./kino check 후 완료 기록과 함께 한 PR로 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.
@@ -24,7 +24,7 @@ WIRE-01 → WIRE-02 중 선행이 끝난 첫 후보만 예약해. 계약과 생�
 ### 성근 · 비서와 실시간 연결
 
 ```text
-$kino-milestone-runner 성근. 본인 수락을 확인한 뒤 최신 main에서 ./kino tasks context와 board, next 성근, 열린 PR을 대조해.
+$kino-task-runner 성근 EVAL-01. 구현·리뷰 도구는 성근이 지정한 조합을 확인해. 다른 카드 요청은 해당 ID로 바꿔. 본인 수락을 확인한 뒤 최신 main에서 ./kino tasks context와 board, next 성근, 열린 PR을 대조해.
 EVAL-01과 CTX-02는 현석의 계약 작업과 독립적이야. WIRE-01·CTX-02·AF-03 병합 후 WIRE-03에서 Host와 내부 MCP 조회 대역을 시험해.
 다른 매장·기기 간 격리, 응답 순서, 취소를 검증해. WIRE-04는 WIRE-02·03, AUTH-01·EVENT-01과 D07 운영 조건 및 격리 시험 승인까지 보류해.
 요청한 카드 한 건만 예약하고 테스트와 ./kino check 후 완료 기록과 함께 PR을 올려. 명시적 병합 지시가 없으면 PR 주소와 SHA를 알리고 멈춰.

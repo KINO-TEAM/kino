@@ -25,5 +25,5 @@ Supabase는 [Edge Functions에 MCP Server 배포](https://supabase.com/docs/guid
 ## Evidence
 
 - [MCP Host와 Client](https://modelcontextprotocol.io/specification/latest/architecture), [전송 규격](https://modelcontextprotocol.io/specification/latest/basic/transports). GUI의 WSS는 KINO 앱 통신이다. 내부 MCP는 Streamable HTTP를 우선 검토한다.
-- 2026-12-26 KST 설계 대화에서 확인한 별도 합성 실험. Mac Electron과 서울 임시 서버에서 같은 LangGraph JS와 MCP SDK, 합성 SQLite 주문을 사용했다. 시나리오별 각 160회, 선택 조회 중앙값은 앱 22.5ms·서버 23.85ms, 순차 3회 견적은 67.05ms·27.90ms, 통합 견적은 22.70ms·24.20ms였다. 실제 모델 생성, Windows, Python 서비스 및 WSS의 성능 보장은 아니다.
+- 2026-12-26 KST 설계 대화에서 확인한 별도 합성 실험. 원자료와 실행 스크립트가 저장소에 없어 이 수치는 재현 불가능한 참고값이다. Mac Electron과 서울 임시 서버에서 같은 LangGraph JS와 MCP SDK, 합성 SQLite 주문을 사용했다. 시나리오별 각 160회, 선택 조회 중앙값은 앱 22.5ms·서버 23.85ms, 순차 3회 견적은 67.05ms·27.90ms, 통합 견적은 22.70ms·24.20ms였다. 실제 모델 생성, Windows, Python 서비스 및 WSS의 성능 보장은 아니다.
 - [기준 main](https://github.com/KINO-TEAM/kino/commit/c383a2f0f98d7f58b9c32db2eb37a01f081e18bb)의 [합성 평가](../architecture/af-03-replay.md)와 [주문 저장 계약](../contracts/pos-agent-v1.md)을 유지한다. WIRE 작업의 완료와 운영 연결은 별도 증거로 확인한다.

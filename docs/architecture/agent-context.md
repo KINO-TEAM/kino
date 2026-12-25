@@ -1,6 +1,6 @@
 # 키노 비서가 주문 대상을 찾고 변경을 확인하는 방법
 
-[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서). 질문과 화면 맥락은 WSS, 주문 저장과 재조회는 REST를 사용한다. 클라우드 Host가 MCP Client를 관리하고 Core API가 내부 MCP Server를 제공한다.
+[ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서)
 
 **설계 제안 v0.1 · 2026-12-19** · POS 기준 [#37](https://github.com/KINO-TEAM/kino/pull/37), [#34](https://github.com/KINO-TEAM/kino/pull/34). [ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에서 채택한 Python LangGraph를 전제로 한다. 아래 내부 필드·단계·평가 방법은 구현 전 제안이다.
 
