@@ -38,7 +38,7 @@ Orca 관리자 Codex에게 기능 구현을 요청하면 [Development Orchestrat
 - 검사 통과는 하네스 검증이다. 제품·DB 격리·장애 복구 검증으로 표현하지 않는다.
 - 하위 AGENTS.md는 지역 규칙만 추가한다. 이 문서를 복제하지 않는다.
 - 저장소에 CLAUDE.md를 만들지 않는다(Claude Code는 이 문서를 읽는다). 커밋 직전 비밀값 훅을 `--no-verify`로 우회하지 않는다.
-- AI는 PR까지 한다. 합치기는 사람이 결정하고, 사람이 그 PR을 합치라고 명시적으로 요청할 때만 AI가 대신 합친다. 브랜치·커밋·PR 규칙은 [Git 작업 흐름](harness/skills/git-workflow/SKILL.md).
+- 병합은 사람이 명시적으로 지시한 PR만 대신한다. [현석 가상 매장 44건](tasks/release-loop.md#현석-가상-매장-44건)은 현재 실행·재개 요청에서 사용자가 해당 범위의 구현과 병합을 직접 일괄 지시하면 그 범위의 구현 PR에 한해 반복 확인 없이 처리한다. CI·독립 리뷰와 범위 검증을 유지한다. 브랜치·커밋·PR 규칙은 [Git 작업 흐름](harness/skills/git-workflow/SKILL.md).
 
 ## 역할 분담
 
@@ -48,7 +48,7 @@ Orca 관리자 Codex에게 기능 구현을 요청하면 [Development Orchestrat
 
 - **구현 담당**은 요청 범위를 확인하고 코드·테스트·문서를 작성한다. 검증 결과와 남은 제한을 PR에 정리하고 리뷰 지적을 재현해 수정한다.
 - **리뷰 담당**은 PR의 대상 브랜치와 최신 커밋을 확인해 독립적으로 리뷰한다. 리뷰 중에는 파일을 수정하거나 커밋하지 않는다. 수정 후에는 새 커밋에서 기존 지적과 회귀 여부를 다시 확인한다.
-- **사람**이 병합을 결정한다. 병합 후 노션 갱신은 기존대로 Claude 담당이다. [진행 순서와 요청 예시](docs/development.md#collaboration)를 따른다.
+- **사람**이 개별 PR 또는 [ADR-031](docs/decisions/ADR-031-virtual-store.md)의 고정 범위에 대해 병합을 결정한다. 병합 후 노션 갱신은 기존대로 Claude 담당이다. [진행 순서와 요청 예시](docs/development.md#collaboration)를 따른다.
 
 ## Code Review Rules
 
