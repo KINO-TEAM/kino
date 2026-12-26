@@ -56,6 +56,7 @@ it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 �
   const send = vi
     .spyOn(api, "createMenuGroup")
     .mockRejectedValueOnce(Error("lost"))
+    .mockRejectedValueOnce(Error("lost"))
     .mockRejectedValueOnce(Error("lost"));
   click("+ 분류");
   fill("분류 이름", "응답 예행");
@@ -66,6 +67,10 @@ it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 �
   expect(send.mock.calls[1]![1]).toBe(send.mock.calls[0]![1]);
   fill("분류 이름", "수정 예행");
   click("만들기");
+  await waitFor(() => expect(screen.getByRole("button", { name: "만들기" })).toBeEnabled());
+  fill("분류 이름", "응답 예행");
+  click("만들기");
   await screen.findByRole("button", { name: "이름 저장" });
+  expect(send.mock.calls[3]![1]).toBe(send.mock.calls[0]![1]);
   expect(send.mock.calls[2]![1]).not.toBe(send.mock.calls[0]![1]);
 });
