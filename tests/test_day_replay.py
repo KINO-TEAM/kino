@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -350,3 +351,27 @@ def test_unclassified_only_order_is_retained_in_evidence_but_not_confirmed_queue
     report = pizza.replay([row], store=day.STORE, at=row.at)
     assert report["확정"] is None and report["대기번호"] == ()
     assert report["근거"][0]["번호"] == 1 and report["미분류"]
+
+
+@pytest.mark.parametrize("profile", ["mock", "shift"])
+def test_new_order_uses_store_examples_across_midnight_and_at_cutoff(profile):
+    hours = json.loads((ROOT / "fixtures" / "mvp" / "store-hours.json").read_text())
+    for store, stamp, expected in hours["examples"]:
+        if store != profile:
+            continue
+        at = datetime.fromisoformat(stamp)
+        minutes = (pizza.NOW - at) / day.MINUTE
+        order = pizza.placed("example", 1, minutes, [(pizza.R, "R", 1, ())], profile=profile)
+        assert order.data["business_date"] == expected
+        assert datetime.fromisoformat(order.data["ordered_at"]) == at
+
+
+def test_default_replay_order_before_cutoff_is_not_assigned_calendar_day():
+    minutes = (pizza.NOW - day.clock("00:03")) // day.MINUTE
+    order = pizza.placed("late", 101, minutes, [(pizza.R, "R", 1, ())])
+    assert order.data["business_date"] == day.START.date().isoformat()
+
+
+def test_unknown_replay_profile_does_not_fall_back_to_default():
+    with pytest.raises(ValueError, match="매장 설정"):
+        pizza.placed("example", 1, 0, [], profile="unknown")

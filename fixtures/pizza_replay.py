@@ -4,8 +4,10 @@ import json
 import sys
 from bisect import bisect_left, insort
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
+from pathlib import Path
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 NOW = datetime.fromisoformat("2026-12-21T18:30:00+09:00")
 PLACED = "orders.order.placed"
@@ -49,15 +51,38 @@ class Signal:
         )
 
 
-def placed(label, no, minutes, lines):
+def _load_hours():
+    # Keep this standalone replay importable without an installed Core package.
+    profiles = json.loads(Path(__file__).with_name("mvp").joinpath("store-hours.json").read_text())
+    result = {}
+    for name in ("mock", "shift"):
+        spec = profiles[name]
+        cutoff = time.fromisoformat(spec["cutoff"])
+        if (
+            spec["timeZone"] != "Asia/Seoul"
+            or cutoff.isoformat(timespec="minutes") != spec["cutoff"]
+        ):
+            raise ValueError("합성 매장 마감 설정 오류")
+        result[name] = cutoff
+    return result
+
+
+_HOURS = _load_hours()
+
+
+def placed(label, no, minutes, lines, *, profile="mock"):
     key = UUID(int=100 + no)
     at = NOW - timedelta(minutes=minutes)
+    if profile not in _HOURS:
+        raise ValueError("합성 매장 설정 오류")
+    local = at.astimezone(ZoneInfo("Asia/Seoul"))
+    day = local.date() - timedelta(days=1) if local.time() < _HOURS[profile] else local.date()
     payload = dict(
         order_no=no,
         status="accepted",
         channel="pos",
         ordered_at=at.isoformat(),
-        business_date=at.date().isoformat(),
+        business_date=day.isoformat(),
         total=dict(amount=30000, currency="KRW"),
         order_id=str(key),
         fulfillment_type="takeout",
