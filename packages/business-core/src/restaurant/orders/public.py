@@ -15,6 +15,10 @@ from restaurant.orders.cancellation import CancelPolicy as CancelPolicy
 from restaurant.orders.cancellation import CancelState as CancelState
 from restaurant.orders.cancellation import cancel_order as cancel_order
 from restaurant.orders.cancellation import cancellation_totals as cancellation_totals
+from restaurant.orders.collections import Bill as Bill
+from restaurant.orders.collections import Confirmation as Confirmation
+from restaurant.orders.collections import collection_ledger as collection_ledger
+from restaurant.orders.collections import confirm_collection as confirm_collection
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
     MenuItemSoldOut,
