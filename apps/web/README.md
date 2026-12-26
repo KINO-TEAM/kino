@@ -168,3 +168,13 @@ src/
 
 `cd apps/web && node_modules/.bin/vitest run src/test/orderWindows.test.ts src/pos/workflowHistory.test.ts src/pos/questionWire.test.ts`
 로 G1·G2를 재생한다. 테스트 안에서만 지연된 콜백과 단말 대역을 사용한다. 실제 창과 Host 연결, 단말 간 쓰기 충돌은 DESK-03 등에서 별도 확인한다.
+
+## SIM-06 창 재구독 재생
+
+`cd apps/web && node_modules/.bin/vitest run --silent=false src/test/restart.test.ts`
+로 기본 장부, 장부·대기창·편집 창 셋, 같은 다섯 창의 지연 응답을 표로 출력한다.
+합성 주문 100건을 중복 게시하고 렌더러 정리 누락을 가정해 두 번 다시 연다.
+이전 세대의 구독 해제는 새 창에 영향을 주지 않는다. 지연 모드는 두 번의 복귀 후 장치 콜백을 풀어 지난 세대 응답을 버린다.
+
+재구독은 기본 2회, 다섯 창 10회다. 전달 건수와 별개로 살아 있는 단말 대역에서 주문 버전별 처리 횟수를 센다.
+메모리의 중복 방지 기록은 단말 전체 종료 후 보존되지 않는다. 실제 Windows 자원·지연·장시간 실행 항목은 미측정이며 DESK-04에 남긴다.
