@@ -1,0 +1,149 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import replace
+from threading import Lock
+from types import SimpleNamespace
+from uuid import UUID
+
+import pytest
+from restaurant.access.public import AuthenticatedUser, PermissionDeniedError, Role
+from restaurant.orders.public import (
+    Addition,
+    Edit,
+    Revision,
+    calculate,
+    edit_order,
+    preview_edit,
+    quote,
+)
+from restaurant.shared.idempotency import BusinessRejected, KeyReused
+from restaurant.shared.money import Money
+
+A, B, ITEM, OTHER, ORDER, USER = (UUID(int=i) for i in range(1, 7))
+
+
+def ctx(store):
+    return SimpleNamespace(store_id=store, role=Role.OWNER, user=AuthenticatedUser(USER))
+
+
+def menu(price):
+    return dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[])
+
+
+class Memory:
+    def __init__(self):
+        self.rows = {
+            (s, ORDER): Revision(
+                ORDER,
+                42,
+                1,
+                calculate(ctx(s), [dict(menu_item_id=str(ITEM), quantity=2)], {ITEM: menu(7000)}),
+            )
+            for s in (A, B)
+        }
+        self.events = []
+        self.keys = {}
+        self.lock = Lock()
+
+    @contextmanager
+    def transaction(self):
+        with self.lock:
+            before = self.rows.copy(), self.events.copy(), self.keys.copy()
+            try:
+                yield self
+            except Exception:
+                self.rows, self.events, self.keys = before
+                raise
+
+    def load(self, store, order):
+        return self.rows[store, order]
+
+    def catalog(self, store):
+        return {ITEM: menu(9000), OTHER: menu(10000)}
+
+    def prior(self, scope):
+        return self.keys.get(scope)
+
+    def record(self, scope, cmd, after):
+        self.keys[scope] = (cmd, after)
+        if after:
+            self.events.append((scope, self.rows[cmd.store, cmd.order], after))
+            self.rows[cmd.store, cmd.order] = after
+
+
+cmd = Edit(A, ORDER, 1, (1,), (Addition(OTHER, 1),))
+
+
+def run(db, command=cmd, store=A, key="edit"):
+    return edit_order(ctx(store), db, command, key=key)
+
+
+def test_scope_replay_and_confirmation():
+    db = Memory()
+    with pytest.raises(PermissionDeniedError):
+        run(db, store=B)
+    with pytest.raises(BusinessRejected, match="RECONFIRM"):
+        run(db)
+    with pytest.raises(KeyReused):
+        run(db, replace(cmd, confirmed=17000))
+    confirmed = replace(cmd, confirmed=17000)
+    first = run(db, confirmed, key="yes")
+    assert first == run(db, confirmed, key="yes")
+    assert (first.order, first.number, first.version) == (ORDER, 42, 2)
+    assert db.rows[B, ORDER].version == 1
+    assert run(db, replace(confirmed, store=B), B, "yes").snapshot.store_id == B
+    assert len(db.events) == 2
+    assert quote(db.events[0][1].snapshot)["total"]["amount"] == 14000
+
+
+def test_retained_units_never_repriced():
+    db = Memory()
+    for keep, item, total in [(1, OTHER, 17000), (2, ITEM, 23000)]:
+        request = replace(cmd, keep=(keep,), add=(Addition(item, 1),))
+        result = preview_edit(ctx(A), db, request)
+        assert result["total"]["amount"] == total
+        assert result["items"][0]["unit_price"]["amount"] == 7000
+    with pytest.raises(BusinessRejected, match="QUANTITY"):
+        run(db, replace(cmd, keep=(3,)))
+    assert not db.events
+
+
+def test_same_revision_only_one_writer():
+    db = Memory()
+
+    def write(key):
+        try:
+            return run(db, replace(cmd, confirmed=17000), key=key).version
+        except BusinessRejected as exc:
+            return exc.code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert set(pool.map(write, ["first", "second"])) == {2, "VERSION_CONFLICT"}
+    assert len(db.events) == 1
+
+
+def test_paid_or_invalid_quantity_cannot_replay():
+    db = Memory()
+    db.rows[A, ORDER] = replace(db.rows[A, ORDER], paid=True)
+    with pytest.raises(BusinessRejected, match="PAID"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+    db = Memory()
+    confirmed = replace(cmd, confirmed=17000)
+    run(db, confirmed)
+    with pytest.raises(BusinessRejected, match="INVALID"):
+        run(db, replace(confirmed, keep=(True,)))
+
+
+def test_failed_commit_rolls_back_changes():
+    db = Memory()
+    save = db.record
+
+    def fail(*args):
+        save(*args)
+        raise RuntimeError("simulated failure")
+
+    db.record = fail
+    with pytest.raises(RuntimeError, match="simulated"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events and not db.keys and db.load(A, ORDER).version == 1
