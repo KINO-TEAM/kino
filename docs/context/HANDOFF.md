@@ -21,10 +21,10 @@ $kino-task-runner 현석 <카드 ID> 한 건만 Codex로 구현하고 Claude Cod
 최신 main에서 ./kino tasks show <카드 ID>와 담당·선행·보류·열린 PR을 대조해. 막혔으면 원인과 필요한 근거를 보고해.
 docs/architecture/domain-state.md의 해당 상태·비교 기준과 docs/virtual-store-plan.md의 SIM 사례를 먼저 찾아.
 실패를 먼저 재현하고 scope 안에서 수정해. 주문 개정, 두 매장 격리, 재전달·재시작, 비서 중단 중 수동 처리를 관련 경로에서 대조해.
-EVENT-01은 일회용 시험 DB에서 Procrastinate와 직접 조회, OpenTelemetry 켬·끔·중단을 비교하고 정리해. 공통 DB 변경은 성근에게 인계해.
+EVENT-01은 일회용 시험 DB에서 Procrastinate와 직접 조회, OpenTelemetry 켬·끔·중단을 각각 비교해. 이번 실행에서 만든 시험 DB만 폐기해. 공통 DB 변경 필요사항은 성근에게 인계해.
 KDS-03은 시험용 어댑터에서만 python-statemachine과 기존 함수를 대조해. ORD-07과 KDS-03에서 D02 미결 집계·외부 동기화 규칙을 가정하지 마.
 WIRE-04는 두 기기 복구와 진단 실패를 분리해. SYNC-01은 준비 통지 경합과 결과 불명을 모의 수신기로 검사해.
-해당 카드에 필요한 비교만 해. 사용자·운영 데이터, 실채널과 장치 실행은 카드별 허용 범위를 확인해.
+해당 카드에 필요한 비교만 해. 합성 데이터만 사용해. 실매장 개인정보, 운영 DB, 실채널·실기기 조작과 배포는 이 지시에서 제외해. 별도 승인이 필요한 검증은 보류로 남겨.
 Agent Task State, LangGraph, Context Builder, 의도 분석, MCP와 성근의 OBS-01은 변경하지 마.
 카드 verify와 ./kino check를 실행하고 입력·결과·미검증·복구·성근 인계 자료를 PR에 기록해.
 합성 성공만으로 실기 카드를 완료하지 마. 최신 SHA에서 Claude 리뷰와 CI를 확인하고 별도 병합 지시 전에는 PR에서 멈춰.
