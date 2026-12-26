@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
 
@@ -15,6 +15,16 @@ class CopyRef:
 @dataclass(frozen=True, slots=True)
 class DeviceResult:
     copy: UUID
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class CopyProgress:
+    """Server-side projection only. The printer still receives only a CopyRef."""
+
+    copy: UUID
+    device: UUID | None
+    attempt: UUID | None
     status: str
 
 
@@ -46,6 +56,7 @@ class Registry:
     results: tuple[DeviceResult, ...] = ()
     requests: tuple[tuple[UUID, str, Action], ...] = ()
     held: frozenset[UUID] = frozenset()
+    attempts: tuple[tuple[UUID, UUID], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +72,19 @@ class DeviceQueue:
         if prior is not None and prior.store != self.store:
             raise PermissionError
         return prior, prior or Registry(self.store)
+
+    def progress(self, copy: UUID) -> CopyProgress:
+        _, state = self._load()
+        if type(copy) is not UUID or self.repo.owns_copy(self.store, copy) is not True:
+            raise PermissionError
+        device = next((d for d, ref in state.queue if ref == copy), None)
+        if device is None:
+            return CopyProgress(copy, None, None, "not_queued")
+        result = next((r for r in state.results if r.copy == copy), None)
+        if result is None:
+            return CopyProgress(copy, device, None, "held" if copy in state.held else "queued")
+        attempt = next((a for ref, a in state.attempts if ref == copy), None)
+        return CopyProgress(copy, device, attempt, result.status)
 
     def run(self, command: Action, *, key: str):
         validate_key(key)
@@ -141,7 +165,11 @@ class DeviceQueue:
                 if any(r.copy == ref.copy for r in state.results):
                     return None
                 pending = DeviceResult(ref.copy, "unknown")
-                after = replace(state, results=(*state.results, pending))
+                after = replace(
+                    state,
+                    results=(*state.results, pending),
+                    attempts=(*state.attempts, (ref.copy, uuid4())),
+                )
                 try:
                     self.repo.compare_and_record(
                         self.store, state, after, (self.store, device, pending)
@@ -177,12 +205,13 @@ class DeviceQueue:
                     or self.repo.owns_copy(self.store, result.copy) is not True
                 ):
                     raise PermissionError
-                for row in state.results:
-                    if row.copy == result.copy:
-                        if row == result:
-                            return
-                        if row.status not in ("unknown", "waiting"):
-                            raise BusinessRejected("RESULT_CONFLICT")
+                prior = next((r for r in state.results if r.copy == result.copy), None)
+                if prior is None:
+                    raise BusinessRejected("NOT_STARTED")
+                if prior == result:
+                    return
+                if prior.status not in ("unknown", "waiting"):
+                    raise BusinessRejected("RESULT_CONFLICT")
                 after = replace(
                     state, results=(*(r for r in state.results if r.copy != result.copy), result)
                 )
