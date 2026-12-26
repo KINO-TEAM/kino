@@ -32,3 +32,16 @@ CREATE POLICY scoped ON data01.effect TO kino_app
     USING (store_id = (SELECT public.current_store_id()));
 GRANT SELECT,INSERT,UPDATE ON data01.delivery TO kino_app;
 GRANT SELECT,INSERT ON data01.effect TO kino_app;
+
+CREATE TABLE data01.receipt (
+    store_id uuid NOT NULL,
+    event_id uuid NOT NULL,
+    attempts integer NOT NULL,
+    status text NOT NULL,
+    PRIMARY KEY (store_id, event_id),
+    FOREIGN KEY (store_id, event_id) REFERENCES data01.outbox (store_id, event_id)
+);
+ALTER TABLE data01.receipt ENABLE ROW LEVEL SECURITY;
+CREATE POLICY scoped ON data01.receipt TO kino_app
+    USING (store_id = (SELECT public.current_store_id()));
+GRANT SELECT,INSERT,UPDATE ON data01.receipt TO kino_app;

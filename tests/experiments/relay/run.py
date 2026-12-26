@@ -20,6 +20,8 @@ from sqlalchemy import text
 from tests.db01.domain_replay import Placed, edit, order_pair, place, scoped
 from tests.experiments.db.run import ROOT, cancellation, isolated, run_child
 
+from .response import lost_ack
+
 HERE = Path(__file__).resolve().parent
 SAMPLES = 24
 
@@ -55,10 +57,13 @@ def experiment(settings, pending, compare):
             ids, foreign = seed(app, first, other)
             with admin.begin() as db:
                 db.exec_driver_sql((HERE / "relay.sql").read_text())
+            lost_ack(app, first, other, ids[0])
             env = {
                 "PATH": os.environ["PATH"],
                 "RELAY_PORT": settings["KINO_DB_PORT"],
                 "RELAY_PASSWORD": settings["KINO_DB_APP_PASSWORD"],
+                "RELAY_USER": str(first.service.user.id),
+                "RELAY_ITEM": str(first.item),
                 "RELAY_STORE": str(first.store),
                 "RELAY_FOREIGN": str(foreign),
                 "RELAY_EVENTS": ",".join(map(str, ids)),
@@ -90,10 +95,12 @@ def experiment(settings, pending, compare):
                         "crash-commit",
                         "crash-apply",
                         "recover",
+                        "timer",
                     ):
                         launch(mode, phase)
                 for mode in ("direct", "queue", "direct-trace", "queue-trace"):
                     launch(mode, "measure")
+                launch("queue-outage", "measure")
     finally:
         admin.dispose()
         app.dispose()

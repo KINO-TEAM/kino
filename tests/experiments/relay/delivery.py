@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager, nullcontext
 from time import monotonic
 from uuid import UUID, uuid4
 
+from .faults import stop
+
 CONSUMERS = ("kitchen", "ledger")
 
 
@@ -12,7 +14,7 @@ class Probe:
         self.db, self.trial, self.store, self.events = db, trial, store, events
         self.finished = {name: {} for name in CONSUMERS}
         self.work = {name: [] for name in CONSUMERS}
-        self.job = self.worker = None
+        self.enqueue = self.worker = self.after_apply = None
         self.span = lambda name: nullcontext()
 
     @asynccontextmanager
@@ -28,7 +30,7 @@ class Probe:
     def key(self, name, event):
         return self.trial, self.store, name, event
 
-    async def register(self, *, rollback=False, delay=0):
+    async def register(self, *, fault=None, delay=0):
         async with self.transaction():
             for name in CONSUMERS:
                 rows = await self.db.execute(
@@ -41,10 +43,12 @@ class Probe:
                     (self.trial, name, delay, self.store),
                 )
                 for event, due in await rows.fetchall():
-                    if self.job:
+                    if fault == "crash-before":
+                        stop(fault)
+                    if self.enqueue:
                         await self.enqueue(name, event, due)
-                    if rollback:
-                        raise InterruptedError
+                    if fault == "crash-register":
+                        stop(fault)
 
     async def claim(self, name, event):
         async with self.transaction():
@@ -97,6 +101,8 @@ class Probe:
         with self.span(name):
             lease = await self.claim(name, event)
             if lease and await self.apply(name, event, lease):
+                if self.after_apply:
+                    self.after_apply()
                 assert event not in self.finished[name]
                 self.finished[name][event] = monotonic()
                 self.work[name].append((monotonic() - started) * 1000)

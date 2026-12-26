@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sys
+from contextlib import AsyncExitStack
 from math import ceil
 from time import monotonic
 from uuid import UUID
@@ -10,6 +11,7 @@ from uuid import UUID
 import psycopg
 
 from .delivery import CONSUMERS, Probe
+from .faults import faults, timer
 
 
 def percentile(values):
@@ -49,13 +51,14 @@ async def main(mode, phase):
         dbname="kino_test",
         user="kino_app",
         password=os.environ["RELAY_PASSWORD"],
+        application_name="relay_probe",
         autocommit=True,
         options="-c search_path=relay_queue,public -c statement_timeout=5000",
     )
     async with await psycopg.AsyncConnection.connect(**options) as db:
         probe = Probe(
             db,
-            mode + "-" + phase,
+            mode + "-" + ("faults" if phase.startswith("crash-") or phase == "recover" else phase),
             UUID(os.environ["RELAY_STORE"]),
             [UUID(e) for e in os.environ["RELAY_EVENTS"].split(",")],
         )
@@ -63,7 +66,37 @@ async def main(mode, phase):
             assert set(await probe.visible()) == set(probe.events)
             assert UUID(os.environ["RELAY_FOREIGN"]) not in await probe.visible()
         assert not await probe.visible()
-        await measure(probe)
+        foreign = os.environ["RELAY_FOREIGN"]
+        try:
+            await probe.deliver("ledger", foreign)
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("Foreign reference accepted")
+        async with AsyncExitStack() as stack:
+            if mode.startswith("queue"):
+                from .queueing import queued
+
+                app = await stack.enter_async_context(queued(probe, options))
+                if phase == "setup":
+                    await app.schema_manager.apply_schema_async()
+                    return
+            if phase in ("measure", "baseline"):
+                if mode.endswith(("-trace", "-outage")):
+                    from .traces import traced
+
+                    stack.enter_context(traced(probe, mode.endswith("-outage")))
+                await measure(probe)
+                row = await db.execute(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name='relay_probe'"
+                )
+                [count] = await row.fetchone()
+                assert 1 <= count <= (4 if probe.worker else 1)
+                print("CHECK", probe.trial, "connections_end", count)
+            elif phase == "timer":
+                await timer(probe)
+            else:
+                await faults(probe, phase)
 
 
 if __name__ == "__main__":
