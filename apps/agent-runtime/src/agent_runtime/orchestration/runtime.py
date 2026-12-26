@@ -74,7 +74,7 @@ class OfflineChat(BaseChatModel):
 # Keep inflected exclusion forms. "제외하지 말고" retains the subject.
 _EXCLUSION = re.compile(
     r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
-    r"(?:말고|빼고|제외(?!\s*(?:하지|않)))"
+    r"(?:말고|빼고|제외(?!\s*(?:(?:하|시키)지\s*(?:말|마|않)|않|안\s*(?:하|시))))"
 )
 
 
