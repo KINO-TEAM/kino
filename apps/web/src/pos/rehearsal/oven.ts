@@ -105,8 +105,16 @@ export class Oven {
     this.processedAt = this.now;
     this.ready();
   }
+  canComplete() {
+    return (
+      !this.cancelled &&
+      !this.needsReview &&
+      this.actual === null &&
+      (this.pies === 0 || this.inserted !== null)
+    );
+  }
   staff() {
-    if (this.cancelled || this.needsReview || this.actual !== null) return;
+    if (!this.canComplete()) return;
     this.actual = this.now;
     this.generation++;
     this.ready();
