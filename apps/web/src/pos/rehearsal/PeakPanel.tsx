@@ -1,20 +1,26 @@
 import { ActionButton } from "@seed-design/react";
 import { loadAt, notice, stages } from "./peak";
 
-const observed = 18 * 60 + 30;
+const start = 18 * 60 + 30;
 function clock(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 const validFor = 3;
-const load = loadAt("A", observed, [
-  { store: "A", order: "40", version: 1, stage: "제조", pies: 3, since: observed - 12 },
-  { store: "A", order: "41", version: 2, stage: "오븐", pies: 2, since: observed - 3 },
-  { store: "A", order: "42", version: 3, stage: "포장", pies: 1, since: observed - 1 },
-]);
-const total = stages.reduce((n, stage) => n + load[stage].pies, 0);
+const snapshot = (observed: number) =>
+  loadAt("A", observed, [
+    { store: "A", order: "40", version: 1, stage: "제조", pies: 3, since: observed - 12 },
+    { store: "A", order: "41", version: 2, stage: "오븐", pies: 2, since: observed - 3 },
+    { store: "A", order: "42", version: 3, stage: "포장", pies: 1, since: observed - 1 },
+  ]);
+
 const required = ["44번 미접수", "43번 배차 실패", "45번 예약 임박"];
-type Practice = { threshold: number | null; declined: boolean; elapsed: number };
-export const startPeak: Practice = { threshold: null, declined: false, elapsed: 0 };
+type Practice = {
+  threshold: number | null;
+  declined: boolean;
+  elapsed: number;
+  continuous: number;
+};
+export const startPeak: Practice = { threshold: null, declined: false, elapsed: 0, continuous: 0 };
 
 export function PeakPanel({
   practice,
@@ -23,7 +29,11 @@ export function PeakPanel({
   practice: Practice;
   update: (next: Practice) => void;
 }) {
-  const { elapsed, threshold, declined } = practice;
+  const { elapsed, threshold, declined, continuous } = practice;
+  const observed = start + continuous;
+  const load = snapshot(observed);
+  const total = stages.reduce((n, stage) => n + load[stage].pies, 0);
+  const level = total < 3 ? "여유" : total < 6 ? "보통" : "혼잡";
   const expired = elapsed >= validFor;
   const { suggest, alerts } = notice({
     load,
@@ -62,7 +72,9 @@ export function PeakPanel({
             ))}
           </tbody>
         </table>
-        <p>합성 매장 A · 각 단계에 들어온 시각부터 계산해요.</p>
+        <p>
+          합성 매장 A · {level} {continuous}분 · 포장은 직원 확인 전 추정치예요.
+        </p>
       </section>
       <section className="rh-card">
         <h3>필수 알림</h3>
@@ -74,7 +86,7 @@ export function PeakPanel({
         <p>피크 시간에는 일반 제안을 보류해요.</p>
       </section>
       <section className="rh-card">
-        <h3>일시중지 제안 연습</h3>
+        <h3>혼잡 대응 연습</h3>
         <label>
           혼잡 제안 기준
           <select
@@ -82,17 +94,18 @@ export function PeakPanel({
             onChange={(e) => update({ ...practice, threshold: Number(e.target.value) || null })}
           >
             <option value="">꺼짐</option>
-            <option value="5">미완료 5판 이상</option>
-            <option value="8">미완료 8판 이상</option>
+            <option value="6">미완료 6판 이상</option>
           </select>
         </label>
-        <div role="status">
+        <div role="status" aria-label="혼잡 대응">
           {expired
             ? `${clock(observed + elapsed)} · 근거 만료`
             : declined
               ? "이번 제안을 거절했어요."
               : suggest
-                ? `${total}판이 밀렸어요. 새 주문 접수를 잠시 멈출지 확인하세요.`
+                ? continuous >= 10
+                  ? "혼잡이 10분 이상 이어졌어요. 접수 일시중지를 검토해 주세요."
+                  : "조리시간 연장을 검토해 주세요."
                 : threshold === null
                   ? "제안 꺼짐"
                   : "제안 기준 미달"}
@@ -104,6 +117,13 @@ export function PeakPanel({
         )}
         <p>연습 기준은 {validFor}분간 유효해요. 실제 영업 상태는 바뀌지 않아요.</p>
         <div className="rh-row">
+          <ActionButton
+            variant="neutralWeak"
+            disabled={expired || continuous >= 10}
+            onClick={() => update({ ...practice, continuous: continuous + 2 })}
+          >
+            2분 뒤 같은 대기량 확인
+          </ActionButton>
           <ActionButton
             variant="neutralWeak"
             disabled={expired}
