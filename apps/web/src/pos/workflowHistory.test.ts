@@ -149,3 +149,14 @@ it("rejects search text and arbitrary keyboard events without retaining a field"
   expect(history.activate(a)).toBe(false);
   expect(history.size()).toBe(0);
 });
+
+it("does not resurrect an old interruption on a delayed idle check", () => {
+  const { history, tick } = setup();
+  const a = history.create();
+  history.activate(a);
+  tick(900001);
+  expect(history.size()).toBe(0);
+  history.activate(a);
+  expect(history.current()?.suspendedAt).toBe(600000);
+  expect(history.recent()).toEqual([{ event: "task.resumed", seconds_ago: 0 }]);
+});

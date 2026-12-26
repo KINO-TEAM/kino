@@ -75,7 +75,7 @@ export class WorkflowHistory {
     const now = this.clock();
     this.entries = this.entries.filter((row) => now - row.at <= 300000);
     if (this.focus && now - this.focus.last >= this.idleMs) {
-      this.suspend(this.focus, null);
+      this.suspend(this.focus, null, this.focus.last + this.idleMs);
       this.focus = null;
       this.invalidate();
     }
@@ -84,15 +84,15 @@ export class WorkflowHistory {
     this.generation++;
     this.gate.invalidate();
   }
-  private record(task: Task, event: Entry["event"]) {
-    this.entries.push({ workflow: task.workflow, event, at: this.clock() });
+  private record(task: Task, event: Entry["event"], at = this.clock()) {
+    this.entries.push({ workflow: task.workflow, event, at });
     if (this.entries.length > 30) this.entries.shift();
   }
-  private suspend(task: Task, noticeId: string | null) {
-    task.suspendedAt = this.clock();
+  private suspend(task: Task, noticeId: string | null, at = this.clock()) {
+    task.suspendedAt = at;
     task.noticeId = noticeId;
     task.resumedAt = null;
-    this.record(task, "task.interrupted");
+    if (this.clock() - at <= 300000) this.record(task, "task.interrupted", at);
   }
 
   // Arrival is not a direct user transition.
