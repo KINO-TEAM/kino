@@ -234,3 +234,24 @@ it("탭을 왕복하면 늦은 매출 응답은 지우고 비서 창 자체는 �
   expect(screen.getByRole("region", { name: "키노 비서 창" })).toBe(panel);
   expect(screen.queryByText(/오늘 주문 1건|매출을 확인하고/)).toBeNull();
 });
+
+it("숨긴 비서 창의 늦은 응답을 버리고 수동 주문서를 계속 연다", async () => {
+  const { api, user } = await start();
+  const data = await api.listOrders();
+  let release!: (value: typeof data) => void;
+  const pending = new Promise<typeof data>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(api, "listOrders").mockReturnValueOnce(pending);
+  await user.click(screen.getByRole("button", { name: "오늘 매출" }));
+  act(() => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await act(async () => {
+    release(data);
+    await pending;
+  });
+  expect(screen.queryByText(/오늘 주문 1건|매출을 확인하고/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "새 주문" }));
+  expect(screen.getByRole("button", { name: "주문서 하나 더 열기" })).toBeTruthy();
+});

@@ -1,3 +1,4 @@
+import { QuestionGate } from "./questionWire";
 import { PizzaRig } from "./PizzaRig";
 import { ActionButton } from "@seed-design/react";
 import { additionHint, type OrderFocus } from "./assistantFocus";
@@ -50,7 +51,7 @@ export function KinoDock({
   const [input, setInput] = useState("");
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
-  const epoch = useRef(0);
+  const [questions] = useState(() => new QuestionGate());
   // A new draft revision must invalidate pending answers. Reading the same order version again need not.
   const selection =
     focus?.surface === "order"
@@ -62,7 +63,7 @@ export function KinoDock({
     setReply("");
     setBusy(false);
     return () => {
-      epoch.current++;
+      questions.invalidate();
     };
   }, [api, selection, surface, orderOpen]);
   const [settings] = useSettings();
@@ -72,6 +73,24 @@ export function KinoDock({
   useEffect(() => {
     if (ask) setOpen(true);
   }, [ask]);
+  useLayoutEffect(() => {
+    function discard() {
+      questions.invalidate();
+      setInput("");
+      setBusy(false);
+      setReply("");
+      setOpen(false);
+    }
+    function hidden() {
+      if (document.hidden) discard();
+    }
+    window.addEventListener("pagehide", discard);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", discard);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [questions]);
   const panel = useRef<HTMLElement>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -181,23 +200,23 @@ export function KinoDock({
       return;
     }
     if (intent === "sales") {
-      const request = ++epoch.current;
+      const isCurrent = questions.begin();
       setOpen(true);
       setBusy(true);
       setReply("오늘 매출을 확인하고 있어요…");
       visit("sales");
       try {
         const { summary: s } = await api.listOrders();
-        if (request !== epoch.current) return;
+        if (!isCurrent()) return;
 
         setReply(
           `오늘 주문 ${s.order_count}건 · 합계 ${formatWon(s.total)} (미수 포함)\n미수 ${s.unpaid.order_count}건 · ${formatWon(s.unpaid.total)}`,
         );
       } catch {
-        if (request !== epoch.current) return;
+        if (!isCurrent()) return;
         setReply("매출을 불러오지 못했어요. 잠시 후 다시 조회해 주세요.");
       } finally {
-        if (request === epoch.current) setBusy(false);
+        if (isCurrent()) setBusy(false);
       }
     } else {
       setOpen(false);
