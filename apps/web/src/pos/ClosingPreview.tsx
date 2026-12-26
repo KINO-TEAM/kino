@@ -1,4 +1,4 @@
-import { useClosingSession, locked } from "./closingAccess";
+import { useClosingSession, locked, type ClosingSession } from "./closingAccess";
 import {
   DialogRoot,
   DialogBackdrop,
@@ -27,14 +27,23 @@ export function ClosingPreview({ api }: { api: ApiClient }) {
     return <p role="status">세션 종료 · 마감 자료를 닫았어요.</p>;
   return (
     <Comparison
-      key={JSON.stringify([api.storeId, session?.actor, session?.disclosure])}
+      key={JSON.stringify([
+        api.storeId,
+        session?.actor,
+        session?.disclosure,
+        session?.source?.day,
+        session?.source && session.epoch,
+        session?.source?.pin?.expiresAt,
+      ])}
+      session={session}
       api={api}
     />
   );
 }
 
-function Comparison({ api }: { api: ApiClient }) {
-  const session = useClosingSession();
+function Comparison({ api, session }: { api: ApiClient; session: ClosingSession | null }) {
+  const source = session?.source;
+  const blocked = locked(session, api.storeId);
   const [manual, setManual] = useState(false);
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
@@ -49,8 +58,8 @@ function Comparison({ api }: { api: ApiClient }) {
     return () => {
       generation.current++;
     };
-  }, [api, session?.status, session?.epoch]);
-  if (locked(session, api.storeId))
+  }, [api, session?.status, session?.epoch, blocked, source?.read]);
+  if (blocked)
     return (
       <section aria-label="세션 잠금">
         <p role="status">
@@ -59,18 +68,34 @@ function Comparison({ api }: { api: ApiClient }) {
             : "마감 자료를 보려면 추가 확인이 필요해요."}
         </p>
         <button className="wbtn" type="button" onClick={() => session?.confirm()}>
-          추가 확인
+          {source ? "점주 PIN 다시 확인" : "추가 확인"}
         </button>
       </section>
     );
   const totalsOnly = session !== null && session.disclosure !== "orders";
-  const businessDay = closingSample(api.storeId).base.business_date;
+  const businessDay = source?.day ?? closingSample(api.storeId).base.business_date;
   const ready = !manual || (valid(left) && valid(right));
   async function compare() {
-    if (!ready) return;
+    if (!ready || locked(session, api.storeId)) return;
     const id = ++generation.current;
     setResult("busy");
     try {
+      if (source) {
+        const value = await source.read(totalsOnly ? "totals" : "orders");
+        if (id !== generation.current || locked(session, api.storeId)) return;
+        if (value.scope === "unavailable") {
+          setResult(value);
+        } else if (
+          (totalsOnly && value.scope !== "totals") ||
+          (value.scope === "totals" && "differences" in value) ||
+          value.delta !== value.other_total - value.base_total
+        ) {
+          setResult("failed");
+        } else {
+          setResult(value);
+        }
+        return;
+      }
       const request = closingPreviewInput(
         api.storeId,
         manual ? [Number(left), Number(right)] : undefined,
@@ -99,24 +124,30 @@ function Comparison({ api }: { api: ApiClient }) {
   return (
     <section className="closing-preview" aria-label="마감 비교 연습">
       <header>
-        <strong>{manual ? "합계 입력" : totalsOnly ? "합계 비교" : "주문별 비교"}</strong>
-        <button
-          type="button"
-          className="wbtn"
-          onClick={() => {
-            reset();
-            setManual(!manual);
-          }}
-        >
-          {manual ? "합성 주문 예제" : "합계 직접 입력"}
-        </button>
+        <strong>
+          {source ? "합성 CSV" : manual ? "합계 입력" : totalsOnly ? "합계 비교" : "주문별 비교"}
+        </strong>
+        {!source && (
+          <button
+            type="button"
+            className="wbtn"
+            onClick={() => {
+              reset();
+              setManual(!manual);
+            }}
+          >
+            {manual ? "합성 주문 예제" : "합계 직접 입력"}
+          </button>
+        )}
       </header>
       {session && (
         <p>
           매장 {session.store} · 영업일 {businessDay}
         </p>
       )}
-      {manual ? (
+      {source ? (
+        <p>합성 POS 장부와 배달앱 자료만 비교합니다. Excel은 지원하지 않아요.</p>
+      ) : manual ? (
         <>
           <p>같은 영업일의 연습 금액만 원 단위로 입력하세요.</p>
           <div className="closing-inputs">
@@ -148,7 +179,13 @@ function Comparison({ api }: { api: ApiClient }) {
         disabled={!ready || result === "busy"}
         onClick={compare}
       >
-        {result === "busy" ? "비교 중…" : manual ? "합계 비교" : "합성 주문 비교"}
+        {result === "busy"
+          ? "비교 중…"
+          : source
+            ? "합성 CSV 비교"
+            : manual
+              ? "합계 비교"
+              : "합성 주문 비교"}
       </button>
       <div aria-live="polite">
         {result === "failed" ? (
