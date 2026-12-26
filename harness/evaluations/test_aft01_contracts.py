@@ -482,7 +482,18 @@ async def test_excluded_evidence_is_never_rendered(batch):
 
 @pytest.mark.parametrize(
     "phrase",
-    ["제외하지 말고", "제외하지 않고", "제외 하지 말고", "제외시키지 말고", "제외 안 하고"],
+    [
+        "제외하지 말고",
+        "제외하지 않고",
+        "제외 하지 말고",
+        "제외시키지 말고",
+        "제외 안 하고",
+        "제외하지는 말고",
+        "제외하지도 말고",
+        "제외하진 말고",
+        "제외 안 해줘",
+        "제외 안 했으면",
+    ],
 )
 @offline
 async def test_negated_exclusion_keeps_both_requested_sources(phrase):
