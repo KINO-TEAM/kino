@@ -1,0 +1,136 @@
+"""SIM-12 synthetic manual confirmations only. No provider, settlement or refund."""
+
+from dataclasses import dataclass, replace
+from datetime import date
+from uuid import UUID
+
+from restaurant.access.public import (
+    Permission,
+    PermissionDeniedError,
+    StoreContext,
+    require_permission,
+)
+from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
+from restaurant.shared.money import Money
+
+
+@dataclass(frozen=True)
+class Confirmation:
+    store: UUID
+    order: UUID
+    reference: UUID
+    version: int
+    collected: date
+    method: str
+    amount: Money
+    confirmed: bool
+    correct: bool = False
+
+
+@dataclass(frozen=True)
+class Bill:
+    store: UUID
+    order: UUID
+    order_day: date
+    total: Money
+    version: int = 1
+    entries: tuple[Confirmation, ...] = ()
+    prepaid: bool = False
+
+
+@dataclass(frozen=True)
+class Ledger:
+    order_day: date
+    daily: dict[date, int]
+    outstanding: int
+
+
+def _check(bill, store, order):
+    if (bill.store, bill.order) != (store, order):
+        raise PermissionDeniedError
+    seen = set()
+    total = 0
+    for row in bill.entries:
+        if (row.store, row.order) != (store, order):
+            raise PermissionDeniedError
+        if (
+            row.reference in seen
+            or row.confirmed is not True
+            or row.method not in ("cash", "external_card")
+            or not isinstance(row.amount, Money)
+            or row.amount.amount <= 0
+            or bill.prepaid
+        ):
+            raise BusinessRejected("INVALID_LEDGER")
+        seen.add(row.reference)
+        total += row.amount.amount
+    if total > bill.total.amount:
+        raise BusinessRejected("AMOUNT_MISMATCH")
+    return bill
+
+
+def collection_ledger(ctx: StoreContext, repository, order: UUID) -> Ledger:
+    require_permission(ctx.role, Permission.ORDER_READ)
+    with repository.transaction() as tx:
+        bill = _check(tx.load(ctx.store_id, order), ctx.store_id, order)
+        daily = {}
+        for row in bill.entries:
+            daily[row.collected] = daily.get(row.collected, 0) + row.amount.amount
+        return Ledger(
+            bill.order_day, daily, 0 if bill.prepaid else bill.total.amount - sum(daily.values())
+        )
+
+
+def _apply(bill, cmd):
+    if bill.prepaid or not cmd.confirmed or cmd.method not in ("cash", "external_card"):
+        raise BusinessRejected("UNCONFIRMED")
+    if cmd.version != bill.version:
+        raise BusinessRejected("VERSION_CONFLICT")
+    retained = tuple(c for c in bill.entries if c.reference != cmd.reference)
+    if (len(retained) != len(bill.entries)) != cmd.correct:
+        raise BusinessRejected("UNKNOWN_REFERENCE" if cmd.correct else "DUPLICATE")
+    return _check(
+        replace(bill, entries=(*retained, cmd), version=bill.version + 1), cmd.store, cmd.order
+    )
+
+
+def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key: str) -> Bill:
+    """Serialize order and key, recording operator, receipt and history in one transaction."""
+    require_permission(ctx.role, Permission.ORDER_READ)
+    if cmd.store != ctx.store_id:
+        raise PermissionDeniedError
+    validate_key(key)
+    if (
+        type(cmd.confirmed) is not bool
+        or type(cmd.correct) is not bool
+        or type(cmd.version) is not int
+        or cmd.version < 1
+        or type(cmd.collected) is not date
+        or not isinstance(cmd.reference, UUID)
+        or not isinstance(cmd.order, UUID)
+        or not isinstance(cmd.amount, Money)
+    ):
+        raise BusinessRejected("INVALID_INPUT")
+    scope = (ctx.store_id, ctx.user.id, "sim.collection", key)
+    with repository.transaction() as tx:
+        if tx.authorized(ctx) is not True:
+            raise PermissionDeniedError
+        prior = tx.prior(scope)
+        if prior is not None:
+            original, result = prior
+            if original != cmd:
+                raise KeyReused
+            if result is not None:
+                if result.version != cmd.version + 1 or cmd not in result.entries:
+                    raise BusinessRejected("INVALID_RECEIPT")
+                return _check(result, ctx.store_id, cmd.order)
+        bill = _check(tx.load(ctx.store_id, cmd.order), ctx.store_id, cmd.order)
+        try:
+            result = _apply(bill, cmd)
+        except BusinessRejected as exc:
+            failure = exc
+            tx.record(scope, cmd, None)
+        else:
+            tx.record(scope, cmd, result)
+            return result
+    raise failure
