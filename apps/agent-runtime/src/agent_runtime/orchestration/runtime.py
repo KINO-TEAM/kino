@@ -1,6 +1,7 @@
 """One request, one create_agent graph. No persistence, network or free-form answer."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -68,6 +69,18 @@ class OfflineChat(BaseChatModel):
     async def _agenerate(self, messages, **kwargs):
         message = await self.decide(messages)
         return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def _mentioned(question: str, words: tuple[str, ...]) -> bool:
+    """Recognize only explicit synthetic subjects, not location or exclusion phrases."""
+    for word in words:
+        for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
+            suffix = question[match.end() :]
+            if re.match(r"(?:은|는|을|를)?\s*(?:말고|제외|빼고)", suffix):
+                continue
+            if re.match(r"(?:$|\W|은|는|이|가|을|를|만|과|와|랑|도|하고)", suffix):
+                return True
+    return False
 
 
 class Run:
@@ -191,7 +204,7 @@ class Run:
         topics = {
             tool.name: tool.contract.topic
             for tool in self.registry.items
-            if any(word in self.question for word in tool.contract.explicit)
+            if _mentioned(self.question, tool.contract.explicit)
         }
         missing = []
         if len(topics) > 1:

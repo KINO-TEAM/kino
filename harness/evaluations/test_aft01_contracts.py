@@ -415,3 +415,18 @@ async def test_unrelated_answer_is_not_a_compound_source():
     r = await Case().ask([LATEST], "answer", question="이 주문이랑 주방 대기는?")
     assert r.reason == "unavailable" and "A42" not in r.text
     assert "선택 주문, 주방 대기 미확인" in r.text
+
+
+@pytest.mark.parametrize(
+    "question,tool",
+    [
+        ("주방 말고 이 주문만 알려줘", ORDER),
+        ("주방에 있는 이 주문 알려줘", ORDER),
+        ("선택지 없이 주방 대기만 알려줘", LOAD),
+        ("이 주문은 제외하고 주방 대기는?", LOAD),
+    ],
+)
+@offline
+async def test_excluded_or_incidental_words_are_not_missing_topics(question, tool):
+    r = await Case().ask([tool], "answer", question=question)
+    assert r.reason == "answer" and "미확인" not in r.text
