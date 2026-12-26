@@ -1,7 +1,7 @@
 """SIM-12 synthetic manual confirmations only. No provider, settlement or refund."""
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from restaurant.access.public import (
@@ -28,6 +28,13 @@ class Confirmation:
 
 
 @dataclass(frozen=True)
+class CollectionAudit:
+    actor: UUID
+    at: datetime
+    command: Confirmation
+
+
+@dataclass(frozen=True)
 class Bill:
     store: UUID
     order: UUID
@@ -36,6 +43,7 @@ class Bill:
     version: int = 1
     entries: tuple[Confirmation, ...] = ()
     prepaid: bool = False
+    history: tuple[CollectionAudit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -47,6 +55,8 @@ class Ledger:
 
 def _check(bill, store, order):
     if (bill.store, bill.order) != (store, order):
+        raise PermissionDeniedError
+    if any((e.command.store, e.command.order) != (store, order) for e in bill.history):
         raise PermissionDeniedError
     seen = set()
     total = 0
@@ -81,7 +91,9 @@ def collection_ledger(ctx: StoreContext, repository, order: UUID) -> Ledger:
         )
 
 
-def _apply(bill, cmd):
+def _apply(bill, cmd, actor, at):
+    if at.utcoffset() is None or cmd.collected < bill.order_day:
+        raise BusinessRejected("INVALID_DATE")
     if bill.prepaid or not cmd.confirmed or cmd.method not in ("cash", "external_card"):
         raise BusinessRejected("UNCONFIRMED")
     if cmd.version != bill.version:
@@ -90,13 +102,20 @@ def _apply(bill, cmd):
     if (len(retained) != len(bill.entries)) != cmd.correct:
         raise BusinessRejected("UNKNOWN_REFERENCE" if cmd.correct else "DUPLICATE")
     return _check(
-        replace(bill, entries=(*retained, cmd), version=bill.version + 1), cmd.store, cmd.order
+        replace(
+            bill,
+            entries=(*retained, cmd),
+            version=bill.version + 1,
+            history=(*bill.history, CollectionAudit(actor, at, cmd)),
+        ),
+        cmd.store,
+        cmd.order,
     )
 
 
 def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key: str) -> Bill:
     """Serialize order and key, recording operator, receipt and history in one transaction."""
-    require_permission(ctx.role, Permission.ORDER_READ)
+    require_permission(ctx.role, Permission.ORDER_CREATE)
     if cmd.store != ctx.store_id:
         raise PermissionDeniedError
     validate_key(key)
@@ -113,7 +132,8 @@ def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key:
         raise BusinessRejected("INVALID_INPUT")
     scope = (ctx.store_id, ctx.user.id, "sim.collection", key)
     with repository.transaction() as tx:
-        if tx.authorized(ctx) is not True:
+        # Explicit simulation grant only. D11 remains open for production.
+        if ctx.role not in tx.confirmation_roles(ctx.store_id) or tx.authorized(ctx) is not True:
             raise PermissionDeniedError
         prior = tx.prior(scope)
         if prior is not None:
@@ -126,7 +146,7 @@ def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key:
                 return _check(result, ctx.store_id, cmd.order)
         bill = _check(tx.load(ctx.store_id, cmd.order), ctx.store_id, cmd.order)
         try:
-            result = _apply(bill, cmd)
+            result = _apply(bill, cmd, ctx.user.id, tx.now())
         except BusinessRejected as exc:
             failure = exc
             tx.record(scope, cmd, None)

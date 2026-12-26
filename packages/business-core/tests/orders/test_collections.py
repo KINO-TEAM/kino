@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -35,6 +35,12 @@ class Memory:
         except Exception:
             self.rows, self.keys, self.events = before
             raise
+
+    def now(self):
+        return datetime(2026, 1, 2, 12, tzinfo=UTC)
+
+    def confirmation_roles(self, store):
+        return {Role.OWNER}
 
     def authorized(self, ctx):
         return self.allowed
@@ -113,3 +119,23 @@ def test_app_prepaid_is_not_manually_collected_or_outstanding():
         run(db)
     ledger = collection_ledger(ctx(A), db, ORDER)
     assert ledger.daily == {} and ledger.outstanding == 0 and not db.events
+
+
+def test_synthetic_read_only_staff_cannot_confirm():
+    db = Memory()
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    assert collection_ledger(staff, db, ORDER).outstanding == 10000
+    with pytest.raises(PermissionDeniedError):
+        confirm_collection(staff, db, request, key="no")
+    assert not db.events
+
+
+def test_correction_keeps_original_actor_and_timestamp():
+    db = Memory()
+    run(db)
+    correction = replace(request, version=2, amount=Money.won(9000), correct=True)
+    bill = run(db, correction, key="correct")
+    assert [entry.command for entry in bill.history] == [request, correction]
+    assert all(entry.actor == USER and entry.at == db.now() for entry in bill.history)
+    assert bill.entries == (correction,)
