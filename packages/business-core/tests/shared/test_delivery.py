@@ -408,3 +408,31 @@ def test_missing_recipient_and_unscoped_event_cannot_bypass_authorized_route():
     with pytest.raises(ValueError):
         delivery.Event(A, (ORDER, 1, ACTOR), ORDER, 1)
     assert r.queue.log == r.consumer.calls == []
+
+
+def test_hold_after_claim_does_not_spend_last_attempt_before_dispatch():
+    r = Replay()
+    first = r.commit(limit=1)
+    r.queue.on_claim = r.events.clear
+    assert r.dispatcher().send(first) == "gap"
+    assert r.queue.load(A, r.scope.key(first)).attempts == 0
+    assert r.consumer.calls == []
+    r.queue.on_claim = None
+    r.events.append(first)
+    assert r.dispatcher().send(first) == "sent"
+
+
+def test_temporary_history_outage_does_not_skip_an_independent_order():
+    r = Replay()
+    first = r.commit()
+    other = r.commit(OTHER, order=OTHER)
+
+    def history(store, order):
+        if order == ORDER:
+            raise TimeoutError
+        return [other]
+
+    runner = r.dispatcher(scope=replace(r.scope, history=history))
+    assert runner.recover(lambda *_: [first, other]) == {first: "unavailable", other: "sent"}
+    assert r.consumer.calls == [(A, r.scope.key(other))]
+    assert r.dispatcher().send(first) == "sent"

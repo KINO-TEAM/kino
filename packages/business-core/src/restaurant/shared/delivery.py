@@ -180,7 +180,15 @@ class Dispatcher:
         if any(ref.store != self.store for ref in batch):
             raise PermissionError
         ordered = sorted(batch, key=lambda ref: ref.version if isinstance(ref, Event) else 0)
-        return {ref: self.send(ref) for ref in ordered}
+        outcomes = {}
+        for ref in ordered:
+            try:
+                outcomes[ref] = self.send(ref)
+            except PermissionError:
+                raise
+            except OSError:
+                outcomes[ref] = "unavailable"
+        return outcomes
 
     def _load(self, event: UUID | Key) -> Delivery | None:
         job = self.queue.load(self.store, event)
@@ -297,7 +305,13 @@ class Dispatcher:
         if until and self._expired(until):
             return "expired"
         if reason:
-            return self._finish(reserved, reason, response=True)
+            # No transport call yet. Release only our live claim without spending budget.
+            held = replace(job, status=reason, lease_until=None)
+            if not until:
+                raise ValueError("a scoped hold requires a lease")
+            if self.queue.swap(reserved, held, None, require_live=True):
+                return reason
+            return "changed"
         try:
             self.consumer.apply_once(self.store, event)
             status = "sent"
