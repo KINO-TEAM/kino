@@ -128,9 +128,31 @@ def cancel_order(
 
 
 def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
+    """One committed cancellation per store, order and base revision."""
     require_permission(ctx.role, Permission.ORDER_READ)
     totals = {}
+    seen = {}
     for event in events:
-        if event.request.store == event.after.snapshot.store_id == ctx.store_id:
-            totals[event.day] = totals.get(event.day, 0) + event.delta
+        request = event.request
+        if request.store != ctx.store_id or event.after.snapshot.store_id != ctx.store_id:
+            continue
+        if (
+            request.order != event.after.order
+            or type(request.version) is not int
+            or request.version < 1
+            or type(event.after.version) is not int
+            or event.after.version != request.version + 1
+            or type(request.counts) is not tuple
+            or type(event.after.remaining) is not tuple
+            or any(type(n) is not int for n in (*request.counts, *event.after.remaining))
+            or type(event.delta) is not int
+        ):
+            raise BusinessRejected("CANCELLATION_CONFLICT")
+        key = (request.store, request.order, request.version)
+        if key in seen:
+            if seen[key] != event:
+                raise BusinessRejected("CANCELLATION_CONFLICT")
+            continue
+        seen[key] = event
+        totals[event.day] = totals.get(event.day, 0) + event.delta
     return totals
