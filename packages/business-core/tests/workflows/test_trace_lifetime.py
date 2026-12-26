@@ -154,6 +154,46 @@ def test_a_changed_backup_cannot_inherit_a_replayed_refs_approval():
     assert not a.results()
 
 
+def test_erase_without_receipt_blocks_even_an_older_backup_in_that_store_only():
+    db, a, b = books()
+    deadline = db.now + timedelta(minutes=1)
+    for book in (a, b):
+        assert book.collect(REF, {"count": 2}, deadline)
+        book.backup()
+    image = db.load(A, "trace-backup", A)
+    db.save(A, "trace-receipts", A, {})
+    db.grants.remove((A, OP))
+    with pytest.raises(PermissionError):
+        a.erase(REF)
+    db.grants.add((A, OP))
+    with pytest.raises(KeyReused):
+        a.results()
+    a.erase(REF)
+    assert db.load(A, "trace", A) == db.load(A, "trace-backup", A) == {}
+    db.save(A, "trace-backup", A, image)
+    a.restore()
+    assert not a.replay() and not a.collect(REF, {"count": 2}, deadline)
+    b.restore()
+    assert b.replay() == 1 and b.results() == {REF: 2}
+
+
+def test_erase_leaves_an_unrelated_corrupt_row_for_read_and_restore_to_reject():
+    db, a, _ = books()
+    for ref in (REF, OTHER):
+        assert a.collect(ref, {"count": 2}, db.now + timedelta(minutes=1))
+    a.backup()
+    image = db.load(A, "trace-backup", A)
+    corrupt = replace(image[OTHER], count=7)
+    db.save(A, "trace", A, {REF: image[REF], OTHER: corrupt})
+    a.erase(REF)
+    assert db.load(A, "trace", A) == {OTHER: corrupt}
+    assert db.load(A, "trace-backup", A) == {OTHER: image[OTHER]}
+    with pytest.raises(KeyReused):
+        a.results()
+    with pytest.raises(KeyReused):
+        a.restore()
+
+
 @pytest.mark.parametrize("removal", ["erase", "withdraw", "expire"])
 def test_removal_also_clears_the_recovery_copy_when_live_rows_are_lost(removal):
     db, a, _ = books()

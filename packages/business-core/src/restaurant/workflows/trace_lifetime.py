@@ -117,14 +117,16 @@ class TraceBook:
             if state.revoked:
                 state.rows.clear()
                 image.clear()
-            state.verify(store, state.rows)
-            if operation == "restore":
-                state.verify(store, image)
-                state.rows.update(image)
-            for ref in state.rows.keys() & state.erased:
-                del state.rows[ref]
-            if len(state.rows) > self.capacity:
-                raise ValueError("recovery exceeds capacity")
+            # Erasure needs only the authorized store and ref, even if recovery is unsafe.
+            if operation != "erase":
+                state.verify(store, state.rows)
+                if operation == "restore":
+                    state.verify(store, image)
+                    state.rows.update(image)
+                for ref in state.rows.keys() & state.erased:
+                    del state.rows[ref]
+                if len(state.rows) > self.capacity:
+                    raise ValueError("recovery exceeds capacity")
             yield state, tx, now
             if operation == "backup":
                 image = dict(state.rows)
