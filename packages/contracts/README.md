@@ -43,6 +43,7 @@ CAT-02는 메뉴 분류·옵션 그룹·메뉴의 POST와 목록 GET, 옵션 그
 
 ## GUI와 대조한 결과
 
+- 웹 연습 Mock의 메뉴·분류 생성은 매장·합성 세션·업무별로 1~64자 키와 입력을 묶는다. 같은 키로 본문이 바뀌면 422 `IDEMPOTENCY_KEY_REUSED`다. 합성 세션은 Core의 사용자 인증을 대신하지 않는다.
 - [주문 옵션 창](../../apps/web/src/pos/OptionSheet.tsx)은 메뉴 단건에 펼쳐진 `option_groups`가 필요하다. 연결 순서는 `option_group_ids`를 따른다. 그룹 안에서는 `sort_order` 순이다. 옵션이 없는 메뉴도 단건에는 두 배열이 모두 있어야 한다. 옵션 ID로 선택하므로 한 메뉴 안에서 같은 ID가 두 번 나오면 거부한다.
 - [메뉴 관리](../../apps/web/src/pos/MenuAdminScreen.tsx)에서 분류를 해제하면 `{"menu_group_id": null}`을 보낸다. 키를 생략하면 기존 분류를 유지한다. PATCH를 전달할 때 `model_dump()`로 생략을 보존한다. `exclude_none=True`를 쓰면 해제 요청까지 사라진다. 가격은 등록·수정 모두 [Money](src/kino_contracts/common.py) 객체다.
 - 분류 등록 시 화면은 이름만 보내고 Mock은 설명도 받는다. 순서는 맨 뒤에 배정하고 변경은 분류 PATCH에서 한다. 메뉴 등록의 `sort_order`는 초안대로 받을 수 있지만 Mock은 항상 맨 뒤에 넣는다. 시드 메뉴의 `description`은 HTTP 응답에서 제외하며 분류의 설명은 필수 키다.

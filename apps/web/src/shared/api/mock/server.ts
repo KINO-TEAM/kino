@@ -378,7 +378,23 @@ export function createMockServer(options: MockServerOptions = {}) {
     revisions.set(order.id, [...(revisions.get(order.id) ?? []), order]);
   }
   const customers: Customer[] = [];
-  const replies = new Map<string, StoredReply>();
+  // Practice sessions stand in for actors. Keep only the scope digest.
+  const replies = new Map<string, { bodyHash: string; result?: MenuGroup | MenuItem }>();
+  function catalogReceipt(scope: string, raw: unknown) {
+    const bodyHash = canonical(raw);
+    const previous = replies.get(scope);
+    if (previous && previous.bodyHash !== bodyHash)
+      throw new MockProblem(
+        422,
+        "IDEMPOTENCY_KEY_REUSED",
+        "같은 키로 다른 요청을 보냈어요",
+        "새 요청에는 새 키를 사용하세요.",
+      );
+    if (previous) return previous;
+    const receipt: { bodyHash: string; result?: MenuGroup | MenuItem } = { bodyHash };
+    replies.set(scope, receipt);
+    return receipt;
+  }
   // 단일 연습 매장·사용자. 주문은 다른 업무와 키를 공유하지 않는다.
   const orderReceipts = new Map<string, { bodyHash: string; result?: OrderCreated }>();
   const receipts = new Map<string, StoredReply>();
@@ -793,16 +809,19 @@ export function createMockServer(options: MockServerOptions = {}) {
     };
     if (method === "POST" && path === "/menu-groups") {
       const key = headers.get("Idempotency-Key");
-      if (!key) {
+      if (!key || key.length > 64) {
         throw new MockProblem(
           400,
           "IDEMPOTENCY_KEY_REQUIRED",
           "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
+          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
         );
       }
-      const previous = replies.get(key);
-      if (previous) return [previous.status, previous.body, true];
+      const receipt = catalogReceipt(
+        await requestDigest(path, [storeId, headers.get("Authorization"), key]),
+        rawBody,
+      );
+      if (receipt.result) return [201, receipt.result, true];
       const body = (rawBody ?? {}) as Record<string, unknown>;
       const extra = Object.keys(body).filter((k) => !["name", "description"].includes(k));
       if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
@@ -817,7 +836,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         updated_at: at,
       };
       menuGroups.push(created);
-      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
+      receipt.result = structuredClone(created);
       return [201, created];
     }
     if ((method === "PATCH" || method === "DELETE") && groupMatch) {
@@ -870,16 +889,19 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
     if (method === "POST" && path === "/menu-items") {
       const key = headers.get("Idempotency-Key");
-      if (!key) {
+      if (!key || key.length > 64) {
         throw new MockProblem(
           400,
           "IDEMPOTENCY_KEY_REQUIRED",
           "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
+          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
         );
       }
-      const previous = replies.get(key);
-      if (previous) return [previous.status, previous.body, true];
+      const receipt = catalogReceipt(
+        await requestDigest(path, [storeId, headers.get("Authorization"), key]),
+        rawBody,
+      );
+      if (receipt.result) return [201, receipt.result, true];
       const body = (rawBody ?? {}) as Record<string, unknown>;
       const extra = Object.keys(body).filter(
         (k) =>
@@ -919,7 +941,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       };
       menuItems.push(created);
       catalog.menuItems.set(created.id, created);
-      replies.set(key, { bodyHash: canonical(rawBody), status: 201, body: created });
+      receipt.result = structuredClone(created);
       return [201, created];
     }
     if (method === "PATCH" && menuMatch) {

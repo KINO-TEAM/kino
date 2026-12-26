@@ -791,3 +791,50 @@ describe("합성 매장별 영업일", () => {
     }
   });
 });
+
+it("카탈로그 생성 키는 업무별로 독립이고 다른 입력을 재생하지 않는다", async () => {
+  const { api } = setup();
+  const item = {
+    name: "합성 메뉴",
+    price: { amount: 9000, currency: "KRW" as const },
+    menu_group_id: null,
+  };
+  const a = await api.createMenuItem(item, "key");
+  expect(await api.createMenuItem(item, "key")).toEqual(a);
+  expect((await problemOf(api.createMenuItem({ ...item, name: "변경" }, "key"))).code).toBe(
+    "IDEMPOTENCY_KEY_REUSED",
+  );
+  const group = await api.createMenuGroup("합성 분류", "key");
+  expect(group.id).not.toBe(a.id);
+  expect((await problemOf(api.createMenuGroup("변경", "key"))).code).toBe("IDEMPOTENCY_KEY_REUSED");
+  expect(await api.createMenuGroup("합성 분류", "key")).toEqual(group);
+});
+
+it("한 연습 서버에서 다른 합성 세션의 생성 결과를 재생하지 않는다", async () => {
+  const { api, server } = setup();
+  const other = createApiClient({
+    storeId: MOCK_STORE_ID,
+    token: "other-demo",
+    baseUrl: "",
+    fetch: server.fetch,
+  });
+  const a = await api.createMenuGroup("세션 A", "same");
+  expect((await other.createMenuGroup("세션 B", "same")).id).not.toBe(a.id);
+});
+
+it("메뉴와 분류 생성 키는 64자까지 허용한다", async () => {
+  const { api } = setup();
+  const key = "x".repeat(64);
+  const menu = {
+    name: "경계",
+    price: { amount: 9000, currency: "KRW" as const },
+    menu_group_id: null,
+  };
+  await api.createMenuGroup("경계", key);
+  await api.createMenuItem(menu, key);
+  for (const result of [
+    api.createMenuGroup("긴 키", key + "y"),
+    api.createMenuItem(menu, key + "y"),
+  ])
+    expect((await problemOf(result)).code).toBe("IDEMPOTENCY_KEY_REQUIRED");
+});
