@@ -71,16 +71,21 @@ class OfflineChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
+# Keep inflected exclusion forms. "제외하지 말고" retains the subject.
+_KEEP_AFTER_EXCLUDE = r"\s*(?:(?:하|시키)(?:지[는도]?|진)\s*(?:말|마|않)|않|안\s*(?:하|해|했|시))"
+_EXCLUSION = re.compile(
+    r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
+    rf"(?:말고|빼고|제외(?!{_KEEP_AFTER_EXCLUDE}))"
+)
+
+
 def _mention(question: str, words: tuple[str, ...]) -> str | None:
     """Post-check only. An explicit exclusion takes precedence within the same topic."""
     result = None
     for word in words:
         for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
             suffix = question[match.end() :]
-            if re.match(
-                r"(?:의?\s*(?:대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*(?:말고|제외|빼고)",
-                suffix,
-            ):
+            if _EXCLUSION.match(suffix):
                 return "excluded"
             if word == "주방" and re.match(r"에\s+(?:있는|넘어간)", suffix):
                 continue
