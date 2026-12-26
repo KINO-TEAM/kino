@@ -1,3 +1,4 @@
+import { PeakPanel, startPeak } from "./PeakPanel";
 import { OvenPanel } from "./OvenPanel";
 import { Channels, Slip } from "./PlatformPanel";
 import { KitchenPanel, Stock, useClock } from "./KitchenPanel";
@@ -213,9 +214,10 @@ export function Rehearsal({ close }: { close: () => void }) {
   const api = useApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const now = useClock();
-  const [tab, setTab] = useState<"주문·수금" | "주방·예약" | "배달앱·마감" | "오븐 연습">(
-    "주문·수금",
-  );
+  const [peak, setPeak] = useState(startPeak);
+  const [tab, setTab] = useState<
+    "주문·수금" | "주방·예약" | "배달앱·마감" | "오븐 연습" | "혼잡 연습"
+  >("주문·수금");
   const kitchen = tab === "주방·예약",
     platform = tab === "배달앱·마감";
   const [shift, update] = useState<Shift>(() => initial());
@@ -293,16 +295,18 @@ export function Rehearsal({ close }: { close: () => void }) {
         </ActionButton>
       </header>
       <nav aria-label="시연 업무">
-        {(["주문·수금", "주방·예약", "배달앱·마감", "오븐 연습"] as const).map((label) => (
-          <ActionButton
-            key={label}
-            variant={tab === label ? "brandSolid" : "neutralWeak"}
-            aria-pressed={tab === label}
-            onClick={() => setTab(label)}
-          >
-            {label}
-          </ActionButton>
-        ))}
+        {(["주문·수금", "주방·예약", "배달앱·마감", "오븐 연습", "혼잡 연습"] as const).map(
+          (label) => (
+            <ActionButton
+              key={label}
+              variant={tab === label ? "brandSolid" : "neutralWeak"}
+              aria-pressed={tab === label}
+              onClick={() => setTab(label)}
+            >
+              {label}
+            </ActionButton>
+          ),
+        )}
         <span role="status">
           {shift.orders.filter((o) => alertFor(o, now)).length > 0 &&
             "예약 알림 " + shift.orders.filter((o) => alertFor(o, now)).length + "건"}
@@ -324,7 +328,9 @@ export function Rehearsal({ close }: { close: () => void }) {
           )}
         </div>
       )}
-      {tab === "오븐 연습" ? (
+      {tab === "혼잡 연습" ? (
+        <PeakPanel practice={peak} update={setPeak} />
+      ) : tab === "오븐 연습" ? (
         <OvenPanel />
       ) : loading ? (
         !error && <p role="status">메뉴와 장부를 읽고 있어요.</p>
