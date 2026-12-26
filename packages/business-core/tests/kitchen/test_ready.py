@@ -157,3 +157,86 @@ def test_future_staff_measurement_and_redirected_retry_are_blocked():
     with pytest.raises(BusinessRejected, match="MANUAL"):
         run(db, "retry", revision=2, version=4, attempt=1, key="again")
     assert len([k for k in db.rows if k[1] == "ready-delivery"]) == 1
+
+
+@pytest.mark.parametrize("first,action", [("not_delivered", "retry"), ("lost", "reconcile")])
+def test_current_redirect_requires_manual_review_even_if_route_changes_back(first, action):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = first
+    sent = run(db)
+    route = db.settings["routes"][A, ORDER]
+    db.settings["routes"][A, ORDER] = replace(route, owner="store", revision=2)
+    db.now += timedelta(seconds=2)
+    db.settings["outcome"] = "confirmed"
+    for key in ["redirect", "redirect", "duplicate"]:
+        with pytest.raises(BusinessRejected, match="MANUAL"):
+            run(db, action, revision=2, attempt=1, key=key)
+    db.settings["routes"][A, ORDER] = replace(route, revision=3)
+    with pytest.raises(BusinessRejected):
+        run(db, action, revision=3, attempt=1, key="back")
+    row = db.load(A, "ready-delivery", (ORDER, 1, "baemin", "ready"))
+    assert row.status == "manual" and row.attempts == sent.attempts and row.retry_at is None
+    assert db.events.count((A, ORDER, "baemin", "check-ready")) == 1
+    assert run(db, store=B).status == "sent"
+
+
+@pytest.mark.parametrize("attempt,seconds", [(1, 0), (2, 2)])
+def test_redirected_early_or_superseded_retry_cannot_freeze_valid_delivery(attempt, seconds):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = "not_delivered"
+    run(db)
+    route = db.settings["routes"][A, ORDER]
+    db.settings["routes"][A, ORDER] = replace(route, owner="store", revision=2)
+    db.now += timedelta(seconds=seconds)
+    with pytest.raises(BusinessRejected):
+        run(db, "retry", revision=2, attempt=attempt, key="invalid")
+    db.settings["routes"][A, ORDER] = replace(route, revision=3)
+    db.now += timedelta(seconds=2)
+    db.settings["outcome"] = "confirmed"
+    assert run(db, "retry", revision=3, attempt=1, key="valid").status == "sent"
+    assert not any(isinstance(event, tuple) and "check-ready" in event for event in db.events)
+
+
+def test_redirect_audit_failure_rolls_back_hold_and_operator_notice(monkeypatch):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = "lost"
+    run(db)
+    alert = (A, ORDER, "baemin", "check-ready")
+    assert alert not in db.events
+    db.settings["routes"][A, ORDER] = replace(db.settings["routes"][A, ORDER], owner="store")
+    before = db.rows.copy(), db.keys.copy(), db.audit.copy(), db.events.copy()
+
+    def fail(*args):
+        assert db.events.count(alert) == 1
+        assert db.load(A, "ready-delivery", (ORDER, 1, "baemin", "ready")).status == "manual"
+        raise OSError("audit unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "record", fail)
+        with pytest.raises(OSError, match="audit unavailable"):
+            run(db, "reconcile", attempt=1, key="redirect")
+    assert (db.rows, db.keys, db.audit, db.events) == before
+    with pytest.raises(BusinessRejected, match="MANUAL"):
+        run(db, "reconcile", attempt=1, key="redirect")
+    assert db.audit[-1] == (A, USER, "sim.ready", "MANUAL", db.now)
+    assert db.events.count(alert) == 1
+
+
+@pytest.mark.parametrize("redirect", [True, False])
+def test_missing_retry_time_cannot_authorize_an_attempt_or_a_redirect(redirect):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = "not_delivered"
+    run(db)
+    key = (ORDER, 1, "baemin", "ready")
+    broken = replace(db.load(A, "ready-delivery", key), retry_at=None)
+    db.save(A, "ready-delivery", key, broken)
+    if redirect:
+        db.settings["routes"][A, ORDER] = replace(db.settings["routes"][A, ORDER], owner="store")
+    with pytest.raises(BusinessRejected):
+        run(db, "retry", attempt=1, key="retry")
+    assert db.load(A, "ready-delivery", key) == broken
+    assert (A, ORDER, "baemin", "check-ready") not in db.events

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from restaurant.integrations.public import links, ready
-from restaurant.kitchen.public import ReadyIntent, reserve
+from restaurant.kitchen.public import ReadyIntent, current_intent, reserve
 from restaurant.shared.idempotency import BusinessRejected
 from restaurant.workflows.rehearsal import execute
 
@@ -88,5 +88,13 @@ def _transition(tx, cmd):
     return ready.advance(tx, *identity, dest, cmd.action, cmd.attempt)
 
 
+def _on_reject(tx, cmd, exc):
+    if exc.code != "MANUAL" or not cmd.attempt:
+        return
+    prior = current_intent(tx, cmd.store, cmd.order)
+    if prior:
+        ready.hold_redirect(tx, cmd.store, cmd.order, prior.destination, cmd.action, cmd.attempt)
+
+
 def notify(session, request: Request, key: str) -> ready.Delivery:
-    return execute(session, "sim.ready", request, key, _transition)
+    return execute(session, "sim.ready", request, key, _transition, on_reject=_on_reject)
