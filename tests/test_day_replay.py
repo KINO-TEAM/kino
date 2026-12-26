@@ -332,3 +332,21 @@ def test_projection_rejects_rewind_and_naive_clock_before_consuming_input():
     assert projection.summary() == before
     with pytest.raises(ValueError, match="역순"):
         list(day.snapshots(day.deliver(day.timeline()), [at, at - day.MINUTE]))
+
+
+@pytest.mark.parametrize("field", ["at", "committed_at"])
+@pytest.mark.parametrize("bad", ["naive", "wrong"])
+def test_observed_malformed_time_withholds_both_totals(field, bad):
+    row = day.source()[0]
+    stamp = row.at.replace(tzinfo=None) if bad == "naive" else "invalid"
+    broken = replace(row, **{field: stamp})
+    copies = [day.Delivery(row.at, 1, row), day.Delivery(row.at, 2, broken)]
+    assert day.snapshot(copies, row.at) == day.Snapshot(None, (1,))
+    assert next(day.snapshots(copies, [row.at])) == day.Snapshot(None, (1,))
+
+
+def test_unclassified_only_order_is_retained_in_evidence_but_not_confirmed_queue():
+    row = replace(day.source()[0], recipe=())
+    report = pizza.replay([row], store=day.STORE, at=row.at)
+    assert report["확정"] is None and report["대기번호"] == ()
+    assert report["근거"][0]["번호"] == 1 and report["미분류"]

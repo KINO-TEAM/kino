@@ -90,6 +90,19 @@ class Snapshot:
     numbers: tuple[int, ...]
 
 
+def _deferred_until(row, at):
+    # Compare only after observation. The ledger itself records malformed signal times.
+    try:
+        if row.at > at:
+            return row.at
+        if row.committed_at is not None and row.committed_at > at:
+            return row.committed_at
+    except TypeError:
+        if isinstance(row, EmptySync):
+            raise ValueError("잘못된 빈 동기화 시각") from None
+    return None
+
+
 def snapshot(deliveries, at, store=STORE):
     rows = []
     observed_empty = False
@@ -98,9 +111,8 @@ def snapshot(deliveries, at, store=STORE):
         if (
             delivery.observed <= at
             and row.store == store
-            and row.at <= at
             and row.committed
-            and (row.committed_at or row.at) <= at
+            and _deferred_until(row, at) is None
         ):
             if isinstance(row, EmptySync):
                 observed_empty |= at < row.expires
@@ -126,11 +138,9 @@ def snapshots(deliveries, times, store=STORE):
             if row.store != store or not row.committed:
                 continue
             # Wait for event time and commit without inspecting unobserved payloads.
-            if row.at > at:
-                heapq.heappush(queue, (row.at, sequence, index, row))
-                continue
-            if row.committed_at is not None and row.committed_at > at:
-                heapq.heappush(queue, (row.committed_at, sequence, index, row))
+            due = _deferred_until(row, at)
+            if due is not None:
+                heapq.heappush(queue, (due, sequence, index, row))
                 continue
             if isinstance(row, EmptySync):
                 expires = max(expires, row.expires) if expires else row.expires

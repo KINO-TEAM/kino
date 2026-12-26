@@ -75,3 +75,11 @@ def test_malformed_cancellation_fails_before_aggregation_only_in_own_store():
         with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
             cancellation_totals(ctx(A), [malformed])
         assert cancellation_totals(ctx(B), [malformed]) == {}
+
+
+def test_mismatched_local_snapshot_and_invalid_day_do_not_enter_totals():
+    row = event(A)
+    for invalid in (replace(row, after=event(B).after), replace(row, day=None)):
+        with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
+            cancellation_totals(ctx(A), [invalid])
+        assert cancellation_totals(ctx(B), [invalid]) == {}

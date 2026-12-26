@@ -134,10 +134,12 @@ def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
     seen = {}
     for event in events:
         request = event.request
-        if request.store != ctx.store_id or event.after.snapshot.store_id != ctx.store_id:
+        if request.store != ctx.store_id:
             continue
         if (
-            request.order != event.after.order
+            event.after.snapshot.store_id != ctx.store_id
+            or type(event.day) is not date
+            or request.order != event.after.order
             or type(request.version) is not int
             or request.version < 1
             or type(event.after.version) is not int
