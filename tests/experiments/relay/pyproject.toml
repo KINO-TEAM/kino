@@ -1,0 +1,19 @@
+[project]
+name = "kino-relay-rehearsal"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "kino-business-core==0.1.0",
+  "procrastinate==3.12.0",
+  "psycopg[binary]==3.3.10",
+  "opentelemetry-sdk==1.46.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = []
+
+[tool.uv.sources]
+kino-business-core = { path = "../../../packages/business-core", editable = true }

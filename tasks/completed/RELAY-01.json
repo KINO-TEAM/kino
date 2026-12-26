@@ -1,0 +1,9 @@
+{
+  "id": "RELAY-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "DATA-01 폐기 DB에서 같은 개정 24건을 주방·장부로 재생했다. 직접 조회와 Procrastinate 모두 등록 전후와 효과 커밋 직후 강제 종료에서 48개 효과를 복구했다. 응답 불명 재발송 0건, 임대 회수 후 이전 결과 덮어쓰기 0건. 직접 조회 유지, 큐와 계측 동시 도입은 보류.",
+  "checks": "./kino doctor, ./kino check(Python 1,727건·웹 333건), test_response.py 1건, 독립 uv lock --check, .venv/bin/python -m tests.experiments.relay.run 및 --compare 3회와 혼합 큐·같은 프로세스 수집기 장애 보강 후 3회, ./kino db test 398건 통과. docs/verification.md RELAY-01에 후보 전 기준선, 재현 명령·허용 폭·실측과 회수 근거 기록.",
+  "remaining": "두 번째 큐 계측 시험 주방 +71.64ms, 장부 +63.87ms로 50ms 초과. EVENT-01에서 부하와 순서를 바꿔 검증한다. D13 권한·실기기·실제 OTLP·운영 연결 미검증."
+}
