@@ -20,7 +20,8 @@ def execute(session, operation, command, key, transition):
                     raise PermissionError
                 return result
         try:
-            result = transition(tx, command)
+            with tx.savepoint():
+                result = transition(tx, command)
         except BusinessRejected as exc:
             failure = exc
             tx.record(scope, command, None, exc.code)

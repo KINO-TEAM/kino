@@ -24,12 +24,17 @@ class Store:
         with self.lock:
             if (store, actor) not in self.grants:
                 raise PermissionError
-            before = self.rows.copy(), self.keys.copy(), self.audit.copy(), self.events.copy()
-            try:
+            with self.savepoint():
                 yield self
-            except Exception:
-                self.rows, self.keys, self.audit, self.events = before
-                raise
+
+    @contextmanager
+    def savepoint(self):
+        before = self.rows.copy(), self.keys.copy(), self.audit.copy(), self.events.copy()
+        try:
+            yield self
+        except Exception:
+            self.rows, self.keys, self.audit, self.events = before
+            raise
 
     def load(self, store, kind, ref):
         return self.rows.get((store, kind, ref))
