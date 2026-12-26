@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { ClosingPreview } from "../pos/ClosingPreview";
 import { PracticeAccess, type ClosingSession } from "../pos/closingAccess";
-import { createPracticeSession } from "../PracticeApp";
+import { SettingsProvider } from "../shared/settings";
+import { PracticeApp, createPracticeSession } from "../PracticeApp";
 import type { ClosingResult } from "../shared/api/types";
 
 function drill() {
@@ -80,4 +81,46 @@ it("clears an expired user's draft before a different user verifies", () => {
   change({ actor: "second", epoch: 2 });
   expect(screen.queryByDisplayValue("24900")).toBeNull();
   expect(screen.getByRole("button", { name: "합성 주문 비교" })).toBeVisible();
+});
+
+it("gates the mounted sales header until a fresh same-store response", async () => {
+  const practice = createPracticeSession();
+  const { api } = practice;
+  const read = vi.spyOn(api, "listOrders");
+  const session: ClosingSession = {
+    actor: "owner",
+    store: api.storeId,
+    status: "challenge",
+    epoch: 1,
+    confirm: vi.fn(),
+  };
+  const show = (patch: Partial<ClosingSession>) => (
+    <SettingsProvider>
+      <PracticeAccess.Provider value={{ ...session, ...patch }}>
+        <PracticeApp session={practice} />
+      </PracticeAccess.Provider>
+    </SettingsProvider>
+  );
+  const view = render(show({}));
+  const title = () => view.container.querySelector(".topmenu__today strong");
+  expect(title()).toHaveTextContent("—");
+  expect(read).not.toHaveBeenCalled();
+  expect(screen.getByText(/추가 확인 대기/)).toBeVisible();
+  view.rerender(show({ status: "verified" }));
+  await screen.findByText(/영업일$/);
+  expect(title()).toHaveTextContent(/원/);
+  for (const [status, label] of [
+    ["expired", "세션 만료"],
+    ["revoked", "세션 종료"],
+  ] as const) {
+    view.rerender(show({ status }));
+    expect(title()).toHaveTextContent("—");
+    expect(screen.getByText(new RegExp(label))).toBeVisible();
+  }
+  view.rerender(show({ status: "verified", store: "B" }));
+  expect(title()).toHaveTextContent("—");
+  view.rerender(show({ status: "verified", epoch: 2 }));
+  expect(title()).toHaveTextContent("—");
+  await screen.findByText(/영업일$/);
+  expect(title()).toHaveTextContent(/원/);
 });

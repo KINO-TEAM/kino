@@ -334,9 +334,22 @@ export function App({
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
-  const [loadedPage, setToday] = useState<OrderPage | null | undefined>(null);
+  const [loadedPage, setToday] = useState<{
+    api: typeof api;
+    scope: string;
+    page: OrderPage | undefined;
+  } | null>(null);
   const session = useClosingSession();
-  const today = locked(session, api.storeId) ? null : loadedPage;
+  const blocked = locked(session, api.storeId);
+  const scope = JSON.stringify([api.storeId, session?.actor, session?.epoch]);
+  const today =
+    blocked || loadedPage?.api !== api || loadedPage.scope !== scope ? null : loadedPage.page;
+  const reason =
+    session?.store !== api.storeId || session.status === "revoked"
+      ? "세션 종료"
+      : session.status === "expired"
+        ? "세션 만료"
+        : "추가 확인 대기";
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
   const demo = !!demoQueue;
@@ -458,15 +471,19 @@ export function App({
 
   // 장부의 필터와 독립적으로 업무 홈, 오늘 매출, 오더 대기창에서 같은 응답을 쓴다.
   useEffect(() => {
+    if (blocked) {
+      setToday(null);
+      return;
+    }
     let current = true;
     api.listOrders().then(
-      (page) => current && setToday(page),
-      () => current && setToday(undefined),
+      (page) => current && setToday({ api, scope, page }),
+      () => current && setToday({ api, scope, page: undefined }),
     );
     return () => {
       current = false;
     };
-  }, [api, dataVersion]);
+  }, [api, dataVersion, blocked, scope]);
 
   const nav: { id: Screen; label: string }[] = [
     { id: "home", label: "업무 홈" },
@@ -486,7 +503,7 @@ export function App({
             ) : practice ? (
               <>
                 {practiceName}
-                {session && locked(session, api.storeId) ? " · 세션 잠금" : ""}
+                {blocked ? " · " + reason : ""}
               </>
             ) : null}
           </span>
