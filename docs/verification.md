@@ -360,3 +360,17 @@ tests/experiments/ticket/.venv/bin/python -m tests.experiments.ticket.run
 최종 세 번 실행해 거절 포함 85·83·85번의 전이 비교가 모두 일치했다. 잠금 획득 순서에 따라 이전 세대 거부와 직원 재제출 횟수가 달라진다. 처음에는 목적지 검토와 주문 취소를 한 상태로 처리해 실측도 막혔다. 두 조건을 분리했다. 리뷰에서 지적한 오래된 목적지 변경이 재시도를 차단하는 문제도 재현했다. 유효한 전이에서만 변경 검토를 기록하도록 고쳤고, 오래된 요청과 기한 전 요청을 거부한 뒤 정상 재시도가 성공했다. 다른 매장의 조회·갱신·삽입도 거절했다. 매번 같은 실행 ID의 회수를 확인했다.
 
 **기존 순수 함수를 유지한다.** 합성 사례에서 판단 차이는 없었고, 상태 머신을 써도 세대와 재시도·실측·목적지 검사는 따로 필요했다. 비교 환경만 제거하면 원래 동작이 유지된다. 전용 시험 스키마에서 의도 생성까지 검증했다. 실제 예약 실행, 플랫폼 발송, 운영 마이그레이션, 장애 복구 시간과 취소 정책은 검증하지 않았다.
+
+## FACT-01 · 소비자 검토 전 합성 조회
+
+[화면별 예시](contracts/domain-context.md#fact-01-소비자-검토용-예시)와 [로컬 조립 함수](../packages/business-core/src/restaurant/workflows/fact_preview.py)는 라우터·Host에 등록하지 않았다. 기존 WIRE·SIX v1과 생성물은 유지한다.
+
+```sh
+.venv/bin/python -m pytest -q packages/business-core/tests/workflows/test_fact_preview.py
+.tools/uv/bin/uv run --locked python scripts/contracts.py --check
+git diff --exit-code origin/main -- packages/contracts packages/api-client
+```
+
+14건 통과. 선택 주문과 최신 접수, 만료된 참조, 권한 철회, 교차 매장, 혼합 권한 거부, 원천 개정 충돌 시 한 번 재조회와 미확인 처리, 직원 실측 누락, 금액·일시·응답 대상 변조를 확인했다. 처음에는 늦은 응답의 요청 ID만 맞으면 다른 주문 결과도 적용 가능했다. 주문·개정·요청 영역과 기준점 유효성까지 다시 확인해 거부했다.
+
+신뢰된 호출부가 세션과 유효 권한, 선택, 기준점, 일관된 읽기 자료를 제공한다는 가정이다. 기준점 발급 전 모호한 질문은 Host에서 확인한다. 실제 인증, 화면 적용, 운영 DB, HTTP 상태, 생성 타입과 소비자 호환성은 미검증이다. 성근의 소비자 검토 전 공유 모델 변경과 완료 처리를 보류한다.
