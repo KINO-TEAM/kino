@@ -2,7 +2,8 @@ import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react"
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PizzaSetLinks } from "../src/shared/practice";
 import pizzaSets from "../../../fixtures/seed/pizzanews-sets.json";
-import { App } from "../src/App";
+import { VerifiedPos } from "../src/shared/api/VerifiedPos";
+import { uuid } from "../src/pos/deviceDraft";
 import { ApiProvider } from "../src/shared/api/context";
 import { createWorkspace, checkAccess } from "./transport";
 
@@ -73,7 +74,9 @@ export function Login() {
     if (busy) return;
     if (
       (!expiresAt || document.querySelector('section[aria-label="주문서 창"]')) &&
-      !window.confirm("작성 중인 주문을 모두 지우고 로그아웃할까요?")
+      !window.confirm(
+        "열린 창을 닫고 로그아웃할까요? 보관된 초안은 같은 계정으로 다시 열 수 있어요.",
+      )
     )
       return;
     workspace?.close();
@@ -117,9 +120,20 @@ export function Login() {
         setChallenge(true);
         return;
       }
+      if (
+        !uuid(result.actor) ||
+        !uuid(result.store) ||
+        !Number.isFinite(result.expiresAt) ||
+        result.expiresAt <= Date.now() ||
+        (workspace && (workspace.actor !== result.actor || workspace.api.storeId !== result.store))
+      )
+        throw Error("identity");
       await checkAccess(result.store);
-      if (workspace) workspace.resume();
-      else setWorkspace(createWorkspace(result.store, () => setExpiresAt(0)));
+      if (workspace) workspace.resume(result.expiresAt);
+      else
+        setWorkspace(
+          createWorkspace(result.store, () => setExpiresAt(0), result.actor, result.expiresAt),
+        );
       reset();
       setExpiresAt(result.expiresAt);
       setPizzaNews(result.store === "00000000-0000-0000-0000-000000000001");
@@ -201,7 +215,7 @@ export function Login() {
         )}
         {workspace && (
           <ActionButton type="button" variant="neutralWeak" disabled={busy} onClick={logout}>
-            주문서 버리고 로그아웃
+            주문서 닫고 로그아웃
           </ActionButton>
         )}
         <span className="muted">시험용 · 실제 고객 정보 입력 금지</span>
@@ -220,7 +234,7 @@ export function Login() {
           </ActionButton>
         </div>
         <PizzaSetLinks.Provider value={isPizzaNews ? pizzaSets : undefined}>
-          <App localStore="A" externalHeader />
+          <VerifiedPos actor={workspace.actor} epoch={workspace.epoch} store="A" externalHeader />
         </PizzaSetLinks.Provider>
       </ApiProvider>
       {!expiresAt && <LockScreen>{form}</LockScreen>}

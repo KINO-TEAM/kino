@@ -22,5 +22,8 @@ def create_dev_app() -> FastAPI:
     if len(raw) < 32 or raw == os.environ.get("KINO_DEV_AUTH_SECRET", "").encode():
         raise SettingsError("개발용 입력 해시에는 독립된 32바이트 이상 키가 필요해요.")
     return create_app(
-        database, token_verifier=verifier, input_hasher=InputHasher(active=1, keys={1: raw})
+        database,
+        token_verifier=verifier,
+        input_hasher=InputHasher(active=1, keys={1: raw}),
+        order_recovery=database.host == "127.0.0.1" and database.name in {"kino_dev", "kino_test"},
     )

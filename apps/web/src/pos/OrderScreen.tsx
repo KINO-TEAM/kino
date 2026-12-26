@@ -1,5 +1,5 @@
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePractice } from "../shared/practice";
 import { useApi } from "../shared/api/context";
 import { LineTarget, useOrderFocus, type OrderFocus, type PublishFocus } from "./assistantFocus";
@@ -28,10 +28,18 @@ import {
 } from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 
-import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
+import { useDeviceOrder } from "./useDeviceOrder";
+import type { DraftDevice, SavedDraft } from "./deviceDraft";
+import { lineKey, addLine, type CartLine, changeQuantity, toRequest } from "./cart";
 import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
-import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
+import {
+  SmallDialog,
+  type Extras,
+  ExtrasDialog,
+  type Requests,
+  RequestDialog,
+} from "./TicketDialogs";
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
@@ -66,6 +74,9 @@ export type Draft = {
   payment: { method: PaymentMethod | null; paid: boolean };
 };
 export function OrderScreen({
+  device,
+  restored,
+  openOriginal,
   draft,
   reserve,
   converting,
@@ -78,7 +89,12 @@ export function OrderScreen({
   onLabel,
   onClose,
   onPending,
+  onDraftClose,
+  onDraftClosed,
 }: {
+  device?: DraftDevice;
+  restored?: SavedDraft;
+  openOriginal?: (order: Order) => void;
   draft?: Draft;
   reserve?: { date: string; save: (draft: Draft, summary: string) => void };
   converting?: boolean;
@@ -93,6 +109,8 @@ export function OrderScreen({
   /** 창 탭 이름(손님 이름). */
   onLabel?: (label: string | null) => void;
   onClose?: () => void;
+  onDraftClose?: (prompt: (() => void) | null) => void;
+  onDraftClosed?: () => void;
   onPending?: (pending: boolean) => void;
 }) {
   const api = useApi();
@@ -102,7 +120,17 @@ export function OrderScreen({
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [optionFor, setOptionFor] = useState<{ item: MenuItem; line?: CartLine } | null>(null);
-  const [cart, setCart] = useState<CartLine[]>(draft?.cart ?? []);
+  const [cart, setCart] = useState<CartLine[]>(
+    () =>
+      restored?.body.items.map((item) => ({
+        key: lineKey(item.menu_item_id, item.options ?? []),
+        menu_item_id: item.menu_item_id,
+        quantity: item.quantity,
+        options: item.options ?? [],
+      })) ??
+      draft?.cart ??
+      [],
+  );
   const [kind, setKind] = useState<FulfillmentType>(draft?.kind ?? "takeout");
   const [table, setTable] = useState(draft?.table ?? "");
   const [customer, setCustomer] = useState<Intake["customer"] | null>(draft?.customer ?? null);
@@ -118,7 +146,7 @@ export function OrderScreen({
     },
   );
   const [custInfo, setCustInfo] = useState<CustomerDetail | null>(null);
-  const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | null>(null);
+  const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | "close" | null>(null);
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
   // 같은 주문서를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
   const idempotency = useRef<{ body: string; key: string } | null>(null);
@@ -181,13 +209,27 @@ export function OrderScreen({
       request ? { items: request.items, ...(adjustments.length ? { adjustments } : {}) } : null,
     [request, adjustments],
   );
-  const quote = useQuote(quoteBody);
+  const journal = useDeviceOrder(device, restored, request);
+  const quote = useQuote(
+    journal.pending || journal.recovered || journal.blocked ? null : quoteBody,
+  );
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const [unresolved, setUnresolved] = useState(false);
-  const locked = submit.status === "sending" || unresolved;
+  const locked =
+    submit.status === "sending" ||
+    unresolved ||
+    journal.busy ||
+    journal.pending ||
+    !!journal.recovered ||
+    journal.blocked;
+  useLayoutEffect(() => {
+    if (!device || !request || locked) return;
+    onDraftClose?.(() => setDialog("close"));
+    return () => onDraftClose?.(null);
+  }, [device, request, locked, onDraftClose]);
   const posting = useRef(false);
   useEffect(() => {
-    if ((!api.local && !converting) || !locked) return;
+    if ((!api.local && !converting) || !locked || journal.recovered || journal.blocked) return;
     onPending?.(true);
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -198,7 +240,7 @@ export function OrderScreen({
       window.removeEventListener("beforeunload", warn);
       onPending?.(false);
     };
-  }, [api.local, converting, locked, onPending]);
+  }, [api.local, converting, locked, journal.recovered, journal.blocked, onPending]);
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
@@ -287,6 +329,11 @@ export function OrderScreen({
 
   async function placeOrder() {
     if (!request || posting.current) return;
+    if (device) {
+      if (journal.recovered) openOriginal?.(journal.recovered);
+      else await journal.run((order) => onOrderPlaced({ ...order, fulfillment_type: "takeout" }));
+      return;
+    }
     if (reserve) {
       if (!quoted || !canSubmit) return;
       posting.current = true;
@@ -339,7 +386,11 @@ export function OrderScreen({
   }
 
   const quoted = quote.status === "ok" ? quote.quote : null;
-  const shownQuote = quoted ?? (quote.status === "loading" ? quote.previous : null);
+  const shownQuote =
+    journal.recovered ??
+    (journal.pending || journal.blocked
+      ? null
+      : (quoted ?? (quote.status === "loading" ? quote.previous : null)));
   const blocker =
     kind === "delivery" && !customer
       ? "배달: 손님 번호 필요"
@@ -349,7 +400,9 @@ export function OrderScreen({
   const canSubmit = Boolean(
     (!reserve || Number.isFinite(Date.parse(reserve.date))) &&
     request &&
-    quoted &&
+    (quoted || journal.pending || journal.recovered) &&
+    !journal.blocked &&
+    !journal.busy &&
     !blocker &&
     submit.status !== "sending",
   );
@@ -365,16 +418,21 @@ export function OrderScreen({
     .join(" · ");
   const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
-  const submitLabel =
-    submit.status === "sending"
-      ? "접수 중…"
-      : reserve
-        ? "예약 저장"
-        : converting
-          ? unresolved
-            ? "전환 재시도"
-            : "전환 접수"
-          : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
+  const submitLabel = journal.recovered
+    ? journal.recovered.order_no + "번 주문 열기"
+    : journal.busy
+      ? "처리 중…"
+      : journal.pending
+        ? "접수 결과 조회"
+        : submit.status === "sending"
+          ? "접수 중…"
+          : reserve
+            ? "예약 저장"
+            : converting
+              ? unresolved
+                ? "전환 재시도"
+                : "전환 접수"
+              : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
   const fkeys: {
     key: string;
     label: string;
@@ -434,7 +492,9 @@ export function OrderScreen({
   // 전용 단말기처럼 F1~F8로도 누른다. 창이 떠 있거나 입력 중이면 쓰지 않는다.
   const fkeysRef = useRef(fkeys);
   fkeysRef.current = api.local ? fkeys.filter((k) => k.key === "F8") : fkeys;
+  const retryConversion = converting && unresolved && submit.status === "error";
   const keyBlocked = Boolean(dialog || optionFor || locked || !active);
+  const retryKey = retryConversion && !dialog && !optionFor && active;
   const [selectedLine, selectLine] = useState<string | null>(null);
   const selectedIndex = cart.findIndex((line) => line.key === selectedLine);
   useEffect(() => {
@@ -453,8 +513,9 @@ export function OrderScreen({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
-    if (keyBlocked) return;
+    if (keyBlocked && !retryKey) return;
     function onKey(event: KeyboardEvent) {
+      if (keyBlocked && event.key !== "F11") return;
       // 상단 팝업 뒤에서 주문 단축키가 실행되지 않게 한다.
       if (event.defaultPrevented || document.querySelector('.topmenu[aria-expanded="true"]'))
         return;
@@ -475,8 +536,14 @@ export function OrderScreen({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keyBlocked]);
+  }, [keyBlocked, retryKey]);
 
+  if (journal.expired)
+    return (
+      <div className="pad">
+        <Notice tone="warn">{journal.warning}</Notice>
+      </div>
+    );
   return (
     <div className="pos">
       {menuError ? (
@@ -809,7 +876,32 @@ export function OrderScreen({
         </div>
 
         <footer className="ticket__foot">
-          {quote.status === "error" && <Notice tone="error">{errorMessage(quote.error)}</Notice>}
+          {journal.warning && (
+            <Notice
+              tone="warn"
+              action={
+                journal.pending &&
+                !journal.blocked &&
+                !journal.busy &&
+                onDraftClosed && (
+                  <ActionButton
+                    variant="neutralWeak"
+                    onClick={() => void journal.closeDraft(true, onDraftClosed)}
+                  >
+                    장부 대조 후 폐기
+                  </ActionButton>
+                )
+              }
+            >
+              {journal.warning}
+            </Notice>
+          )}
+          {journal.recovered && (
+            <Notice tone="done">접수 완료 · {journal.recovered.order_no}번 포장</Notice>
+          )}
+          {!journal.pending && !journal.recovered && quote.status === "error" && (
+            <Notice tone="error">{errorMessage(quote.error)}</Notice>
+          )}
           {unresolved && submit.status === "error" && !(submit.error instanceof NetworkError) && (
             <Notice tone="warn">
               첫 접수 결과를 확인하지 못했어요. 장부에서 확인하거나 같은 주문서로 다시 시도하세요.
@@ -850,7 +942,11 @@ export function OrderScreen({
               </span>
             </span>
             <span className="ticket__sum-value num" aria-live="polite">
-              {shownQuote ? formatWon(shownQuote.total) : "0원"}
+              {shownQuote
+                ? formatWon(shownQuote.total)
+                : journal.pending || journal.blocked
+                  ? "미확인"
+                  : "0원"}
             </span>
           </div>
           {blocker && cart.length > 0 && <p className="ticket__hint">{blocker}</p>}
@@ -884,9 +980,34 @@ export function OrderScreen({
         }}
       >
         {submitLabel}
-        <span className="go__key">F11</span>
+        {(!locked || retryConversion) && <span className="go__key">F11</span>}
       </button>
 
+      {dialog === "close" && onDraftClosed && !locked && (
+        <SmallDialog
+          title="주문서 닫기"
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            void journal.closeDraft(false, onDraftClosed);
+          }}
+          doneLabel="초안 보관"
+          secondary={
+            <ActionButton
+              variant="criticalSolid"
+              size="large"
+              onClick={() => {
+                setDialog(null);
+                void journal.closeDraft(true, onDraftClosed);
+              }}
+            >
+              초안 폐기
+            </ActionButton>
+          }
+        >
+          이 기기에 초안을 보관하면 다음 로그인 때 다시 열립니다.
+        </SmallDialog>
+      )}
       {dialog === "customer" && (
         <CustomerDialog
           onGuest={(guest) => {

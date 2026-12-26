@@ -1,4 +1,4 @@
-import { createApiClient, type FetchLike } from "../src/shared/api/client";
+import { createApiClient, lostOrderAccess, type FetchLike } from "../src/shared/api/client";
 
 // The renderer never receives a Cognito token.
 const send: FetchLike = (url, init) => {
@@ -19,7 +19,12 @@ export function checkAccess(storeId: string) {
   });
 }
 
-export function createWorkspace(storeId: string, onLock: () => void) {
+export function createWorkspace(
+  storeId: string,
+  onLock: () => void,
+  actor = "",
+  expires = Infinity,
+) {
   let closed = false;
   let generation = 0;
   let waiting: Promise<void> | undefined;
@@ -31,7 +36,8 @@ export function createWorkspace(storeId: string, onLock: () => void) {
     });
     onLock();
   }
-  function resume() {
+  function resume(nextExpiry = Infinity) {
+    expires = nextExpiry;
     generation++;
     release?.();
     release = undefined;
@@ -48,8 +54,13 @@ export function createWorkspace(storeId: string, onLock: () => void) {
       }
       const attempt = generation;
       const response = await send(url, init);
+      const denied = await lostOrderAccess(url, response);
       if (closed) throw Error("Logged out");
-      if (response.status !== 401) return response;
+      if (attempt !== generation || waiting) {
+        if (!read) break;
+        continue;
+      }
+      if (!denied) return response;
       if (attempt === generation) lock();
       if (!read) break;
     }
@@ -65,6 +76,8 @@ export function createWorkspace(storeId: string, onLock: () => void) {
     );
   };
   return {
+    actor,
+    epoch: () => (closed || waiting || Date.now() >= expires ? null : generation),
     api: createApiClient({ local: true, storeId, baseUrl: "", token: "", fetch: transport }),
     lock,
     resume,

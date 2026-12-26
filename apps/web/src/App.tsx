@@ -13,7 +13,8 @@ import {
 } from "@seed-design/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useApi } from "./shared/api/context";
-import type { OrderPage } from "./shared/api/types";
+import type { DraftDevice, SavedDraft } from "./pos/deviceDraft";
+import type { Order, OrderPage } from "./shared/api/types";
 import { ChannelBars, HourColumns } from "./shared/charts";
 import { formatBusinessDate, formatTime, formatWon, FULFILLMENT_LABEL } from "./shared/format";
 import { Logo } from "./shared/Logo";
@@ -306,6 +307,7 @@ function PracticeWindow({
 }
 
 type Sheet = {
+  restored?: SavedDraft;
   reservation?: Reservation;
   date?: string;
   converting?: boolean;
@@ -315,6 +317,7 @@ type Sheet = {
 };
 
 export function App({
+  device,
   terminal,
   practiceName,
   localStore,
@@ -322,6 +325,7 @@ export function App({
   externalHeader = false,
   initialScreen = "list",
 }: {
+  device?: DraftDevice;
   terminal?: PracticeTerminal;
   demoQueue?: (back: () => void, refreshKey: number, refresh: () => void) => ReactNode;
   externalHeader?: boolean;
@@ -330,7 +334,10 @@ export function App({
   initialScreen?: "home" | "list";
 } = {}) {
   const api = useApi();
-  const [view, setView] = useState<{ filter: Filter; key: number }>({ filter: "all", key: 0 });
+  const [view, setView] = useState<{ filter: Filter; key: number; original?: Order }>({
+    filter: "all",
+    key: 0,
+  });
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
@@ -372,13 +379,28 @@ export function App({
   // 주문서는 콜신저처럼 현황 위에 뜨는 창이다. 전화가 겹치면 여러 장을 탭으로 연다.
   const [focus, setFocus] = useState<OrderFocus | null>(null);
   const publishFocus = !practiceTools ? undefined : setFocus;
-  const [sheets, setSheets] = useState<Sheet[]>([]);
-  const [active, setActive] = useState<number | null>(null);
+  const [sheets, setSheets] = useState<Sheet[]>(
+    () =>
+      device?.restored.map((restored, i) => ({
+        id: i + 1,
+        restored,
+        intake: null,
+        label: (restored.key ? "접수 확인 " : "초안 ") + (i + 1),
+      })) ?? [],
+  );
+  const [active, setActive] = useState<number | null>(sheets[0]?.id ?? null);
   const [ask, setAsk] = useState(0);
-  const [windowOpen, setWindowOpen] = useState(false);
+  const [windowOpen, setWindowOpen] = useState(sheets.length > 0);
   const [toast, setToast] = useState<string | null>(null);
-  const nextId = useRef(1);
+  const nextId = useRef(sheets.length + 1);
   const pendingOrders = useRef(new Set<number>());
+  const draftClosers = useRef(new Map<number, () => void>());
+  function requestClose(id: number) {
+    const prompt = draftClosers.current.get(id);
+    if (!prompt) return closeSheet(id);
+    setActive(id);
+    prompt();
+  }
 
   const [book, setBook] = useState<Reservation[]>([]);
   const [showBook, setShowBook] = useState(false);
@@ -450,14 +472,16 @@ export function App({
     if (
       pendingOrders.current.has(id) &&
       !window.confirm(
-        "저장 여부를 확인하지 못했어요. 닫으면 같은 키로 재시도할 수 없어요. 그래도 닫을까요?",
+        device
+          ? "접수 결과가 미확인입니다. 창을 닫고 장부에서 대조할까요?"
+          : "저장 여부를 확인하지 못했어요. 닫으면 같은 키로 재시도할 수 없어요. 그래도 닫을까요?",
       )
     )
       return;
     pendingOrders.current.delete(id);
     setSheets((prev) => {
       const rest = prev.filter((s) => s.id !== id);
-      if (active === id) setActive(rest.at(-1)?.id ?? null);
+      setActive((current) => (current === id ? (rest.at(-1)?.id ?? null) : current));
       if (rest.length === 0) setWindowOpen(false);
       return rest;
     });
@@ -620,6 +644,7 @@ export function App({
                 publishFocus={publishFocus}
                 key={view.key}
                 initialFilter={view.filter}
+                original={view.original}
                 active={!windowOpen && ringing === null}
                 onNew={() => openSheet()}
                 refreshKey={dataVersion}
@@ -665,7 +690,7 @@ export function App({
                       type="button"
                       className="owin__x"
                       aria-label={`${sh.label} 닫기`}
-                      onClick={() => closeSheet(sh.id)}
+                      onClick={() => requestClose(sh.id)}
                     >
                       <Icon name="close" size={14} />
                     </button>
@@ -713,7 +738,7 @@ export function App({
                 <button
                   type="button"
                   className="owin__btn"
-                  onClick={() => active !== null && closeSheet(active)}
+                  onClick={() => active !== null && requestClose(active)}
                 >
                   <Icon name="close" size={16} />
                   닫기 F12
@@ -725,6 +750,16 @@ export function App({
               {sheets.map((sh) => (
                 <div key={sh.id} className="owin__sheet" hidden={sh.id !== active}>
                   <OrderScreen
+                    device={device}
+                    restored={sh.restored}
+                    openOriginal={(order) => {
+                      pendingOrders.current.delete(sh.id);
+                      closeSheet(sh.id);
+                      setScreen("list");
+                      setView((prev) => ({ key: prev.key + 1, filter: "all", original: order }));
+                      setWindowOpen(false);
+                      bump();
+                    }}
                     draft={sh.reservation?.draft}
                     converting={sh.converting}
                     reserve={
@@ -761,7 +796,15 @@ export function App({
                       if (pending) pendingOrders.current.add(sh.id);
                       else pendingOrders.current.delete(sh.id);
                     }}
-                    onClose={() => closeSheet(sh.id)}
+                    onClose={() => requestClose(sh.id)}
+                    onDraftClose={(prompt) => {
+                      if (prompt) draftClosers.current.set(sh.id, prompt);
+                      else draftClosers.current.delete(sh.id);
+                    }}
+                    onDraftClosed={() => {
+                      pendingOrders.current.delete(sh.id);
+                      closeSheet(sh.id);
+                    }}
                     onOrderPlaced={(order) => {
                       pendingOrders.current.delete(sh.id);
                       if (sh.reservation) removeReservation(sh.reservation.id);

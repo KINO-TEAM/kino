@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, session } = require("electron");
+const { app, BrowserWindow, protocol, session, safeStorage } = require("electron");
 const fs = require("node:fs"),
   path = require("node:path");
 const client = process.env.KINO_POS_CLIENT;
@@ -11,7 +11,20 @@ if (
 )
   throw Error("KINO POS connection missing");
 const origin = "kinoaws://pos";
+// Lock on a stable, private directory before selecting the disposable browser profile.
+if (process.platform !== "darwin") throw Error("macOS development only");
+const directory = path.join(app.getPath("appData"), "KINO AWS POS Drafts");
+fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+const info = fs.lstatSync(directory);
+if (!info.isDirectory() || info.uid !== process.getuid() || info.mode & 0o077)
+  throw Error("Private draft directory required");
+app.setPath("userData", directory);
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
 app.setPath("userData", path.dirname(socketPath));
+app.setPath("sessionData", path.dirname(socketPath));
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-sync");
 protocol.registerSchemesAsPrivileged([
@@ -21,8 +34,10 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 const { createSession } = require("./session.cjs");
-const { handle, clear } = createSession({ client, store, socketPath });
+const { createVault } = require("./drafts.cjs");
 app.whenReady().then(() => {
+  const drafts = createVault(directory, safeStorage);
+  const { handle, clear } = createSession({ client, store, socketPath, drafts });
   const ses = session.fromPartition("kinoaws", { cache: false });
   ses.protocol.handle("kinoaws", handle);
   ses.setPermissionRequestHandler((_w, _p, cb) => cb(false));

@@ -42,3 +42,36 @@ test("로그아웃하면 대기 중인 조회도 새 세션에 전송하지 않�
   await expect(pending).rejects.toMatchObject({ problem: { status: 401 } });
   expect(send).not.toHaveBeenCalled();
 });
+
+test("세션이 바뀐 뒤 도착한 복구 성공 응답은 버리고 자동 재요청하지 않는다", async () => {
+  const workspace = createWorkspace("demo", vi.fn());
+  let finish!: (r: Response) => void;
+  const send = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  vi.stubGlobal("fetch", send);
+  const pending = workspace.api.recoverOrder({ items: [] }, "first");
+  workspace.lock();
+  workspace.resume();
+  finish(Response.json({ version: 1 }));
+  await expect(pending).rejects.toThrow();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+test.each([
+  [404, "HTTP_404", false],
+  [409, "IDEMPOTENCY_RESULT_UNAVAILABLE", false],
+  [404, "STORE_NOT_FOUND", true],
+  [403, "FORBIDDEN", true],
+  [404, "UNKNOWN", true],
+] as const)("복구 응답 %s %s에서 매장 권한 잠금 여부", async (status, code, locked) => {
+  const lock = vi.fn();
+  const workspace = createWorkspace("demo", lock);
+  vi.stubGlobal("fetch", async () => Response.json({ status, code }, { status }));
+  await expect(workspace.api.recoverOrder({ items: [] }, "first")).rejects.toThrow();
+  expect(workspace.epoch() === null).toBe(locked);
+  expect(lock).toHaveBeenCalledTimes(locked ? 1 : 0);
+});
