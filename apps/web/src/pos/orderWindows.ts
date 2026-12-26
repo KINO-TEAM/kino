@@ -28,10 +28,16 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
         if (!active()) return;
         const sequence = ++saveSequence;
         const accept = history.beginSave();
+        const valid = history.bindView(port.store, port.device);
         let pending = true;
         return (store: string, row: TicketHint) => {
-          if (!pending || closed || sequence !== saveSequence || store !== port.store) return false;
+          if (!pending || closed || !valid?.() || store !== port.store) return false;
           pending = false;
+          if (sequence !== saveSequence) {
+            // Refresh authorized views without rebinding the newer draft.
+            if (!order || order.id === row.id) port.publish(row);
+            return false;
+          }
           const owner = owners.get(row.id);
           if (
             (owner && owner !== workflow && history.owns(owner, port.store, port.device)) ||

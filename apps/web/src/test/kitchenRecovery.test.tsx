@@ -135,7 +135,7 @@ it("fails closed on a malformed timer and does not downgrade staff confirmation"
   expect(screen.getByText(/미확인/)).toBeVisible();
 });
 
-it("retains the revision floor across replacement connections for the same kitchen", async () => {
+it("retains only the confirmed revision floor across replacement connections for the same kitchen", async () => {
   const a = device(),
     b = device();
   const view = render(<KitchenRecovery store="A" epoch={epoch} source={a.source} />);
@@ -143,7 +143,7 @@ it("retains the revision floor across replacement connections for the same kitch
   a.hint(5);
   view.rerender(<KitchenRecovery store="A" epoch={epoch} source={b.source} />);
   await b.reply({ ...snapshot, state: { ...original, rev: 4 } });
-  expect(screen.getByText(/미확인/)).toBeVisible();
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
   b.hint(5);
   await b.reply({ ...snapshot, state: { ...original, rev: 5 } });
   expect(screen.getByText("타이머 진행 중")).toBeVisible();

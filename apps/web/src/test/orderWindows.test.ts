@@ -185,3 +185,16 @@ it("does not bind a view while its session is locked", () => {
   expect(read).not.toHaveBeenCalled();
   off();
 });
+
+it("refreshes the ledger on earlier success even if a later save never returns", () => {
+  const { windows, history } = setup();
+  const render = vi.fn();
+  windows.observe("ledger", () => ticket, render);
+  const editor = windows.editor();
+  editor.focus();
+  const earlier = editor.save()!;
+  editor.save();
+  expect(earlier(session.store, ticket)).toBe(false);
+  expect(history.current()?.order).toBeNull();
+  expect(render).toHaveBeenCalledExactlyOnceWith(ticket);
+});

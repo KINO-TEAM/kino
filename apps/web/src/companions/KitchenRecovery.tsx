@@ -74,6 +74,7 @@ function RecoverySession({ store, epoch, source }: Props) {
           }
         });
     }
+    cursor.hint = cursor.last?.state.rev ?? 0;
     const off = source.subscribe(refresh);
     if (sequence === 0) refresh(cursor.hint);
     return () => {
