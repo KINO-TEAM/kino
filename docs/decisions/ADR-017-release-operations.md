@@ -1,5 +1,7 @@
 # ADR-017 매장 운영 12개 결정과 출시 기준
 
+[ADR-033 · 매장 운영 15개 결정](ADR-033-store-policies.md) 재고 소비 시점과 완료 후 사유 기준은 후속 결정을 적용한다.
+
 Status: accepted (오현석, 2026-12-20)
 
 ## Context
