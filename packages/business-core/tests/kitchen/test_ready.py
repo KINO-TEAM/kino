@@ -197,3 +197,29 @@ def test_redirected_early_or_superseded_retry_cannot_freeze_valid_delivery(attem
     db.settings["outcome"] = "confirmed"
     assert run(db, "retry", revision=3, attempt=1, key="valid").status == "sent"
     assert not any(isinstance(event, tuple) and "check-ready" in event for event in db.events)
+
+
+def test_redirect_audit_failure_rolls_back_hold_and_operator_notice(monkeypatch):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = "lost"
+    run(db)
+    alert = (A, ORDER, "baemin", "check-ready")
+    assert alert not in db.events
+    db.settings["routes"][A, ORDER] = replace(db.settings["routes"][A, ORDER], owner="store")
+    before = db.rows.copy(), db.keys.copy(), db.audit.copy(), db.events.copy()
+
+    def fail(*args):
+        assert db.events.count(alert) == 1
+        assert db.load(A, "ready-delivery", (ORDER, 1, "baemin", "ready")).status == "manual"
+        raise OSError("audit unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "record", fail)
+        with pytest.raises(OSError, match="audit unavailable"):
+            run(db, "reconcile", attempt=1, key="redirect")
+    assert (db.rows, db.keys, db.audit, db.events) == before
+    with pytest.raises(BusinessRejected, match="MANUAL"):
+        run(db, "reconcile", attempt=1, key="redirect")
+    assert db.audit[-1] == (A, USER, "sim.ready", "MANUAL", db.now)
+    assert db.events.count(alert) == 1
