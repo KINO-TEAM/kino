@@ -1,5 +1,9 @@
 # KINO 실행 구조와 모듈 경계
 
+[주문 개정과 원장](domain-storage.md) → [커밋 후 사건](domain-events.md) → [비서의 조회 근거](../contracts/domain-context.md). DATA-01·RELAY-01·TICKET-01·FACT-01에서 먼저 검증할 설계다.
+
+[여섯 업무 상태와 커밋 후 전달](domain-state.md) · [ADR-032](../decisions/ADR-032-domain-state-plan.md)
+
 [관찰 자료의 흐름과 보존](gui-observation.md) · [ADR-030](../decisions/ADR-030-gui-observation.md). 업무 이벤트 전달, 질문 순간의 화면 맥락, 비동기 분석은 별도 경로로 처리한다.
 
 [담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)

@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+[저장](../architecture/domain-storage.md)·[전달](../architecture/domain-events.md)·[조회](../contracts/domain-context.md)의 격리 검증을 먼저 진행한다. 사전 검증 4건은 기존 D 항목과 실제 승인 조건을 해제하지 않는다.
+
+[ADR-032](ADR-032-domain-state-plan.md)는 현석의 여섯 업무 상태와 세 기술의 검증 범위만 정했다. D02의 부분 취소 차액·폐기 집계와 외부 동기화, D13의 주방·재고 거래 경계와 워커 실행 권한, D07의 운영 연결, D09의 관찰·보존 및 각 채널의 실발송 승인은 그대로 남는다.
+
 [ADR-031](ADR-031-virtual-store.md)로 가상 매장 구현과 환경 검증을 분리했다. 합성 시험에서는 아래 미정 항목의 승인·거절·미확인 결과를 입력으로 준다. 실제 권한과 운영 정책은 해당 원래 카드에서 확인한다.
 
 [ADR-030](ADR-030-gui-observation.md)에서 제품 동작 40개와 [합성 시험](../architecture/gui-observation.md)을 정했다. 아래의 운영 검증과 승인 조건은 유지한다.
