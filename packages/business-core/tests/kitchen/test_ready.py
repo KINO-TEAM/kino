@@ -223,3 +223,20 @@ def test_redirect_audit_failure_rolls_back_hold_and_operator_notice(monkeypatch)
         run(db, "reconcile", attempt=1, key="redirect")
     assert db.audit[-1] == (A, USER, "sim.ready", "MANUAL", db.now)
     assert db.events.count(alert) == 1
+
+
+@pytest.mark.parametrize("redirect", [True, False])
+def test_missing_retry_time_cannot_authorize_an_attempt_or_a_redirect(redirect):
+    db = prepare()
+    db.now = AT + timedelta(seconds=360)
+    db.settings["outcome"] = "not_delivered"
+    run(db)
+    key = (ORDER, 1, "baemin", "ready")
+    broken = replace(db.load(A, "ready-delivery", key), retry_at=None)
+    db.save(A, "ready-delivery", key, broken)
+    if redirect:
+        db.settings["routes"][A, ORDER] = replace(db.settings["routes"][A, ORDER], owner="store")
+    with pytest.raises(BusinessRejected):
+        run(db, "retry", attempt=1, key="retry")
+    assert db.load(A, "ready-delivery", key) == broken
+    assert (A, ORDER, "baemin", "check-ready") not in db.events

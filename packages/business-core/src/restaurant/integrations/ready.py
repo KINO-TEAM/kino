@@ -17,6 +17,15 @@ class Delivery:
     retry_at: datetime | None = None
 
 
+def _can_retry(current: Delivery, attempt: int, now: datetime) -> bool:
+    return (
+        current.status == "retry"
+        and attempt < 4
+        and current.retry_at is not None
+        and now >= current.retry_at
+    )
+
+
 def hold_redirect(tx, store, order, destination, action, attempt):
     """Freeze only a currently eligible retry or lookup, never a stale command."""
     identity = (order, 1, destination, "ready")
@@ -28,9 +37,7 @@ def hold_redirect(tx, store, order, destination, action, attempt):
     if len(prior.attempts) != attempt:
         return
     lookup = action == "reconcile" and prior.status == "unknown"
-    retry = (
-        action == "retry" and prior.status == "retry" and attempt < 4 and tx.now >= prior.retry_at
-    )
+    retry = action == "retry" and _can_retry(prior, attempt, tx.now)
     if not (lookup or retry):
         return
     tx.save(store, "ready-delivery", identity, replace(prior, status="manual", retry_at=None))
@@ -57,7 +64,7 @@ def advance(tx, store, order, destination, action, attempt):
             if current.status != "unknown":
                 raise BusinessRejected("NOT_UNKNOWN")
         elif action == "retry":
-            if current.status != "retry" or tx.now < current.retry_at or attempt >= 4:
+            if not _can_retry(current, attempt, tx.now):
                 raise BusinessRejected("NO_RETRY")
         elif not initial:
             raise BusinessRejected("INVALID_ACTION")
