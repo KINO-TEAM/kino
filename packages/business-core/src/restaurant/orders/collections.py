@@ -29,6 +29,8 @@ class Confirmation:
     amount: Money
     confirmed: bool
     correct: bool = False
+    # Older synthetic receipts have no screen total. Only reads may omit it.
+    displayed_total: Money | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,17 @@ class Ledger:
     order_day: date
     daily: dict[date, int]
     outstanding: int
+    total: Money
+    version: int
+    prepaid: bool
+
+    @property
+    def status(self) -> str:
+        if self.prepaid:
+            return "app_prepaid"
+        if not self.daily:
+            return "unpaid"
+        return "partial" if self.outstanding else "confirmed"
 
 
 Scope = tuple[UUID, UUID, str, str]
@@ -82,29 +95,77 @@ class CollectionRepository(Protocol):
         ...
 
 
-def _check(bill, store, order):
-    if (bill.store, bill.order) != (store, order):
+def _valid_date(order_day, collected, at):
+    return (
+        type(collected) is date
+        and isinstance(at, datetime)
+        and at.utcoffset() is not None
+        and order_day <= collected <= at.astimezone(ZoneInfo("Asia/Seoul")).date()
+    )
+
+
+def _check_entry(bill, row):
+    if (row.store, row.order) != (bill.store, bill.order):
         raise PermissionDeniedError
-    if any((e.command.store, e.command.order) != (store, order) for e in bill.history):
-        raise PermissionDeniedError
-    seen = set()
-    total = 0
-    for row in bill.entries:
-        if (row.store, row.order) != (store, order):
-            raise PermissionDeniedError
+    if (
+        not isinstance(row.reference, UUID)
+        or type(row.version) is not int
+        or row.version < 1
+        or type(row.correct) is not bool
+        or row.confirmed is not True
+        or row.method not in ("cash", "external_card")
+        or not isinstance(row.amount, Money)
+        or row.amount.amount <= 0
+        or type(row.collected) is not date
+        or row.collected < bill.order_day
+        or (row.displayed_total is not None and row.displayed_total != bill.total)
+        or bill.prepaid
+    ):
+        raise BusinessRejected("INVALID_LEDGER")
+
+
+def _check_history(bill: Bill) -> None:
+    """Each correction supersedes one reference, never the audit trail."""
+    latest = {}
+    for version, event in enumerate(bill.history, start=bill.version - len(bill.history)):
+        row = event.command
+        _check_entry(bill, row)
         if (
-            row.reference in seen
-            or row.confirmed is not True
-            or row.method not in ("cash", "external_card")
-            or not isinstance(row.amount, Money)
-            or row.amount.amount <= 0
-            or bill.prepaid
+            not isinstance(event.actor, UUID)
+            or row.version != version
+            or row.correct is not (row.reference in latest)
+            or row.amount.amount > bill.total.amount
+            or not _valid_date(bill.order_day, row.collected, event.at)
         ):
             raise BusinessRejected("INVALID_LEDGER")
+        latest[row.reference] = row
+    if latest != {row.reference: row for row in bill.entries}:
+        raise BusinessRejected("INVALID_LEDGER")
+
+
+def _check(bill, store, order):
+    if not isinstance(bill, Bill):
+        raise BusinessRejected("UNKNOWN_LEDGER")
+    if (bill.store, bill.order) != (store, order):
+        raise PermissionDeniedError
+    if (
+        type(bill.prepaid) is not bool
+        or type(bill.version) is not int
+        or bill.version < 1
+        or type(bill.order_day) is not date
+        or not isinstance(bill.total, Money)
+    ):
+        raise BusinessRejected("INVALID_LEDGER")
+    seen = set()
+    for row in bill.entries:
+        _check_entry(bill, row)
+        if row.reference in seen:
+            raise BusinessRejected("INVALID_LEDGER")
         seen.add(row.reference)
-        total += row.amount.amount
-    if total > bill.total.amount:
+    if sum(row.amount.amount for row in bill.entries) > bill.total.amount:
         raise BusinessRejected("AMOUNT_MISMATCH")
+    if bill.history or any(row.displayed_total is not None for row in bill.entries):
+        _check_history(bill)
     return bill
 
 
@@ -133,21 +194,19 @@ def collection_ledger(ctx: StoreContext, repository: CollectionRepository, order
         daily = {}
         for row in bill.entries:
             daily[row.collected] = daily.get(row.collected, 0) + row.amount.amount
-        return Ledger(
-            bill.order_day, daily, 0 if bill.prepaid else bill.total.amount - sum(daily.values())
-        )
+        outstanding = 0 if bill.prepaid else bill.total.amount - sum(daily.values())
+        return Ledger(bill.order_day, daily, outstanding, bill.total, bill.version, bill.prepaid)
 
 
 def _apply(bill, cmd, actor, at):
-    if (
-        at.utcoffset() is None
-        or not bill.order_day <= cmd.collected <= at.astimezone(ZoneInfo("Asia/Seoul")).date()
-    ):
+    if not _valid_date(bill.order_day, cmd.collected, at):
         raise BusinessRejected("INVALID_DATE")
     if bill.prepaid or not cmd.confirmed or cmd.method not in ("cash", "external_card"):
         raise BusinessRejected("UNCONFIRMED")
     if cmd.version != bill.version:
         raise BusinessRejected("VERSION_CONFLICT")
+    if cmd.displayed_total != bill.total:
+        raise BusinessRejected("AMOUNT_MISMATCH")
     retained = tuple(c for c in bill.entries if c.reference != cmd.reference)
     if (len(retained) != len(bill.entries)) != cmd.correct:
         raise BusinessRejected("UNKNOWN_REFERENCE" if cmd.correct else "DUPLICATE")
@@ -180,6 +239,7 @@ def confirm_collection(
         or not isinstance(cmd.reference, UUID)
         or not isinstance(cmd.order, UUID)
         or not isinstance(cmd.amount, Money)
+        or not isinstance(cmd.displayed_total, Money)
     ):
         raise BusinessRejected("INVALID_INPUT")
     scope = (ctx.store_id, ctx.user.id, "sim.collection", key)
@@ -193,7 +253,14 @@ def confirm_collection(
             if original != cmd:
                 raise KeyReused
             if result is not None:
-                if result.version != cmd.version + 1 or cmd not in result.entries:
+                if (
+                    result.version != cmd.version + 1
+                    or result.total != cmd.displayed_total
+                    or not result.history
+                    or result.history[-1].actor != ctx.user.id
+                    or result.history[-1].command != cmd
+                    or cmd not in result.entries
+                ):
                     raise BusinessRejected("INVALID_RECEIPT")
                 return _check(result, ctx.store_id, cmd.order)
         bill = _check(tx.load_for_update(ctx.store_id, cmd.order), ctx.store_id, cmd.order)

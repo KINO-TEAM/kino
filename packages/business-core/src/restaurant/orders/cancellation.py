@@ -49,6 +49,11 @@ class Cancellation:
     delta: int
 
 
+def _delta(lines, counts):
+    # The stored unit price already includes options under both pricing rules.
+    return -sum(line.unit_price.amount * n for line, n in zip(lines, counts, strict=True))
+
+
 def _cancel(ctx, tx, cmd, policy, today):
     state = tx.load(ctx.store_id, cmd.order)
     if state.order != cmd.order or state.snapshot.store_id != ctx.store_id:
@@ -57,24 +62,25 @@ def _cancel(ctx, tx, cmd, policy, today):
         raise BusinessRejected("HOLD")
     if not cmd.reason.strip() or cmd.reason not in policy.reasons:
         raise BusinessRejected("REASON")
-    if state.version != cmd.version:
+    if type(state.version) is not int or state.version != cmd.version:
         raise BusinessRejected("VERSION_CONFLICT")
     lines = state.snapshot.items
     if len(lines) != len(cmd.counts) or len(lines) != len(state.remaining) or not any(cmd.counts):
         raise BusinessRejected("QUANTITY")
-    delta = 0
     left = []
     for line, available, count in zip(lines, state.remaining, cmd.counts, strict=True):
         if type(available) is not int or not 0 <= count <= available <= line.quantity:
             raise BusinessRejected("QUANTITY")
         left.append(available - count)
-        # Snapshot unit_price includes options under both sum and highest rules.
-        delta -= line.unit_price.amount * count
     total = Money.total(line.unit_price * n for line, n in zip(lines, state.remaining, strict=True))
     require_editable(tx, cmd, total)
     after = replace(state, remaining=tuple(left), version=state.version + 1)
     return Cancellation(
-        ctx.user.id, cmd, after, state.order_day if policy.basis == "order_day" else today, delta
+        ctx.user.id,
+        cmd,
+        after,
+        state.order_day if policy.basis == "order_day" else today,
+        _delta(lines, cmd.counts),
     )
 
 
@@ -115,6 +121,7 @@ def cancel_order(
                     or event.after.order != cmd.order
                 ):
                     raise PermissionDeniedError
+                _validate_cancellation(event)
                 return event
         if tx.authorized(ctx, cmd) is not True:
             raise BusinessRejected("APPROVAL")
@@ -129,34 +136,66 @@ def cancel_order(
     raise failure
 
 
-def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
+def _validate_cancellation(event: Cancellation) -> None:
+    request, after = event.request, event.after
+    if (
+        after.snapshot.store_id != request.store
+        or type(event.day) is not date
+        or request.order != after.order
+        or type(request.version) is not int
+        or request.version < 1
+        or type(after.version) is not int
+        or after.version != request.version + 1
+        or not isinstance(request.reason, str)
+        or not request.reason.strip()
+        or type(request.counts) is not tuple
+        or type(after.remaining) is not tuple
+        or not len(request.counts) == len(after.remaining) == len(after.snapshot.items)
+        or not any(request.counts)
+        or type(event.delta) is not int
+    ):
+        raise BusinessRejected("CANCELLATION_CONFLICT")
+    for item, count, left in zip(
+        after.snapshot.items, request.counts, after.remaining, strict=True
+    ):
+        if (
+            type(count) is not int
+            or type(left) is not int
+            or min(count, left) < 0
+            or count + left > item.quantity
+        ):
+            raise BusinessRejected("CANCELLATION_CONFLICT")
+    if event.delta != _delta(after.snapshot.items, request.counts):
+        raise BusinessRejected("CANCELLATION_CONFLICT")
+
+
+def _unique_cancellations(ctx: StoreContext, events):
     """One committed cancellation per store, order and base revision."""
     require_permission(ctx.role, Permission.ORDER_READ)
-    totals = {}
     seen = {}
     for event in events:
         request = event.request
         if request.store != ctx.store_id:
             continue
-        if (
-            event.after.snapshot.store_id != ctx.store_id
-            or type(event.day) is not date
-            or request.order != event.after.order
-            or type(request.version) is not int
-            or request.version < 1
-            or type(event.after.version) is not int
-            or event.after.version != request.version + 1
-            or type(request.counts) is not tuple
-            or type(event.after.remaining) is not tuple
-            or any(type(n) is not int for n in (*request.counts, *event.after.remaining))
-            or type(event.delta) is not int
-        ):
-            raise BusinessRejected("CANCELLATION_CONFLICT")
+        _validate_cancellation(event)
         key = (request.store, request.order, request.version)
         if key in seen:
             if seen[key] != event:
                 raise BusinessRejected("CANCELLATION_CONFLICT")
             continue
         seen[key] = event
+        yield event
+
+
+def cancellation_counts(ctx: StoreContext, events) -> dict[date, int]:
+    counts = {}
+    for event in _unique_cancellations(ctx, events):
+        counts[event.day] = counts.get(event.day, 0) + 1
+    return counts
+
+
+def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
+    totals = {}
+    for event in _unique_cancellations(ctx, events):
         totals[event.day] = totals.get(event.day, 0) + event.delta
     return totals

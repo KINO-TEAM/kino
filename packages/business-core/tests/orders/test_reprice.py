@@ -29,7 +29,7 @@ def ctx(store):
 
 
 def menu(price):
-    return dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[])
+    return dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[], version=1)
 
 
 class Memory:
@@ -62,6 +62,9 @@ class Memory:
 
     def kitchen(self, store, order):
         return "waiting"
+
+    def approved_edit(self, actor, command, preview):
+        return actor == USER
 
     def bill(self, store, order):
         row = self.load(store, order)
@@ -115,6 +118,52 @@ def test_retained_units_never_repriced():
     with pytest.raises(BusinessRejected, match="QUANTITY"):
         run(db, replace(cmd, keep=(3,)))
     assert not db.events
+
+
+@pytest.mark.parametrize("version", [None, True, 1.0, 0])
+def test_addition_requires_a_positive_integer_catalog_version(version):
+    db = Memory()
+    item = menu(10000)
+    if version is None:
+        del item["version"]
+    else:
+        item["version"] = version
+    db.catalog = lambda _: {OTHER: item}
+    with pytest.raises(BusinessRejected, match="UNKNOWN_CATALOG_VERSION"):
+        preview_edit(ctx(A), db, cmd)
+    with pytest.raises(BusinessRejected, match="UNKNOWN_CATALOG_VERSION"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events and db.load(A, ORDER).version == 1
+
+
+@pytest.mark.parametrize("version", [None, True, 1.0])
+def test_invalid_order_version_cannot_replay_a_success(version):
+    db = Memory()
+    confirmed = replace(cmd, confirmed=17000)
+    run(db, confirmed)
+    with pytest.raises(BusinessRejected, match="INVALID_EDIT"):
+        run(db, replace(confirmed, version=version))
+    assert len(db.events) == 1
+
+
+def test_tampered_edit_receipt_cannot_be_replayed():
+    db = Memory()
+    confirmed = replace(cmd, confirmed=17000)
+    result = run(db, confirmed)
+    scope, before, _ = db.events[0]
+    for invalid in (
+        replace(result, order=OTHER),
+        replace(result, snapshot=replace(result.snapshot, store_id=B)),
+        replace(result, version=3),
+        replace(result, version=2.0),
+    ):
+        db.keys[scope] = (confirmed, invalid)
+        with pytest.raises(PermissionDeniedError):
+            run(db, confirmed)
+    db.keys[scope] = (confirmed, replace(result, snapshot=before.snapshot))
+    with pytest.raises(BusinessRejected, match="INVALID_RECEIPT"):
+        run(db, confirmed)
+    assert db.load(A, ORDER) == result and len(db.events) == 1
 
 
 def test_same_revision_only_one_writer():
@@ -184,4 +233,36 @@ def test_legacy_adapter_without_evidence_stays_on_hold(reader):
     setattr(db, reader, None)
     with pytest.raises(BusinessRejected):
         run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+
+
+def test_owner_total_alone_cannot_replace_approval_and_replay_rechecks_role():
+    db = Memory()
+    approved = replace(cmd, confirmed=17000)
+    db.approved_edit = lambda *_: False
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        run(db, approved)
+    assert not db.events
+    db.approved_edit = lambda *_: True
+    result = run(db, approved)
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(PermissionDeniedError):
+        edit_order(staff, db, approved, key="edit")
+    db.approved_edit = None
+    assert run(db, approved) == result and len(db.events) == 1
+
+
+def test_equal_total_does_not_override_a_different_confirmed_amount():
+    db = Memory()
+    db.catalog = lambda _: {OTHER: menu(7000)}
+    with pytest.raises(BusinessRejected, match="RECONFIRM"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+
+
+def test_keeping_every_line_without_additions_cannot_create_an_item_revision():
+    db = Memory()
+    with pytest.raises(BusinessRejected, match="UNCHANGED"):
+        run(db, Edit(A, ORDER, 1, (2,), ()))
     assert not db.events

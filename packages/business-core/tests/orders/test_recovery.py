@@ -43,14 +43,14 @@ class Snapshot:
         )
 
 
-def accepted(store, order):
+def accepted(store, order, body=BODY):
     return AcceptedOrder(
         store,
         USER,
         "orders.order.create",
         KEY,
         1,
-        HASHER.digest(BODY, version=1),
+        HASHER.digest(body, version=1),
         order,
         NOW + timedelta(seconds=1),
     )
@@ -96,3 +96,98 @@ def test_cross_check_returned_snapshot_even_if_reader_is_faulty(change):
     reader = SimpleNamespace(find=lambda *_: replace(accepted(A, FIRST), **change))
     with pytest.raises(ResultUnavailable):
         recover(reader)
+
+
+@pytest.fixture
+def recovery():
+    from restaurant.inventory.public import Selection
+    from restaurant.orders.public import Bill, Revision, calculate
+    from restaurant.shared.money import Money
+    from restaurant.workflows.order_changes import Sale, recover_order
+
+    from fixtures.atomic import Store
+
+    db = Store({(A, USER), (B, USER)}, NOW)
+    menu_id = UUID(int=10)
+
+    def sale(store, version, price, options=()):
+        menu = dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[])
+        snapshot = calculate(
+            SimpleNamespace(store_id=store, role=Role.STAFF), BODY["items"], {menu_id: menu}
+        )
+        if options:
+            snapshot = replace(snapshot, items=(replace(snapshot.items[0], options=options),))
+        return Sale(
+            Revision(FIRST, 42, version, snapshot),
+            Bill(store, FIRST, NOW.date(), snapshot.total, version),
+            Selection(store, FIRST, (("L", 1, 1),), version),
+        )
+
+    def read(store=A, body=BODY, *, accepted_body=BODY):
+        reader = Snapshot(accepted(A, FIRST, accepted_body))
+        service = OrderService(Access(), AuthenticatedUser(USER), A)
+        return recover_order(
+            service, db.session(store, USER), body, key=KEY, hasher=HASHER, reader=reader, now=NOW
+        )
+
+    return db, sale, read
+
+
+def test_recovery_uses_the_accepted_revision_after_an_edit_or_a_price_change(recovery):
+    db, sale, read = recovery
+    original = sale(A, 1, 14000)
+    db.save(A, "sale", FIRST, original)
+    assert read() == original.order
+    db.save(A, "sale", FIRST, sale(A, 2, 16000))
+    for missing in (None, sale(B, 1, 14000), sale(A, 2, 16000)):
+        db.save(A, "sale-history", (FIRST, 1), missing)
+        with pytest.raises(ResultUnavailable):
+            read()
+    db.save(A, "sale-history", (FIRST, 1), original)
+    assert read() == original.order
+    with pytest.raises(KeyReused):
+        read(body={"items": []})
+    with pytest.raises(PermissionError):
+        read(B)
+    db.grants.remove((A, USER))
+    with pytest.raises(PermissionError):
+        read()
+    assert not db.audit and not db.keys
+
+
+@pytest.mark.parametrize("current_version", [1, 2])
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(quantity=2),
+        dict(quantity=True),
+        dict(menu_item_id=str(UUID(int=11))),
+        dict(options=[]),
+        dict(options=[dict(option_id=str(UUID(int=12)))]),
+        dict(options=[dict(option_id=str(UUID(int=13)), quantity=2)]),
+        dict(options=[dict(option_id=str(UUID(int=13)), quantity=True)]),
+    ],
+)
+def test_recovery_rejects_v1_lines_inconsistent_with_accepted_input(
+    recovery, current_version, change
+):
+    from restaurant.orders.domain.snapshots import OptionSnapshot
+    from restaurant.shared.money import Money
+
+    db, sale, read = recovery
+    option = OptionSnapshot(
+        UUID(int=14), "toppings", "sum", UUID(int=13), "cheese", Money.won(0), 1
+    )
+    original = sale(A, 1, 14000, (option,))
+    if current_version == 1:
+        db.save(A, "sale", FIRST, original)
+    else:
+        db.save(A, "sale", FIRST, sale(A, 2, 16000))
+        db.save(A, "sale-history", (FIRST, 1), original)
+    item = dict(BODY["items"][0], options=[dict(option_id=str(option.option_id))])
+    body = {"items": [item]}
+    assert read(body=body, accepted_body=body) == original.order
+    different = {"items": [dict(item, **change)]}
+    with pytest.raises(ResultUnavailable):
+        read(body=different, accepted_body=different)
+    assert not db.audit and not db.keys

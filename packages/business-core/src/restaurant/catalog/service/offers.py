@@ -49,6 +49,10 @@ class OfferTransaction(Protocol):
     def receipt(self, scope: Scope) -> tuple[ChangeOffer, Offer | None] | None: ...
     def remember(self, scope: Scope, command: ChangeOffer) -> None: ...
     def load(self, store: UUID, item: UUID) -> Offer: ...
+    def approved_price(self, actor: UUID, current: Offer, command: ChangeOffer) -> bool:
+        """Verify owner approval for this exact price transition under the item lock."""
+        ...
+
     def commit(self, scope: Scope, command: ChangeOffer, result: Offer) -> None:
         """Persist offer, receipt and audit together."""
         ...
@@ -83,7 +87,14 @@ def change_offer(
         current = tx.load(ctx.store_id, command.item)
         if (current.store, current.item) != (ctx.store_id, command.item):
             raise PermissionDeniedError
+        approval = getattr(tx, "approved_price", None)
         if current.version != command.version:
+            failure = "VERSION_CONFLICT"
+            tx.remember(scope, command)
+        elif current.price != command.price and (
+            not callable(approval) or approval(ctx.user.id, current, command) is not True
+        ):
+            failure = "APPROVAL"
             tx.remember(scope, command)
         else:
             result = Offer(
@@ -92,4 +103,4 @@ def change_offer(
             tx.commit(scope, command, result)
             return result
     # Leave the transaction normally so the input binding survives rejection.
-    raise BusinessRejected("VERSION_CONFLICT")
+    raise BusinessRejected(failure)

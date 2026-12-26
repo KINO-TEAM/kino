@@ -1,6 +1,7 @@
 """SIM-20 one synthetic chain. No network, storage driver, or physical output."""
 
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
@@ -21,7 +22,7 @@ from restaurant.orders.public import (
 )
 from restaurant.shared.idempotency import InputHasher
 from restaurant.shared.money import Money
-from restaurant.workflows.order_changes import Sale, change, start_cooking
+from restaurant.workflows.order_changes import Sale, change, preview_change, start_cooking
 from restaurant.workflows.public import AcceptedOrder, OrderService
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.slips import Issue, SlipSource, history, issue
@@ -73,7 +74,9 @@ def replay(sample, store):
     ctx = SimpleNamespace(store_id=store, user=AuthenticatedUser(actor), role=Role.OWNER)
 
     def item(price):
-        return dict(name="pizza", groups=[], sale_status="on_sale", price=Money.won(price))
+        return dict(
+            name="pizza", groups=[], sale_status="on_sale", price=Money.won(price), version=1
+        )
 
     body = {"items": [dict(menu_item_id=str(old), quantity=2)]}
     initial = calculate(ctx, body["items"], {old: item(sample["original"])})
@@ -107,6 +110,7 @@ def replay(sample, store):
         committed={(store, accepted_stock.event): accepted_stock},
         opening={(store, "도우", "개"): 2},
         catalog={store: {new: item(sample["replacement"])}},
+        edit_approvals={},
         variants={(store, sku, ()): ("pizza", 1) for sku in (old, new)},
         pizza={(store, sku): True for sku in (old, new)},
         collectors={(store, actor)},
@@ -119,9 +123,10 @@ def replay(sample, store):
     publish(session, Recipe(store, "pizza", 1, (Ingredient("도우", "개", 1),)), "recipe")
     freeze(session, plan, "freeze")
     consume_event(session, accepted_stock, "accept")
-    command = Edit(
-        store, recovered, 1, (1,), (Addition(new, 1),), sample["original"] + sample["replacement"]
-    )
+    draft = Edit(store, recovered, original.version, (1,), (Addition(new, 1),))
+    preview = preview_change(ctx, session, draft)
+    command = replace(draft, confirmed=preview.after.total.amount)
+    db.settings["edit_approvals"][store, actor, command] = preview
     revision = change(ctx, session, command, key="edit")
     total = quote(revision.snapshot)["total"]["amount"]
     if total != sample["expected"]:
@@ -139,7 +144,15 @@ def replay(sample, store):
         )
     db.save(store, "ticket", order, ticket)
     confirm = Confirmation(
-        store, ticket.order, UUID(int=10), revision.version, day, "cash", Money.won(total), True
+        store,
+        ticket.order,
+        UUID(int=10),
+        revision.version,
+        day,
+        "cash",
+        Money.won(total),
+        True,
+        displayed_total=revision.snapshot.total,
     )
     bill = change(ctx, session, confirm, key="collect")
     bills = Memory(db.load(store, "sale", order).bill)
