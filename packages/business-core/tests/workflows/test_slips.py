@@ -21,6 +21,7 @@ def ctx(s):
 class Memory:
     def __init__(self):
         self.rows = []
+        self.audit_log = []
         self.keys = {}
         self.results = {}
         self.lock = Lock()
@@ -39,7 +40,15 @@ class Memory:
     @contextmanager
     def transaction(self):
         with self.lock:
-            yield self
+            before = self.rows.copy(), self.keys.copy(), self.audit_log.copy()
+            try:
+                yield self
+            except Exception:
+                self.rows, self.keys, self.audit_log = before
+                raise
+
+    def audit(self, entry):
+        self.audit_log.append(entry)
 
     def evidence(self, scope, request):
         return self.results.get((scope, request))
@@ -108,3 +117,32 @@ def test_confirmation_is_bound_to_one_attempt_only():
     first = run(db)
     assert first.status == "printed"
     assert run(db, original=first.id, key="retry").status == "unknown"
+
+
+def test_immutable_audit_and_rollback():
+    db = Memory()
+    first = run(db)
+    run(db)
+    with pytest.raises(BusinessRejected, match="ORIGINAL_REQUIRED"):
+        run(db, key="other")
+    assert [(r.actor, r.store, r.order, r.outcome, r.slip) for r in db.audit_log] == [
+        (USER, A, ORDER, "unknown", first.id),
+        (USER, A, ORDER, "ORIGINAL_REQUIRED", None),
+    ]
+
+    def fail(entry):
+        db.audit_log.append(entry)
+        raise RuntimeError("unavailable")
+
+    db.audit = fail
+    with pytest.raises(RuntimeError):
+        run(db, original=first.id, key="retry")
+    assert len(db.audit_log) == 2 and db.rows == [first] and len(db.keys) == 2
+
+
+def test_missing_order_is_not_issued():
+    db = Memory()
+    db.source = lambda *_: None
+    with pytest.raises(BusinessRejected, match="ORDER_NOT_FOUND"):
+        run(db)
+    assert not db.rows

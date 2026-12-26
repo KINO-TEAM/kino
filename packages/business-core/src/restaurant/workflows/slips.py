@@ -51,6 +51,17 @@ class Slip:
     status: str
 
 
+@dataclass(frozen=True)
+class IssueAudit:
+    actor: UUID
+    store: UUID
+    order: UUID
+    kind: str
+    original: UUID | None
+    outcome: str
+    slip: UUID | None
+
+
 def _rows(ctx, tx, order):
     rows = tuple(tx.list_for(ctx.store_id, order))
     if any(r.store != ctx.store_id or r.order != order for r in rows):
@@ -79,6 +90,8 @@ def _copy(ctx, tx, request):
     if originals:
         raise BusinessRejected("ORIGINAL_REQUIRED")
     source = tx.source(ctx.store_id, request.order)
+    if source is None:
+        raise BusinessRejected("ORDER_NOT_FOUND")
     if (source.store, source.order) != (ctx.store_id, request.order):
         raise PermissionDeniedError
     if not isinstance(source.total, Money) or any(
@@ -123,6 +136,17 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
         except BusinessRejected as exc:
             failure = exc
             tx.record(scope, request, None)
+            tx.audit(
+                IssueAudit(
+                    ctx.user.id,
+                    ctx.store_id,
+                    request.order,
+                    request.kind,
+                    request.original,
+                    exc.code,
+                    None,
+                )
+            )
         else:
             # Only explicit synthetic output evidence can mean printed.
             evidence = tx.evidence(scope, request)
@@ -131,5 +155,16 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
                 uuid4(), ctx.store_id, request.order, ctx.user.id, request.original, content, status
             )
             tx.record(scope, request, result)
+            tx.audit(
+                IssueAudit(
+                    ctx.user.id,
+                    ctx.store_id,
+                    request.order,
+                    request.kind,
+                    request.original,
+                    status,
+                    result.id,
+                )
+            )
             return result
     raise failure
