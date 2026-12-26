@@ -1,3 +1,4 @@
+import { useClosingSession, locked } from "./closingAccess";
 import {
   DialogRoot,
   DialogBackdrop,
@@ -8,7 +9,7 @@ import {
   DialogBody,
 } from "@seed-design/react";
 import { Icon } from "../shared/ui";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import type { ApiClient } from "../shared/api/client";
 import { closingSample } from "../shared/api/closing";
 import type { ClosingResult } from "../shared/api/types";
@@ -21,10 +22,14 @@ const signed = (n: number) => (n > 0 ? "+" : "") + won(n);
 const valid = (value: string) => /^\d{1,16}$/.test(value) && Number.isSafeInteger(Number(value));
 
 export function ClosingPreview({ api }: { api: ApiClient }) {
-  return <Comparison key={api.storeId} api={api} />;
+  const session = useClosingSession();
+  if (session && (session.store !== api.storeId || session.status === "revoked"))
+    return <p role="status">세션 종료 · 마감 자료를 닫았어요.</p>;
+  return <Comparison key={JSON.stringify([api.storeId, session?.actor])} api={api} />;
 }
 
 function Comparison({ api }: { api: ApiClient }) {
+  const session = useClosingSession();
   const [manual, setManual] = useState(false);
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
@@ -34,12 +39,25 @@ function Comparison({ api }: { api: ApiClient }) {
     generation.current++;
     setResult(null);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     reset();
     return () => {
       generation.current++;
     };
-  }, [api]);
+  }, [api, session?.status, session?.epoch]);
+  if (locked(session, api.storeId))
+    return (
+      <section aria-label="세션 잠금">
+        <p role="status">
+          {session?.status === "expired"
+            ? "세션 만료 · 다시 확인해 주세요."
+            : "마감 자료를 보려면 추가 확인이 필요해요."}
+        </p>
+        <button className="wbtn" type="button" onClick={() => session?.confirm()}>
+          추가 확인
+        </button>
+      </section>
+    );
   const ready = !manual || (valid(left) && valid(right));
   async function compare() {
     if (!ready) return;

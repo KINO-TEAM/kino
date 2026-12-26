@@ -1,0 +1,9 @@
+{
+  "id": "SIM-02",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "마감 합계 조회 전 확인과 만료·원격 종료를 합성 응답으로 전환하고 잠금 중 입력 초안을 숨긴다.",
+  "checks": "closingAccess 및 ClosingPreview Vitest 5건 통과. 매장·사용자 변경과 이전 세대 응답 폐기 확인.",
+  "remaining": "실제 인증·PIN·운영 세션을 다루지 않으며 POS-04는 별도 검증한다."
+}

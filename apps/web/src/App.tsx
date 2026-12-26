@@ -1,3 +1,4 @@
+import { useClosingSession, locked } from "./pos/closingAccess";
 import type { PracticeTerminal } from "./pos/terminal";
 import { ClosingDialog } from "./pos/ClosingPreview";
 import { Reservations, type Reservation } from "./pos/reservations/Reservations";
@@ -202,7 +203,7 @@ function TodayWindow({ page, tile }: { page: OrderPage | null | undefined; tile?
   const practice = usePractice();
   const [closing, setClosing] = useState(false);
   const available = !!practice && !api.local;
-  const s = page?.summary;
+  const s = locked(useClosingSession(), api.storeId) ? undefined : page?.summary;
   return (
     <>
       <MenuWindow
@@ -333,7 +334,9 @@ export function App({
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
-  const [today, setToday] = useState<OrderPage | null | undefined>(null);
+  const [loadedPage, setToday] = useState<OrderPage | null | undefined>(null);
+  const session = useClosingSession();
+  const today = locked(session, api.storeId) ? null : loadedPage;
   const now = useNow();
   const bump = () => setDataVersion((n) => n + 1);
   const demo = !!demoQueue;
@@ -478,13 +481,14 @@ export function App({
         <span className="topbar__brand">
           <Logo height={18} />
           <span className="topbar__store">
-            {externalHeader
-              ? null
-              : localStore
-                ? "로컬 Core · 매장 " + localStore
-                : practice
-                  ? practiceName
-                  : null}
+            {externalHeader ? null : localStore ? (
+              "로컬 Core · 매장 " + localStore
+            ) : practice ? (
+              <>
+                {practiceName}
+                {session && locked(session, api.storeId) ? " · 세션 잠금" : ""}
+              </>
+            ) : null}
           </span>
         </span>
         {practiceTools && (
