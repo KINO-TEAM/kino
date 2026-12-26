@@ -8,7 +8,7 @@ from restaurant.workflows.trace_lifetime import TraceBook
 from fixtures.atomic import Store
 from fixtures.closing.field import STORE
 from fixtures.closing.parallel import replay
-from fixtures.closing.patterns import Closing, Proposals, Scope, summarize
+from fixtures.closing.patterns import MANUAL, Closing, Proposals, Scope, summarize
 
 USER, EVENT, PROPOSAL, TASK = (UUID(int=i) for i in range(10, 14))
 DAY = date(2026, 1, 1)
@@ -148,3 +148,34 @@ def test_incomplete_record_does_not_abort_eligible_days(defect):
     with pytest.raises(ValueError):
         p.reply(scope, "execute")
     assert p.responses == {}
+
+
+def test_default_policy_uses_distinct_days_and_respects_rejection_across_runs():
+    db = Store({(STORE, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    book = TraceBook(db.session(STORE, USER), 12)
+    rows = []
+    for i in range(10):
+        key = UUID(int=100 + i)
+        book.collect(key, {"count": len(MANUAL)}, db.now + timedelta(days=10))
+        rows.append(Closing(STORE, key, DAY - timedelta(days=i), MANUAL, i not in (4, 9)))
+    book.replay()
+
+    def show(n):
+        p = Proposals(book, rows[:n])
+        return p, p.show(scope, peak=False, confirmed=True)
+
+    assert show(5)[1] == ("required",)
+    assert show(6)[1] == ("required", "proposal")
+    assert show(7)[1] == ("required", "proposal")
+    assert show(10)[1] == ("required", "proposal")
+    assert Proposals(
+        book,
+        rows[2:],
+    ).show(scope, peak=False, confirmed=True) == ("required",)
+    p, shown = show(10)
+    p.reply(scope, "reject")
+    db.now += timedelta(days=7, microseconds=-1)
+    assert show(10)[1] == ("required",)
+    db.now += timedelta(microseconds=1)
+    assert show(10)[1] == ("required", "proposal")
+    assert not db.events

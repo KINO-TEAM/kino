@@ -127,3 +127,64 @@ def test_current_ticket_identity_and_read_approval_are_rechecked():
         db.save(A, "ticket", ORDER, other)
         with pytest.raises(PermissionError):
             read_load(book, {(A, ORDER): NOW}, confirmed=True)
+
+
+def test_pressure_is_continuous_and_includes_unconfirmed_packing():
+    from restaurant.operations.kitchen_load import PressureMonitor
+
+    db, book, ticket = setup_book()
+    monitor = PressureMonitor(book, max_gap=timedelta(minutes=2))
+    waiting = {(A, ORDER): NOW}
+
+    def save(version, count, **kwargs):
+        current = replace(ticket, version=version, **kwargs)
+        db.save(A, "ticket", ORDER, current)
+        assert book.collect(
+            UUID(int=version + 100), {"count": count}, NOW + timedelta(hours=2), ticket=current
+        )
+        book.replay()
+        return monitor.observe(waiting, confirmed=True)
+
+    assert save(1, 2).level == "light"
+    assert save(2, 3).level == "normal"
+    assert save(3, 5).level == "normal"
+    first = save(4, 6, state="baking", notice="sent")
+    assert (
+        first.level,
+        first.suggest(at=NOW, enabled=True, rejected=False),
+        first.load.estimated_packing,
+    ) == ("busy", "extend", 6)
+    for i in range(1, 6):
+        db.now = NOW + timedelta(minutes=2 * i)
+        observed = monitor.observe(waiting, confirmed=True)
+        assert observed.suggest(at=db.now, enabled=True, rejected=False) == (
+            "extend" if i < 5 else "consider_pause"
+        )
+    db.now += timedelta(minutes=3)
+    assert monitor.observe(waiting, confirmed=True).busy_for == timedelta()
+    db.now += timedelta(minutes=1)
+    with pytest.raises(PermissionError):
+        monitor.observe(waiting, confirmed=False)
+    assert monitor.observe(waiting, confirmed=True).busy_for == timedelta()
+    db.now = NOW
+    assert monitor.observe(waiting, confirmed=True) is None
+    assert not db.events
+
+
+def test_stale_disabled_or_refused_pressure_never_suggests_an_action():
+    from restaurant.operations.kitchen_load import PressureMonitor
+
+    _, book, ticket = setup_book()
+    book.collect(REF, {"count": 6}, UNTIL, ticket=ticket)
+    book.replay()
+    pressure = PressureMonitor(book, max_gap=timedelta(minutes=1)).observe(
+        {(A, ORDER): NOW}, confirmed=True
+    )
+
+    def suggest(at=NOW, enabled=True, rejected=False):
+        return pressure.suggest(at=at, enabled=enabled, rejected=rejected)
+
+    assert suggest() == "extend"
+    assert suggest(enabled=False) is suggest(rejected=True) is None
+    assert suggest(at=NOW - timedelta(seconds=1)) is suggest(at=NOW + timedelta(minutes=1)) is None
+    assert not book.collect(NEXT, {"count": 2}, NOW + timedelta(days=31))
