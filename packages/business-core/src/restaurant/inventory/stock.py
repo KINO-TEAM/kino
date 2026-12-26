@@ -49,6 +49,7 @@ class Movement:
     state: str
     shortages: tuple
     actual: int | None = None
+    waste: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -131,13 +132,8 @@ def apply(tx, cmd: Event) -> Movement:
     return _append(tx, cmd, plan, _head(tx, plan))
 
 
-def progress(tx, before: Ticket, after: Ticket, *, event: Event | None = None) -> Movement | None:
-    """Check the old stock position against the ticket before using its saved successor."""
+def _position(tx, before: Ticket):
     store, order, revision = before.store, before.order, before.revision
-    if (after.store, after.order) != (store, order) or current_ticket(tx, store, order) != after:
-        raise PermissionError
-    if after.revision != revision or after.version != before.version + 1:
-        raise BusinessRejected("REVISION")
     plan = current_plan(tx, store, order, revision)
     last = _head(tx, plan)
     expected = {
@@ -151,8 +147,57 @@ def progress(tx, before: Ticket, after: Ticket, *, event: Event | None = None) -
         or expected.get(before.state) != (last.command.kind, last.state)
         or before.actual != last.actual
         or (before.actual is not None) != (before.state == "done")
+        or (
+            before.actual is not None
+            and (
+                type(before.actual) is not int
+                or type(last.actual) is not int
+                or not 0 <= before.actual <= before.updated
+            )
+        )
     ):
         raise BusinessRejected("KITCHEN")
+    return plan, last
+
+
+def check_ticket(tx, ticket: Ticket) -> None:
+    """Require the linked recipe and matching stock movement, even for a preview."""
+    if current_ticket(tx, ticket.store, ticket.order) != ticket:
+        raise BusinessRejected("KITCHEN")
+    _position(tx, ticket)
+
+
+def _successor(tx, before, after):
+    store, order = before.store, before.order
+    if (after.store, after.order) != (store, order) or current_ticket(tx, store, order) != after:
+        raise PermissionError
+    if after.revision != before.revision or after.version != before.version + 1:
+        raise BusinessRejected("REVISION")
+    return _position(tx, before)
+
+
+def cancel_order(tx, before: Ticket, after: Ticket, *, waste: bool | None) -> Movement:
+    """Apply an approved order cancellation in its own transaction's savepoint."""
+    plan, last = _successor(tx, before, after)
+    if after.state != "cancelled" or after.actual != before.actual:
+        raise BusinessRejected("KITCHEN")
+    if (before.state != "waiting" or waste is not None) and type(waste) is not bool:
+        raise BusinessRejected("WASTE")
+    cmd = Event(
+        before.store,
+        before.order,
+        new_id(clock=lambda: tx.now),
+        last.command.sequence + 1,
+        "cancel",
+        before.revision,
+    )
+    return _append(tx, cmd, plan, last, waste=waste)
+
+
+def progress(tx, before: Ticket, after: Ticket, *, event: Event | None = None) -> Movement | None:
+    """Check the old stock position against the ticket before using its saved successor."""
+    store, order, revision = before.store, before.order, before.revision
+    plan, last = _successor(tx, before, after)
     if event is not None:
         if (event.store, event.order, event.revision) != (store, order, revision):
             raise BusinessRejected("REVISION")
@@ -176,7 +221,7 @@ def progress(tx, before: Ticket, after: Ticket, *, event: Event | None = None) -
     return _append(tx, cmd, plan, last, actual=after.actual)
 
 
-def _append(tx, cmd, plan, last, *, actual=None):
+def _append(tx, cmd, plan, last, *, actual=None, waste=None):
     store = cmd.store
     if previous(tx, cmd) is not None:
         raise BusinessRejected("CONFLICT")
@@ -188,7 +233,7 @@ def _append(tx, cmd, plan, last, *, actual=None):
     state, reserve, consume = step
     held = last is not None and last.state == "reserved"
     shortages, _ = _move(tx, plan, reserve, consume, held=held)
-    result = Movement(store, cmd, state, shortages, actual)
+    result = Movement(store, cmd, state, shortages, actual, waste)
     tx.save(store, "stock-event", cmd.event, result)
     tx.save(store, "stock-head", cmd.order, result)
     return result

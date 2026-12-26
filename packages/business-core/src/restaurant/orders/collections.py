@@ -169,12 +169,47 @@ def _check(bill, store, order):
     return bill
 
 
+@dataclass(frozen=True)
+class KitchenEvidence:
+    """Linked ticket and stock checked under the order lock."""
+
+    state: str
+    actual: int | None = None
+
+
+def change_evidence(tx, command) -> KitchenEvidence:
+    kitchen = getattr(tx, "kitchen", None)
+    evidence = kitchen(command.store, command.order) if callable(kitchen) else None
+    # Older adapters can only attest to a waiting ticket.
+    if evidence == "waiting":
+        return KitchenEvidence("waiting")
+    if not isinstance(evidence, KitchenEvidence):
+        raise BusinessRejected("KITCHEN")
+    if evidence.state == "done":
+        if type(evidence.actual) is not int or evidence.actual < 0:
+            raise BusinessRejected("KITCHEN")
+    elif evidence.state not in ("waiting", "cooking", "baking") or evidence.actual is not None:
+        raise BusinessRejected("KITCHEN")
+    return evidence
+
+
+def canonical_change(tx, command, prior):
+    """Omit unsolicited reasons before binding even a rejected request key."""
+    completed = getattr(tx, "completed", None)
+    if callable(completed) and completed(command, prior) is True:
+        return replace(command, reason=None)
+    return command
+
+
 def require_editable(tx, command, total: Money) -> None:
     """The transaction must hold the order, kitchen and bill until it commits."""
-    store, order = command.store, command.order
-    kitchen = getattr(tx, "kitchen", None)
-    if not callable(kitchen) or kitchen(store, order) != "waiting":
+    if change_evidence(tx, command).state not in ("waiting", "done"):
         raise BusinessRejected("KITCHEN")
+    require_unpaid(tx, command, total)
+
+
+def require_unpaid(tx, command, total: Money) -> None:
+    store, order = command.store, command.order
     reader = getattr(tx, "bill", None)
     bill = reader(store, order) if callable(reader) else None
     if not isinstance(bill, Bill):
