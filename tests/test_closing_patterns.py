@@ -1,0 +1,85 @@
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
+
+import pytest
+from restaurant.workflows.trace_lifetime import TraceBook
+
+from fixtures.atomic import Store
+from fixtures.closing.field import STORE
+from fixtures.closing.parallel import replay
+from fixtures.closing.patterns import Closing, Proposals, Scope, summarize
+
+USER, EVENT, PROPOSAL, TASK = (UUID(int=i) for i in range(10, 14))
+DAY = date(2026, 1, 1)
+scope = Scope(STORE, TASK, PROPOSAL)
+
+
+def evidence():
+    db = Store({(STORE, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    book = TraceBook(db.session(STORE, USER), 8)
+    run = replay(STORE, confirmed=True)
+    rows = []
+    for n in range(4):
+        key = UUID(int=100 + n)
+        book.collect(key, {"count": len(run.manual.events)}, db.now + timedelta(hours=1))
+        rows.append(Closing(STORE, key, DAY + timedelta(days=n), run.manual.events, n < 2))
+    book.replay()
+    return book, rows
+
+
+def test_only_distinct_manual_days_with_visible_summaries_and_zero_denominator():
+    book, rows = evidence()
+    manual = rows[:3]
+    summary = summarize(book, manual + [rows[0], replace(rows[3], manual=False)], confirmed=True)
+    assert (summary.successes, summary.days, summary.rate) == (2, 3, 2 / 3)
+    assert summary.excluded == {"duplicate": 1, "automatic": 1}
+    book.withdraw()
+    empty = summarize(book, manual, confirmed=True)
+    assert empty.days == 0 and empty.rate is None and empty.excluded == {"unavailable": 3}
+    with pytest.raises(PermissionError):
+        summarize(book, manual, confirmed=False)
+    with pytest.raises(PermissionError):
+        summarize(book, [replace(rows[0], store=USER)], confirmed=True)
+
+
+@pytest.mark.parametrize("answer", ["reject", "silent", "review"])
+def test_peak_retains_required_alert_then_single_proposal_without_execution(answer):
+    book, rows = evidence()
+    p = Proposals(book, rows, minimum=2)
+    assert p.show(scope, peak=True, confirmed=True) == ("required",)
+    assert p.show(scope, peak=False, confirmed=True) == ("required", "proposal")
+    p.reply(scope, answer)
+    assert p.show(replace(scope, proposal=USER), peak=False, confirmed=True) == ("required",)
+    with pytest.raises(PermissionError):
+        p.correct(replace(scope, task=EVENT), "skip")
+    p.correct(scope, "skip")
+    assert p.responses[scope] == (answer, "skip")
+    assert p.show(scope, peak=False, confirmed=True) == ("required",)
+    with pytest.raises(ValueError):
+        p.reply(scope, "execute")
+
+
+def test_withdrawal_and_rejected_pattern_cannot_resurface_under_a_fresh_task():
+    book, rows = evidence()
+    p = Proposals(book, rows, minimum=2)
+    p.show(scope, peak=False, confirmed=True)
+    p.reply(scope, "reject")
+    assert p.show(replace(scope, proposal=USER, task=EVENT), peak=False, confirmed=True) == (
+        "required",
+    )
+    book.withdraw()
+    assert Proposals(book, rows, minimum=2).show(scope, peak=False, confirmed=True) == ("required",)
+
+
+def test_order_of_evidence_cannot_hide_conflicts_or_restore_a_withdrawn_response():
+    book, rows = evidence()
+    mixed = [rows[0], replace(rows[0], day=DAY + timedelta(days=1)), rows[1]]
+    assert summarize(book, mixed, confirmed=True).excluded == {"conflict": 2}
+    p = Proposals(book, rows, minimum=2)
+    p.show(scope, peak=False, confirmed=True)
+    p.reply(scope, "review")
+    book.withdraw()
+    with pytest.raises(PermissionError):
+        p.correct(scope, "manual")
+    assert not p.responses
