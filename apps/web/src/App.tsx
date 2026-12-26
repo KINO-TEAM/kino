@@ -1,3 +1,4 @@
+import type { PracticeTerminal } from "./pos/terminal";
 import { ClosingDialog } from "./pos/ClosingPreview";
 import { Reservations, type Reservation } from "./pos/reservations/Reservations";
 import {
@@ -313,12 +314,14 @@ type Sheet = {
 };
 
 export function App({
+  terminal,
   practiceName,
   localStore,
   demoQueue,
   externalHeader = false,
   initialScreen = "list",
 }: {
+  terminal?: PracticeTerminal;
   demoQueue?: (back: () => void, refreshKey: number, refresh: () => void) => ReactNode;
   externalHeader?: boolean;
   practiceName?: string;
@@ -364,6 +367,19 @@ export function App({
   const [book, setBook] = useState<Reservation[]>([]);
   const [showBook, setShowBook] = useState(false);
   const current = sheets.find((s) => s.id === active);
+  const port = practiceTools && terminal?.store === api.storeId ? terminal : undefined;
+  useEffect(() => {
+    if (!port || (screen !== "list" && screen !== "kitchen")) return;
+    return port.connect(screen === "list" ? "ledger" : "queue", () => setDataVersion((n) => n + 1));
+  }, [port, screen]);
+  const editor = windowOpen ? current?.id : undefined;
+  useEffect(() => {
+    if (!port || editor === undefined) return;
+    // Re-read the summary only if no underlying list window is subscribed.
+    return port.connect(`editor:${editor}`, () => {
+      if (screen !== "list" && screen !== "kitchen") setDataVersion((n) => n + 1);
+    });
+  }, [port, editor, screen]);
   const due = book.filter((r) => Date.parse(r.date) <= now.getTime()).length;
   function setDate(date?: string) {
     if (active !== null && !pendingOrders.current.has(active))

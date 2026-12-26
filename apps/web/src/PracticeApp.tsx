@@ -1,3 +1,4 @@
+import type { PracticeTerminal } from "./pos/terminal";
 import { App } from "./App";
 import { createApiClient } from "./shared/api/client";
 import { ApiProvider } from "./shared/api/context";
@@ -17,12 +18,19 @@ export function createPracticeSession() {
   return { mock, api };
 }
 
-export function PracticeApp({ session }: { session: ReturnType<typeof createPracticeSession> }) {
+export function PracticeApp({
+  session,
+  terminal,
+}: {
+  terminal?: PracticeTerminal;
+  session: ReturnType<typeof createPracticeSession>;
+}) {
   const { mock, api } = session;
   return (
     <ApiProvider value={api}>
       <PracticeContext.Provider value={mock}>
         <App
+          terminal={terminal}
           practiceName={MOCK_STORE_NAME}
           initialScreen={location.hash === "#orders" ? "list" : "home"}
         />
