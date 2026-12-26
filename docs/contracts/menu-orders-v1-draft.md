@@ -395,6 +395,7 @@ POS 화면에서 나온 제안이다. 연습용 Mock과 주문 Python 모델에�
 | `PaymentRecorded` | 주문 `id`, `payment_method`, `payment_status`, `paid_at`, `version` |
 
 - 등록과 수금 POST에는 각각 `Idempotency-Key`가 필요하다. 수금 입력 비교에는 대상 주문 ID도 포함한다. 손님 수정은 기존 `If-Match` 버전 검사를 유지한다.
+- [연습용 수금 Mock](../audit-payment.md)은 수금·미수 복귀 시 표시된 개정(`If-Match`)과 원 단위 합계(`X-Kino-Expected-Total`)를 요구한다. 두 값도 키의 입력에 포함한다. 조건 누락·불일치는 412, 같은 상태를 새로 쓰면 409, 같은 키에 다른 입력은 422다. 이 조건은 연습 전용이며 Core·데모에 수금 경로를 추가하지 않는다.
 - `Customer`: `{ id, phone, name, address, address_detail, memo, order_count, total_spent, last_ordered_at, version, created_at, updated_at }`. 번호는 매장 안에서 하나(`UNIQUE (store_id, phone)`), 숫자만 저장한다. `order_count`·`total_spent`는 서버가 주문에서 센다.
 - 손님은 주문 모듈 안의 새 표 `customers` 후보다. 주문의 `order_contacts`는 주문 당시 사본이라 손님 정보를 고쳐도 지난 주문은 그대로다.
 - ⚠️ 보존 기간·가리기·누가 전체 번호를 보는지는 [D09](../decisions/open-questions.md). 정해지기 전에는 개발·Mock에 가짜 번호만 쓴다. 전화 수신(CID) 연동 방식은 정하지 않았고, 화면은 번호를 받으면 `GET customers?q=`로 찾는다.
