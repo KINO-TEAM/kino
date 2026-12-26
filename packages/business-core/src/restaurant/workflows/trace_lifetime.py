@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from restaurant.shared.clock import to_utc
@@ -162,7 +162,11 @@ class TraceBook:
             return False
         item = _Summary(self._scope[0], ref, data["count"], to_utc(deadline))
         with self._edit("collect") as (state, tx, now):
-            if state.revoked or ref in state.erased or item.deadline <= now:
+            if (
+                state.revoked
+                or ref in state.erased
+                or not now < item.deadline <= now + timedelta(days=30)
+            ):
                 return False
             revision = None
             stage = None
@@ -207,6 +211,21 @@ class TraceBook:
             for ref in pending:
                 state.receipts[ref] = replace(state.receipts[ref], applied=True)
             return len(pending)
+
+    def closing_suppressed(self, *, reject=False):
+        """Keep only an expiry for this operator and store, across proposal IDs."""
+        store, actor = self._scope
+        with self._edit("closing") as (state, tx, now):
+            kind = "trace-closing-until"
+            until = tx.load(store, kind, actor)
+            if state.revoked:
+                return True
+            if until and now < until:
+                return True
+            if reject:
+                tx.save(store, kind, actor, now + timedelta(days=7))
+                tx.audit.append((store, actor, "sim.trace.closing", "reject", now))
+            return False
 
     def results(self):
         with self._edit("read") as (state, _, _):

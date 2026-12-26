@@ -87,14 +87,16 @@ class Scope:
 
 
 class Proposals:
-    """One offline run for the manual worksheet sequence, with a supplied threshold."""
+    """One offline run for the manual worksheet sequence, with optional simulation thresholds."""
 
-    def __init__(self, book, rows, *, minimum):
-        if type(minimum) is not int or minimum < 1:
-            raise ValueError("minimum")
+    minimum = 5
+
+    def _qualifies(self, summary):
+        return summary.successes >= self.minimum and 5 * summary.successes >= 4 * summary.days
+
+    def __init__(self, book, rows):
         self.book = book
         self.rows = tuple(rows)
-        self.minimum = minimum
         self._responses = {}
         self.shown = None
         self._evidence = frozenset()
@@ -115,7 +117,7 @@ class Proposals:
         if confirmed is not True or peak is not False or self.shown is not None:
             return ("required",)
         summary, evidence = _analyze(self.book, self.rows, confirmed=confirmed)
-        if summary.successes < self.minimum:
+        if not self._qualifies(summary) or self.book.closing_suppressed():
             return ("required",)
         self._evidence = evidence
         if not self._evidence.issubset(self.book.results()):
@@ -133,6 +135,8 @@ class Proposals:
         self._check(scope)
         if answer not in ("reject", "silent", "review") or scope in self._responses:
             raise ValueError("reply")
+        if answer == "reject" and self.book.closing_suppressed(reject=True):
+            raise PermissionError
         self._responses[scope] = (answer, None)
 
     def correct(self, scope, choice):
