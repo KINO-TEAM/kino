@@ -1,0 +1,245 @@
+import { projectRecent, QuestionGate } from "./questionWire";
+
+type Session = { store: string; user: string; device: string; session: string };
+type OrderRef = { id: string; version: number };
+type Entry = {
+  workflow: string;
+  event: ReturnType<typeof projectRecent>[number]["event"];
+  at: number;
+};
+type Task = {
+  workflow: string;
+  sheet: string;
+  revision: number;
+  order: OrderRef | null;
+  suspendedAt: number | null;
+  resumedAt: number | null;
+  noticeId: string | null;
+  last: number;
+  seen: boolean;
+};
+const uuid = (value: string) =>
+  typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+function validOrder(row: OrderRef) {
+  return (
+    !!row &&
+    Object.keys(row).length === 2 &&
+    uuid(row.id) &&
+    Number.isSafeInteger(row.version) &&
+    row.version > 0
+  );
+}
+
+// One collector per local practice session. No generic event, input or text ingestion.
+export class WorkflowHistory {
+  private tasks = new Map<string, Task>();
+  private entries: Entry[] = [];
+  private focus: Task | null = null;
+  private locked = false;
+  private closed = false;
+  private generation = 0;
+  private sheet = 0;
+  private identity: Session;
+
+  constructor(
+    session: Session,
+    private gate: QuestionGate,
+    private clock: () => number,
+    private idleMs: number,
+    private verify: (task: Readonly<Task>) => boolean,
+  ) {
+    if (!Number.isFinite(idleMs) || idleMs <= 0) throw Error("invalid inactivity interval");
+    this.identity = { ...session };
+  }
+
+  create(order: OrderRef | null = null) {
+    if (this.closed || this.locked || (order !== null && !validOrder(order)))
+      throw Error("unavailable workflow");
+    const workflow = crypto.randomUUID();
+    this.tasks.set(workflow, {
+      workflow,
+      sheet: "sheet_" + ++this.sheet,
+      revision: 0,
+      order: order ? { id: order.id, version: order.version } : null,
+      suspendedAt: null,
+      resumedAt: null,
+      noticeId: null,
+      last: this.clock(),
+      seen: false,
+    });
+    return workflow;
+  }
+
+  private prune() {
+    const now = this.clock();
+    this.entries = this.entries.filter((row) => now - row.at <= 300000);
+    if (this.focus && now - this.focus.last >= this.idleMs) {
+      this.suspend(this.focus, null);
+      this.focus = null;
+      this.invalidate();
+    }
+  }
+  private invalidate() {
+    this.generation++;
+    this.gate.invalidate();
+  }
+  private record(task: Task, event: Entry["event"]) {
+    this.entries.push({ workflow: task.workflow, event, at: this.clock() });
+    if (this.entries.length > 30) this.entries.shift();
+  }
+  private suspend(task: Task, noticeId: string | null) {
+    task.suspendedAt = this.clock();
+    task.noticeId = noticeId;
+    task.resumedAt = null;
+    this.record(task, "task.interrupted");
+  }
+
+  // Arrival is not a direct user transition.
+  notice() {
+    this.prune();
+  }
+  activate(workflow: string, noticeId: string | null = null) {
+    this.prune();
+    const next = this.tasks.get(workflow);
+    if (this.closed || this.locked || !next || (noticeId !== null && !uuid(noticeId))) return false;
+    if (next === this.focus) return true;
+    if (!this.verify(structuredClone(next))) return false;
+    if (this.focus) this.suspend(this.focus, noticeId);
+    this.invalidate();
+    this.focus = next;
+    next.last = this.clock();
+    if (next.seen) next.resumedAt = next.last;
+    this.record(next, next.seen ? "task.resumed" : next.order ? "order.selected" : "draft.created");
+    next.seen = true;
+    return true;
+  }
+
+  current() {
+    this.prune();
+    return this.focus ? structuredClone(this.focus) : null;
+  }
+  size() {
+    this.prune();
+    return this.entries.length;
+  }
+  recent() {
+    this.prune();
+    const now = this.clock();
+    return projectRecent(
+      this.entries
+        .filter((row) => row.workflow === this.focus?.workflow)
+        .map((row) => ({ event: row.event, seconds_ago: Math.floor((now - row.at) / 1000) })),
+    );
+  }
+
+  // Callers supply the explicitly selected task, not a stale suggestion from history.
+  capture(
+    query: Parameters<QuestionGate["capture"]>[0],
+    latest: Parameters<QuestionGate["capture"]>[2],
+    actions: Parameters<QuestionGate["capture"]>[3],
+    now = Date.now,
+  ) {
+    const current = this.current();
+    const { entity, task } = query.payload;
+    if (
+      !current ||
+      !task ||
+      !entity ||
+      task.sheet_id !== current.sheet ||
+      task.draft_revision !== current.revision ||
+      !this.verify(current)
+    )
+      return;
+    if (
+      entity.type === "draft"
+        ? current.order !== null
+        : entity.id !== current.order?.id || entity.version !== current.order.version
+    )
+      return;
+    const snapshot = structuredClone(query);
+    snapshot.payload.recent_actions = this.recent();
+    const generation = this.generation;
+    return this.gate.capture(snapshot, this.identity, latest, actions, now, () => {
+      const active = this.current();
+      return !!active && generation === this.generation && this.verify(active);
+    });
+  }
+
+  edit() {
+    this.prune();
+    if (!this.focus) return;
+    this.focus.revision++;
+    this.focus.last = this.clock();
+    this.invalidate();
+  }
+  selectLine() {
+    this.prune();
+    if (!this.focus) return;
+    this.focus.last = this.clock();
+    this.record(this.focus, "order_item.selected");
+    this.invalidate();
+  }
+  beginSave() {
+    this.prune();
+    const task = this.focus;
+    const generation = this.generation;
+    return (result: OrderRef) => {
+      this.prune();
+      if (!task || task !== this.focus || generation !== this.generation || !validOrder(result))
+        return false;
+      if (task.order && (result.id !== task.order.id || result.version <= task.order.version))
+        return false;
+      task.order = { id: result.id, version: result.version };
+      task.last = this.clock();
+      this.record(task, "draft.saved");
+      this.invalidate();
+      return true;
+    };
+  }
+
+  close(workflow: string) {
+    if (this.locked) return;
+    if (this.focus?.workflow === workflow) {
+      this.focus = null;
+      this.invalidate();
+    }
+    this.tasks.delete(workflow);
+    this.entries = this.entries.filter((row) => row.workflow !== workflow);
+  }
+  lock() {
+    this.invalidate();
+    this.locked = true;
+    this.focus = null;
+    this.entries = [];
+    for (const [id, task] of this.tasks) {
+      if (task.order) this.tasks.delete(id);
+      else {
+        task.noticeId = null;
+        task.suspendedAt = null;
+        task.resumedAt = null;
+      }
+    }
+  }
+  unlock(session: Session) {
+    if (this.closed || !this.locked) return false;
+    if (
+      session.store !== this.identity.store ||
+      session.user !== this.identity.user ||
+      session.device !== this.identity.device
+    ) {
+      this.logout();
+      return false;
+    }
+    if (session.session === this.identity.session) return false;
+    this.identity = { ...session };
+    this.locked = false;
+    this.invalidate();
+    return true;
+  }
+  logout() {
+    this.lock();
+    this.tasks.clear();
+    this.closed = true;
+  }
+}

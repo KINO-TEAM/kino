@@ -46,8 +46,8 @@ export function projectRecent(history: readonly unknown[]): Recent[] {
         seconds_ago <= 300
       );
     })
-    .sort((a, b) => a.seconds_ago - b.seconds_ago)
-    .slice(0, 10)
+    .sort((a, b) => b.seconds_ago - a.seconds_ago)
+    .slice(-10)
     .map(({ event, seconds_ago }) => ({ event, seconds_ago }));
 }
 
@@ -105,8 +105,10 @@ export class QuestionGate {
     latest: Target | null,
     actions: Actions,
     now = Date.now,
+    valid = () => true,
   ) {
-    const active = this.begin();
+    const current = this.begin();
+    const active = () => current() && valid() && current();
     const q = structuredClone(local);
     const identity = { ...session };
     const last = structuredClone(latest);
