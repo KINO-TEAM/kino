@@ -70,10 +70,11 @@ def test_no_foreign_copy_or_server_object_and_only_one_result():
     assert [f.name for f in fields(ref)] == ["copy"]
     with pytest.raises(ValueError):
         port.report(db)
+    assert port.reserve() == ref
     result = DeviceResult(COPY, "printed")
     port.report(result)
     port.report(result)
-    assert len(db.audit) == 3 and port.next() is None
+    assert len(db.audit) == 4 and port.next() is None
     with pytest.raises(BusinessRejected):
         port.report(DeviceResult(COPY, "failed"))
 
@@ -332,3 +333,87 @@ def test_reservation_alone_blocks_transfer_of_only_the_started_copy():
     q.run(Action("transfer", replacement, second, from_device=DEVICE), key="move")
     assert q.bind(replacement).reserve() == CopyRef(second)
     assert q.bind(replacement).reserve() is None
+
+
+def test_copy_progress_survives_reconnect_and_never_reassigns_an_unknown_attempt():
+    db = Memory()
+    q = DeviceQueue(A, OWNER, db)
+    assert q.progress(COPY).status == "not_queued"
+    q.run(Action("register", DEVICE), key="register")
+    q.run(Action("queue", DEVICE, COPY), key="queue")
+    queued = q.progress(COPY)
+    assert queued.status == "queued" and queued.attempt is None
+    with pytest.raises(BusinessRejected, match="NOT_STARTED"):
+        q.bind(DEVICE).report(DeviceResult(COPY, "printed"))
+    port = q.bind(DEVICE)
+    assert port.reserve() == CopyRef(COPY)
+    pending = DeviceQueue(A, OWNER, db).progress(COPY)
+    assert pending.status == "unknown" and isinstance(pending.attempt, UUID)
+    assert db.audit[-1] == (A, DEVICE, DeviceResult(COPY, "unknown"), pending.attempt)
+    assert pending.device == DEVICE and pending.copy == COPY
+    assert DeviceQueue(B, OWNER, db).progress(COPY).status == "not_queued"
+    assert q.bind(DEVICE).reserve() is None
+    port.report(DeviceResult(COPY, "waiting"))
+    assert q.progress(COPY).attempt == pending.attempt
+    port.report(DeviceResult(COPY, "printed"))
+    assert q.progress(COPY).status == "printed"
+    assert q.progress(COPY).attempt == pending.attempt
+    assert len(db.state[A].attempts) == 1
+    with pytest.raises(PermissionError):
+        DeviceQueue(A, DEVICE, db).progress(COPY)
+    with pytest.raises(PermissionError):
+        q.progress(UUID(int=99))
+
+
+def test_held_copy_has_no_attempt_and_transfer_starts_exactly_one():
+    db = Memory()
+    q = DeviceQueue(A, OWNER, db)
+    replacement = UUID(int=7)
+    q.run(Action("register", DEVICE), key="device")
+    q.run(Action("queue", DEVICE, COPY), key="queue")
+    q.run(Action("revoke", DEVICE), key="off")
+    assert q.progress(COPY).status == "held"
+    assert q.progress(COPY).attempt is None
+    q.run(Action("register", replacement), key="replacement")
+    q.run(Action("transfer", replacement, COPY, DEVICE), key="transfer")
+    assert q.progress(COPY).status == "queued"
+    assert q.bind(replacement).reserve() == CopyRef(COPY)
+    before = q.progress(COPY)
+    assert before.device == replacement and before.attempt is not None
+    q.run(Action("revoke", replacement), key="off2")
+    assert q.progress(COPY) == before
+
+
+def test_progress_is_scoped_even_with_identical_copy_ids_and_rejects_foreign_rows():
+    db = Memory()
+    a, b = DeviceQueue(A, OWNER, db), DeviceQueue(B, OWNER, db)
+    a.run(Action("register", DEVICE), key="register")
+    a.run(Action("queue", DEVICE, COPY), key="queue")
+    assert a.bind(DEVICE).reserve() == CopyRef(COPY)
+    assert a.progress(COPY).attempt is not None
+    assert b.progress(COPY).status == "not_queued"
+    assert b.progress(COPY).attempt is None
+    db.state[B] = db.state[A]
+    with pytest.raises(PermissionError):
+        b.progress(COPY)
+    db.owns_copy = lambda store, copy: store == A and copy == COPY
+    del db.state[B]
+    with pytest.raises(PermissionError):
+        b.progress(COPY)
+
+
+def test_invalid_or_reused_attempt_cannot_consume_another_copy():
+    db = Memory()
+    other = UUID(int=83)
+    db.owns_copy = lambda store, copy: store == A and copy in (COPY, other)
+    q = DeviceQueue(A, OWNER, db, new_attempt=lambda: UUID(int=84))
+    q.run(Action("register", DEVICE), key="register")
+    q.run(Action("queue", DEVICE, COPY), key="one")
+    q.run(Action("queue", DEVICE, other), key="two")
+    assert q.bind(DEVICE).reserve() == CopyRef(COPY)
+    before = db.state[A], db.audit.copy()
+    for queue in (q, DeviceQueue(A, OWNER, db, new_attempt=lambda: "bad")):
+        with pytest.raises(BusinessRejected, match="INVALID_ATTEMPT"):
+            queue.bind(DEVICE).reserve()
+        assert (db.state[A], db.audit) == before
+        assert queue.progress(other).status == "queued"
