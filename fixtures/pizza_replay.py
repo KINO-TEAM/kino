@@ -2,6 +2,7 @@
 
 import json
 import sys
+from bisect import bisect_left, insort
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -101,6 +102,10 @@ def stages():
 
 
 def sequence(rows, stream):
+    if not rows:
+        return []
+    if len(rows) == 1 and type(rows[0].aggregate_version) is int and rows[0].aggregate_version == 1:
+        return rows
     versions = {}
     for row in rows:
         v = row.aggregate_version
@@ -109,10 +114,15 @@ def sequence(rows, stream):
         if v in versions and row.content() != versions[v].content():
             raise ValueError(f"{stream} v{v} 내용 충돌")
         versions[v] = row
-    for expected, v in enumerate(sorted(versions), 1):
+    ordered = sorted(versions)
+    for expected, v in enumerate(ordered, 1):
         if v != expected:
             raise ValueError(f"{stream} v{expected} 누락")
-    return [versions[v] for v in sorted(versions)]
+    return [versions[v] for v in ordered]
+
+
+class _EarlyOrder(ValueError):
+    """The accepted time in the order has not arrived yet."""
 
 
 def inspect_demo_order(key, rows, at):
@@ -124,10 +134,14 @@ def inspect_demo_order(key, rows, at):
     notices = sequence([r for r in rows if r.type == "notice"], "통지")
     if not orders or orders[0].type != PLACED:
         raise ValueError("접수 누락")
-    payload = orders[0].outbox()["payload"]
+    payload = orders[0].data
     accepted = datetime.fromisoformat(payload["ordered_at"])
-    if payload["order_id"] != key or accepted > at:
+    if payload["order_id"] != key:
         raise ValueError("접수 근거 불일치")
+    if accepted > at:
+        raise _EarlyOrder(accepted)
+    if type(payload["order_no"]) is not int:
+        raise ValueError("접수 번호 오류")
     items = payload["items"]
     counts = tuple(i["quantity"] for i in items)
     if not counts or any(type(n) is not int or n <= 0 for n in counts):
@@ -153,12 +167,20 @@ def inspect_demo_order(key, rows, at):
     if any(type(t.data) is not int or not 1 <= t.data <= len(orders) for t in tickets):
         raise ValueError("티켓 참조 주문 누락")
     ref = tickets[-1].data if tickets else None
-    kitchen = "미완료" if not tickets else "완료" if ref == len(orders) else "재확인"
+    cancelled = orders[-1].type == "cancel"
+    if cancelled:
+        kitchen = "취소"
+    elif not any(counts):
+        kitchen = "잔량 없음"
+    elif ref is None:
+        kitchen = "미완료"
+    else:
+        kitchen = "완료" if ref == len(orders) else "재확인"
     evidence = {
         "주문": key,
         "번호": payload["order_no"],
         "버전": len(orders),
-        "취소": orders[-1].type == "cancel",
+        "취소": cancelled,
         "티켓버전": len(tickets),
         "확인주문버전": ref,
         "주방": kitchen,
@@ -167,7 +189,7 @@ def inspect_demo_order(key, rows, at):
     known = 0
     unknown = []
     recipe = dict(orders[0].recipe)
-    if kitchen != "완료" and counts:
+    if kitchen in ("미완료", "재확인"):
         for line, (item, count) in enumerate(zip(items, counts, strict=True), 1):
             menu = item["menu_item_id"]
             if not count:
@@ -177,75 +199,138 @@ def inspect_demo_order(key, rows, at):
                 unknown.append((key, line, menu, count, reason))
             else:
                 known += recipe[menu] * count
-    elapsed = int((at - accepted).total_seconds() // 60) if known else None
-    return evidence, known, unknown, elapsed
+    return evidence, known, unknown, accepted
 
 
-def replay(ledger, store="demo", at=NOW):
-    if at.utcoffset() is None:
-        raise ValueError("기준시각에 시간대가 필요합니다")
-    groups = {}
-    ids = {}
-    errors = set()
-    for row in ledger:
-        if row.store != store or not row.committed or row.type == "people":
-            continue
-        key = str(row.aggregate_id)
-        if not isinstance(row.at, datetime) or row.at.utcoffset() is None:
-            errors.add(f"{key} at 시간대 또는 형식 오류")
-            continue
-        if row.at > at:
-            continue
-        if row.committed_at is not None:
-            if not isinstance(row.committed_at, datetime) or row.committed_at.utcoffset() is None:
-                errors.add(f"{key} committed_at 시간대 또는 형식 오류")
+class ReplayLedger:
+    """Store-local, forward-only projection of already delivered synthetic signals."""
+
+    def __init__(self, store):
+        self.store = store
+        self.at = None
+        self.groups = {}
+        self.ids = {}
+        self.errors = set()
+        self.order_errors = {}
+        self.evidence = {}
+        self.early = {}
+        self.pending = {}
+        self.numbers = []
+        self.accepted = []
+        self.count = 0
+
+    def observe(self, ledger, at):
+        if at.utcoffset() is None:
+            raise ValueError("기준시각에 시간대가 필요합니다")
+        if self.at is not None and at < self.at:
+            raise ValueError("기준시각 역순")
+        self.at = at
+        # An early delivery can become valid when its ordered_at is reached.
+        changed = {key for key, accepted in self.early.items() if accepted <= at}
+        for row in ledger:
+            if row.store != self.store or not row.committed or row.type == "people":
                 continue
-            if row.committed_at > at:
+            key = str(row.aggregate_id)
+            if not isinstance(row.at, datetime) or row.at.utcoffset() is None:
+                self.errors.add(f"{key} at 시간대 또는 형식 오류")
                 continue
-        if not isinstance(row.id, str) or not row.id.strip():
-            errors.add(f"{key} id 형식 오류")
-            continue
-        content = row.content()
-        if ids.setdefault(row.id, content) != content:
-            errors.add(f"{row.id} 이벤트 ID 충돌")
-        groups.setdefault(key, []).append(row)
-    if not groups:
-        errors.add("원장 없음")
-    evidence = []
-    unknown = []
-    ages = []
-    total = 0
-    for key, rows in sorted(groups.items()):
+            if row.at > at:
+                continue
+            if row.committed_at is not None:
+                if (
+                    not isinstance(row.committed_at, datetime)
+                    or row.committed_at.utcoffset() is None
+                ):
+                    self.errors.add(f"{key} committed_at 시간대 또는 형식 오류")
+                    continue
+                if row.committed_at > at:
+                    continue
+            if not isinstance(row.id, str) or not row.id.strip():
+                self.errors.add(f"{key} id 형식 오류")
+                continue
+            content = row.content()
+            if self.ids.setdefault(row.id, content) != content:
+                self.errors.add(f"{row.id} 이벤트 ID 충돌")
+            self.groups.setdefault(key, []).append(row)
+            changed.add(key)
+        # For a full initial load, sort once instead of inserting at arbitrary positions.
+        bulk = not self.pending
+        for key in changed:
+            self._refresh(key, bulk)
+        if bulk:
+            self.numbers.sort()
+            self.accepted.sort()
+
+    def _refresh(self, key, bulk):
+        self.early.pop(key, None)
+        if key in self.pending:
+            number, count, accepted = self.pending.pop(key)
+            self.numbers.pop(bisect_left(self.numbers, number))
+            self.accepted.pop(bisect_left(self.accepted, accepted))
+            self.count -= count
+        self.evidence.pop(key, None)
+        self.order_errors.pop(key, None)
         try:
-            proof, count, missing, age = inspect_demo_order(
-                key, sorted(rows, key=lambda r: r.id), at
+            proof, count, missing, accepted = inspect_demo_order(
+                key, sorted(self.groups[key], key=lambda r: r.id), self.at
             )
         except (KeyError, TypeError) as exc:
             reason = f"필드 누락 {exc}" if isinstance(exc, KeyError) else f"형식 오류 ({exc})"
-            errors.add(f"{key} 입력 {reason}")
-            continue
+            self.order_errors[key] = [f"{key} 입력 {reason}"]
+        except _EarlyOrder as exc:
+            self.early[key] = exc.args[0]
+            self.order_errors[key] = [f"{key} 접수 근거 불일치"]
         except ValueError as exc:
-            errors.add(f"{key} {exc}")
-            continue
-        evidence.append(proof)
-        unknown.extend(missing)
-        errors.update(f"{key} 줄 {m[1]} {m[-1]}" for m in missing)
-        total += count
-        if age is not None:
-            ages.append(age)
-    return {
-        "기준": at.isoformat(),
-        "매장": store,
-        "범위": "입력 원장 전체 중 기준까지 커밋된 전 영업일",
-        "확정": None if errors else (len(ages), total, max(ages, default=None)),
-        "확인주문수": len(ages),
-        "확인판수": total,
-        "최장접수경과분": max(ages, default=None),
-        "미분류": unknown,
-        "누락또는불일치": bool(errors),
-        "이유": sorted(errors),
-        "근거": evidence,
-    }
+            self.order_errors[key] = [f"{key} {exc}"]
+        else:
+            self.evidence[key] = (proof, missing)
+            if missing:
+                self.order_errors[key] = [f"{key} 줄 {m[1]} {m[-1]}" for m in missing]
+            if count:
+                self.pending[key] = (proof["번호"], count, accepted)
+                if bulk:
+                    self.numbers.append(proof["번호"])
+                    self.accepted.append(accepted)
+                else:
+                    insort(self.numbers, proof["번호"])
+                    insort(self.accepted, accepted)
+                self.count += count
+
+    def summary(self):
+        age = int((self.at - self.accepted[0]).total_seconds() // 60) if self.accepted else None
+        return (len(self.numbers), self.count, age), tuple(self.numbers)
+
+    def confirmed(self):
+        return bool(self.groups) and not self.errors and not self.order_errors
+
+    def report(self):
+        totals, numbers = self.summary()
+        errors = self.errors.copy()
+        if not self.groups:
+            errors.add("원장 없음")
+        for reasons in self.order_errors.values():
+            errors.update(reasons)
+        rows = [self.evidence[key] for key in sorted(self.evidence)]
+        return {
+            "기준": self.at.isoformat(),
+            "매장": self.store,
+            "범위": "입력 원장 전체 중 기준까지 커밋된 전 영업일",
+            "확정": totals if self.confirmed() else None,
+            "확인주문수": totals[0],
+            "확인판수": totals[1],
+            "최장접수경과분": totals[2],
+            "대기번호": numbers,
+            "미분류": [line for _, missing in rows for line in missing],
+            "누락또는불일치": bool(errors),
+            "이유": sorted(errors),
+            "근거": [proof for proof, _ in rows],
+        }
+
+
+def replay(ledger, store="demo", at=NOW):
+    projection = ReplayLedger(store)
+    projection.observe(ledger, at)
+    return projection.report()
 
 
 if __name__ == "__main__":

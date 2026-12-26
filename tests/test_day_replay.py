@@ -5,6 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from fixtures import day_replay as day
 from fixtures import pizza_replay as pizza
 
@@ -209,3 +211,142 @@ def test_sync_expiry_does_not_consult_future_orders():
         only_sync = day.deliver(day.timeline())
     assert day.snapshot(only_sync, day.clock("10:59")) == day.ZERO
     assert day.snapshot(only_sync, day.clock("11:00")).total is None
+
+
+def test_repeated_cancellation_leaves_history_but_never_pending_numbers(monkeypatch):
+    from fixtures import replay_faults as faults
+
+    rows = [r for r in day.source() if r.id != "order-53-ticket-1"]
+    order = next(r for r in rows if r.id == "order-53")
+    at = day.clock("19:01")
+    cancel = replace(
+        order, id="cancel-53", type="cancel", aggregate_version=2, data=(), at=at, committed_at=at
+    )
+    rows.extend([cancel, cancel])
+    deliveries = day.deliver(rows)
+    monkeypatch.setattr(faults, "build", lambda _: (rows, deliveries))
+    for when, expected in {
+        "19:00": day.EXPECTED["19:00"],
+        "19:01": day.Snapshot((9, 9, 21), tuple(range(44, 53))),
+        "19:15": day.ZERO,
+        "23:58": day.Snapshot((1, 1, 0), (100,)),
+        "00:10": day.ZERO,
+    }.items():
+        moment = day.clock(when)
+        assert day.snapshot(deliveries, moment) == expected
+        assert next(day.snapshots(deliveries, [moment])) == expected
+        view = faults.evaluate("day", "none", moment)
+        assert view["orders"] == list(expected.numbers)
+        assert view["actual"]["total"] == list(expected.total)
+    assert day.snapshot(day.deliver([order, cancel]), at) == day.ZERO
+    proof = pizza.replay([order, cancel], at=at)["근거"][0]
+    assert proof["취소"] and proof["주방"] == "취소"
+
+
+def test_numbers_track_known_pizzas_including_stale_completion():
+    order, _, _ = pizza.stages()[0]
+    edit = pizza.stages()[2][-2]
+    first = pizza.ticket(order, 1, 1)
+    second = pizza.ticket(order, 2, 2)
+    for changes, expected in (
+        ([edit], day.Snapshot((1, 1, 12), (1,))),
+        ([edit, first], day.Snapshot((1, 1, 12), (1,))),
+        ([edit, first, second], day.ZERO),
+        ([replace(edit, data=(0, 1))], day.ZERO),
+        ([replace(edit, data=(0, 0))], day.ZERO),
+    ):
+        assert day.snapshot(day.deliver([order, *changes]), pizza.NOW) == expected
+
+
+def test_day_rechecks_only_orders_with_new_evidence():
+    with patch.object(pizza, "inspect_demo_order", wraps=pizza.inspect_demo_order) as inspect:
+        assert day.run()["verified"]
+    assert inspect.call_count == len(day.source())
+
+
+def test_batch_preserves_visibility_conflicts_and_empty_sync_expiry():
+    sync = day.deliver(day.timeline())[0]
+    order, done = day.source()[:2]
+    changed = replace(order, data=dict(order.data, channel="other"))
+    future = day.clock("11:10")
+    moments = [day.clock(t) for t in ("10:54", "10:55", "11:00", "11:08", "11:09", "11:10")]
+    copies = [
+        day.Delivery(future, 3, changed),
+        day.Delivery(day.clock("11:00"), 1, replace(order, committed_at=day.clock("11:09"))),
+        day.Delivery(day.clock("11:00"), 2, done),
+        day.Delivery(day.clock("11:00"), 4, replace(changed, store="other")),
+        day.Delivery(day.clock("11:00"), 5, replace(changed, committed=False)),
+        sync,
+    ]
+    reference = [day.snapshot(copies, t) for t in moments]
+    assert [s.total for s in reference] == [None, day.ZERO.total, None, None, day.ZERO.total, None]
+    assert list(day.snapshots(copies, moments)) == reference
+
+
+def test_batch_recovers_from_out_of_order_evidence_and_advances_real_age():
+    from fixtures import replay_faults as faults
+
+    for fault in faults.FAULTS:
+        _, copies = faults.build(fault)
+        times = [day.clock(t) for t in faults.checkpoints("day", fault)]
+        assert list(day.snapshots(copies[::-1], times)) == [day.snapshot(copies, t) for t in times]
+
+
+def test_batch_never_reads_metadata_before_observation():
+    order = day.source()[0]
+    hidden = replace(order, at=order.at.replace(tzinfo=None))
+    copies = [day.Delivery(order.at + day.MINUTE, 2, hidden), day.Delivery(order.at, 1, order)]
+    assert next(day.snapshots(copies, [order.at])) == day.snapshot(copies, order.at)
+
+
+def test_invalid_number_holds_totals_and_preserves_other_numbers():
+    first, _, second = day.source()[:3]
+    malformed = replace(first, data=dict(first.data, order_no="1"))
+    assert day.snapshot(day.deliver([malformed, second]), second.at) == day.Snapshot(None, (2,))
+
+
+def test_batch_does_not_reinspect_permanent_errors_and_releases_early_delivery():
+    order = day.source()[0]
+    early = replace(order, at=order.at - day.MINUTE, committed_at=None)
+    broken = replace(order, recipe=(), at=early.at, committed_at=None)
+    times = [early.at, order.at, order.at + day.MINUTE]
+    assert list(day.snapshots(day.deliver([early]), times)) == [
+        day.Snapshot(None, ()),
+        day.Snapshot((1, 1, 0), (1,)),
+        day.Snapshot((1, 1, 1), (1,)),
+    ]
+    with patch.object(pizza, "inspect_demo_order", wraps=pizza.inspect_demo_order) as inspect:
+        assert list(day.snapshots(day.deliver([broken]), times)) == [day.Snapshot(None, ())] * 3
+    assert inspect.call_count == 2
+
+
+def test_projection_rejects_rewind_and_naive_clock_before_consuming_input():
+    at = day.clock("19:00")
+    projection = pizza.ReplayLedger(day.STORE)
+    projection.observe(day.source(), at)
+    before = projection.summary()
+    with pytest.raises(ValueError, match="역순"):
+        projection.observe([], at - day.MINUTE)
+    with pytest.raises(ValueError, match="시간대"):
+        projection.observe([], at.replace(tzinfo=None))
+    assert projection.summary() == before
+    with pytest.raises(ValueError, match="역순"):
+        list(day.snapshots(day.deliver(day.timeline()), [at, at - day.MINUTE]))
+
+
+@pytest.mark.parametrize("field", ["at", "committed_at"])
+@pytest.mark.parametrize("bad", ["naive", "wrong"])
+def test_observed_malformed_time_withholds_both_totals(field, bad):
+    row = day.source()[0]
+    stamp = row.at.replace(tzinfo=None) if bad == "naive" else "invalid"
+    broken = replace(row, **{field: stamp})
+    copies = [day.Delivery(row.at, 1, row), day.Delivery(row.at, 2, broken)]
+    assert day.snapshot(copies, row.at) == day.Snapshot(None, (1,))
+    assert next(day.snapshots(copies, [row.at])) == day.Snapshot(None, (1,))
+
+
+def test_unclassified_only_order_is_retained_in_evidence_but_not_confirmed_queue():
+    row = replace(day.source()[0], recipe=())
+    report = pizza.replay([row], store=day.STORE, at=row.at)
+    assert report["확정"] is None and report["대기번호"] == ()
+    assert report["근거"][0]["번호"] == 1 and report["미분류"]

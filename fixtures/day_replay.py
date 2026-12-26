@@ -1,6 +1,7 @@
 """S0-A fixed synthetic day, local virtual time only."""
 
 import argparse
+import heapq
 import json
 from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
@@ -89,6 +90,19 @@ class Snapshot:
     numbers: tuple[int, ...]
 
 
+def _deferred_until(row, at):
+    # Compare only after observation. The ledger itself records malformed signal times.
+    try:
+        if row.at > at:
+            return row.at
+        if row.committed_at is not None and row.committed_at > at:
+            return row.committed_at
+    except TypeError:
+        if isinstance(row, EmptySync):
+            raise ValueError("잘못된 빈 동기화 시각") from None
+    return None
+
+
 def snapshot(deliveries, at, store=STORE):
     rows = []
     observed_empty = False
@@ -97,9 +111,8 @@ def snapshot(deliveries, at, store=STORE):
         if (
             delivery.observed <= at
             and row.store == store
-            and row.at <= at
             and row.committed
-            and (row.committed_at or row.at) <= at
+            and _deferred_until(row, at) is None
         ):
             if isinstance(row, EmptySync):
                 observed_empty |= at < row.expires
@@ -108,8 +121,38 @@ def snapshot(deliveries, at, store=STORE):
     if not rows and observed_empty:
         return Snapshot((0, 0, None), ())
     report = pizza.replay(rows, store=store, at=at)
-    numbers = tuple(sorted(p["번호"] for p in report["근거"] if p["주방"] == "미완료"))
-    return Snapshot(report["확정"], numbers)
+    return Snapshot(report["확정"], report["대기번호"])
+
+
+def snapshots(deliveries, times, store=STORE):
+    """Yield snapshots in chronological order, admitting each delivery only once."""
+    queue = [(d.observed, d.sequence, i, d.signal) for i, d in enumerate(deliveries)]
+    heapq.heapify(queue)
+    expires = None
+    observed_rows = False
+    projection = pizza.ReplayLedger(store)
+    for at in times:
+        added = []
+        while queue and queue[0][0] <= at:
+            _, sequence, index, row = heapq.heappop(queue)
+            if row.store != store or not row.committed:
+                continue
+            # Wait for event time and commit without inspecting unobserved payloads.
+            due = _deferred_until(row, at)
+            if due is not None:
+                heapq.heappush(queue, (due, sequence, index, row))
+                continue
+            if isinstance(row, EmptySync):
+                expires = max(expires, row.expires) if expires else row.expires
+            else:
+                added.append(row)
+        observed_rows |= bool(added)
+        projection.observe(added, at)
+        if not observed_rows and expires and at < expires:
+            yield ZERO
+        else:
+            total, numbers = projection.summary()
+            yield Snapshot(total if projection.confirmed() else None, numbers)
 
 
 ZERO = Snapshot((0, 0, None), ())
@@ -163,9 +206,10 @@ def run(at=None, wrong=False):
     times = {clock(t) for t in expected} | {d.observed for d in deliveries}
     results = {}
     failure = None
-    for moment in sorted(times) if at is None else [at]:
+    moments = sorted(times) if at is None else [at]
+    observations = snapshots(deliveries, moments) if at is None else [snapshot(deliveries, at)]
+    for moment, actual in zip(moments, observations, strict=True):
         key = moment.strftime("%H:%M")
-        actual = snapshot(deliveries, moment)
         results[key] = asdict(actual)
         if key in expected:
             mismatch = compare(key, expected[key], actual, wrong)

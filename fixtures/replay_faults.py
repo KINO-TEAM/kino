@@ -159,14 +159,13 @@ def evaluate(name, fault, at, seed=42):
         actual = _view((0, 0, None), [], completeness="empty_sync")
     else:
         report = pizza.replay(rows, store=day.STORE, at=at)
-        numbers = sorted(p["번호"] for p in report["근거"] if p["주방"] == "미완료")
         reasons = report["이유"]
         date = (
             next((r.data["business_date"] for r in rows if r.id == "order-100"), None)
             if fault == "midnight"
             else None
         )
-        actual = _view(report["확정"], numbers, reasons, date)
+        actual = _view(report["확정"], report["대기번호"], reasons, date)
     return dict(
         actual=actual,
         expected=next((deepcopy(_TABLE[fault][t]) for t in times if day.clock(t) == at), None),
