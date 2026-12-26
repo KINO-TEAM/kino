@@ -17,6 +17,26 @@ class Delivery:
     retry_at: datetime | None = None
 
 
+def hold_redirect(tx, store, order, destination, action, attempt):
+    """Freeze only a currently eligible retry or lookup, never a stale command."""
+    identity = (order, 1, destination, "ready")
+    prior = tx.load(store, "ready-delivery", identity)
+    if not prior:
+        return
+    if (prior.store, prior.order, prior.destination) != (store, order, destination):
+        raise PermissionError
+    if len(prior.attempts) != attempt:
+        return
+    lookup = action == "reconcile" and prior.status == "unknown"
+    retry = (
+        action == "retry" and prior.status == "retry" and attempt < 4 and tx.now >= prior.retry_at
+    )
+    if not (lookup or retry):
+        return
+    tx.save(store, "ready-delivery", identity, replace(prior, status="manual", retry_at=None))
+    tx.enqueue((store, order, destination, "check-ready"))
+
+
 def advance(tx, store, order, destination, action, attempt):
     identity = (order, 1, destination, "ready")
     prior = tx.load(store, "ready-delivery", identity)

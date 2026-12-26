@@ -13,9 +13,16 @@ class ReadyIntent:
     destination: str
 
 
+def current_intent(tx, store: UUID, order: UUID) -> ReadyIntent | None:
+    prior = tx.load(store, "ready-intent", (order, 1, "ready"))
+    if prior is not None and (prior.store, prior.order) != (store, order):
+        raise PermissionError
+    return prior
+
+
 def reserve(tx, intent: ReadyIntent, *, initial: bool):
     identity = (intent.order, 1, "ready")
-    prior = tx.load(intent.store, "ready-intent", identity)
+    prior = current_intent(tx, intent.store, intent.order)
     if prior is not None:
         if prior != intent:
             raise BusinessRejected("MANUAL")

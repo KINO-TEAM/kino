@@ -3,7 +3,7 @@
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
 
 
-def execute(session, operation, command, key, transition, *, authorize=None):
+def execute(session, operation, command, key, transition, *, authorize=None, on_reject=None):
     """Plan before writes. A rejected input keeps its binding but no success response."""
     if session.store != command.store:
         raise PermissionError
@@ -25,6 +25,10 @@ def execute(session, operation, command, key, transition, *, authorize=None):
             with tx.savepoint():
                 result = transition(tx, command)
         except BusinessRejected as exc:
+            # The rejected operation has rolled back. Commit a required safety hold
+            # in the same transaction as its rejection audit, never in a second read.
+            if on_reject is not None:
+                on_reject(tx, command, exc)
             failure = exc
             tx.record(scope, command, None, exc.code)
         else:
