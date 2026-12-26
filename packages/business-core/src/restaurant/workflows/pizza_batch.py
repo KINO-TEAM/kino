@@ -1,8 +1,10 @@
 """SIM-22 explicit synthetic menu variants. No catalog or past order writes."""
 
 from dataclasses import dataclass, replace
+from datetime import datetime
 from uuid import UUID
 
+from restaurant.shared.clock import to_utc
 from restaurant.shared.idempotency import BusinessRejected
 from restaurant.shared.money import Money
 from restaurant.workflows.rehearsal import execute
@@ -25,6 +27,13 @@ class Plan:
     before: tuple[Price, ...]
     after: tuple[Price, ...]
     increase: Money
+
+
+@dataclass(frozen=True)
+class Approval:
+    plan: Plan
+    expires_at: datetime
+    used: bool = False
 
 
 def _plan(tx, store, refs, increase):
@@ -58,13 +67,20 @@ def preview(session, refs, increase) -> Plan:
 
 def apply_prices(session, plan: Plan, key: str) -> Plan:
     def apply(tx, command):
-        if tx.settings["approvals"].get((session.store, session.actor)) != command:
+        approval = tx.load(session.store, "price-approval", session.actor)
+        if (
+            approval is None
+            or approval.used
+            or approval.plan != command
+            or to_utc(tx.now) >= to_utc(approval.expires_at)
+        ):
             raise PermissionError
         refs = tuple(row.ref for row in command.before)
         if _plan(tx, session.store, refs, command.increase) != command:
             raise BusinessRejected("STALE")
         for row in command.after:
             tx.save(session.store, "price", row.ref, row)
+        tx.save(session.store, "price-approval", session.actor, replace(approval, used=True))
         return command
 
     return execute(session, "sim.price.apply", plan, key, apply)
