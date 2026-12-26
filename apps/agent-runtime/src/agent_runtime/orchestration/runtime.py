@@ -73,10 +73,11 @@ class OfflineChat(BaseChatModel):
 
 # Only the supported synthetic forms here can suppress a requested source.
 # An additive suffix or a negated exclusion must keep its evidence requirement.
+_NEGATIVE_AN = r"안(?=\s|$|[하해했할합한시돼되됩됐])"
 _KEEP_AFTER_EXCLUDE = (
-    r"\s*(?:안|않|없|말고"
+    rf"\s*(?:{_NEGATIVE_AN}|않|없이|말고"
     r"|(?:하|시키)(?:지[는도]?|진)\s*(?:말|마|않)"
-    r"|(?:하면|시키면|할\s*경우)\s*안"
+    rf"|(?:하면|시키면|할\s*경우)\s*{_NEGATIVE_AN}"
     r"|(?:할|시킬)\s*수\s*없)"
 )
 _EXCLUSION = re.compile(
