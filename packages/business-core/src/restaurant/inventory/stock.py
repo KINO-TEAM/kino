@@ -40,9 +40,21 @@ class Balance:
 
 @dataclass(frozen=True)
 class Movement:
+    """Deficits observed after the movement, including earlier orders."""
+
     store: UUID
     command: Event
     state: str
+    shortages: tuple
+
+
+@dataclass(frozen=True)
+class ShortageNotice:
+    """One incremental warning per store, order and reservation revision."""
+
+    store: UUID
+    order: UUID
+    revision: int
     shortages: tuple
 
 
@@ -54,6 +66,39 @@ _TRANSITIONS = {
 }
 
 
+def current_plan(tx, store, order, revision, *, missing="REVISION"):
+    plan = tx.load(store, "requirements", order)
+    if plan is None:
+        raise BusinessRejected(missing)
+    if (plan.store, plan.selection.store, plan.selection.order) != (store, store, order):
+        raise PermissionError
+    if (
+        plan.selection.revision != revision
+        or tx.load(store, "requirements-history", (order, revision)) != plan
+    ):
+        raise BusinessRejected("REVISION")
+    return plan
+
+
+def _head(tx, plan):
+    # Order edits advance the reservation without changing the accepted event.
+    store, order = plan.store, plan.selection.order
+    last = tx.load(store, "stock-head", order)
+    applied = tx.load(store, "stock-plan", order)
+    if last is None:
+        if applied is not None or plan.selection.revision != 1:
+            raise BusinessRejected("REVISION")
+        return None
+    if (last.store, last.command.store, last.command.order) != (store, store, order):
+        raise PermissionError
+    if (
+        applied != (plan.selection, plan.ingredients)
+        or tx.load(store, "stock-event", last.command.event) != last
+    ):
+        raise BusinessRejected("REVISION")
+    return last
+
+
 def apply(tx, cmd: Event) -> Movement:
     store = cmd.store
     old = tx.load(store, "stock-event", cmd.event)
@@ -63,29 +108,16 @@ def apply(tx, cmd: Event) -> Movement:
         return old
     if tx.settings["committed"].get((store, cmd.event)) != cmd:
         raise BusinessRejected("UNCONFIRMED")
-    plan = tx.load(store, "requirements", cmd.order)
-    if plan is None:
-        raise BusinessRejected("NO_RECIPE")
-    if (plan.store, plan.selection.store, plan.selection.order) != (store, store, cmd.order):
-        raise PermissionError
-    if plan.selection.revision != cmd.revision:
-        raise BusinessRejected("REVISION")
-    last = tx.load(store, "stock-head", cmd.order)
-    if last and (last.store, last.command.order) != (store, cmd.order):
-        raise PermissionError
+    plan = current_plan(tx, store, cmd.order, cmd.revision, missing="NO_RECIPE")
+    last = _head(tx, plan)
     if cmd.sequence != (last.command.sequence + 1 if last else 1):
         raise BusinessRejected("SEQUENCE")
     step = _TRANSITIONS.get((last.state if last else None, cmd.kind))
     if not step:
         raise BusinessRejected("TRANSITION")
     state, reserve, consume = step
-    shortages = []
-    for item in plan.ingredients:
-        identity = (item.name, item.unit)
-        updated = _adjust(tx, store, identity, reserve * item.quantity, consume * item.quantity)
-        if updated.available < 0:
-            shortages.append(replace(item, quantity=-updated.available))
-    result = Movement(store, cmd, state, tuple(shortages))
+    shortages, _ = _move(tx, plan, reserve, consume)
+    result = Movement(store, cmd, state, shortages)
     tx.save(store, "stock-event", cmd.event, result)
     tx.save(store, "stock-head", cmd.order, result)
     return result
@@ -100,25 +132,46 @@ def _adjust(tx, store, identity, reserve, consume=0, *, minimum=0):
         balance = Balance(opening, 0, 0)
     if balance.reserved < minimum or balance.reserved + reserve < 0:
         raise BusinessRejected("RESERVATION")
+    if not reserve and not consume:
+        return balance
     updated = Balance(balance.opening, balance.reserved + reserve, balance.consumed + consume)
     tx.save(store, "balance", identity, updated)
     return updated
 
 
-def rebalance(tx, store, order, previous, updated):
-    last = tx.load(store, "stock-head", order)
+def rebalance(tx, previous, updated):
+    before, after = previous.selection, updated.selection
+    if (previous.store, before.order) != (updated.store, after.order):
+        raise PermissionError
+    if after.revision != before.revision + 1:
+        raise BusinessRejected("REVISION")
+    last = _head(tx, previous)
     if last is None or last.state != "reserved":
         raise BusinessRejected("KITCHEN")
-    if (last.store, last.command.store, last.command.order) != (store, store, order):
+    _, added = _move(tx, updated, reserve=1, consume=0, previous=previous.ingredients)
+    return added
+
+
+def _move(tx, plan, reserve, consume, *, previous=()):
+    """Apply an event or replace an existing reservation by its ingredient deltas."""
+    store, selection = plan.store, plan.selection
+    if selection.store != store:
         raise PermissionError
     before = {(i.name, i.unit): i.quantity for i in previous}
-    after = {(i.name, i.unit): i for i in updated}
-    shortages = []
+    after = {(i.name, i.unit): i for i in plan.ingredients}
+    deficits, added = [], []
     for key in sorted(before.keys() | after.keys()):
         old = before.get(key, 0)
         item = after.get(key)
-        delta = (item.quantity if item else 0) - old
-        balance = _adjust(tx, store, key, delta, minimum=old)
-        if item and delta > 0 and balance.available < 0:
-            shortages.append(replace(item, quantity=min(delta, -balance.available)))
-    return tuple(shortages)
+        quantity = item.quantity if item else 0
+        delta = reserve * quantity - old
+        balance = _adjust(tx, store, key, delta, consume * quantity, minimum=old)
+        if item and balance.available < 0:
+            deficits.append(replace(item, quantity=-balance.available))
+            if delta > 0:
+                added.append(replace(item, quantity=min(delta, -balance.available)))
+    if reserve > 0:
+        tx.save(store, "stock-plan", selection.order, (selection, plan.ingredients))
+    if added:
+        tx.enqueue(ShortageNotice(store, selection.order, selection.revision, tuple(added)))
+    return tuple(deficits), tuple(added)

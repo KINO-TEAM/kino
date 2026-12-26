@@ -5,7 +5,7 @@ from functools import partial
 from uuid import UUID
 
 import pytest
-from restaurant.inventory.public import Ingredient, Recipe, Selection, stock
+from restaurant.inventory.public import Ingredient, Recipe, Selection, revise_reservation, stock
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.stock_events import consume_event
@@ -118,3 +118,144 @@ def test_start_rejects_an_order_revision_not_covered_by_the_reservation():
     with pytest.raises(BusinessRejected, match="REVISION"):
         consume_event(s, stale, "start")
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
+
+
+def test_only_added_deficit_is_queued_once_per_store_despite_event_redelivery():
+    db = prepare()
+    for store in (A, B):
+        s = db.session(store, ACTOR)
+        db.save(store, "balance", ("치즈", "g"), stock.Balance(150, 180, 0))
+        accepted = mark(db, store, ACCEPT, 1, "accept")
+        started = mark(db, store, START, 2, "start")
+        cancelled = mark(db, store, CANCEL, 3, "cancel")
+        first = consume_event(s, accepted, "accept")
+        cooked = consume_event(s, started, "start")
+        assert cooked.shortages == (Ingredient("치즈", "g", 230),)
+        assert consume_event(s, cancelled, "cancel").state == "waste_review"
+        for key in ("accept", "redelivered"):
+            assert consume_event(s, accepted, key) == first
+        assert consume_event(s, started, "redelivered-start") == cooked
+        assert db.load(store, "balance", ("치즈", "g")) == stock.Balance(150, 180, 200)
+
+    assert [(n.store, n.order, n.revision, n.shortages) for n in db.events] == [
+        (store, ORDER, 1, (Ingredient("치즈", "g", 200),)) for store in (A, B)
+    ]
+
+
+@pytest.mark.parametrize("kind", ["accept", "start", "cancel"])
+def test_every_stock_transition_requires_its_pinned_history(kind):
+    db = prepare()
+    session = db.session(A, ACTOR)
+    if kind != "accept":
+        consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    db.save(A, "requirements-history", (ORDER, 1), None)
+    cmd = mark(db, A, START, 1 if kind == "accept" else 2, kind)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        consume_event(session, cmd, "missing")
+    assert (db.rows, db.events) == before
+
+
+@pytest.mark.parametrize("kind", ["start", "cancel"])
+def test_new_plan_without_rebalancing_cannot_spend_another_orders_reservation(kind):
+    db = prepare()
+    session = db.session(A, ACTOR)
+    consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    # The store has enough reserved in aggregate, but this order only reserved two.
+    db.save(A, "balance", ("도우", "개"), stock.Balance(5, 4, 0))
+    db.save(A, "balance", ("치즈", "g"), stock.Balance(150, 400, 0))
+    current = db.load(A, "requirements", ORDER)
+    unreserved = replace(
+        current,
+        selection=Selection(A, ORDER, (("L", 1, 3),), revision=2),
+        ingredients=(Ingredient("도우", "개", 3), Ingredient("치즈", "g", 300)),
+    )
+    db.save(A, "requirements", ORDER, unreserved)
+    db.save(A, "requirements-history", (ORDER, 2), unreserved)
+    cmd = stock.Event(A, ORDER, START, 2, kind, revision=2)
+    db.settings["committed"][A, START] = cmd
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        consume_event(session, cmd, "unreserved")
+    assert (db.rows, db.events) == before
+
+
+def test_revision_alert_and_reservation_roll_back_together_and_final_start_consumes_once():
+    db = prepare()
+    session = db.session(A, ACTOR)
+    consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    more = Selection(A, ORDER, (("L", 1, 3),), revision=2)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="SIMULATED"):
+        with session.transaction(A, ACTOR, "edit") as tx:
+            revise_reservation(tx, more)
+            raise BusinessRejected("SIMULATED")
+    assert (db.rows, db.events) == before
+    with session.transaction(A, ACTOR, "edit") as tx:
+        changed = revise_reservation(tx, more)
+    assert changed.shortages == (Ingredient("치즈", "g", 100),)
+    assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 300, 0)
+    with session.transaction(A, ACTOR, "edit") as tx:
+        smaller = revise_reservation(tx, Selection(A, ORDER, (("L", 1, 1),), revision=3))
+    assert smaller.shortages == ()
+    cmd = stock.Event(A, ORDER, START, 2, "start", revision=3)
+    db.settings["committed"][A, START] = cmd
+    assert consume_event(session, cmd, "cook") == consume_event(session, cmd, "retry")
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 1)
+    assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 0, 100)
+    assert [(n.revision, n.shortages) for n in db.events] == [
+        (1, (Ingredient("치즈", "g", 50),)),
+        (2, changed.shortages),
+    ]
+
+
+def test_retained_lines_use_their_pinned_package_yield_while_new_lines_use_the_new_version():
+    db = prepare()
+    session = db.session(A, ACTOR)
+    order = UUID(int=90)
+    recipe = Recipe(A, "side", 1, (Ingredient("치즈", "봉", 2),))
+    db.settings["conversions"] = {(A, "치즈", "봉"): ("g", 11)}
+    publish(session, recipe, "old")
+    first = freeze(session, Selection(A, order, (("side", 1, 2),)), "side")
+    accepted = stock.Event(A, order, ACCEPT, 1, "accept")
+    db.settings["committed"][A, ACCEPT] = accepted
+    consume_event(session, accepted, "accept")
+    db.settings["conversions"][A, "치즈", "봉"] = ("g", 17)
+    publish(session, replace(recipe, version=2), "new")
+    db.settings["conversions"].clear()
+    # Retiring the old catalog entry cannot change the accepted line.
+    db.save(A, "recipe", ("side", 1), None)
+    mixed = Selection(A, order, (("side", 1, 1), ("side", 2, 1)), revision=2)
+    with session.transaction(A, ACTOR, "edit") as tx:
+        updated = revise_reservation(tx, mixed)
+    assert first.ingredients == (Ingredient("치즈", "g", 44),)
+    assert updated.ingredients == (Ingredient("치즈", "g", 56),)
+    assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 56, 0)
+    with pytest.raises(BusinessRejected, match="MISSING_RECIPE"):
+        freeze(session, Selection(A, UUID(int=91), (("side", 1, 1),)), "unavailable")
+
+
+@pytest.mark.parametrize("lines", [(("L", 1, 3),), (("L", 1, 2), ("L", 1, 1))])
+def test_retired_recipe_cannot_supply_more_than_the_pinned_quantity(lines):
+    db = prepare()
+    session = db.session(A, ACTOR)
+    consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    db.save(A, "recipe", ("L", 1), None)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="MISSING_RECIPE"):
+        with session.transaction(A, ACTOR, "edit") as tx:
+            revise_reservation(tx, Selection(A, ORDER, lines, revision=2))
+    assert (db.rows, db.events) == before
+
+
+def test_changed_recipe_evidence_cannot_alter_a_retained_lines_requirements():
+    db = prepare()
+    session = db.session(A, ACTOR)
+    consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    wrong = Recipe(A, "L", 1, (Ingredient("도우", "개", 7),))
+    db.save(A, "requirements-recipes", (ORDER, 1), (wrong,))
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        with session.transaction(A, ACTOR, "edit") as tx:
+            revise_reservation(tx, Selection(A, ORDER, (("L", 1, 1),), revision=2))
+    assert (db.rows, db.events) == before

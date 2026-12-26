@@ -1,10 +1,12 @@
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
 from restaurant.inventory.public import Ingredient, Recipe, Selection
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
+from restaurant.shared.money import Money
 from restaurant.workflows.recipe_book import freeze, publish
 
 from fixtures.atomic import Store
@@ -88,3 +90,54 @@ def test_missing_version_conflicting_units_and_overwrites_fail():
     with pytest.raises(BusinessRejected):
         publish(s, replace(half, version=2, ingredients=(Ingredient("치즈", "ml", 25),)), "bad")
     assert not db.load(A, "requirements", ORDER)
+
+
+def test_missing_conversion_table_or_foreign_package_cannot_supply_a_factor():
+    db = store()
+    session = db.session(A, USER)
+    del db.settings["conversions"][A, "치즈", "봉"]
+    with pytest.raises(BusinessRejected, match="CONVERSION"):
+        publish(session, half, "write")
+    db.settings["conversions"] = None
+    with pytest.raises(BusinessRejected, match="CONVERSION"):
+        publish(session, half, "write")
+    assert not db.rows
+
+
+def test_repin_with_a_new_key_requires_matching_history():
+    db = store()
+    session = db.session(A, USER)
+    publish(session, half, "publish")
+    selection = Selection(A, ORDER, ((half.variant, 1, 1),))
+    freeze(session, selection, "first")
+    db.save(A, "requirements-history", (ORDER, 1), None)
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        freeze(session, selection, "again")
+
+
+def test_linked_sale_must_include_free_options_when_first_pinned():
+    db = store()
+    session = db.session(A, USER)
+    publish(session, half, "base")
+    combined = Recipe(A, "half-with-extra", 1, (*half.ingredients, Ingredient("치즈", "g", 30)))
+    publish(session, combined, "with-option")
+    menu, option = UUID(int=51), UUID(int=52)
+    free = SimpleNamespace(option_id=option, quantity=2, price_delta=Money.won(0))
+    line = SimpleNamespace(menu_item_id=menu, quantity=1, options=(free,))
+    snapshot = SimpleNamespace(store_id=A, items=(line,))
+    order = SimpleNamespace(order=ORDER, version=1, snapshot=snapshot)
+    selection = Selection(A, ORDER, ((half.variant, 1, 1),))
+    db.save(A, "sale", ORDER, SimpleNamespace(order=order, selection=selection))
+    db.settings["variants"] = {(A, menu, ()): (half.variant, 1)}
+    with pytest.raises(BusinessRejected, match="MISSING_RECIPE"):
+        freeze(session, selection, "without-option")
+    db.settings["variants"][A, menu, ((option, 2),)] = (combined.variant, 1)
+    with pytest.raises(BusinessRejected, match="MISSING_RECIPE"):
+        freeze(session, selection, "wrong-version")
+    assert db.load(A, "requirements", ORDER) is None
+    selected = replace(selection, lines=((combined.variant, 1, 1),))
+    db.save(A, "sale", ORDER, SimpleNamespace(order=order, selection=selected))
+    pinned = freeze(session, selected, "complete")
+    assert pinned.ingredients == (Ingredient("치즈", "g", 90),)
+    db.settings["variants"].clear()
+    assert freeze(session, selected, "replay") == pinned
