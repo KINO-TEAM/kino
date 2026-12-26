@@ -174,3 +174,14 @@ it("a superseded save cannot bind a fresh draft to the wrong order", () => {
   expect(history.current()?.order).toBeNull();
   expect(later(session.store, { id: id(43), version: 1 })).toBe(true);
 });
+
+it("does not bind a view while its session is locked", () => {
+  const { windows, history, port } = setup();
+  history.lock();
+  const read = vi.fn(() => ticket);
+  const off = windows.observe("ledger", read, vi.fn());
+  history.unlock({ ...session, session: "s2" });
+  port.publish(ticket);
+  expect(read).not.toHaveBeenCalled();
+  off();
+});

@@ -18,7 +18,7 @@ export function KitchenRecovery(props: Props) {
 
 function RecoverySession({ store, epoch, source }: Props) {
   // Replacing a transport must not reset the store/session high water mark.
-  const progress = useRef<{ floor: number; last?: Snapshot }>({ floor: 0 });
+  const progress = useRef<{ hint: number; last?: Snapshot }>({ hint: 0 });
   const [loaded, set] = useState<{ snapshot: Snapshot; source: Props["source"] } | null>(null);
   useEffect(() => {
     let sequence = 0,
@@ -29,14 +29,16 @@ function RecoverySession({ store, epoch, source }: Props) {
       if (!live) return;
       if (
         rev !== null &&
-        (!Number.isSafeInteger(rev) || rev < cursor.floor || (waiting && rev === cursor.floor))
+        (!Number.isSafeInteger(rev) ||
+          rev < (cursor.last?.state.rev ?? 0) ||
+          (waiting && rev <= cursor.hint))
       )
         return;
       const token = ++sequence;
       set(null);
       waiting = rev !== null;
       if (rev === null) return;
-      cursor.floor = rev;
+      cursor.hint = rev;
       void source
         .read()
         .then((result) => {
@@ -48,7 +50,7 @@ function RecoverySession({ store, epoch, source }: Props) {
           const state = decode(
             JSON.stringify({ ...result.state, orders: expected.map((row) => byId.get(row.id)) }),
           );
-          if (result.store !== store || state.epoch !== epoch || state.rev < cursor.floor) return;
+          if (result.store !== store || state.epoch !== epoch || state.rev < rev) return;
           const last = cursor.last;
           const timer = result.timer;
           if (timer !== "running" && timer !== "elapsed" && timer !== "staff") return;
@@ -59,17 +61,21 @@ function RecoverySession({ store, epoch, source }: Props) {
               (last.state.rev === state.rev && last.timer === "elapsed" && timer === "running"))
           )
             return;
-          cursor.floor = state.rev;
+          cursor.hint = state.rev;
           cursor.last = { store, state, timer };
           set({ source, snapshot: cursor.last });
         })
         .catch(() => {})
         .finally(() => {
-          if (token === sequence) waiting = false;
+          if (live && token === sequence) {
+            waiting = false;
+            // An unconfirmed hint cannot permanently raise the recovery floor.
+            cursor.hint = cursor.last?.state.rev ?? 0;
+          }
         });
     }
     const off = source.subscribe(refresh);
-    if (sequence === 0) refresh(cursor.floor);
+    if (sequence === 0) refresh(cursor.hint);
     return () => {
       live = false;
       off();

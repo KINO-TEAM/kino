@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { apply, seed } from "../companions/model";
+import { apply, follows, seed } from "../companions/model";
 import { KitchenRecovery, type Snapshot } from "../companions/KitchenRecovery";
 const epoch = "00000000-0000-4000-8000-000000000042";
 function device() {
@@ -149,4 +149,27 @@ it("retains the revision floor across replacement connections for the same kitch
   expect(screen.getByText("타이머 진행 중")).toBeVisible();
   await a.reply({ ...snapshot, state: { ...original, rev: 6 }, timer: "staff" });
   expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("can retry a verified revision after a bogus future notification", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  await d.reply(snapshot);
+  d.hint(Number.MAX_SAFE_INTEGER);
+  await d.reply(snapshot);
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("keeps cancelled bookings terminal and rejects changes within one revision", () => {
+  const booking = original.bookings[0]!;
+  const cancelled = apply(original, { type: "cancelBooking", id: booking.id }, Date.now());
+  expect(follows(original, cancelled)).toBe(true);
+  expect(follows(cancelled, { ...original, rev: 2 })).toBe(false);
+  expect(follows(original, { ...cancelled, rev: 0 })).toBe(false);
+  expect(follows(original, { ...original, bookings: [...original.bookings].reverse() })).toBe(
+    false,
+  );
 });

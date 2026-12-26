@@ -67,6 +67,7 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
     render: (row: TicketHint) => void,
   ) {
     const valid = history.bindView(port.store, port.device);
+    if (!valid) return () => {};
     const rendered = new Map<string, number>();
     let subscribed = true;
     const disconnect = port.connect(view, (hint) => {
@@ -87,6 +88,7 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
     });
     return () => {
       subscribed = false;
+      rendered.clear();
       disconnect();
     };
   }

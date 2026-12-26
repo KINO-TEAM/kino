@@ -200,8 +200,7 @@ export class WorkflowHistory {
       epoch === this.sessionEpoch &&
       this.identity.store === store &&
       this.identity.device === device;
-    if (!valid()) throw Error("unavailable terminal");
-    return valid;
+    return valid() ? valid : null;
   }
   beginHighlight() {
     const valid = this.gate.begin();
