@@ -39,6 +39,7 @@ export class WorkflowHistory {
   private locked = false;
   private closed = false;
   private generation = 0;
+  private sessionEpoch = 0;
   private sheet = 0;
   private identity: Session;
 
@@ -183,17 +184,28 @@ export class WorkflowHistory {
   beginSave() {
     this.prune();
     const task = this.focus;
-    const generation = this.generation;
+    const epoch = this.sessionEpoch;
+    const order = task?.order;
+    const revision = task?.revision;
     return (result: OrderRef) => {
       this.prune();
-      if (!task || task !== this.focus || generation !== this.generation || !validOrder(result))
+      if (
+        !task ||
+        this.locked ||
+        epoch !== this.sessionEpoch ||
+        task !== this.tasks.get(task.workflow) ||
+        revision !== task.revision ||
+        order !== task.order ||
+        !validOrder(result) ||
+        !this.verify(structuredClone(task))
+      )
         return false;
       if (task.order && (result.id !== task.order.id || result.version <= task.order.version))
         return false;
       task.order = { id: result.id, version: result.version };
-      task.last = this.clock();
+      if (task === this.focus) task.last = this.clock();
       this.record(task, "draft.saved");
-      this.invalidate();
+      if (task === this.focus) this.invalidate();
       return true;
     };
   }
@@ -208,6 +220,7 @@ export class WorkflowHistory {
     this.entries = this.entries.filter((row) => row.workflow !== workflow);
   }
   lock() {
+    this.sessionEpoch++;
     this.invalidate();
     this.locked = true;
     this.focus = null;
@@ -222,7 +235,7 @@ export class WorkflowHistory {
     }
   }
   unlock(session: Session) {
-    if (this.closed || !this.locked) return false;
+    if (this.closed) return false;
     if (
       session.store !== this.identity.store ||
       session.user !== this.identity.user ||
@@ -232,6 +245,7 @@ export class WorkflowHistory {
       return false;
     }
     if (session.session === this.identity.session) return false;
+    if (!this.locked) this.lock();
     this.identity = { ...session };
     this.locked = false;
     this.invalidate();

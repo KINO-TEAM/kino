@@ -160,3 +160,33 @@ it("does not resurrect an old interruption on a delayed idle check", () => {
   expect(history.current()?.suspendedAt).toBe(600000);
   expect(history.recent()).toEqual([{ event: "task.resumed", seconds_ago: 0 }]);
 });
+
+it.each(["store", "user", "device"] as const)(
+  "discards an unlocked session on %s change",
+  (key) => {
+    const { history, gate } = setup();
+    const a = history.create();
+    history.activate(a);
+    const active = gate.begin();
+    const pending = history.beginSave();
+    expect(history.unlock({ ...session, [key]: "other" })).toBe(false);
+    expect(history.current()).toBeNull();
+    expect(history.size()).toBe(0);
+    expect(active()).toBe(false);
+    expect(pending({ id: id(42), version: 1 })).toBe(false);
+    expect(history.activate(a)).toBe(false);
+  },
+);
+it("attaches a successful save only to its unchanged original sheet", () => {
+  const { history } = setup();
+  const a = history.create(),
+    b = history.create();
+  history.activate(a);
+  const pending = history.beginSave();
+  history.selectLine();
+  history.activate(b);
+  expect(pending({ id: id(42), version: 1 })).toBe(true);
+  expect(history.current()?.order).toBeNull();
+  history.activate(a);
+  expect(history.current()?.order?.id).toBe(id(42));
+});
