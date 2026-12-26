@@ -199,3 +199,69 @@ def test_boundary_amount_and_case_sensitive_number():
         packet = sample(external_id=key, total=2147483647, items=[item])
         assert box.receive(A, "baemin", packet).status == "ACCEPTED"
     assert len(orders.writes) == 2
+
+
+def test_recovery_reuses_operation_including_ambiguous_results():
+    orders = FakeOrders()
+    orders.drop = True
+    box = PracticeInbox(orders)
+    assert box.receive(A, "baemin", sample()) == Result("UNKNOWN")
+    operation = orders.writes[0][1]
+    restored = box.restart()
+    assert box.receive(A, "baemin", sample()).status == "STOPPED"
+    assert restored.receive(B, "baemin", sample(B)).status == "SCOPE"
+    assert restored.receive(A, "baemin", sample(version=3)).status == "CONFLICT"
+    result = restored.receive(A, "baemin", sample())
+    assert result == Result("ACCEPTED", orders.confirmed[A, operation])
+    assert restored.restart().receive(A, "baemin", sample()) == result
+    assert orders.lookups == [(A, operation)]
+    assert len(orders.writes) == 1
+    with pytest.raises(RuntimeError):
+        box.restart()
+
+
+def test_restart_during_create_fences_late_completion_and_never_recreates():
+    ready, release = Event(), Event()
+
+    class Slow(FakeOrders):
+        def create(self, *args):
+            ready.set()
+            assert release.wait(5)
+            return super().create(*args)
+
+    orders = Slow()
+    box = PracticeInbox(orders)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(box.receive, A, "baemin", sample())
+        try:
+            assert ready.wait(5)
+            restored = box.restart()
+            assert restored.receive(A, "baemin", sample()) == Result("UNKNOWN")
+        finally:
+            release.set()
+        assert first.result() == Result("STOPPED")
+    assert restored.linked(A, "baemin", "test_42") is None
+    assert restored.receive(A, "baemin", sample()).status == "ACCEPTED"
+    assert len(orders.writes) == 1
+    assert orders.lookups == [(A, orders.writes[0][1])] * 2
+
+
+def test_two_different_external_references_cannot_claim_the_same_order_after_restart():
+    orders = FakeOrders()
+    box = PracticeInbox(orders)
+    first = box.receive(A, "baemin", sample())
+    restored = box.restart()
+    orders.create = lambda *_: first.order_id
+    assert restored.receive(A, "baemin", sample(external_id="other")) == Result("CONFLICT")
+    assert restored.linked(A, "baemin", "other") is None
+    assert restored.linked(A, "baemin", "test_42") == first.order_id
+
+
+def test_same_order_uuid_in_two_store_scopes_cannot_affect_the_other_receipt():
+    orders = FakeOrders()
+    box = PracticeInbox(orders)
+    first = box.receive(A, "baemin", sample())
+    orders.create = lambda *_: first.order_id
+    restored = box.restart()
+    assert restored.receive(B, "yogiyo", sample(B, channel="yogiyo")) == first
+    assert restored.linked(A, "yogiyo", "test_42") is None

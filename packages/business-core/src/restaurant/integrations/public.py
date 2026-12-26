@@ -1,6 +1,6 @@
 """In-process v1 rehearsal only. No transport or production order writer."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from threading import Lock
 from typing import Annotated, Literal, Protocol
@@ -124,11 +124,27 @@ class PracticeInbox:
         self._orders = orders
         self._lock = Lock()
         self._entries: dict[tuple[Channel, str], _Receipt] = {}
+        self._linked_orders: set[tuple[UUID, UUID]] = set()
         self._stopped = False
 
     def stop(self) -> None:
         with self._lock:
             self._stopped = True
+
+    def restart(self) -> "PracticeInbox":
+        """Hand off the synthetic ledger in memory, without replaying any creates."""
+        with self._lock:
+            if self._stopped:
+                raise RuntimeError("inbox already stopped")
+            restored = PracticeInbox(self._orders)
+            # An interrupted callback owns only the old receipt. Its operation
+            # stays reserved for lookup, but no callback is busy on the new host.
+            restored._entries = {
+                key: replace(entry, busy=False) for key, entry in self._entries.items()
+            }
+            restored._linked_orders = self._linked_orders.copy()
+            self._stopped = True
+            return restored
 
     def linked(self, store: UUID, channel: Channel, external_id: str) -> UUID | None:
         with self._lock:
@@ -178,10 +194,19 @@ class PracticeInbox:
         except (TimeoutError, ConnectionError):
             pass
         finally:
-            with self._lock:
-                if isinstance(confirmed, UUID):
-                    entry.order_id = confirmed
-                entry.busy = False
-        if isinstance(confirmed, UUID):
+            result = self._finish(entry, confirmed)
+        return result
+
+    def _finish(self, entry: _Receipt, confirmed: UUID | None) -> Result:
+        with self._lock:
+            entry.busy = False
+            if self._stopped:
+                return Result("STOPPED")
+            if not isinstance(confirmed, UUID):
+                return Result("UNKNOWN")
+            key = (entry.store, confirmed)
+            if key in self._linked_orders:
+                return Result("CONFLICT")
+            self._linked_orders.add(key)
+            entry.order_id = confirmed
             return Result("ACCEPTED", confirmed)
-        return Result("UNKNOWN")
