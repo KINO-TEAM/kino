@@ -59,6 +59,7 @@ def catalog(migrated_database, members, migrator_engine):
             create_app(
                 migrated_database,
                 token_verifier=tokens,
+                order_recovery=True,
                 input_hasher=InputHasher(active=1, keys={1: b"h" * 32}),
             )
         ) as client:

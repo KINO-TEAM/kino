@@ -343,7 +343,9 @@ def test_read_only_recovery_after_restart(catalog, migrated_database, migrator_e
     # The second client only knows the submitted key and body, never the order UUID.
     tokens = DevTokens(SecretStr("t" * 40))
     rotated = InputHasher(2, {1: b"h" * 32, 2: b"r" * 32})
-    with TestClient(create_app(migrated_database, tokens, input_hasher=rotated)) as second:
+    with TestClient(
+        create_app(migrated_database, tokens, input_hasher=rotated, order_recovery=True)
+    ) as second:
         token = tokens.issue(members["owner"], valid_for=timedelta(hours=1))
         second.headers["Authorization"] = f"Bearer {token}"
         for client in (second, first, second):

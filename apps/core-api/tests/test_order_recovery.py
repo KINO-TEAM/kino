@@ -36,7 +36,7 @@ class Denied:
 @pytest.fixture
 def client():
     settings = DatabaseSettings(_env_file=None, host="127.0.0.1", port=1, app_password="unused")
-    app = create_app(settings, TOKENS, input_hasher=HASHER)
+    app = create_app(settings, TOKENS, input_hasher=HASHER, order_recovery=True)
     app.dependency_overrides[get_store_access] = Denied
     with TestClient(app) as client:
         client.headers["Authorization"] = "Bearer " + TOKENS.issue(USER)
@@ -151,3 +151,9 @@ def test_no_hasher_never_attempts_a_lookup(client):
     result = client.post(PATH, headers=HEADER, json=BODY)
     assert result.status_code == 503
     assert KEY not in result.text
+
+
+def test_default_app_excludes_recovery_route():
+    settings = DatabaseSettings(_env_file=None, host="127.0.0.1", port=1, app_password="unused")
+    app = create_app(settings, TOKENS, input_hasher=HASHER)
+    assert all(not p.endswith("/orders/recover") for p in app.openapi()["paths"])

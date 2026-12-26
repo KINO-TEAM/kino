@@ -101,7 +101,10 @@ def _recovered_order(detail: dict, actor: UUID) -> Order:
     return order
 
 
-@router.post("/recover", response_model=Order)
+recovery_router = APIRouter(prefix=router.prefix, tags=["orders"])
+
+
+@recovery_router.post("/recover", response_model=Order)
 def recover(
     request: Request, response: Response, svc: Orders, data: OrderCreateRequest, key: Key = None
 ):

@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from hashlib import sha256
 from uuid import UUID
 
@@ -98,12 +98,17 @@ def verified_acceptance(
     expected = dict(creation_fields(order), id=str(order.id), version=1)
     try:
         # JSON equality also distinguishes true from 1 and rejects missing or extra fields.
-        if canonical(receipt) != canonical(expected):
+        instant = datetime.fromisoformat(receipt["ordered_at"])
+        if instant.tzinfo is None or order.ordered_at.tzinfo is None:
+            raise ResultUnavailable
+        if instant.astimezone(UTC) != order.ordered_at.astimezone(UTC):
+            raise ResultUnavailable
+        if canonical(dict(receipt, ordered_at=expected["ordered_at"])) != canonical(expected):
             raise ResultUnavailable
         pairs = zip(stored.lines, items, strict=True)
         for position, (line, requested) in enumerate(pairs, 1):
             _verify_line(line, order, position, requested)
-    except (KeyError, ValueError, TypeError, AttributeError):
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
         raise ResultUnavailable from None
     return _detail(stored)
 

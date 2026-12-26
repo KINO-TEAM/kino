@@ -179,3 +179,15 @@ def test_recovery_rejects_inconsistent_selection_even_with_matching_header(accep
     ctx, stored, receipt, items = acceptance
     with pytest.raises(ResultUnavailable):
         ledger.verified_acceptance(ctx, stored, receipt, [items[0] | change])
+
+
+def test_recovery_compares_aware_instants(acceptance):
+    ctx, stored, receipt, items = acceptance
+    detail = ledger.verified_acceptance(
+        ctx, stored, dict(receipt, ordered_at="2026-12-01T00:00:00+09:00"), items
+    )
+    assert detail["id"] == ORDER
+    with pytest.raises(ResultUnavailable):
+        ledger.verified_acceptance(
+            ctx, stored, dict(receipt, ordered_at="2026-11-30T15:00:00"), items
+        )
