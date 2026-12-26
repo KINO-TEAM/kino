@@ -1,0 +1,9 @@
+{
+  "id": "TICKET-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "동일 시각과 사건에서 SIM-15와 python-statemachine 3.2.2(MIT) 전이 결과와 거부를 대조했다. 이전 세대 차단, 실측과 자동 통지 분리, 만료 경합 의도 한 건, 재시도 한도와 목적지 변경 검토를 확인했다. 기존 함수 유지 의견이다.",
+  "checks": "./kino doctor, ./kino check(Python 1727·웹 333), 전용 ./kino db test 398건 통과. tests/experiments/ticket/.venv/bin/python -m tests.experiments.ticket.run 3회 전이 71·71·75건 일치, 새 프로세스와 DB 회수 확인. docs/verification.md TICKET-01 참조.",
+  "remaining": "합성 시각·주문·전송 결과다. KDS-03에서 운영 경계와 기존 어댑터 정합성을 재검증한다. 실제 예약, 채널 전송, 운영 DB는 미검증이다."
+}
