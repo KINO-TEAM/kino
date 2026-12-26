@@ -1,3 +1,4 @@
+import profiles from "../../../../../fixtures/mvp/store-hours.json";
 import { expect, it } from "vitest";
 import { initial, reduce } from "./shift";
 import { channels, summary, incoming } from "./platform";
@@ -62,4 +63,12 @@ it("다른 매장은 거부하고 내부 UUID가 바뀌어도 외부 키가 같�
   ).toBe(start);
   const saved = reduce(start, event);
   expect(reduce(saved, { ...event, order: { ...event.order, id: "another" } })).toBe(saved);
+});
+
+it("매장별로 같은 앱 번호를 받되 다른 매장의 사본은 차단한다", () => {
+  const event = incoming("배민", profiles.mock.storeId);
+  const other = initial([], profiles.shift.storeId);
+  expect(event.order.app?.storeId).toBe(profiles.mock.storeId);
+  expect(reduce(other, event)).toBe(other);
+  expect(reduce(initial([], profiles.mock.storeId), event).orders).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import hours from "../../../../../../fixtures/mvp/store-hours.json";
 import { describe, expect, it } from "vitest";
 import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
 import { ApiError, createApiClient } from "../client";
@@ -747,5 +748,46 @@ describe("연습 주문 수정", () => {
       store_request: "포크 제외",
       version: 2,
     });
+  });
+});
+
+describe("합성 매장별 영업일", () => {
+  const body = {
+    items: [
+      { menu_item_id: seed.menu_items.find((m) => !m.option_group_ids.length)!.id, quantity: 1 },
+    ],
+  };
+  it.each(hours.examples)("%s · %s", async (name, at, day) => {
+    const store = name === "mock" ? hours.mock : hours.shift;
+    const server = createMockServer({ store, now: () => new Date(at!) });
+    const client = (storeId: string) =>
+      createApiClient({ storeId, baseUrl: "", token: "dev", fetch: server.fetch });
+    const api = client(store.storeId);
+    const order = await api.createOrder(body, "test");
+    expect((await api.getOrder(order.id)).business_date).toBe(day);
+    expect((await api.listOrders()).business_date).toBe(day);
+    const foreign = client(name === "mock" ? hours.shift.storeId : hours.mock.storeId);
+    expect((await problemOf(foreign.listOrders())).code).toBe("STORE_NOT_FOUND");
+  });
+  it("분 단위 마감, 잘못된 매장 설정과 생성 뒤 설정 변조를 구별한다", async () => {
+    const store = { ...hours.mock, cutoff: "04:31" };
+    const now = () => new Date("2026-12-17T04:30:00+09:00");
+    const server = createMockServer({ store, now });
+    store.cutoff = "04:00";
+    const api = createApiClient({
+      storeId: store.storeId,
+      baseUrl: "",
+      token: "dev",
+      fetch: server.fetch,
+    });
+    expect((await api.listOrders()).business_date).toBe("2026-12-16");
+    for (const bad of [
+      { cutoff: "24:00" },
+      { cutoff: "04:60" },
+      { timeZone: "UTC" },
+      { storeId: "" },
+    ]) {
+      expect(() => createMockServer({ store: { ...store, ...bad } })).toThrow();
+    }
   });
 });

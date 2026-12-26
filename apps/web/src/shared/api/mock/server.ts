@@ -1,3 +1,4 @@
+import hours from "../../../../../../fixtures/mvp/store-hours.json";
 import { mockClosing } from "./closing";
 // 가짜 백엔드. 계약 경로를 그대로 받는 fetch 대용 함수라서, 실제 서버가 생기면
 // createApiClient의 fetch만 window.fetch로 바꾸면 된다. 데이터는 메모리에만 있고 새로고침하면 사라진다.
@@ -31,18 +32,17 @@ import type {
 import { type Catalog, MockProblem, priceLine } from "./pricing";
 
 /** Mock 매장 ID. 실제 매장 문맥은 access 모듈(기반 PR)이 정한다. */
-export const MOCK_STORE_ID = "00000000-0000-4000-8000-00000000d001";
+export const MOCK_STORE_ID = hours.mock.storeId;
 export const MOCK_STORE_NAME: string = seed.store.name;
 
 const SEEDED_AT = "2026-12-16T00:00:00Z";
-/** 계약 3절의 임시 영업일 마감 시각(한국 시간 05:00). */
-const CUTOFF_HOURS = 5;
+// ADR-005의 한국 시간만 지원한다. 다른 시간대 설정은 거절한다.
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 const won = (amount: number) => ({ amount, currency: "KRW" as const });
 
 /** 계약 3-2절 제안: 영업일 전체 건수·합계, 채널별·시간대(한국 시각)별 묶음. 서버가 계산한다. */
-function summarize(ofDay: Order[]): OrderDaySummary {
+function summarize(ofDay: Order[], firstHour: number): OrderDaySummary {
   const byChannel = new Map<OrderChannel, { count: number; amount: number }>();
   const byHour = new Map<number, { count: number; amount: number }>();
   for (const o of ofDay) {
@@ -77,7 +77,7 @@ function summarize(ofDay: Order[]): OrderDaySummary {
       total: won(byChannel.get(channel)!.amount),
     })),
     by_hour: [...byHour.entries()]
-      .sort(([a], [b]) => ((a - CUTOFF_HOURS + 24) % 24) - ((b - CUTOFF_HOURS + 24) % 24))
+      .sort(([a], [b]) => ((a - firstHour + 24) % 24) - ((b - firstHour + 24) % 24))
       .map(([hour, v]) => ({ hour, order_count: v.count, total: won(v.amount) })),
     by_fulfillment: FULFILLMENT_TYPES.filter((f) => fulfillment.has(f)).map((f) => ({
       fulfillment_type: f,
@@ -116,6 +116,7 @@ function maskContact(contact: Order["contact"]): OrderSummary["contact_masked"] 
 const CHANNELS: OrderChannel[] = ["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"];
 
 interface MockServerOptions {
+  store?: Readonly<typeof hours.mock>;
   /** 응답 지연(ms). 화면의 로딩 상태를 보려고 둔다. 테스트는 0. */
   latencyMs?: number;
   now?: () => Date;
@@ -149,12 +150,6 @@ const OPTION_FIELDS = new Set(["option_id", "quantity"]);
 
 function validation(detail: string): MockProblem {
   return new MockProblem(422, "VALIDATION_FAILED", "요청 형식이 맞지 않아요", detail);
-}
-
-function businessDate(at: Date): string {
-  return new Date(at.getTime() + KST_OFFSET_MS - CUTOFF_HOURS * 3_600_000)
-    .toISOString()
-    .slice(0, 10);
 }
 
 function page<T>(all: T[], url: URL) {
@@ -298,6 +293,18 @@ async function requestDigest(path: string, body: unknown): Promise<string> {
 }
 
 export function createMockServer(options: MockServerOptions = {}) {
+  const { storeId: activeStore, timeZone, cutoff } = options.store ?? hours.mock;
+  if (
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(activeStore) ||
+    timeZone !== "Asia/Seoul" ||
+    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(cutoff)
+  ) {
+    throw Error("잘못된 합성 매장 설정");
+  }
+  const firstHour = Number(cutoff.slice(0, 2));
+  const startOffset = (firstHour * 60 + Number(cutoff.slice(3))) * 60_000 - KST_OFFSET_MS;
+  const businessDate = (at: Date) =>
+    new Date(at.getTime() - startOffset).toISOString().slice(0, 10);
   const latency = options.latencyMs ?? 0;
   const now = options.now ?? (() => new Date());
 
@@ -742,7 +749,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     const match = url.pathname.match(/^\/v1\/stores\/([^/]+)(\/.*)$/);
     if (!match) throw new MockProblem(404, "NOT_FOUND", "없는 주소예요", url.pathname);
     const [, storeId, path] = match;
-    if (storeId !== MOCK_STORE_ID) {
+    if (storeId !== activeStore) {
       throw new MockProblem(
         404,
         "STORE_NOT_FOUND",
@@ -752,7 +759,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
 
     if (method === "POST" && path === "/closing/preview")
-      return [200, mockClosing(rawBody, MOCK_STORE_ID)];
+      return [200, mockClosing(rawBody, activeStore)];
     if (method === "GET" && path === "/menu-groups") return [200, page(menuGroups, url)];
     if (method === "GET" && path === "/menu-items") {
       const status = url.searchParams.get("sale_status");
@@ -1035,7 +1042,10 @@ export function createMockServer(options: MockServerOptions = {}) {
         .filter((o) => !fulfillment || o.fulfillment_type === fulfillment)
         .filter((o) => !payment || o.payment_status === payment)
         .map(toSummary);
-      const summary = summarize(ofDay.filter((o) => !cancelled.has(o.id)));
+      const summary = summarize(
+        ofDay.filter((o) => !cancelled.has(o.id)),
+        firstHour,
+      );
       return [200, { ...page(list, url), business_date: date, summary }];
     }
     const paymentMatch = path?.match(/^\/orders\/([^/]+)\/payment$/);
@@ -1396,10 +1406,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     // 오늘 영업일: 끝 시각부터 거꾸로 3~20분 간격으로 쌓는다.
     const end = now().getTime();
     let at = end - 2 * 60_000;
-    const dayStart =
-      new Date(`${businessDate(now())}T00:00:00Z`).getTime() -
-      KST_OFFSET_MS +
-      CUTOFF_HOURS * 3_600_000;
+    const dayStart = new Date(`${businessDate(now())}T00:00:00Z`).getTime() + startOffset;
     const today: Order[] = [];
     for (let n = 0; n < count && at > dayStart; n++) {
       today.push(randomOrder(new Date(at), pickOne(weighted)));
@@ -1473,7 +1480,10 @@ export function createMockServer(options: MockServerOptions = {}) {
       .map(toSummary);
     return {
       business_date: q.start,
-      summary: summarize(matched.filter((o) => !cancelled.has(o.id))),
+      summary: summarize(
+        matched.filter((o) => !cancelled.has(o.id)),
+        firstHour,
+      ),
       items,
       next_cursor: null,
     };
