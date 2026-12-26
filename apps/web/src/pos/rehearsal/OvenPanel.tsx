@@ -19,8 +19,14 @@ const state = {
 };
 const stamp = (time: number | null) =>
   time === null ? "—" : new Date(18 * 3600000 + time * 1000).toISOString().slice(11, 19);
-const sample = (route: Route) =>
-  new Oven("synthetic-A", "00000000-0000-4000-8000-000000000042", 2, route, () => 0.5);
+const sample = (route: Route, number: "42" | "43" = "42") =>
+  new Oven(
+    "synthetic-A",
+    "00000000-0000-4000-8000-0000000000" + number,
+    number === "42" ? 2 : 0,
+    route,
+    () => 0.5,
+  );
 
 export function OvenPanel() {
   const [o, set] = useState(() => sample("platform"));
@@ -32,17 +38,29 @@ export function OvenPanel() {
   const ticket = o.ticket();
   const stopped = o.cancelled || o.needsReview;
   const disabled = stopped || o.actual !== null;
+  const sampleLocked = disabled || o.inserted !== null || o.now !== 0;
+  const number = o.pies === 0 ? "43" : "42";
   return (
     <div className="rh-layout">
       <section className="rh-card">
-        <h3>42번 · 피자 2판</h3>
+        <label>
+          합성 주문
+          <select
+            value={number}
+            disabled={sampleLocked}
+            onChange={(e) => set(sample(o.route, e.target.value === "43" ? "43" : "42"))}
+          >
+            <option value="42">42번 · 피자 2판</option>
+            <option value="43">43번 · 피자 없는 주문</option>
+          </select>
+        </label>
         <p>합성 시계 {stamp(o.now)} · 외부 발송 없음</p>
         <label>
           배달 책임과 목적지
           <select
             value={o.route}
-            disabled={disabled || o.inserted !== null}
-            onChange={(e) => set(sample(e.target.value as Route))}
+            disabled={sampleLocked}
+            onChange={(e) => set(sample(e.target.value as Route, number))}
           >
             {Object.entries(routes).map(([k, v]) => (
               <option key={k} value={k}>
@@ -51,7 +69,10 @@ export function OvenPanel() {
             ))}
           </select>
         </label>
-        <ActionButton disabled={disabled || o.inserted !== null} onClick={run(() => o.insert())}>
+        <ActionButton
+          disabled={disabled || o.inserted !== null || !o.pies}
+          onClick={run(() => o.insert())}
+        >
           마지막 판 투입
         </ActionButton>
         <ActionButton
@@ -60,7 +81,7 @@ export function OvenPanel() {
         >
           2분 연장
         </ActionButton>
-        <ActionButton disabled={disabled} onClick={run(() => o.staff())}>
+        <ActionButton disabled={!o.canComplete()} onClick={run(() => o.staff())}>
           직원 완료
         </ActionButton>
         <ActionButton disabled={disabled} onClick={run(() => o.cancel())}>
@@ -76,7 +97,11 @@ export function OvenPanel() {
             <b>{o.load()[i]}판</b>
           </div>
         ))}
-        <p>투입 {stamp(o.inserted)} · 예상 출구는 투입 4분 30초 뒤</p>
+        {o.pies ? (
+          <p>투입 {stamp(o.inserted)} · 예상 출구는 투입 4분 30초 뒤</p>
+        ) : (
+          <p>오븐 타이머 없이 직원이 완료합니다.</p>
+        )}
         <p>
           통지 예정 {disabled ? "—" : stamp(o.due)} · 만료 {stamp(o.elapsedAt)}
         </p>

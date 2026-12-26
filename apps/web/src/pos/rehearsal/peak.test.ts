@@ -62,3 +62,22 @@ it("피크에는 일반 제안을 걸러내고 같은 알림은 한 번만 보�
   expect(notice({ ...base, peak: true }).alerts).toEqual(["미접수"]);
   expect(notice({ ...base, peak: false }).alerts).toEqual(["미접수", "정리 제안"]);
 });
+
+it("종료된 주문의 이전 버전 충돌도 수신 순서와 무관하게 거부한다", () => {
+  const conflict = { ...pie, pies: 3 };
+  const ended: LoadTicket = { ...pie, version: 2, stage: "종료" };
+  for (const order of [
+    [pie, conflict, ended],
+    [pie, ended, conflict],
+    [conflict, pie, ended],
+    [conflict, ended, pie],
+    [ended, pie, conflict],
+    [ended, conflict, pie],
+  ]) {
+    expect(() => loadAt("A", 10, order)).toThrow("같은 주문 버전");
+    const duplicate = order.map((row) => (row === conflict ? { ...pie } : row));
+    const foreign = order.map((row) => (row === conflict ? { ...row, store: "B" } : row));
+    expect(loadAt("A", 10, duplicate)).toEqual(loadAt("A", 10, []));
+    expect(loadAt("A", 10, foreign)).toEqual(loadAt("A", 10, []));
+  }
+});

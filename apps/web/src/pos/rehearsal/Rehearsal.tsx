@@ -220,7 +220,7 @@ export function Rehearsal({ close }: { close: () => void }) {
   >("주문·수금");
   const kitchen = tab === "주방·예약",
     platform = tab === "배달앱·마감";
-  const [shift, update] = useState<Shift>(() => initial());
+  const [shift, update] = useState<Shift>(() => initial([], api.storeId));
   const [selected, select] = useState<string>();
   const [rows, setRows] = useState<OrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -252,7 +252,7 @@ export function Rehearsal({ close }: { close: () => void }) {
     ])
       .then(([catalog, { page }]) => {
         if (!active) return;
-        update(initial(catalog));
+        update(initial(catalog, api.storeId));
         setRows(
           page.items.filter(
             (row) =>
@@ -337,7 +337,7 @@ export function Rehearsal({ close }: { close: () => void }) {
       ) : (
         <div className="rh-layout">
           {platform ? (
-            <Channels orders={shift.orders} send={send} />
+            <Channels storeId={shift.storeId} orders={shift.orders} send={send} />
           ) : kitchen ? (
             <Stock orders={shift.orders} />
           ) : (

@@ -4,9 +4,9 @@ import { channels, incoming, summary } from "./platform";
 import { amount, subtotal, type Ticket, type Action } from "./shift";
 
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
-type Props = { orders: Ticket[]; send: Dispatch<Action> };
+type Props = { storeId: string; orders: Ticket[]; send: Dispatch<Action> };
 
-export function Channels({ orders, send }: Props) {
+export function Channels({ storeId, orders, send }: Props) {
   const totals = summary(orders);
   return (
     <section className="rh-card" aria-label="모의 배달앱">
@@ -14,7 +14,7 @@ export function Channels({ orders, send }: Props) {
       <p>각 앱에서 선결제 주문 042번을 한 건씩 받아요. 재수신해도 주문은 늘지 않아요.</p>
       <div className="rh-apps">
         {channels.map((channel) => {
-          const event = incoming(channel);
+          const event = incoming(channel, storeId);
           const seen = orders.some((o) => o.id === event.order.id);
           return (
             <ActionButton variant="neutralWeak" key={channel} onClick={() => send(event)}>

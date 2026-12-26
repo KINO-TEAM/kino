@@ -212,3 +212,123 @@ def test_concurrent_reserve_returns_only_one_reference():
     with ThreadPoolExecutor(2) as pool:
         assert set(pool.map(lambda _: q.bind(DEVICE).reserve(), range(2))) == {CopyRef(COPY), None}
     assert len(db.audit) == 3
+
+
+def test_revoked_unstarted_copy_stays_held_until_explicit_transfer():
+    from restaurant.workflows.virtual_device import dispatch
+
+    db, replacement = Memory(), UUID(int=6)
+    a, b = DeviceQueue(A, OWNER, db), DeviceQueue(B, OWNER, db)
+    for q in (a, b):
+        q.run(Action("register", DEVICE), key="reg")
+        q.run(Action("queue", DEVICE, COPY), key="add")
+    old = a.bind(DEVICE)
+    assert old.next() == CopyRef(COPY)
+    a.run(Action("revoke", DEVICE), key="off")
+    a.run(Action("register", replacement), key="new")
+    with pytest.raises(BusinessRejected, match="DUPLICATE"):
+        a.run(Action("queue", replacement, COPY), key="duplicate")
+    a.run(Action("register", DEVICE), key="back")
+    assert a.bind(DEVICE).next() is None
+    with pytest.raises(PermissionError):
+        a.bind(DEVICE).report(DeviceResult(COPY, "printed"))
+    move = Action("transfer", replacement, COPY, from_device=DEVICE)
+    with pytest.raises(BusinessRejected):
+        a.run(move, key="still-active")
+    a.run(Action("revoke", DEVICE), key="off-again")
+    with pytest.raises(PermissionError):
+        DeviceQueue(A, DEVICE, db).run(move, key="denied")
+    b.run(Action("register", replacement), key="new")
+    with pytest.raises(BusinessRejected):
+        b.run(move, key="foreign")
+    a.run(move, key="move")
+    a.run(move, key="move")
+    assert db.audit.count((A, OWNER, move)) == 1
+    with pytest.raises(KeyReused):
+        a.run(Action("queue", replacement, COPY), key="move")
+    with pytest.raises(BusinessRejected):
+        a.run(move, key="again")
+    a.run(Action("register", DEVICE), key="restore")
+    with pytest.raises(PermissionError):
+        old.reserve()
+    assert a.bind(DEVICE).reserve() is None
+    assert b.bind(DEVICE).next() == CopyRef(COPY)
+    printer = FakePrinter("printed")
+    assert dispatch(a.bind(replacement), printer) == DeviceResult(COPY, "printed")
+    assert dispatch(a.bind(replacement), printer) is None
+    assert printer.jobs == [CopyRef(COPY)]
+
+
+@pytest.mark.parametrize("mode", ["lost", "waiting", "paper_empty", "printed"])
+def test_started_copy_cannot_move_or_restart_after_revocation(mode):
+    from restaurant.workflows.virtual_device import dispatch, reconcile
+
+    db, replacement = Memory(), UUID(int=6)
+    q = DeviceQueue(A, OWNER, db)
+    q.run(Action("register", DEVICE), key="reg")
+    q.run(Action("queue", DEVICE, COPY), key="add")
+    printer = FakePrinter(mode)
+    dispatch(q.bind(DEVICE), printer)
+    q.run(Action("revoke", DEVICE), key="off")
+    q.run(Action("register", replacement), key="new")
+    with pytest.raises(BusinessRejected, match="NOT_TRANSFERABLE"):
+        q.run(Action("transfer", replacement, COPY, from_device=DEVICE), key="move")
+    assert dispatch(q.bind(replacement), printer) is None
+    with pytest.raises(PermissionError):
+        reconcile(q.bind(replacement), printer, CopyRef(COPY))
+    q.run(Action("register", DEVICE), key="back")
+    assert dispatch(q.bind(DEVICE), printer) is None
+    if mode == "lost":
+        result = reconcile(q.bind(DEVICE), printer, CopyRef(COPY))
+        assert result.status == "printed"
+    assert printer.jobs == [CopyRef(COPY)]
+
+
+def test_competing_transfers_leave_one_device_with_one_reservation():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    db = Memory()
+    q = DeviceQueue(A, OWNER, db)
+    targets = (UUID(int=6), UUID(int=7))
+    for device in (DEVICE, *targets):
+        q.run(Action("register", device), key=str(device))
+    q.run(Action("queue", DEVICE, COPY), key="add")
+    q.run(Action("revoke", DEVICE), key="off")
+    barrier, lock = Barrier(2), Lock()
+    swap = db.compare_and_record
+
+    def compete(*args):
+        barrier.wait(timeout=2)
+        with lock:
+            swap(*args)
+
+    def move(device):
+        try:
+            q.run(Action("transfer", device, COPY, from_device=DEVICE), key=f"move-{device}")
+        except QueueConflict:
+            return False
+        return True
+
+    db.compare_and_record = compete
+    with ThreadPoolExecutor(2) as pool:
+        assert sum(pool.map(move, targets)) == 1
+    db.compare_and_record = swap
+    assert {q.bind(device).reserve() for device in targets} == {None, CopyRef(COPY)}
+
+
+def test_reservation_alone_blocks_transfer_of_only_the_started_copy():
+    db, replacement, second = Memory(), UUID(int=6), UUID(int=7)
+    db.owns_copy = lambda store, ref: store == A and ref in (COPY, second)
+    q = DeviceQueue(A, OWNER, db)
+    q.run(Action("register", DEVICE), key="reg")
+    q.run(Action("register", replacement), key="new")
+    q.run(Action("queue", DEVICE, COPY), key="first")
+    q.run(Action("queue", DEVICE, second), key="second")
+    assert q.bind(DEVICE).reserve() == CopyRef(COPY)
+    q.run(Action("revoke", DEVICE), key="off")
+    with pytest.raises(BusinessRejected, match="NOT_TRANSFERABLE"):
+        q.run(Action("transfer", replacement, COPY, from_device=DEVICE), key="reserved")
+    q.run(Action("transfer", replacement, second, from_device=DEVICE), key="move")
+    assert q.bind(replacement).reserve() == CopyRef(second)
+    assert q.bind(replacement).reserve() is None

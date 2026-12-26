@@ -140,3 +140,50 @@ def test_no_replay_after_unknown_or_racing_staff():
     with ThreadPoolExecutor(2) as pool:
         assert set(pool.map(press, ["staff1", "staff2"])) == {360, "STALE"}
     assert db.rows[A, ORDER].attempts == 1
+
+
+def test_staff_waits_for_pizza_insertion_and_notifies_once():
+    db = Memory()
+    db.perform("accept", 0)
+    cooking = db.perform("start", 1)
+    db.now = 60
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        db.perform("staff", 2, "early")
+    assert db.rows[A, ORDER] == cooking
+    assert cooking.actual is None and cooking.attempts == 0
+    assert db.perform("insert", 2).due == 420
+    result = db.perform("staff", 3)
+    assert result.actual == 60 and result.attempts == 1
+    db.now = 420
+    assert db.perform("staff", 3) == result
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        db.perform("timer", 4)
+
+
+def test_only_explicit_non_pizza_acceptance_can_skip_oven():
+    db = Memory()
+    counts = {(A, ORDER): 0, (B, ORDER): 2}
+    db.pizza_count = lambda store, order: counts[store, order]
+    for store in (A, B):
+        db.perform("accept", 0, store=store)
+        db.perform("start", 1, store=store)
+    counts[A, ORDER], counts[B, ORDER] = 2, 0
+    db.now = 360
+    for action in ("insert", "timer", "extend"):
+        with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+            db.perform(action, 2)
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        db.perform("staff", 2, store=B)
+    result = db.perform("staff", 2)
+    assert result.actual == 360 and result.due is None and result.attempts == 1
+    assert db.perform("staff", 2) == result
+    assert db.rows[B, ORDER].attempts == 0
+
+
+@pytest.mark.parametrize("count", [False, -1, 0.0, "0", None])
+def test_invalid_count_does_not_enable_non_pizza_completion(count):
+    db = Memory()
+    db.pizza_count = lambda store, order: count
+    with pytest.raises(BusinessRejected, match="INVALID_PIZZA_COUNT"):
+        db.perform("accept", 0)
+    assert not db.rows and not db.events

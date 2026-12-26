@@ -1,3 +1,4 @@
+import hours from "../../../../../fixtures/mvp/store-hours.json";
 import type { AppOrder } from "./platform";
 import { validBooking } from "./kitchen";
 import type { Order, OrderSummary, MenuItem } from "../../shared/api/types";
@@ -27,7 +28,7 @@ export type Ticket = {
   app?: AppOrder;
   payment: null | "현금" | "카드" | "선결제";
 };
-export type Shift = { manager: boolean; menu: Product[]; orders: Ticket[] };
+export type Shift = { storeId: string; manager: boolean; menu: Product[]; orders: Ticket[] };
 export type Action =
   | { type: "notify"; id: string; version: number; fail: boolean }
   | { type: "advance"; id: string; version: number; from: "대기" | "조리 중" }
@@ -44,8 +45,9 @@ const samples: Product[] = [
   { sku: "beef", name: "불고기 R", price: 19900, soldOut: false, simple: true },
   { sku: "pasta", name: "토마토 스파게티", price: 6500, soldOut: false, simple: true },
 ];
-export function initial(catalog: MenuItem[] = []): Shift {
+export function initial(catalog: MenuItem[] = [], storeId = hours.shift.storeId): Shift {
   return {
+    storeId,
     manager: false,
     orders: [],
     menu: [
@@ -147,7 +149,7 @@ export function reduce(state: Shift, action: Action): Shift {
       const { app } = action.order;
       if (
         app &&
-        (app.storeId !== "00000000-0000-0000-0000-000000000001" ||
+        (app.storeId !== state.storeId ||
           action.order.payment !== "선결제" ||
           !app.external.trim() ||
           state.orders.some(

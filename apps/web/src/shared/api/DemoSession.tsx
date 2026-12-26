@@ -1,3 +1,4 @@
+import hours from "../../../../../fixtures/mvp/store-hours.json";
 import { Rehearsal } from "../../pos/rehearsal/Rehearsal";
 import { DemoQueue } from "../../pos/DemoQueue";
 import { useState, type FormEvent } from "react";
@@ -12,7 +13,7 @@ export function demoApi(token: string, transport: FetchLike) {
   if (!token.trim()) throw new Error("데모 세션을 입력해 주세요.");
   return createApiClient({
     local: true,
-    storeId: "00000000-0000-0000-0000-000000000001",
+    storeId: hours.shift.storeId,
     baseUrl: "http://127.0.0.1:8197",
     token: token.trim(),
     fetch: (url, init) =>

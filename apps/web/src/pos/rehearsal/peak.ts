@@ -10,6 +10,7 @@ export type LoadTicket = {
 };
 
 export function loadAt(store: string, observed: number, tickets: readonly LoadTicket[]) {
+  const versions = new Map<string, Map<number, LoadTicket>>();
   const latest = new Map<string, LoadTicket>();
   for (const ticket of tickets) {
     if (ticket.store !== store) continue;
@@ -20,13 +21,14 @@ export function loadAt(store: string, observed: number, tickets: readonly LoadTi
       since > observed
     )
       throw Error("합성 주문과 시각을 확인해 주세요.");
-    const old = latest.get(order);
-    if (
-      old &&
-      old.version === version &&
-      (old.pies !== pies || old.since !== since || old.stage !== stage)
-    )
+    // A newer ticket must not conceal a conflicting replay of an earlier version.
+    const history = versions.get(order) ?? new Map<number, LoadTicket>();
+    const prior = history.get(version);
+    if (prior && (prior.pies !== pies || prior.since !== since || prior.stage !== stage))
       throw Error("같은 주문 버전의 내용이 달라요.");
+    history.set(version, ticket);
+    versions.set(order, history);
+    const old = latest.get(order);
     if (!old || version > old.version) latest.set(order, ticket);
   }
   const empty = () => ({ pies: 0, wait: 0 });
