@@ -27,6 +27,7 @@ from restaurant.workflows.ticket import Action, Board
 class Sale:
     order: Revision
     bill: Bill
+    selection: Selection
 
 
 def _variant(tx, store, line):
@@ -38,24 +39,26 @@ def _variant(tx, store, line):
     return variant
 
 
-def _pinned(tx, order):
+def _pinned(tx, sale):
+    order = sale.order
     store = order.snapshot.store_id
     plan = current_selection(tx, store, order.order, order.version)
-    if len(plan.lines) != len(order.snapshot.items):
+    if plan != sale.selection or len(plan.lines) != len(order.snapshot.items):
         raise BusinessRejected("REVISION")
-    for item, (variant, _, original) in zip(order.snapshot.items, plan.lines, strict=True):
-        if item.quantity != original or _variant(tx, store, item)[0] != variant:
+    for item, (_, _, original) in zip(order.snapshot.items, plan.lines, strict=True):
+        if item.quantity != original:
             raise BusinessRejected("REVISION")
     return plan.lines
 
 
-def _reserve(tx, before, after, keep):
+def _reserve(tx, sale, after, keep):
+    before = sale.order
     store, order = before.snapshot.store_id, before.order
     # Keep the original recipe version even if the catalog now selects a new one.
-    lines = [(name, v, n) for (name, v, _), n in zip(_pinned(tx, before), keep, strict=True) if n]
+    lines = [(name, v, n) for (name, v, _), n in zip(_pinned(tx, sale), keep, strict=True) if n]
     for item in after.snapshot.items[len(lines) :]:
         lines.append((*_variant(tx, store, item), item.quantity))
-    revise_reservation(tx, Selection(store, order, tuple(lines), after.version))
+    return revise_reservation(tx, Selection(store, order, tuple(lines), after.version)).selection
 
 
 def _revise_ticket(tx, after):
@@ -174,7 +177,7 @@ class _LockedOrder:
                 if isinstance(command, Confirmation):
                     if sale.bill.version != expected:
                         raise BusinessRejected("VERSION_CONFLICT")
-                    updated = Sale(sale.order, result)
+                    updated = replace(sale, bill=result)
                 else:
                     if isinstance(command, Cancel):
                         after, keep = _partial(sale.order, result), result.after.remaining
@@ -184,10 +187,12 @@ class _LockedOrder:
                     if self.tx.load(command.store, "sale-history", ref) is not None:
                         raise BusinessRejected("VERSION_CONFLICT")
                     self.tx.save(command.store, "sale-history", ref, sale)
-                    _reserve(self.tx, sale.order, after, keep)
+                    selection = _reserve(self.tx, sale, after, keep)
                     _revise_ticket(self.tx, after)
                     updated = Sale(
-                        after, replace(sale.bill, total=after.snapshot.total, version=after.version)
+                        after,
+                        replace(sale.bill, total=after.snapshot.total, version=after.version),
+                        selection,
                     )
                 self.tx.save(command.store, "sale", command.order, updated)
         except BusinessRejected as exc:
@@ -237,7 +242,12 @@ class _StartTicket:
         return nullcontext(self)
 
     def allowed(self, store, actor, action):
-        return (store, action.order, action.name, action.version) == (
+        return _can_start(self.tx, store, actor) and (
+            store,
+            action.order,
+            action.name,
+            action.version,
+        ) == (
             self.event.store,
             self.event.order,
             self.event.kind,
@@ -256,6 +266,10 @@ class _StartTicket:
             self.tx.record(scope, action, result, "accepted")
 
 
+def _can_start(tx, store, actor):
+    return (store, actor) in tx.settings.get("cooks", ())
+
+
 def start_cooking(session, event: stock.Event, key: str) -> stock.Movement:
     """Consume a confirmed start and advance its waiting ticket in the same unit of work."""
 
@@ -268,11 +282,11 @@ def start_cooking(session, event: stock.Event, key: str) -> stock.Movement:
             raise BusinessRejected("REVISION")
         if (sale.order.snapshot.store_id, sale.order.order) != (store, order):
             raise PermissionError
-        _pinned(tx, sale.order)
+        _pinned(tx, sale)
         movement = stock.apply(tx, cmd)
         now = int((tx.now - tx.settings["origin"]).total_seconds())
         board = Board(store, session.actor, _StartTicket(tx, cmd, now))
         board.run(Action(store, order, cmd.revision, "start"), key=f"stock-{cmd.event}")
         return movement
 
-    return execute(session, "sim.order.start", event, key, start)
+    return execute(session, "sim.order.start", event, key, start, authorize=_can_start)

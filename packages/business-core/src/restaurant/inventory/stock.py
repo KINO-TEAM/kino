@@ -115,4 +115,7 @@ def rebalance(tx, store, order, previous, updated):
     after = {(i.name, i.unit): i.quantity for i in updated}
     for key in sorted(before.keys() | after.keys()):
         old = before.get(key, 0)
-        _adjust(tx, store, key, after.get(key, 0) - old, minimum=old)
+        delta = after.get(key, 0) - old
+        balance = _adjust(tx, store, key, delta, minimum=old)
+        if delta > 0 and balance.available < 0:
+            raise BusinessRejected("SHORTAGE_HOLD")

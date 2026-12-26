@@ -63,6 +63,7 @@ def setup_store():
         variants={},
         cancel_approvals=set(),
         collectors=set(),
+        cooks={(A, U), (B, U)},
     )
     for store in (A, B):
         session = db.session(store, U)
@@ -77,14 +78,15 @@ def setup_store():
         snap = calculate(
             ctx(store), [dict(menu_item_id=str(PIZZA), quantity=2)], {PIZZA: menu("pizza", 7000)}
         )
+        plan = Selection(store, ORDER, (("L", 1, 2),))
         db.save(
             store,
             "sale",
             ORDER,
-            Sale(Revision(ORDER, 42, 1, snap), Bill(store, ORDER, DAY, snap.total)),
+            Sale(Revision(ORDER, 42, 1, snap), Bill(store, ORDER, DAY, snap.total), plan),
         )
         db.save(store, "ticket", ORDER, Ticket(store, ORDER, 1, "waiting"))
-        freeze(session, Selection(store, ORDER, (("L", 1, 2),)), "freeze")
+        freeze(session, plan, "freeze")
         consume_event(session, mark(db, store, "accept", 1, 1), "accept")
     return db
 
@@ -230,6 +232,7 @@ def test_incomplete_reservation_or_unapproved_amount_never_changes_sale_or_stock
             db.save(A, "requirements", ORDER, None)
         elif case == "mapping":
             del db.settings["variants"][A, PIZZA, ()]
+            command = Edit(A, ORDER, 1, (1,), (Addition(PIZZA, 1),), 16000)
         elif case == "pizza":
             del db.settings["pizza"][A, PIZZA]
         elif case == "approval":
@@ -319,3 +322,36 @@ def test_kitchen_consumes_the_edited_quantity_and_rejects_delayed_or_unconfirmed
     db.settings["committed"][A, event.event] = event
     assert start_cooking(session, event, "new") == start_cooking(session, event, "again")
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, count)
+
+
+def test_increased_reservation_shortage_holds_all_changes():
+    db = setup_store()
+    db.save(A, "balance", ("도우", "개"), stock.Balance(2, 2, 0))
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="SHORTAGE_HOLD"):
+        apply(db, Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000))
+    assert db.rows == before and reserved(db) == 2
+    assert apply(db, HALVE, "smaller").version == 2
+
+
+def test_renamed_catalog_variant_does_not_change_the_pinned_recipe():
+    db = setup_store()
+    db.settings["variants"][A, PIZZA, ()] = ("renamed", 2)
+    apply(db, HALVE)
+    start_cooking(db.session(A, U), mark(db, A, "start", 2, 2), "cook")
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 1)
+
+
+def test_kitchen_grant_required_before_start_and_before_replay():
+    db = setup_store()
+    event = mark(db, A, "start", 2, 1)
+    before = db.rows.copy()
+    db.settings["cooks"] = {(B, U)}
+    with pytest.raises(PermissionError):
+        start_cooking(db.session(A, U), event, "cook")
+    assert db.rows == before
+    db.settings["cooks"].add((A, U))
+    start_cooking(db.session(A, U), event, "cook")
+    db.settings["cooks"].clear()
+    with pytest.raises(PermissionError):
+        start_cooking(db.session(A, U), event, "cook")

@@ -110,12 +110,14 @@ def replay(sample, store):
         variants={(store, sku, ()): ("pizza", 1) for sku in (old, new)},
         pizza={(store, sku): True for sku in (old, new)},
         collectors={(store, actor)},
+        cooks={(store, actor)},
     )
     session = db.session(store, actor)
-    db.save(store, "sale", order, Sale(original, Bill(store, order, day, initial.total)))
+    plan = Selection(store, order, (("pizza", 1, 2),))
+    db.save(store, "sale", order, Sale(original, Bill(store, order, day, initial.total), plan))
     db.save(store, "ticket", order, waiting)
     publish(session, Recipe(store, "pizza", 1, (Ingredient("도우", "개", 1),)), "recipe")
-    freeze(session, Selection(store, order, (("pizza", 1, 2),)), "freeze")
+    freeze(session, plan, "freeze")
     consume_event(session, accepted_stock, "accept")
     command = Edit(
         store, recovered, 1, (1,), (Addition(new, 1),), sample["original"] + sample["replacement"]
