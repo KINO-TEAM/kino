@@ -1,0 +1,141 @@
+import { expect, it, vi } from "vitest";
+import examples from "../../../../fixtures/mvp/wire.json";
+import { QuestionGate, projectRecent, type Frame } from "./questionWire";
+
+function example<K extends Frame["type"]>(type: K) {
+  return structuredClone(examples.find((x) => x.type === type)) as unknown as Extract<
+    Frame,
+    { type: K }
+  >;
+}
+function start() {
+  const query = example("agent.query");
+  const action = example("action.request");
+  const done = example("agent.completed");
+  const request = example("context.request");
+  const gate = new QuestionGate();
+  const open = vi.fn(() => true);
+  const highlight = vi.fn(() => true);
+  const target = action.payload.target;
+  const session = { store: "A", device: "pos1", session: "s1" };
+  const question = gate.capture(query, session, target, { open, highlight }, () =>
+    Date.parse("2026-12-25T09:30:10Z"),
+  );
+  return { gate, question, query, action, done, request, session, open, highlight };
+}
+
+it("freezes 42 separately from 43 and never executes a stream or repeated command", () => {
+  const { question, query, session, action, done, open } = start();
+  query.payload.entity = null;
+  question.receive(session, example("notification"));
+  expect(question.selected()?.id.endsWith("042")).toBe(true);
+  question.receive(session, example("agent.delta"));
+  question.receive(session, action);
+  expect(open).not.toHaveBeenCalled();
+  question.receive(session, done);
+  expect(question.receive(session, action)?.payload).toEqual({
+    action_id: action.payload.action_id,
+    status: "succeeded",
+    code: "ok",
+  });
+  expect(question.receive(session, action)).toBeUndefined();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledWith(action.payload.target.id);
+});
+
+it("highlights only the selected line once", () => {
+  const { question, session, action, done, highlight } = start();
+  action.payload.target = question.selected()!;
+  action.payload.name = "highlight_item";
+  if (done.payload.response_type !== "action") throw Error();
+  done.payload.message = "항목을 강조할게요.";
+  done.payload.basis = "selection";
+  question.receive(session, done);
+  question.receive(session, action);
+  question.receive(session, action);
+  expect(highlight).toHaveBeenCalledTimes(1);
+  expect(highlight).toHaveBeenCalledWith(action.payload.target.selected_item_id);
+});
+
+it("binds the sheet and requested fields without forwarding raw input", () => {
+  const { question, session, request } = start();
+  const lines = [{ menu_id: request.message_id, quantity: 1, options: [] }];
+  expect(question.context(session, request, [{ ...lines[0]!, memo: "raw" }])).toBeUndefined();
+  request.payload.draft_revision++;
+  expect(question.context(session, request, lines)).toBeUndefined();
+  request.payload.draft_revision--;
+  expect(question.context(session, request, lines)?.payload.values).toEqual(lines);
+});
+
+it.each(["device", "store", "session"] as const)("discards a different %s", (key) => {
+  const { question, session, done, action, open } = start();
+  question.receive(session, done);
+  question.receive({ ...session, [key]: "other" }, action);
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("invalidates old requests on switch, edit and lock even after return", () => {
+  const { gate, question, session, request, done, action, open } = start();
+  question.receive(session, done);
+  gate.invalidate();
+  gate.invalidate();
+  expect(question.context(session, request, [])).toBeUndefined();
+  expect(question.receive(session, action)).toBeUndefined();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("rejects extra fields, expired actions, other targets and invalid capabilities", () => {
+  for (const patch of [
+    { approved: true },
+    { name: "payment" },
+    { expires_at: "2026-12-25T09:29:00Z" },
+    { sheet_id: "sheet_03" },
+  ]) {
+    const { question, session, done, action, open } = start();
+    question.receive(session, done);
+    Object.assign(action.payload, patch);
+    question.receive(session, action);
+    expect(open).not.toHaveBeenCalled();
+  }
+});
+
+it("projects the latest ten allowed events within five minutes", () => {
+  const row = { event: "order.selected", seconds_ago: 300 };
+  const saved = projectRecent([
+    row,
+    { ...row, seconds_ago: 301 },
+    { ...row, event: "raw" },
+    { ...row, memo: "x" },
+  ]);
+  expect(saved).toEqual([row]);
+  expect(
+    projectRecent(Array.from({ length: 31 }, (_, seconds_ago) => ({ ...row, seconds_ago }))),
+  ).toHaveLength(10);
+});
+
+it("never retries a failed display operation and allows the next manual focus", () => {
+  const { question, session, action, done, open, gate } = start();
+  open.mockImplementation(() => {
+    throw Error("raw");
+  });
+  question.receive(session, done);
+  expect(question.receive(session, action)?.payload.status).toBe("failed");
+  expect(question.receive(session, action)).toBeUndefined();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(gate.begin()()).toBe(true);
+});
+it("rejects stale window, version, expiration and cancellation", () => {
+  const { question, session, action, request, done, open } = start();
+  const values = [{ menu_id: request.message_id, quantity: 1, options: [] }];
+  expect(question.context(session, { ...request, window_id: "win_99" }, values)).toBeUndefined();
+  expect(question.context(session, { ...request, focus_epoch: 99 }, values)).toBeUndefined();
+  request.payload.expires_at = "2026-12-25T09:29:00Z";
+  expect(question.context(session, request, values)).toBeUndefined();
+  question.receive(session, done);
+  action.payload.target.version++;
+  question.receive(session, action);
+  action.payload.target.version--;
+  question.receive(session, { ...done, type: "agent.cancel", payload: {} });
+  question.receive(session, action);
+  expect(open).not.toHaveBeenCalled();
+});

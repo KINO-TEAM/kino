@@ -1,0 +1,9 @@
+{
+  "id": "WIRE-02",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "질문 시점 선택과 최신 접수를 분리하고 동작 ID 중복과 페이지 숨김 뒤 늦은 응답을 차단했다.",
+  "checks": "KinoDock.test.tsx와 questionWire.test.ts 24건 통과. 자동 알림·직접 전환·추가 조회·동작 실패·수동 주문서 재개 확인.",
+  "remaining": "합성 화면 콜백 검증이다. 실제 WSS·기기 잠금·Host·운영 연결은 제외한다."
+}
