@@ -119,3 +119,42 @@ it("keeps workflow counts only and does not retain arbitrary identity fields", a
     spanSeconds: 9,
   });
 });
+
+it("finishes the kitchen step before a stalled sink, times out and recovers", async () => {
+  vi.useFakeTimers();
+  try {
+    const trace = new TraceDrill(identity, 1);
+    const oven = new Oven("A", identity.workflow, 2, "internal", () => 0);
+    oven.insert();
+    oven.advance(400);
+    const sink = vi.fn(() => new Promise<void>(() => {}));
+    const result = trace.staff(oven, 1, sink);
+    expect(result).toBe(400);
+    expect(trace.offer(identity, event(2, "summary"))).toBe(false);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(trace.failed).toBe(1);
+    expect(trace.offer(identity, event(2, "summary"))).toBe(true);
+    const recovered = vi.fn(async () => {});
+    await trace.flush(recovered);
+    expect(recovered).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("bounds summary replacement and failure overflow and clears resulting state", async () => {
+  const trace = new TraceDrill(identity, 1);
+  const reject = async () => {
+    throw Error();
+  };
+  trace.offer(identity, event(1, "summary"));
+  trace.offer(identity, event(2, "summary"));
+  await trace.flush(reject);
+  trace.offer(identity, event(3, "recommend", 15));
+  await trace.flush(reject);
+  expect(trace.failed).toBe(1);
+  expect(trace.dropped).toBe(2);
+  trace.disable();
+  expect(trace.result().suggested).toBeNull();
+  expect(trace.failed).toBe(0);
+});

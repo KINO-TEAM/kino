@@ -1,3 +1,4 @@
+import type { Oven } from "../oven";
 import { projectRecent } from "../../questionWire";
 // Internal synthetic exercise only. One bounded collector per proposal, no public wire schema.
 type Scope = {
@@ -11,6 +12,7 @@ type Scope = {
 const fields = ["store", "device", "session", "workflow", "request", "proposal"] as const;
 const evidence = {
   summary: "observed",
+  staff_ready: "confirmed",
   recommend: "inferred",
   accept: "confirmed",
   reject: "confirmed",
@@ -71,6 +73,7 @@ export class TraceDrill {
   private latest = 0;
   private enabled = true;
   private busy = false;
+  private pending = 0;
   private outcome = empty();
   private scope: Scope;
   dropped = 0;
@@ -112,10 +115,19 @@ export class TraceDrill {
   offer(scope: Scope, input: unknown) {
     return this.enqueue(scope, input);
   }
-  private enqueue(scope: Scope, input: unknown, summary?: { count: number; spanSeconds: number }) {
+  private enqueue(
+    scope: Scope,
+    input: unknown,
+    summary?: { count: number; spanSeconds: number } | { actualSeconds: number },
+  ) {
     if (!this.enabled || fields.some((k) => scope[k] !== this.scope[k])) return false;
     const item = select(input);
-    if (!item || item.seq <= this.latest) return false;
+    if (
+      !item ||
+      item.seq <= this.latest ||
+      (item.kind === "staff_ready" && (!summary || !("actualSeconds" in summary)))
+    )
+      return false;
     const next = this.result();
     switch (item.kind) {
       case "recommend":
@@ -137,7 +149,7 @@ export class TraceDrill {
         next.corrected = item.minutes;
         break;
     }
-    if (this.queue.length >= this.capacity) {
+    if (this.queue.length + this.pending >= this.capacity) {
       const i = this.queue.findIndex((row) => row.kind === "summary");
       this.dropped++;
       if (i < 0) return false;
@@ -148,16 +160,46 @@ export class TraceDrill {
     this.outcome = next;
     return true;
   }
+  staff(oven: Oven, seq: number, sink: (row: Readonly<Item>) => Promise<void>) {
+    const before = oven.actual;
+    oven.staff();
+    if (
+      before === null &&
+      oven.actual !== null &&
+      oven.store === this.scope.store &&
+      oven.order === this.scope.workflow
+    ) {
+      if (
+        this.enqueue(
+          this.scope,
+          { seq, kind: "staff_ready", minutes: null },
+          { actualSeconds: oven.actual },
+        )
+      ) {
+        queueMicrotask(() => void this.flush(sink));
+      }
+    }
+    return oven.actual;
+  }
   async flush(accept: (row: Readonly<Item>) => Promise<void>) {
     if (this.busy || !this.enabled) return;
     this.busy = true;
     try {
       // Drain one bounded batch; new arrivals wait for another turn.
       const batch = this.queue.splice(0);
+      this.pending = batch.length;
       for (const item of batch) {
         for (let attempt = 1; attempt <= 3 && this.enabled; attempt++) {
           try {
-            await accept({ ...item });
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const timeout = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => reject(new Error("sink timeout")), 1000);
+            });
+            try {
+              await Promise.race([accept({ ...item }), timeout]);
+            } finally {
+              clearTimeout(timer);
+            }
             break;
           } catch {
             if (this.enabled && attempt === 3) {
@@ -169,8 +211,10 @@ export class TraceDrill {
             }
           }
         }
+        this.pending--;
       }
     } finally {
+      this.pending = 0;
       this.busy = false;
     }
   }
