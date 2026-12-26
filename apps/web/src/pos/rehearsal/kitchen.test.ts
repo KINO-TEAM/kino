@@ -11,6 +11,7 @@ it("부분 취소분을 빼고 한 번만 소비한다", () => {
   expect(usage(revised.orders).held).toEqual([415, 80, 1]);
   const start = { type: "advance" as const, id: "a", version: 2, from: "대기" as const };
   const cooking = reduce(revised, start);
+  expect(usage(cooking.orders)).toEqual({ held: [415, 80, 1], used: [0, 0, 0], unknown: 0 });
   expect(reduce(cooking, start)).toBe(cooking);
   expect(reduce(cooking, { ...start, version: 3 })).toBe(cooking);
   expect(reduce(cooking, { type: "adjust", id: "a", line: 0, version: 3, delta: 1 })).toBe(cooking);

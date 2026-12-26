@@ -17,7 +17,7 @@ export function Stock({ orders }: { orders: Ticket[] }) {
   return (
     <section className="rh-card" aria-label="예상 재료 사용량">
       <h3>재료 사용량</h3>
-      <p>접수한 수량은 예약량에, 조리를 시작한 수량은 예상 사용량에 포함돼요.</p>
+      <p>조리 중에는 예약량으로 표시해요. 직원이 조리 완료를 누르면 예상 사용량에 반영돼요.</p>
       <table>
         <thead>
           <tr>
