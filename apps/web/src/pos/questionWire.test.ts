@@ -183,3 +183,13 @@ it("rejects a completion predating the query", () => {
   question.receive(session, action);
   expect(open).not.toHaveBeenCalled();
 });
+
+it("preserves WIRE-02 newest-first ordering and trims an unsorted 12-event input", () => {
+  const events = [11, 1, 10, 0, 2, 3, 4, 5, 6, 7, 8, 9].map((seconds_ago) => ({
+    event: "order.selected",
+    seconds_ago,
+  }));
+  expect(projectRecent(events).map((row) => row.seconds_ago)).toEqual([
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+  ]);
+});

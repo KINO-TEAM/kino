@@ -46,8 +46,8 @@ export function projectRecent(history: readonly unknown[]): Recent[] {
         seconds_ago <= 300
       );
     })
-    .sort((a, b) => b.seconds_ago - a.seconds_ago)
-    .slice(-10)
+    .sort((a, b) => a.seconds_ago - b.seconds_ago)
+    .slice(0, 10)
     .map(({ event, seconds_ago }) => ({ event, seconds_ago }));
 }
 

@@ -4,6 +4,6 @@
   "status": "done",
   "tool": "codex",
   "result": "단조 시계로 세션 전체 30건과 업무별 10건을 분리하고, 초안 저장·잠금·복귀에서 이전 질문을 폐기한다.",
-  "checks": "workflowHistory.test.ts와 questionWire.test.ts 25건 통과. VITEST_MAX_WORKERS=2 ./kino check 이전 SHA 통과. 합성 G1·G2에서 300초·300초 초과와 31번째 행동을 대조했다.",
+  "checks": "workflowHistory.test.ts와 questionWire.test.ts 26건 통과. VITEST_MAX_WORKERS=2 ./kino check 통과. 합성 G1·G2에서 300초·300초 초과와 31번째 행동을 대조했다.",
   "remaining": "실제 기기·원본 수집·Host·영속 저장은 제외했다."
 }

@@ -87,6 +87,7 @@ export class WorkflowHistory {
   }
   private record(task: Task, event: Entry["event"], at = this.clock()) {
     this.entries.push({ workflow: task.workflow, event, at });
+    this.entries.sort((a, b) => a.at - b.at);
     if (this.entries.length > 30) this.entries.shift();
   }
   private suspend(task: Task, noticeId: string | null, at = this.clock()) {
@@ -130,8 +131,9 @@ export class WorkflowHistory {
     return projectRecent(
       this.entries
         .filter((row) => row.workflow === this.focus?.workflow)
+        .slice(-10)
         .map((row) => ({ event: row.event, seconds_ago: Math.floor((now - row.at) / 1000) })),
-    );
+    ).sort((a, b) => b.seconds_ago - a.seconds_ago);
   }
 
   // Callers supply the explicitly selected task, not a stale suggestion from history.
@@ -161,10 +163,14 @@ export class WorkflowHistory {
     const snapshot = structuredClone(query);
     snapshot.payload.recent_actions = this.recent();
     const generation = this.generation;
-    return this.gate.capture(snapshot, this.identity, latest, actions, now, () => {
+    const question = this.gate.capture(snapshot, this.identity, latest, actions, now, () => {
       const active = this.current();
       return !!active && generation === this.generation && this.verify(active);
     });
+    return {
+      ...question,
+      recent: () => question.recent().sort((a, b) => b.seconds_ago - a.seconds_ago),
+    };
   }
 
   edit() {
