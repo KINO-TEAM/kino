@@ -271,7 +271,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
           type="button"
           className="rail__btn rail__btn--add"
           aria-pressed={filter.kind === "new_group"}
-          disabled={busy}
+          disabled={busy || filter.kind === "new_group"}
           onClick={() => {
             newGroup.reset();
             setGroupName("");
@@ -312,7 +312,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
           <ActionButton
             variant="brandSolid"
             size="small"
-            disabled={busy}
+            disabled={busy || selected === NEW}
             onClick={() => {
               newItem.reset();
               setDraft({ name: "", price: "", groupId: filter.kind === "group" ? filter.id : "" });

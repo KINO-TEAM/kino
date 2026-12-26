@@ -797,6 +797,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     const groupName = (value: unknown) => {
       const name = typeof value === "string" ? value.trim() : "";
       if (name.length < 1 || name.length > 40) throw validation("분류 이름은 1~40자예요.");
+      if (menuGroups.some((g) => g.name === name)) throw validation("같은 이름의 분류가 있어요.");
       return name;
     };
     if (method === "POST" && path === "/menu-groups") {
@@ -806,7 +807,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           400,
           "IDEMPOTENCY_KEY_REQUIRED",
           "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
+          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
         );
       }
       const receipt = catalogReceipt(
@@ -886,7 +887,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           400,
           "IDEMPOTENCY_KEY_REQUIRED",
           "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
+          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
         );
       }
       const receipt = catalogReceipt(

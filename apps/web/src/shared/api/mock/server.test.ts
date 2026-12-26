@@ -618,7 +618,9 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
     const before = await api.listMenuGroups();
     const made = await api.createMenuGroup("점심 세트", "group-1");
     expect(made.sort_order).toBeGreaterThan(before.at(-1)!.sort_order);
-    expect((await api.createMenuGroup("점심 세트", "group-2")).id).not.toBe(made.id);
+    expect((await problemOf(api.createMenuGroup("점심 세트", "group-2"))).code).toBe(
+      "VALIDATION_FAILED",
+    );
 
     const renamed = await api.updateMenuGroup(made.id, made.version, { name: "점심셋트" });
     expect(renamed).toMatchObject({ name: "점심셋트", version: 2 });
@@ -776,4 +778,21 @@ it("한 연습 서버에서 다른 합성 세션의 생성 결과를 재생하�
   });
   const a = await api.createMenuGroup("세션 A", "same");
   expect((await other.createMenuGroup("세션 B", "same")).id).not.toBe(a.id);
+});
+
+it("메뉴와 분류 생성 키는 64자까지 허용한다", async () => {
+  const { api } = setup();
+  const key = "x".repeat(64);
+  const menu = {
+    name: "경계",
+    price: { amount: 9000, currency: "KRW" as const },
+    menu_group_id: null,
+  };
+  await api.createMenuGroup("경계", key);
+  await api.createMenuItem(menu, key);
+  for (const result of [
+    api.createMenuGroup("긴 키", key + "y"),
+    api.createMenuItem(menu, key + "y"),
+  ])
+    expect((await problemOf(result)).code).toBe("IDEMPOTENCY_KEY_REQUIRED");
 });

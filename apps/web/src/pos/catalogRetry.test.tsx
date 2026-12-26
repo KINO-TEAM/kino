@@ -38,6 +38,7 @@ it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별�
   fireEvent.submit(form);
   await waitFor(() => expect(screen.getByRole("button", { name: "등록" })).toBeEnabled());
   expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "메뉴 추가" })).toBeDisabled();
   click("등록");
   await screen.findByRole("button", { name: "저장" });
   expect(send.mock.calls[1]![1]).toBe(send.mock.calls[0]![1]);
