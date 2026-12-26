@@ -3,7 +3,13 @@ from uuid import UUID
 
 import pytest
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
-from restaurant.workflows.virtual_device import Action, CopyRef, DeviceQueue, DeviceResult
+from restaurant.workflows.virtual_device import (
+    Action,
+    CopyRef,
+    DeviceQueue,
+    DeviceResult,
+    QueueConflict,
+)
 
 A, B, DEVICE, COPY, OWNER = (UUID(int=i) for i in range(1, 6))
 
@@ -24,7 +30,7 @@ class Memory:
 
     def compare_and_record(self, store, prior, state, event):
         if self.state.get(store) != prior:
-            raise RuntimeError("concurrent")
+            raise QueueConflict
         self.state[store] = state
         self.audit.append(event)
 
@@ -147,3 +153,62 @@ def test_wrong_result_cannot_complete_another_copy():
     fake.submit = lambda ref: DeviceResult(OWNER, "printed")
     assert dispatch(q.bind(DEVICE), fake) == DeviceResult(COPY, "unknown")
     assert q.bind(DEVICE).next() is None
+
+
+def test_reserve_and_reconcile_require_own_queue():
+    from restaurant.workflows.virtual_device import reconcile
+
+    db = Memory()
+    a, b = DeviceQueue(A, OWNER, db), DeviceQueue(B, OWNER, db)
+    for q in (a, b):
+        q.run(Action("register", DEVICE), key="reg")
+    other = UUID(int=90)
+    a.run(Action("register", other), key="other")
+    a.run(Action("queue", DEVICE, COPY), key="add")
+    assert a.bind(DEVICE).reserve() == CopyRef(COPY)
+    for port in (a.bind(other), b.bind(DEVICE)):
+        assert port.reserve() is None
+        with pytest.raises(PermissionError):
+            reconcile(port, FakePrinter("printed"), CopyRef(COPY))
+    db.state[B] = db.state[A]
+    with pytest.raises(PermissionError):
+        port.reserve()
+
+
+@pytest.mark.parametrize("status", ["printed", "failed"])
+def test_final_result_neither_overwritten_nor_reconciled(status):
+    from restaurant.workflows.virtual_device import reconcile
+
+    db = Memory()
+    q = DeviceQueue(A, OWNER, db)
+    q.run(Action("register", DEVICE), key="reg")
+    q.run(Action("queue", DEVICE, COPY), key="add")
+    port = q.bind(DEVICE)
+    ref = port.reserve()
+    port.report(DeviceResult(COPY, status))
+    with pytest.raises(BusinessRejected, match="RESULT_CONFLICT"):
+        port.report(DeviceResult(COPY, "unknown"))
+    with pytest.raises(BusinessRejected, match="NOT_PENDING"):
+        reconcile(port, FakePrinter("printed"), ref)
+
+
+def test_concurrent_reserve_returns_only_one_reference():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Lock
+
+    db = Memory()
+    q = DeviceQueue(A, OWNER, db)
+    q.run(Action("register", DEVICE), key="reg")
+    q.run(Action("queue", DEVICE, COPY), key="add")
+    barrier, lock = Barrier(2), Lock()
+    swap = db.compare_and_record
+
+    def compete(*args):
+        barrier.wait(timeout=2)
+        with lock:
+            swap(*args)
+
+    db.compare_and_record = compete
+    with ThreadPoolExecutor(2) as pool:
+        assert set(pool.map(lambda _: q.bind(DEVICE).reserve(), range(2))) == {CopyRef(COPY), None}
+    assert len(db.audit) == 3

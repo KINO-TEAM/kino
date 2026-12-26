@@ -18,6 +18,10 @@ class DeviceResult:
     status: str
 
 
+class QueueConflict(RuntimeError):
+    """The compare-and-record operation lost to a newer queue revision."""
+
+
 class DevicePort(Protocol):
     def reserve(self) -> CopyRef | None: ...
     def check_pending(self, ref: CopyRef) -> None: ...
@@ -117,9 +121,12 @@ class DeviceQueue:
                     return None
                 pending = DeviceResult(ref.copy, "unknown")
                 after = replace(state, results=(*state.results, pending))
-                self.repo.compare_and_record(
-                    self.store, state, after, (self.store, device, pending)
-                )
+                try:
+                    self.repo.compare_and_record(
+                        self.store, state, after, (self.store, device, pending)
+                    )
+                except QueueConflict:
+                    return None
                 return ref
 
             def check_pending(inner, ref):
