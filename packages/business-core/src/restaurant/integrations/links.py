@@ -79,10 +79,17 @@ def resolve(session, source: Source) -> Link:
     if session.store != source.store:
         raise PermissionError
     with session.transaction(session.store, session.actor, "sim.link.lookup") as tx:
-        current, old = _match(tx, source)
-        if current != old:
-            raise BusinessRejected("REFRESH")
-        return current
+        return resolve_in(tx, session.store, source)
+
+
+def resolve_in(tx, store: UUID, source: Source) -> Link:
+    """Use within an already authorized workflow transaction."""
+    if store != source.store:
+        raise PermissionError
+    current, old = _match(tx, source)
+    if current != old:
+        raise BusinessRejected("REFRESH")
+    return current
 
 
 def receive(session, source: Source, version: int, key: str, *, reprint: bool = False) -> Link:
