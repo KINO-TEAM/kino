@@ -1,0 +1,28 @@
+{
+  "orders": {
+    "base_total": 13000,
+    "other_total": 13000,
+    "delta": 0,
+    "scope": "orders",
+    "differences": [
+      {
+        "common_key": "synthetic-S01",
+        "base": 8000,
+        "other": 8100,
+        "delta": 100
+      },
+      {
+        "common_key": "synthetic-S02",
+        "base": 5000,
+        "other": 4900,
+        "delta": -100
+      }
+    ]
+  },
+  "totals": {
+    "base_total": 13000,
+    "other_total": 13000,
+    "delta": 0,
+    "scope": "totals"
+  }
+}
