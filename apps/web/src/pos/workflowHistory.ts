@@ -187,6 +187,18 @@ export class WorkflowHistory {
     this.record(this.focus, "order_item.selected");
     this.invalidate();
   }
+  owns(workflow: string, store: string, device: string) {
+    return (
+      this.identity.store === store && this.identity.device === device && this.tasks.has(workflow)
+    );
+  }
+  beginHighlight() {
+    const valid = this.gate.begin();
+    return () => {
+      const current = this.current();
+      return !!current && valid() && this.verify(current);
+    };
+  }
   beginSave() {
     this.prune();
     const task = this.focus;

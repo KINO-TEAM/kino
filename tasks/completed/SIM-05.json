@@ -1,0 +1,9 @@
+{
+  "id": "SIM-05",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "소유 창의 편집과 저장을 분리하고 저장 후 장부·대기창이 같은 버전을 재조회한다.",
+  "checks": "orderWindows·workflowHistory·questionWire 29건 통과. 매장 격리·반복 저장·G1/G2 지연 응답 확인.",
+  "remaining": "연습 창 핸들로 재생했다. 실제 창 통신과 DESK-03은 미검증이다."
+}
