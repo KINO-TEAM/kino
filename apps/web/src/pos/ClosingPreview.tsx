@@ -63,7 +63,7 @@ function Comparison({ api }: { api: ApiClient }) {
         </button>
       </section>
     );
-  const totalsOnly = session?.disclosure === "totals";
+  const totalsOnly = session !== null && session.disclosure !== "orders";
   const businessDay = closingSample(api.storeId).base.business_date;
   const ready = !manual || (valid(left) && valid(right));
   async function compare() {

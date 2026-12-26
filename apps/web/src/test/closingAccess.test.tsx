@@ -14,6 +14,7 @@ function drill() {
     store: api.storeId,
     actor: "owner",
     status: "challenge",
+    disclosure: "orders",
     confirm: ask,
     epoch: 1,
   };
@@ -126,19 +127,22 @@ it("gates the mounted sales header until a fresh same-store response", async () 
   expect(title()).toHaveTextContent(/원/);
 });
 
-it("limits the lookup to one total per sheet when the source only permits totals", async () => {
-  const { api, change } = drill();
-  const compare = vi.spyOn(api, "previewClosing");
-  change({ disclosure: "totals" });
-  expect(screen.getByText(/2026-12-21/)).toHaveTextContent(api.storeId);
-  click("합성 주문 비교");
-  expect(await screen.findByText(/합계만 비교/)).toBeVisible();
-  const [request] = compare.mock.calls[0]!;
-  for (const sheet of [request.base, request.other]) {
-    expect(sheet.rows).toEqual([{ local_id: 1, total: 50200 }]);
-  }
-  expect(screen.queryByText(/synthetic-S/)).toBeNull();
-});
+it.each(["totals", undefined] as const)(
+  "limits the lookup to totals for %s",
+  async (disclosure) => {
+    const { api, change } = drill();
+    const compare = vi.spyOn(api, "previewClosing");
+    change({ disclosure });
+    expect(screen.getByText(/2026-12-21/)).toHaveTextContent(api.storeId);
+    click("합성 주문 비교");
+    expect(await screen.findByText(/합계만 비교/)).toBeVisible();
+    const [request] = compare.mock.calls[0]!;
+    for (const sheet of [request.base, request.other]) {
+      expect(sheet.rows).toEqual([{ local_id: 1, total: 50200 }]);
+    }
+    expect(screen.queryByText(/synthetic-S/)).toBeNull();
+  },
+);
 
 it("drops detailed results when access narrows without an epoch change", async () => {
   const { api, change } = drill();
