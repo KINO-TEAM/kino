@@ -18,7 +18,6 @@
 
 CAT-02는 메뉴 분류·옵션 그룹·메뉴의 POST와 목록 GET, 옵션 그룹·메뉴의 상세 GET을 제공한다. 수정과 삭제는 후속 범위다. [공개 서비스](../business-core/src/restaurant/catalog/public.py)를 통해 확인된 매장 문맥으로 접근한다. 직원은 조회만 할 수 있다.
 
-- 웹 연습 Mock의 메뉴·분류 생성은 매장·합성 세션·업무별로 1~64자 키와 입력을 묶는다. 같은 키로 본문이 바뀌면 422 `IDEMPOTENCY_KEY_REUSED`다. 합성 세션은 Core의 사용자 인증을 대신하지 않는다.
 - POST에는 Idempotency-Key 하나가 필요하다. 같은 사용자가 같은 매장과 업무에서 같은 키·입력으로 재시도하면 최초 성공 응답과 `Idempotent-Replayed: true`를 반환한다. 다른 입력은 422다. 서버에 입력 해시 설정이 없으면 503 WRITE_UNAVAILABLE로 거부한다.
 - 조회는 sort_order, created_at, id 순이다. 목록의 next_cursor는 같은 매장·필터에서 마지막으로 본 항목을 가리킨다. 잘못된 커서는 422다. 다른 매장의 분류나 옵션은 등록 시 없는 참조와 구별하지 않는다.
 - 메뉴 등록은 감사 기록과 catalog.menu_item.created 발송 예약을 함께 저장한다. 발송 예약에는 메뉴 ID, 이름, 가격, 판매 상태만 포함한다.
@@ -44,6 +43,7 @@ CAT-02는 메뉴 분류·옵션 그룹·메뉴의 POST와 목록 GET, 옵션 그
 
 ## GUI와 대조한 결과
 
+- 웹 연습 Mock의 메뉴·분류 생성은 매장·합성 세션·업무별로 1~64자 키와 입력을 묶는다. 같은 키로 본문이 바뀌면 422 `IDEMPOTENCY_KEY_REUSED`다. 합성 세션은 Core의 사용자 인증을 대신하지 않는다.
 - [주문 옵션 창](../../apps/web/src/pos/OptionSheet.tsx)은 메뉴 단건에 펼쳐진 `option_groups`가 필요하다. 연결 순서는 `option_group_ids`를 따른다. 그룹 안에서는 `sort_order` 순이다. 옵션이 없는 메뉴도 단건에는 두 배열이 모두 있어야 한다. 옵션 ID로 선택하므로 한 메뉴 안에서 같은 ID가 두 번 나오면 거부한다.
 - [메뉴 관리](../../apps/web/src/pos/MenuAdminScreen.tsx)에서 분류를 해제하면 `{"menu_group_id": null}`을 보낸다. 키를 생략하면 기존 분류를 유지한다. PATCH를 전달할 때 `model_dump()`로 생략을 보존한다. `exclude_none=True`를 쓰면 해제 요청까지 사라진다. 가격은 등록·수정 모두 [Money](src/kino_contracts/common.py) 객체다.
 - 분류 등록 시 화면은 이름만 보내고 Mock은 설명도 받는다. 순서는 맨 뒤에 배정하고 변경은 분류 PATCH에서 한다. 메뉴 등록의 `sort_order`는 초안대로 받을 수 있지만 Mock은 항상 맨 뒤에 넣는다. 시드 메뉴의 `description`은 HTTP 응답에서 제외하며 분류의 설명은 필수 키다.

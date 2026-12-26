@@ -38,6 +38,7 @@ it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별�
   fireEvent.submit(form);
   await waitFor(() => expect(screen.getByRole("button", { name: "등록" })).toBeEnabled());
   expect(send).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("시연", { selector: "td" })).toBeVisible();
   expect(screen.getByRole("button", { name: "메뉴 추가" })).toBeDisabled();
   click("등록");
   await screen.findByRole("button", { name: "저장" });
@@ -53,9 +54,13 @@ it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별�
 
 it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 키로 보낸다", async () => {
   const api = mount();
+  const create = api.createMenuGroup;
   const send = vi
     .spyOn(api, "createMenuGroup")
-    .mockRejectedValueOnce(Error("lost"))
+    .mockImplementationOnce(async (name, key) => {
+      await create(name, key);
+      throw Error("lost");
+    })
     .mockRejectedValueOnce(Error("lost"))
     .mockRejectedValueOnce(Error("lost"));
   click("+ 분류");
@@ -71,6 +76,7 @@ it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 �
   fill("분류 이름", "응답 예행");
   click("만들기");
   await screen.findByRole("button", { name: "이름 저장" });
+  expect((await api.listMenuGroups()).filter((g) => g.name === "응답 예행")).toHaveLength(1);
   expect(send.mock.calls[3]![1]).toBe(send.mock.calls[0]![1]);
   expect(send.mock.calls[2]![1]).not.toBe(send.mock.calls[0]![1]);
 });

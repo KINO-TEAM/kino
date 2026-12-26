@@ -219,6 +219,12 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
           onChanged?.();
         } catch (e) {
           setNote({ ok: false, text: errorMessage(e) });
+          // The write may have committed. Keep this form's key even if the refresh fails.
+          try {
+            setItems(await api.listMenuItems());
+          } catch (refreshError) {
+            setError(refreshError);
+          }
         } finally {
           setBusy(false);
         }
