@@ -1,6 +1,7 @@
 """Synthetic recipes. Half portions, sets and toppings have explicit variant recipes."""
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from uuid import UUID
 
@@ -81,10 +82,12 @@ class Requirements:
     shortages: tuple[Ingredient, ...] = ()
 
 
-def _convert(tx, store, item):
+def _convert(conversions, store, item):
     if item.unit in BASE_UNITS:
         return item
-    conversion = tx.settings.get("conversions", {}).get((store, item.name, item.unit))
+    if not isinstance(conversions, Mapping):
+        raise BusinessRejected("CONVERSION")
+    conversion = conversions.get((store, item.name, item.unit))
     if (
         type(conversion) is not tuple
         or len(conversion) != 2
@@ -101,8 +104,9 @@ def save_recipe(tx, recipe: Recipe) -> Recipe:
     identity = (recipe.variant, recipe.version)
     if version + 1 != recipe.version or tx.load(store, "recipe", identity) is not None:
         raise BusinessRejected("STALE")
+    conversions = tx.settings.get("conversions")
     normalized = replace(
-        recipe, ingredients=tuple(_convert(tx, store, i) for i in recipe.ingredients)
+        recipe, ingredients=tuple(_convert(conversions, store, i) for i in recipe.ingredients)
     )
     for item in normalized.ingredients:
         unit = tx.load(store, "base-unit", item.name)
@@ -122,54 +126,76 @@ def pin(tx, selection: Selection) -> Requirements:
             raise PermissionError
         if previous.selection != selection:
             raise BusinessRejected("PINNED")
-        return previous
+        return stock.current_plan(tx, store, selection.order, selection.revision)
     if selection.revision != 1:
         raise BusinessRejected("REVISION")
-    return _save(tx, _requirements(tx, selection))
+    result, recipes = _requirements(tx, selection)
+    return _save(tx, result, recipes)
 
 
-def _requirements(tx, selection):
-    store = selection.store
+def _ingredients(selection, recipes):
+    if len(recipes) != len(selection.lines):
+        raise BusinessRejected("REVISION")
     totals = Counter()
-    for variant, version, quantity in selection.lines:
-        row = tx.load(store, "recipe", (variant, version))
-        if row is None:
-            raise BusinessRejected("MISSING_RECIPE")
-        if (row.store, row.variant, row.version) != (store, variant, version):
+    for (variant, version, quantity), row in zip(selection.lines, recipes, strict=True):
+        if row.store != selection.store:
             raise PermissionError
+        if (row.variant, row.version) != (variant, version):
+            raise BusinessRejected("REVISION")
         for item in row.ingredients:
             totals[item.name, item.unit] += item.quantity * quantity
-    return Requirements(
-        store, selection, tuple(Ingredient(*key, n) for key, n in sorted(totals.items()))
-    )
+    return tuple(Ingredient(*key, n) for key, n in sorted(totals.items()))
 
 
-def _save(tx, result):
+def _requirements(tx, selection, previous=None):
+    store = selection.store
+    remaining = Counter()
+    pinned = {}
+    if previous is not None:
+        prior = previous.selection
+        rows = tx.load(store, "requirements-recipes", (prior.order, prior.revision))
+        if not rows or _ingredients(prior, rows) != previous.ingredients:
+            raise BusinessRejected("REVISION")
+        for (variant, version, count), row in zip(prior.lines, rows, strict=True):
+            remaining[variant, version] += count
+            pinned[variant, version] = row
+
+    # A retired version covers only the quantity already pinned, even across split lines.
+    recipes = []
+    for variant, version, quantity in selection.lines:
+        identity = (variant, version)
+        remaining[identity] -= quantity
+        row = pinned.get(identity)
+        if remaining[identity] < 0:
+            published = tx.load(store, "recipe", identity)
+            if published is None:
+                raise BusinessRejected("MISSING_RECIPE")
+            if row is not None and published != row:
+                raise BusinessRejected("REVISION")
+            row = published
+        recipes.append(row)
+    return Requirements(store, selection, _ingredients(selection, recipes)), tuple(recipes)
+
+
+def _save(tx, result, recipes):
     selection = result.selection
     identity = (selection.order, selection.revision)
     if tx.load(result.store, "requirements-history", identity) is not None:
         raise BusinessRejected("REVISION")
+    tx.save(result.store, "requirements-recipes", identity, recipes)
     tx.save(result.store, "requirements-history", identity, result)
     tx.save(result.store, "requirements", selection.order, result)
     return result
 
 
 def current_selection(tx, store: UUID, order: UUID, revision: int) -> Selection:
-    plan = tx.load(store, "requirements", order)
-    if plan is None or plan.selection.revision != revision:
-        raise BusinessRejected("REVISION")
-    if (plan.store, plan.selection.store, plan.selection.order) != (store, store, order):
-        raise PermissionError
-    if tx.load(store, "requirements-history", (order, revision)) != plan:
-        raise BusinessRejected("REVISION")
-    return plan.selection
+    return stock.current_plan(tx, store, order, revision).selection
 
 
 def revise_reservation(tx, updated: Selection) -> Requirements:
     """Called inside the order transaction, under the same lock as stock events."""
     store, order = updated.store, updated.order
-    current_selection(tx, store, order, updated.revision - 1)
-    previous = tx.load(store, "requirements", order)
-    result = _requirements(tx, updated)
-    warnings = stock.rebalance(tx, store, order, previous.ingredients, result.ingredients)
-    return _save(tx, replace(result, shortages=warnings))
+    previous = stock.current_plan(tx, store, order, updated.revision - 1)
+    result, recipes = _requirements(tx, updated, previous)
+    warnings = stock.rebalance(tx, previous, result)
+    return _save(tx, replace(result, shortages=warnings), recipes)
