@@ -89,3 +89,41 @@ def test_gap_cannot_claim_success_until_source_catches_up():
     with pytest.raises(PermissionError):
         view.refresh()
     assert view.current() is None
+
+
+def test_authoritative_pages_remove_archived_and_unknown_without_hiding_remaining():
+    socket = Socket()
+    view = Subscription(socket)
+    view.connect(session)
+    socket.rows = [first]
+    view.refresh()
+    assert view.current() == {X: first}
+    socket.callbacks[0](A, Y, 5)
+    assert view.current() == {X: first}
+
+
+def test_same_hint_can_recover_after_stale_source_and_foreign_push_disconnects():
+    socket = Socket()
+    view = Subscription(socket)
+    view.connect(session)
+    socket.callbacks[0](A, X, 4)
+    assert view.current() is None
+    socket.rows[0] = replace(first, version=4)
+    socket.callbacks[0](A, X, 4)
+    assert view.current()[X].version == 4
+    socket.rows[1] = replace(second, store=B)
+    socket.callbacks[0](A, X, 5)
+    assert not socket.callbacks and view.current() is None
+
+
+def test_failed_subscribe_clears_session():
+    socket = Socket()
+    view = Subscription(socket)
+
+    def fail(*_):
+        raise ConnectionError
+
+    socket.subscribe = fail
+    with pytest.raises(ConnectionError):
+        view.connect(session)
+    assert not view.loading and view.session is None

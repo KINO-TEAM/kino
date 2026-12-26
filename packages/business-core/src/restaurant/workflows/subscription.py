@@ -66,15 +66,29 @@ class Subscription:
             if (
                 not isinstance(order, UUID)
                 or type(version) is not int
-                or version <= self.minimum.get(order, 0)
+                or not 1 <= version <= 2**53 - 1
+                or version < self.minimum.get(order, 0)
+                or (
+                    version == self.minimum.get(order, 0)
+                    and (self.rows is not None or self.loading)
+                )
             ):
                 return
             self.minimum[order] = version
             if not self.loading:
-                self.refresh()
+                try:
+                    self.refresh()
+                except OSError:
+                    if self.generation == generation:
+                        self.close()
 
         self.loading = True
-        detach = self.source.subscribe(session, notify)
+        try:
+            detach = self.source.subscribe(session, notify)
+        except Exception:
+            if self.generation == generation:
+                self.close()
+            raise
         if not self._active(generation):
             detach()
             return
@@ -92,6 +106,7 @@ class Subscription:
             # One catch-up pass for a notification concurrent with pagination.
             # Remain unavailable on a persistent gap until the caller retries.
             for _ in range(2):
+                baseline = self.minimum.copy()
                 latest = {}
                 for page in self.source.pages(self.session):
                     if not self._active(generation):
@@ -109,7 +124,12 @@ class Subscription:
                             latest[row.order] = row
                 if not self._active(generation):
                     return
-                if all(k in latest and latest[k].version >= v for k, v in self.minimum.items()):
+                # Only a complete authoritative scan can retire an absent order.
+                # A hint received during this scan requires a fresh pass if absent.
+                if all(
+                    (latest[k].version >= v if k in latest else baseline.get(k) == v)
+                    for k, v in self.minimum.items()
+                ):
                     self.rows = latest
                     self.minimum = {k: r.version for k, r in latest.items()}
                     return
