@@ -1,5 +1,6 @@
 """SIM-18 closed synthetic device contract. No drivers, credentials, or transport."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -64,6 +65,7 @@ class DeviceQueue:
     store: UUID
     actor: UUID
     repo: object
+    new_attempt: Callable[[], UUID] = uuid4
 
     def _load(self):
         if self.repo.authorized(self.store, self.actor) is not True:
@@ -165,14 +167,17 @@ class DeviceQueue:
                 if any(r.copy == ref.copy for r in state.results):
                     return None
                 pending = DeviceResult(ref.copy, "unknown")
+                attempt = self.new_attempt()
+                if type(attempt) is not UUID or any(a == attempt for _, a in state.attempts):
+                    raise BusinessRejected("INVALID_ATTEMPT")
                 after = replace(
                     state,
                     results=(*state.results, pending),
-                    attempts=(*state.attempts, (ref.copy, uuid4())),
+                    attempts=(*state.attempts, (ref.copy, attempt)),
                 )
                 try:
                     self.repo.compare_and_record(
-                        self.store, state, after, (self.store, device, pending)
+                        self.store, state, after, (self.store, device, pending, attempt)
                     )
                 except QueueConflict:
                     return None

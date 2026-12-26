@@ -349,6 +349,7 @@ def test_copy_progress_survives_reconnect_and_never_reassigns_an_unknown_attempt
     assert port.reserve() == CopyRef(COPY)
     pending = DeviceQueue(A, OWNER, db).progress(COPY)
     assert pending.status == "unknown" and isinstance(pending.attempt, UUID)
+    assert db.audit[-1] == (A, DEVICE, DeviceResult(COPY, "unknown"), pending.attempt)
     assert pending.device == DEVICE and pending.copy == COPY
     assert DeviceQueue(B, OWNER, db).progress(COPY).status == "not_queued"
     assert q.bind(DEVICE).reserve() is None
