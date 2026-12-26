@@ -107,6 +107,31 @@ const reachable: Record<Status, Status[]> = {
   cancelled: ["cancelled"],
 };
 
+// A reconnect may skip revisions but cannot undo a transition or rewrite history.
+export function follows(previous: State, next: State) {
+  if (next.epoch !== previous.epoch || next.rev < previous.rev) return false;
+  const same = next.rev === previous.rev;
+  return (
+    previous.orders.every((old, i) => {
+      const row = next.orders[i];
+      return (
+        row?.id === old.id &&
+        old.at === row.at &&
+        (same ? old.status === row.status : reachable[old.status].includes(row.status)) &&
+        (old.status !== "cancelled" || old.reason === row.reason)
+      );
+    }) &&
+    previous.bookings.every((old, i) => {
+      const row = next.bookings[i];
+      return (
+        row?.id === old.id &&
+        (!old.cancelled || row.cancelled) &&
+        (!same || (row.at === old.at && row.cancelled === old.cancelled && row.read === old.read))
+      );
+    })
+  );
+}
+
 export function decode(raw: string): State {
   const invalid = new Error("연습 데이터를 읽을 수 없습니다. 다시 동기화하거나 초기화하세요.");
   let data: State;

@@ -103,3 +103,50 @@ it("matches by ID across reorder and rejects missing history or a ready reversal
   await d.reply({ ...snapshot, state: { ...original, rev: 4 } });
   expect(screen.getByText(/미확인/)).toBeVisible();
 });
+
+it("keeps the last revision floor and rejects conflicting snapshots after reconnect", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  const queued = original.orders.find((row) => row.status === "queued")!;
+  const state = apply(original, { type: "start", id: queued.id }, Date.now());
+  await d.reply({ ...snapshot, state });
+  d.hint(null);
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...original, rev: 2 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...state, rev: 2 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("fails closed on a malformed timer and does not downgrade staff confirmation", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  await d.reply({ ...snapshot, timer: "unknown" as Snapshot["timer"] });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 }, timer: "staff" });
+  expect(screen.getByText("직원 완료")).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...original, rev: 2 }, timer: "elapsed" });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+});
+
+it("retains the revision floor across replacement connections for the same kitchen", async () => {
+  const a = device(),
+    b = device();
+  const view = render(<KitchenRecovery store="A" epoch={epoch} source={a.source} />);
+  await a.reply({ ...snapshot, state: { ...original, rev: 3 } });
+  a.hint(5);
+  view.rerender(<KitchenRecovery store="A" epoch={epoch} source={b.source} />);
+  await b.reply({ ...snapshot, state: { ...original, rev: 4 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  b.hint(5);
+  await b.reply({ ...snapshot, state: { ...original, rev: 5 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+  await a.reply({ ...snapshot, state: { ...original, rev: 6 }, timer: "staff" });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});

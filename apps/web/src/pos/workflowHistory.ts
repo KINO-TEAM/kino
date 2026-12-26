@@ -192,6 +192,17 @@ export class WorkflowHistory {
       this.identity.store === store && this.identity.device === device && this.tasks.has(workflow)
     );
   }
+  bindView(store: string, device: string) {
+    const epoch = this.sessionEpoch;
+    const valid = () =>
+      !this.locked &&
+      !this.closed &&
+      epoch === this.sessionEpoch &&
+      this.identity.store === store &&
+      this.identity.device === device;
+    if (!valid()) throw Error("unavailable terminal");
+    return valid;
+  }
   beginHighlight() {
     const valid = this.gate.begin();
     return () => {

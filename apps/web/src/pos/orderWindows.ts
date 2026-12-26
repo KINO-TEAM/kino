@@ -15,6 +15,7 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
     let key = order?.id;
     if (key) owners.set(key, workflow);
     let closed = false;
+    let saveSequence = 0;
     const active = () => !closed && history.current()?.workflow === workflow;
     return {
       focus: () => !closed && history.activate(workflow),
@@ -25,10 +26,11 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
       },
       save() {
         if (!active()) return;
+        const sequence = ++saveSequence;
         const accept = history.beginSave();
         let pending = true;
         return (store: string, row: TicketHint) => {
-          if (!pending || closed || store !== port.store) return false;
+          if (!pending || closed || sequence !== saveSequence || store !== port.store) return false;
           pending = false;
           const owner = owners.get(row.id);
           if (
@@ -64,11 +66,29 @@ export function orderWindows(port: PracticeTerminal, history: WorkflowHistory) {
     read: (store: string, id: string) => TicketHint | undefined,
     render: (row: TicketHint) => void,
   ) {
-    return port.connect(view, (hint) => {
+    const valid = history.bindView(port.store, port.device);
+    const rendered = new Map<string, number>();
+    let subscribed = true;
+    const disconnect = port.connect(view, (hint) => {
+      if (!subscribed || !valid() || (rendered.get(hint.id) ?? 0) >= hint.version) return;
       const fresh = read(port.store, hint.id);
-      if (fresh?.id === hint.id && fresh.version === hint.version)
-        render({ id: fresh.id, version: fresh.version });
+      // The read may revoke this session, or already include a newer notification.
+      if (
+        !subscribed ||
+        !valid() ||
+        fresh?.id !== hint.id ||
+        !Number.isSafeInteger(fresh.version) ||
+        fresh.version < hint.version ||
+        (rendered.get(hint.id) ?? 0) >= fresh.version
+      )
+        return;
+      rendered.set(fresh.id, fresh.version);
+      render({ id: fresh.id, version: fresh.version });
     });
+    return () => {
+      subscribed = false;
+      disconnect();
+    };
   }
   return { editor, observe };
 }
