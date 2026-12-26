@@ -92,3 +92,14 @@ CLOSE-02에는 품목마다 같은 주문 합계를 보내고 문서 안의 주�
 
 `.venv/bin/python -m pytest -q tests/test_virtual_ledgers.py`로 재생한다.
 이 예시는 FIELD-02 측정과 별개이며 실제 출처 독립성, 권한, 할인·취소 정책은 SOURCE-01에서 확인한다.
+
+### SIM-04 읽기 전용 병행 재생
+
+`.venv/bin/python -m fixtures.closing.parallel`로 SIM-03의 같은 영업일을 재생한다.
+합성 확인을 거친 뒤 두 장부의 표시 합계를 각각 입력하는 단계와 CLOSE-02 미리보기를 비교한다.
+수동 입력 2회와 미리보기 입력 0회 모두 합계 차이는 0원이다. 미리보기에서만 주문 차이 2건을 확인한다.
+영업일 밖 주문 1행과 품목 1행을 제외하고 각 경로에서 장부로 1회 복귀한다.
+미리보기 직전 만료 시 결과를 공개하지 않고 복귀한다.
+
+`.venv/bin/python -m pytest -q tests/test_parallel_closing.py`로 원본 불변과 거부 사유를 확인한다.
+입력과 복귀는 합성 단계의 횟수다. 실측 시간은 비워 두며 실제 화면 조작, 인증, 현장 절감 효과는 BETA-01에서 별도 확인한다.
