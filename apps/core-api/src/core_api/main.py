@@ -22,6 +22,7 @@ def create_app(
     token_verifier: TokenVerifier | None = None,
     *,
     input_hasher: InputHasher | None = None,
+    order_recovery: bool = False,
 ) -> FastAPI:
     """설정이 없거나 잘못되면 서버가 뜨기 전에 실패한다.
 
@@ -30,6 +31,8 @@ def create_app(
     """
     app = _base_app(settings or DatabaseSettings(), token_verifier, input_hasher)
     app.include_router(catalog.router)
+    if order_recovery is True:
+        app.include_router(orders.recovery_router)
     app.include_router(orders.router)
     return app
 

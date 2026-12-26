@@ -32,6 +32,8 @@ from restaurant.orders.domain.pricing import (
 from restaurant.orders.domain.snapshots import ItemSnapshot, OptionSnapshot, OrderSnapshot
 from restaurant.orders.ledger import InvalidOrderCursor as InvalidOrderCursor
 from restaurant.orders.ledger import OrderReader as OrderReader
+from restaurant.orders.ledger import accepted_detail as accepted_detail
+from restaurant.orders.ledger import creation_fields
 from restaurant.orders.repository.orders import OrderRepository
 from restaurant.shared.idempotency import (
     BusinessRejected,
@@ -140,14 +142,7 @@ def quote(snapshot: OrderSnapshot) -> dict:
 
 def save(ctx: StoreContext, snapshot: OrderSnapshot) -> WriteSuccess:
     row = OrderRepository(ctx).save(snapshot)
-    common = dict(
-        order_no=row.order_no,
-        status=row.status,
-        channel=row.channel,
-        ordered_at=row.ordered_at.isoformat(),
-        business_date=row.business_date.isoformat(),
-        total=row.total_amount.to_contract(),
-    )
+    common = creation_fields(row)
     body = dict(common, id=str(row.id), version=row.version)
     payload = dict(
         common,
