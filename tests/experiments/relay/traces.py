@@ -1,9 +1,6 @@
 """Explicit local SDK, no global instrumentation, network exporter or free-text fields."""
 
-import os
-import subprocess
 from contextlib import contextmanager
-from pathlib import Path
 from threading import Event
 
 from opentelemetry.sdk.resources import Resource
@@ -60,21 +57,24 @@ def traced(probe, down):
                 with span("ledger"):
                     pass
             assert sink.started.wait(2)
-            # Keep the exporter blocked while a separate Core process creates a real test order.
-            python = Path(__file__).resolve().parents[3] / ".venv/bin/python"
-            subprocess.run(
-                [str(python), "-m", "tests.experiments.relay.order_probe"],
-                env=os.environ,
-                check=True,
-                timeout=12,
-            )
+            from .order_probe import check
+
+            with tracer.start_as_current_span(
+                "relay.order", record_exception=False, set_status_on_exception=False
+            ):
+                check()
+            assert not sink.release.is_set() and not sink.timed_out
         yield
     finally:
         sink.release.set()
         provider.shutdown()
     assert not sink.timed_out
     for item in sink.seen:
-        assert item.name == "relay.apply" and not item.events
+        assert not item.events
+        if item.name == "relay.order":
+            assert down and not item.attributes
+            continue
+        assert item.name == "relay.apply"
         assert set(item.attributes) == {"consumer"} and item.attributes["consumer"] in CONSUMERS
     if down:
         assert 0 < len(sink.seen) <= 5

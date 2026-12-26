@@ -93,6 +93,10 @@ async def main(mode, phase):
                 [count] = await row.fetchone()
                 assert 1 <= count <= (4 if probe.worker else 1)
                 print("CHECK", probe.trial, "connections_end", count)
+            elif phase == "cross":
+                from .queueing import cross
+
+                await cross(probe, UUID(foreign))
             elif phase == "timer":
                 await timer(probe)
             else:

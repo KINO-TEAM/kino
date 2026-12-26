@@ -44,3 +44,41 @@ async def queued(probe, options):
     probe.worker = worker
     async with app.open_async():
         yield app
+
+
+async def cross(probe, foreign):
+    from datetime import UTC, datetime
+
+    # Inspect the foreign reference with exactly the connection and role used by the worker.
+    # Leave the regular allowlist in place after the DB check.
+    denied = []
+    deliver = probe.deliver
+
+    async def verify(name, ref):
+        if ref != str(foreign):
+            return await deliver(name, ref)
+        query = "SELECT event_id FROM data01.delivery WHERE trial=%s AND event_id=%s"
+        args = (probe.trial, foreign)
+        assert not await (await probe.db.execute(query, args)).fetchall()
+        async with probe.transaction():
+            assert not await (await probe.db.execute(query, args)).fetchall()
+            changed = await probe.db.execute(
+                "UPDATE data01.delivery SET attempts=attempts+1 WHERE trial=%s AND event_id=%s",
+                args,
+            )
+            assert changed.rowcount == 0
+        try:
+            await deliver(name, ref)
+        except PermissionError:
+            denied.append(foreign)
+        else:
+            raise AssertionError("foreign reference reached application")
+
+    probe.deliver = verify
+    async with probe.transaction():
+        await probe.enqueue("kitchen", foreign, datetime.now(UTC))
+    await probe.register()
+    await probe.drain("kitchen")
+    assert denied == [foreign]
+    assert await probe.effects("kitchen") == set(probe.events)
+    print("CHECK mixed queue, 24 local effects, 1 foreign delivery blocked by DB")

@@ -58,6 +58,14 @@ def experiment(settings, pending, compare):
             with admin.begin() as db:
                 db.exec_driver_sql((HERE / "relay.sql").read_text())
             lost_ack(app, first, other, ids[0])
+            with scoped(app, other) as db:
+                db.execute(
+                    text("""
+                    INSERT INTO data01.delivery(trial,store_id,consumer,event_id,due)
+                    VALUES ('queue-cross',:s,'kitchen',:e,clock_timestamp())
+                """),
+                    dict(s=other.store, e=foreign),
+                )
             env = {
                 "PATH": os.environ["PATH"],
                 "RELAY_PORT": settings["KINO_DB_PORT"],
@@ -88,6 +96,15 @@ def experiment(settings, pending, compare):
             launch("direct", "baseline")
             if compare:
                 launch("queue", "setup")
+                launch("queue", "cross")
+                with scoped(app, other) as db:
+                    assert db.execute(
+                        text("""
+                        SELECT attempts,done FROM data01.delivery
+                        WHERE trial='queue-cross' AND event_id=:e
+                    """),
+                        dict(e=foreign),
+                    ).one() == (0, False)
                 for mode in ("direct", "queue"):
                     for phase in (
                         "crash-before",

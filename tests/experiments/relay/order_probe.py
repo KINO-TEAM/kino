@@ -3,6 +3,7 @@
 import os
 from uuid import UUID
 
+from opentelemetry.trace import get_current_span
 from restaurant.access.public import AuthenticatedUser, StoreAccess
 from restaurant.shared.db import UnitOfWork, create_db_engine, create_session_factory
 from restaurant.workflows.public import OrderService
@@ -14,6 +15,7 @@ from tests.db01.domain_replay import place
 def check():
     if not __debug__ or any(key.startswith("PG") for key in os.environ):
         raise RuntimeError("Use the disposable runner")
+    assert get_current_span().is_recording()
     engine = create_db_engine(
         URL.create(
             "postgresql+psycopg",
@@ -33,10 +35,6 @@ def check():
         assert not created.replayed
         replay = place(service, item, key="collector-down")
         assert replay.replayed and replay.body == created.body
-        print("CHECK collector blocked, order committed and replayed")
+        print("CHECK same-process blocked exporter, order committed and replayed")
     finally:
         engine.dispose()
-
-
-if __name__ == "__main__":
-    check()
