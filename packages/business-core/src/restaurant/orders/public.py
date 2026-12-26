@@ -264,6 +264,8 @@ def _reprice(ctx, tx, cmd):
     if before.paid is not False:
         raise BusinessRejected("PAID")
     evidence = require_editable(tx, cmd, old.total)
+    if evidence.state == "done" and ctx.role != Role.OWNER:
+        raise BusinessRejected("APPROVAL")
     if evidence.state == "done" and cmd.add:
         raise BusinessRejected("KITCHEN")
     if len(old.items) != len(cmd.keep):

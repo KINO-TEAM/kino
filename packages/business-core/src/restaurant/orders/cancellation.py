@@ -79,6 +79,8 @@ def _cancel(ctx, tx, cmd, policy, today):
             raise BusinessRejected("QUANTITY")
         left.append(available - count)
     total = Money.total(line.unit_price * n for line, n in zip(lines, state.remaining, strict=True))
+    if evidence.state == "waiting" and cmd.waste is not None:
+        raise BusinessRejected("WASTE")
     if evidence.state != "waiting":
         if any(left):
             raise BusinessRejected("KITCHEN")

@@ -1244,3 +1244,27 @@ def test_completed_cancellation_rejects_same_order_id_from_another_store():
         apply(db, full, store=B)
     assert not db.load(A, "sale", ORDER).order.cancelled
     assert reserved(db, B) == 2
+
+
+def test_completed_edit_requires_owner_before_price_confirmation():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    approve(db, HALVE)
+    approve_pin(db, HALVE)
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change(staff, db.session(A, U), HALVE, key="staff-edit")
+    assert db.load(A, "sale", ORDER).order.version == 1
+
+
+@pytest.mark.parametrize("counts", [(1,), (2,)])
+def test_waiting_cancellation_rejects_premature_waste(counts):
+    db = setup_store()
+    premature = replace(CANCEL, counts=counts, waste=True)
+    approve_pin(db, premature)
+    with pytest.raises(BusinessRejected, match="WASTE"):
+        apply(db, premature)
+    assert db.load(A, "ticket", ORDER).state == "waiting"
+    assert reserved(db) == 2
