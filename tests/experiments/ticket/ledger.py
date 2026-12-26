@@ -56,6 +56,28 @@ class Ledger:
             ).fetchone()
         return oid
 
+    def check_isolation(self, oid):
+        with self.connect(uuid4()) as db:
+            for table in ("board", "extension", "ready"):
+                assert not db.execute(
+                    f"SELECT 1 FROM ticket_test.{table} WHERE oid=%s", (oid,)
+                ).fetchone()
+            assert (
+                db.execute(
+                    "UPDATE ticket_test.board SET retired=true WHERE oid=%s", (oid,)
+                ).rowcount
+                == 0
+            )
+            try:
+                with db.transaction():
+                    db.execute(
+                        "INSERT INTO ticket_test.board(store,oid,pizzas) VALUES (%s,%s,2)",
+                        (self.store, uuid4()),
+                    )
+            except psycopg.errors.InsufficientPrivilege:
+                return
+            raise AssertionError("Cross-store insert unexpectedly accepted")
+
     def bake(self, oid):
         assert self.apply(oid, "start", 0).state == "cooking"
         assert self.apply(oid, "insert", 0).due == 360
@@ -115,7 +137,7 @@ class Ledger:
             ).fetchone()
             before = Ticket(*ids, **body) if body else None
             if name == "extend":
-                assert key
+                assert key and version is not None and generation is not None
                 inputs = [str(oid), version, generation, revision, seconds]
                 replay = db.execute(
                     "SELECT inputs,result FROM ticket_test.extension "
@@ -135,16 +157,16 @@ class Ledger:
             prior = db.execute(
                 "SELECT destination FROM ticket_test.ready WHERE store=%s AND oid=%s", ids
             ).fetchone()
-            if prior and (review or prior[0] != route) and name in ("retry", "timer"):
-                db.execute(
-                    "UPDATE ticket_test.board SET review=true WHERE store=%s AND oid=%s", ids
-                )
-                return "ROUTE_REVIEW"
             action = Action(*ids, version, name, seconds)
             match = compare(before, action, now, pizzas, outcome)
             self.compared += 1
             if isinstance(match, str):
                 return match
+            if prior and (review or prior[0] != route) and name in ("retry", "timer"):
+                db.execute(
+                    "UPDATE ticket_test.board SET review=true WHERE store=%s AND oid=%s", ids
+                )
+                return "ROUTE_REVIEW"
             delta = match.attempts - (before.attempts if before else 0)
             assert delta in (0, 1)
             if delta and not prior:

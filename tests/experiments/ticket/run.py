@@ -37,13 +37,17 @@ def cases(db):
         db.apply(order, "extend", 305, seconds=120, key="plus", version=3, generation=1) == original
     )
     assert db.apply(order, "extend", 305, seconds=60, key="plus", version=3, generation=1) == "KEY"
-    assert db.apply(order, "extend", 305, seconds=120, key="other", generation=1) == "GENERATION"
+    assert (
+        db.apply(order, "extend", 305, seconds=120, key="other", version=3, generation=1)
+        == "GENERATION"
+    )
     assert db.apply(order, "timer", 360, generation=1) == "GENERATION"
     assert db.apply(order, "timer", 360) == "INVALID_TRANSITION"
     restart(db, order, (1, 4, 2, None, 0, "idle", 0))
     assert db.apply(order, "staff", 420).actual == 420
     assert db.apply(order, "timer", 480, generation=2) == "GENERATION"
     assert db.read(order) == (1, 5, 3, 420, 1, "sent", 1)
+    db.check_isolation(order)
     restart(db, order, (1, 5, 3, 420, 1, "sent", 1))
     print("K1 extension, key replay, superseded timers, staff at 420")
 
@@ -77,6 +81,14 @@ def cases(db):
     assert db.apply(order, "staff", 330, outcome="failed").actual == 330
     assert db.apply(order, "retry", 331).notice == "sent"
     assert db.read(order) == (1, 5, 2, 330, 2, "sent", 1)
+    order = db.new()
+    db.bake(order)
+    db.apply(order, "timer", 360, outcome="failed")
+    assert db.apply(order, "retry", 361, version=3, route="agency") == "STALE"
+    assert db.apply(order, "retry", 360, route="agency") == "INVALID_TRANSITION"
+    assert db.apply(order, "retry", 361).notice == "sent"
+    assert db.apply(order, "timer", 362, route="agency") == "INVALID_TRANSITION"
+    assert db.read(order) == (1, 5, 1, None, 2, "sent", 1)
     order = db.new()
     db.bake(order)
     db.apply(order, "timer", 360, outcome="failed")
