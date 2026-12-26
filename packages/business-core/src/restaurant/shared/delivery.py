@@ -301,12 +301,17 @@ class Dispatcher:
         if not self.queue.swap(before, reserved, actor):
             return "changed"
         # A reservation may have been edited while the claim was being committed.
-        reason = self._hold(ref)
+        try:
+            reason = self._hold(ref)
+        except OSError:
+            if until:
+                self.queue.swap(reserved, job, None, require_live=True)
+            raise
         if until and self._expired(until):
             return "expired"
         if reason:
             # No transport call yet. Release only our live claim without spending budget.
-            held = replace(job, status=reason, lease_until=None)
+            held = replace(job, status="stale", lease_until=None) if reason == "stale" else job
             if not until:
                 raise ValueError("a scoped hold requires a lease")
             if self.queue.swap(reserved, held, None, require_live=True):

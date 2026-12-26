@@ -436,3 +436,33 @@ def test_temporary_history_outage_does_not_skip_an_independent_order():
     assert runner.recover(lambda *_: [first, other]) == {first: "unavailable", other: "sent"}
     assert r.consumer.calls == [(A, r.scope.key(other))]
     assert r.dispatcher().send(first) == "sent"
+
+
+def test_timeout_rereading_history_after_claim_restores_live_budget():
+    r = Replay()
+    first = r.commit(limit=1)
+    reads = 0
+
+    def history(store, order):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise TimeoutError
+        return [first]
+
+    runner = r.dispatcher(scope=replace(r.scope, history=history))
+    assert runner.recover(lambda *_: [first]) == {first: "unavailable"}
+    assert r.queue.load(A, r.scope.key(first)).attempts == 0
+    assert runner.send(first) == "sent"
+    assert len(r.consumer.calls) == 1
+
+
+def test_manual_claim_interrupted_before_dispatch_preserves_quarantine():
+    r = Replay()
+    first = r.commit(limit=1)
+    r.consumer.failure = "before"
+    assert r.dispatcher().send(first) == "quarantined"
+    r.consumer.failure = None
+    r.queue.on_claim = r.events.clear
+    assert r.dispatcher().retry(first, ACTOR) == "gap"
+    assert r.queue.load(A, r.scope.key(first)).status == "quarantined"
