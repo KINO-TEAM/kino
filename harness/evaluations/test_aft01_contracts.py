@@ -342,3 +342,139 @@ async def test_unregistered_window_starts_no_work():
     r = await c.ask(window="private", source=snapshots.append)
     assert r.reason == "unavailable" and not snapshots and not c.prompts and not c.displayed
     assert r.proposals == r.calls == r.turns == 0 and "private" not in repr(r)
+
+
+@pytest.mark.parametrize(
+    "batch,seen,missing",
+    [([ORDER], "A41", "주방"), ([LOAD], "9판", "선택 주문")],
+)
+@offline
+async def test_partial_compound_evidence(batch, seen, missing):
+    c = Case()
+    r = await c.ask(batch, "answer", question="이 주문이랑 주방 대기는?")
+    assert r.reason == "unavailable" and "미확인" in r.text
+    assert seen in r.text and missing in r.text and "A42" not in r.text
+    assert r.calls == 1 and c.displayed == [r]
+
+
+@offline
+async def test_compound_requires_distinct_evidence_and_keeps_authority():
+    question = "이 주문이랑 주방 대기는?"
+    c = Case()
+    r = await c.ask([ORDER, LOAD], "answer", question=question)
+    assert r.reason == "answer" and "A41" in r.text and "9판" in r.text
+    assert "미확인" not in r.text and r.calls == 2
+
+    c.host.set("one", c.session.model_copy(update={"permissions": frozenset(["orders"])}))
+    r = await c.ask(question=question)
+    assert r.reason == "unavailable" and "미확인" in r.text and "A41" in r.text
+    assert "9판" not in r.text and "get_kitchen_load" not in c.prompts[-1].tools
+    assert r.calls == 1
+    denied = await c.ask([ORDER, LOAD], "answer", question=question)
+    assert denied.reason == "denied" and not denied.text and not denied.calls
+
+
+@offline
+async def test_compound_deadline_does_not_display_partial_evidence():
+    c = Case()
+
+    async def late(prompt):
+        c.clock.advance(100)
+        return "answer"
+
+    r = await c.ask([ORDER], late, question="이 주문이랑 주방 대기는?")
+    assert r.reason == "timeout" and not r.text and not c.displayed
+
+
+@offline
+async def test_quantity_alone_does_not_add_kitchen_topic():
+    r = await Case().ask([ORDER], "answer", question="이 주문 몇 판이야?")
+    assert r.reason == "answer" and "2판" in r.text and "미확인" not in r.text
+
+
+@pytest.mark.parametrize("question", ["방금 주방 대기 몇 건이야?", "최근 주방 밀렸어?"])
+@offline
+async def test_time_modifier_does_not_require_latest_order(question):
+    r = await Case().ask([LOAD], "answer", question=question)
+    assert r.reason == "answer" and "9판" in r.text and "미확인" not in r.text
+
+
+@offline
+async def test_explicit_latest_order_needs_evidence_and_tie_keeps_clarification():
+    c = Case()
+    question = "최근 주문이랑 주방 대기는?"
+    r = await c.ask([LOAD], "answer", question=question)
+    assert r.reason == "unavailable" and "최근 확정 주문 미확인" in r.text
+    c.source = replace(c.source, orders=(replace(c.a, accepted_at=c.b.accepted_at), c.b))
+    r = await c.ask([LATEST], "answer", question=question)
+    assert r.reason == "clarify" and "동시" in r.text and "주방 대기 미확인" in r.text
+
+
+@offline
+async def test_unrelated_answer_is_not_a_compound_source():
+    r = await Case().ask([LATEST], "answer", question="이 주문이랑 주방 대기는?")
+    assert r.reason == "unavailable" and "A42" not in r.text
+    assert "선택 주문, 주방 대기 미확인" in r.text
+
+
+@pytest.mark.parametrize(
+    "question,tool",
+    [
+        ("주방 말고 이 주문만 알려줘", ORDER),
+        ("주방에 있는 이 주문 알려줘", ORDER),
+        ("선택지 없이 주방 대기만 알려줘", LOAD),
+        ("이 주문은 제외하고 주방 대기는?", LOAD),
+    ],
+)
+@offline
+async def test_excluded_or_incidental_words_are_not_missing_topics(question, tool):
+    r = await Case().ask([tool], "answer", question=question)
+    assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["주방 대기는 빼고 이 주문만", "이 주문만, 주방 쪽은 제외", "이 주문이랑 주방 대기 말고"],
+)
+@offline
+async def test_excluded_kitchen_phrase_does_not_need_load(question):
+    r = await Case().ask([ORDER], "answer", question=question)
+    assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize("selected", ["선택된 주문", "선택한 주문", "선택 주문"])
+@offline
+async def test_explicit_selected_order_phrase_needs_both_sources(selected):
+    r = await Case().ask([LOAD], "answer", question=f"{selected}과 주방의 대기량은?")
+    assert r.reason == "unavailable" and "선택 주문 미확인" in r.text
+
+
+@offline
+async def test_choice_is_not_a_selected_order():
+    r = await Case().ask([LOAD], "answer", question="선택 가능한 메뉴 말고 주방 대기는?")
+    assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "이 주문에 대해서랑 주방 대기는?",
+        "이 주문이랑 몇 판 밀렸나요?",
+        "이 주문이랑 주방에 대기 몇 건?",
+    ],
+)
+@offline
+async def test_compound_suffixes_do_not_drop_load(question):
+    r = await Case().ask([ORDER], "answer", question=question)
+    assert r.reason == "unavailable" and "주방 대기 미확인" in r.text
+
+
+@pytest.mark.parametrize("batch", [[LOAD], [ORDER, LOAD]])
+@offline
+async def test_excluded_evidence_is_never_rendered(batch):
+    r = await Case().ask(batch, "answer", question="주방 대기는 빼고 이 주문만")
+    assert "9판" not in r.text and "4건" not in r.text
+    if ORDER in batch:
+        assert r.reason == "answer" and "A41" in r.text
+    else:
+        assert r.reason == "unavailable" and "선택 주문 미확인" in r.text

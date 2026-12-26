@@ -1,6 +1,7 @@
 """One request, one create_agent graph. No persistence, network or free-form answer."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -68,6 +69,24 @@ class OfflineChat(BaseChatModel):
     async def _agenerate(self, messages, **kwargs):
         message = await self.decide(messages)
         return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def _mention(question: str, words: tuple[str, ...]) -> str | None:
+    """Post-check only. An explicit exclusion takes precedence within the same topic."""
+    result = None
+    for word in words:
+        for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
+            suffix = question[match.end() :]
+            if re.match(
+                r"(?:의?\s*(?:대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*(?:말고|제외|빼고)",
+                suffix,
+            ):
+                return "excluded"
+            if word == "주방" and re.match(r"에\s+(?:있는|넘어간)", suffix):
+                continue
+            # The catalog includes stems such as 밀렸. Inflection is not a tool choice.
+            result = "requested"
+    return result
 
 
 class Run:
@@ -187,12 +206,32 @@ class Run:
         if action != "answer" or not self.evidence:
             raise Stop()
         facts = {f.source: f for f in self.evidence}
+        topics = {}
+        excluded = set()
+        for tool in self.registry.items:
+            mention = _mention(self.question, tool.contract.explicit)
+            if mention == "requested":
+                topics[tool.name] = tool.contract.topic
+            elif mention == "excluded":
+                excluded.add(tool.name)
+                facts.pop(tool.name, None)
+        missing = []
+        if len(topics) > 1 or (topics and excluded):
+            facts = {name: fact for name, fact in facts.items() if name in topics}
+            missing = [label for name, label in topics.items() if name not in facts]
+        if not facts and not missing:
+            return self.outcome("unavailable", "확인할 근거가 없습니다.")
         reason = "answer"
         for status in ("unavailable", "clarify"):
             if any(f.status == status for f in facts.values()):
                 reason = status
                 break
-        text = " / ".join(f.summary() for f in facts.values())
+        parts = [f.summary() for f in facts.values()]
+        if missing:
+            parts.append(", ".join(missing) + " 미확인")
+            if reason == "answer":
+                reason = "unavailable"
+        text = " / ".join(parts)
         return self.outcome(reason, f"{self.budget.request.as_of.isoformat()} 기준 · {text}")
 
     async def graph(self) -> Outcome:
