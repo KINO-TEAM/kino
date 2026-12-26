@@ -89,6 +89,7 @@ describe("K3", () => {
   });
   it("does not route to an unsupported provider", () => {
     const o = start("unsupported");
+    o.insert();
     o.staff();
     expect(o.status).toBe("manual");
     expect(o.attempts).toEqual([]);
@@ -110,6 +111,7 @@ it("rejects timers for another store, late extensions and a cancelled retry", ()
 });
 it("reconciles confirmed non-delivery with one remaining retry chain", () => {
   const o = start("app_pickup");
+  o.insert();
   o.outcome = "lost";
   o.staff();
   expect(o.attempts[0]).toContain("app_pickup");
@@ -119,4 +121,22 @@ it("reconciles confirmed non-delivery with one remaining retry chain", () => {
   expect(o.attempts).toHaveLength(2);
   expect(o.status).toBe("sent");
   expect(o.attempts[1]).toBe(o.attempts[0]);
+});
+
+it("투입 전 직원 완료는 제조 수량과 통지 상태를 보존하고 투입 후에만 한 번 처리한다", () => {
+  const o = start();
+  o.advance(60);
+  const before = o.ticket();
+  o.staff();
+  expect(o.actual).toBeNull();
+  expect(o.status).toBe("idle");
+  expect(o.ticket()).toEqual(before);
+  expect(o.attempts).toHaveLength(0);
+  expect(o.load()).toEqual([2, 0, 0, 0]);
+  expect(o.insert()).toBe(420);
+  o.staff();
+  o.advance(360);
+  o.staff();
+  expect(o.actual).toBe(60);
+  expect(o.attempts).toHaveLength(1);
 });
