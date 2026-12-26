@@ -248,3 +248,28 @@ DISC-01의 마감 대조에서는 실제 플랫폼 접근·자료 수집·현장
 .venv/bin/python -m pytest tests/test_closing_rehearsal.py -q
 PYTHONPATH=. .tools/uv/bin/uv run --locked --isolated --group pos-e2e python tests/closing_smoke.py
 ```
+
+## DATA-01 · 주문 개정과 원장 복구
+
+[저장 설계](architecture/domain-storage.md)의 사전 검증이다. 최초 주문은 실제 Core 주문 서비스와 현재 마이그레이션을 쓴다. 수정·수금·변경 사건만 [시험 스키마](../tests/fixtures/domain-db/replay.sql)에서 재생한다. 운영 API, 공유 DDL, 워커, 실제 결제는 바뀌지 않는다.
+
+### 재현
+
+저장소 루트에서 `./kino bootstrap`과 `./kino doctor`를 마친 뒤 로컬 Docker와 PostgreSQL 17 이미지를 사용한다. 실매장 연결 정보와 외부 대상 설정을 주입하지 않는다.
+
+```sh
+.venv/bin/python -m pytest -q tests/experiments/db/test_isolation.py
+.venv/bin/python tests/experiments/db/run.py
+.venv/bin/python tests/experiments/db/run.py --fail-after-start
+```
+
+세 번째 명령은 역할을 만든 직후 의도적으로 실패한다. 종료 코드 1과 `injected failure`, 같은 실행 ID의 `run`과 `cleaned`를 확인한다. 종료 코드만으로 회수 성공을 판단하지 않는다. [실행기](../tests/experiments/db/run.py)는 외부 DB 설정과 원격 Docker 주소를 거부한다. 로컬 소켓에서 새 컨테이너를 만들고 임의의 루프백 포트와 메모리 데이터 디렉터리만 사용한다. 기존 컨테이너를 이름으로 인수하지 않는다. 종료 시 컨테이너 ID와 이번 실행의 라벨을 대조하고 해당 컨테이너만 제거한다. 강제 종료나 Docker 장애로 회수 기록이 없으면 실행 ID를 대조하고 잔여 자원을 보고한다.
+
+### 확인한 결과
+
+- [보호 검사](../tests/experiments/db/test_isolation.py) 12건 통과. 기존 접속 설정과 다른 실행의 컨테이너 식별자를 거부했다.
+- [별도 재생](../tests/db01/test_data01.py) 4건 통과. 접수 당시 20,900원인 피자 두 판을 한 판으로 줄였다. 메뉴 가격이 25,000원으로 바뀌어도 새 연결에서 최초 응답은 41,800원, 현재 주문은 20,900원, 수금 기록은 5,000원이었다. 같은 주문번호의 다른 매장 자료는 노출되지 않았다.
+- 서로 다른 연결 두 개로 같은 개정을 동시에 수정했을 때 새 개정과 변경 사건은 각각 한 건이었다. 이전 개정의 수금과 타 매장 쓰기를 거부했다. 음수 금액으로 제약 위반을 일으켰을 때 미커밋 자료는 다른 연결에 보이지 않았고 롤백 후 변경·수금·변경 사건이 남지 않았다.
+- 정상 실행과 실패 주입 후 각각 컨테이너 회수를 확인했다. 별도 Compose 프로젝트에서 `./kino db test` 389건 통과. 새 시험의 연결 풀을 분리한 뒤 기존 연결 재사용 검사 두 건도 통과했다.
+
+실제 네트워크 장애는 일으키지 않았다. 저장 응답을 잃었다고 가정하고 연결을 교체해 같은 요청을 다시 보냈다. 단일 메뉴의 수량 감소와 수정 후 수금만 다룬다. 부분 취소 정책, 운영 수금 저장소, 외부 전송과 장애 복구 시간은 여기서 판정하지 않는다.

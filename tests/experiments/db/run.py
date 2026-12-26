@@ -1,0 +1,183 @@
+"""Run DATA-01 with a fresh PostgreSQL 17 and an in-memory data directory only."""
+
+import argparse
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[3]
+LABEL = "kino.data01"
+DATA = "/var/lib/postgresql/data"
+
+
+def reject_targets(env):
+    if any(
+        name.startswith(("KINO_DB_", "PG"))
+        or name in {"DATABASE_URL", "DOCKER_HOST", "DOCKER_CONTEXT"}
+        for name in env
+    ):
+        raise ValueError("DATA-01 does not accept database or Docker target overrides")
+
+
+def check_endpoint(endpoint):
+    if not endpoint.startswith("unix:///"):
+        raise ValueError("DATA-01 requires a local Docker socket")
+
+
+def require_owned(info, cid, run_id):
+    if info["Id"] != cid or info["Config"]["Labels"].get(LABEL) != run_id:
+        raise ValueError("Refusing to operate on an unrelated container")
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, cwd=ROOT).strip()
+
+
+@contextmanager
+def isolated():
+    reject_targets(os.environ)
+    endpoint = output(
+        "docker", "context", "inspect", "--format", '{{ (index .Endpoints "docker").Host }}'
+    )
+    check_endpoint(endpoint)
+    docker = ("docker", "--host", endpoint)
+    run_id = uuid4().hex
+    print(f"DATA-01 run={run_id}", flush=True)
+    config = json.loads((ROOT / "harness/toolchain.json").read_text())
+    image = f"postgres:{config['postgres']}-trixie"
+    roles = {f"KINO_DB_{kind}_PASSWORD": secrets.token_urlsafe(32) for kind in ("MIGRATOR", "APP")}
+    # A collision fails at create. Never look up a container for deletion by name.
+    cid = subprocess.check_output(
+        [
+            *docker,
+            "create",
+            "--name",
+            f"kino-data01-{run_id}",
+            "--label",
+            f"{LABEL}={run_id}",
+            "--tmpfs",
+            f"{DATA}:rw",
+            "-p",
+            "127.0.0.1::5432",
+            "-e",
+            "POSTGRES_DB=kino_test",
+            "-e",
+            "POSTGRES_PASSWORD",
+            image,
+        ],
+        env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)},
+        text=True,
+    ).strip()
+
+    def inspect():
+        data = json.loads(output(*docker, "container", "inspect", cid))[0]
+        require_owned(data, cid, run_id)
+        return data
+
+    try:
+        if DATA not in inspect()["HostConfig"]["Tmpfs"]:
+            raise RuntimeError("Missing disposable data directory")
+        output(*docker, "start", cid)
+        info = inspect()
+        if any(m["Type"] == "volume" for m in info["Mounts"]):
+            raise RuntimeError("Unexpected persistent volume")
+        [binding] = info["NetworkSettings"]["Ports"]["5432/tcp"]
+        if binding["HostIp"] != "127.0.0.1":
+            raise RuntimeError("Refusing non-loopback binding")
+        for _ in range(90):
+            if (
+                subprocess.run(
+                    [
+                        *docker,
+                        "exec",
+                        cid,
+                        "pg_isready",
+                        "-q",
+                        "-h",
+                        "127.0.0.1",
+                        "-U",
+                        "postgres",
+                        "-d",
+                        "kino_test",
+                    ]
+                ).returncode
+                == 0
+            ):
+                break
+            time.sleep(0.5)
+        else:
+            raise TimeoutError("PostgreSQL did not become ready")
+        # Use the owned container's local socket to provision roles. No password arguments.
+        with (ROOT / "scripts/db_roles.sql").open("rb") as sql:
+            subprocess.run(
+                [
+                    *docker,
+                    "exec",
+                    "-i",
+                    "-e",
+                    "KINO_DB_MIGRATOR_PASSWORD",
+                    "-e",
+                    "KINO_DB_APP_PASSWORD",
+                    cid,
+                    "psql",
+                    "-q",
+                    "-X",
+                    "-v",
+                    "ON_ERROR_STOP=1",
+                    "-U",
+                    "postgres",
+                    "-d",
+                    "kino_test",
+                ],
+                env={**os.environ, **roles},
+                stdin=sql,
+                check=True,
+            )
+        yield {
+            **roles,
+            "KINO_DB_HOST": "127.0.0.1",
+            "KINO_DB_PORT": binding["HostPort"],
+            "KINO_DB_NAME": "kino_test",
+            "KINO_DB_APP_USER": "kino_app",
+            "KINO_DB_MIGRATOR_USER": "kino_migrator",
+        }
+    finally:
+        inspect()
+        output(*docker, "rm", "-fv", cid)
+        if output(*docker, "ps", "-aq", "--filter", f"label={LABEL}={run_id}"):
+            raise RuntimeError("Run resources still present")
+        print(f"DATA-01 cleaned={run_id}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fail-after-start", action="store_true")
+    args = parser.parse_args()
+    with isolated() as db:
+        if args.fail_after_start:
+            raise SystemExit("DATA-01 injected failure")
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")}
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-m",
+                "integration",
+                "tests/db01/test_data01.py",
+            ],
+            cwd=ROOT,
+            env={**env, **db},
+            check=True,
+        )
+
+
+if __name__ == "__main__":
+    main()

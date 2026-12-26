@@ -1,0 +1,9 @@
+{
+  "id": "DATA-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "현재 마이그레이션과 포장 접수를 재사용한 격리 DB 시험. 이전 접수 원금과 최신 개정·수금·변경 사건을 재접속 후 구분했다. 동일 개정 동시 변경 시 한 건만 반영됐고 다른 매장 쓰기와 미커밋 조회를 차단했다.",
+  "checks": "./kino doctor, ./kino check, ./kino db test 389건 통과. .venv/bin/python tests/experiments/db/run.py 4건과 test_isolation.py 12건 통과. --fail-after-start 의도적 종료 1, 정상·실패 실행 모두 이번 컨테이너와 역할 회수 확인. docs/verification.md DATA-01 참조.",
+  "remaining": "단일 메뉴 수량 감소·수정 후 수금 예행이다. 실제 네트워크 장애와 운영 복구, 정책·공통 DDL·외부 채널·워커는 미검증이다."
+}
