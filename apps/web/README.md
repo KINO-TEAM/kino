@@ -144,3 +144,11 @@ src/
 - 잠금은 최근 행동과 질문을 폐기한다. 같은 사용자·매장·기기의 새 세션에서 미저장 초안을 다시 검증한다. 로그아웃과 사용자·매장·기기 변경은 기존 작업을 폐기한다. 수동 POS는 수집기 없이도 동작한다.
 
 `cd apps/web && node_modules/.bin/vitest run src/pos/workflowHistory.test.ts src/pos/questionWire.test.ts`에서 G1·G2를 가짜 시계로 재생한다. 실제 기기 입력 수집이나 네트워크 전송은 하지 않는다.
+
+## SIM-01 가상 단말과 독립 창
+
+연습 앱에만 선택적으로 [PracticeTerminal](src/pos/terminal.ts)을 주입한다. 기본 실행은 연결하지 않는다. [메모리 전송 대역](src/test/fixtures/terminalBus.ts)은 테스트에서만 import한다. 인증을 흉내 내는 bind는 합성 매장·기기 조합을 고정한다. 본문에 매장이나 고객 필드를 싣지 않는다.
+
+장부·대기·편집 창은 매장·기기·창 키로 구독한다. 주문 UUID와 버전만으로 재조회하고 기존 편집 내용을 덮어쓰지 않는다. 닫으면 구독을 해제하고 다시 열면 같은 매장의 각 주문 최신 버전을 재생한다. 중복과 역순은 무시한다. 수신 실패 시 해당 창의 구독만 제거하며 재연결 시 다시 읽는다.
+
+`cd apps/web && node_modules/.bin/vitest run src/test/terminal.test.tsx`로 두 매장·두 단말에 같은 티켓을 재생한다. 실제 앱 간 통신이나 DESK-01의 실기 검증은 하지 않는다.

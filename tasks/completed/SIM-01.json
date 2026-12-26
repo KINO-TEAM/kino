@@ -1,0 +1,9 @@
+{
+  "id": "SIM-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "연습 앱 장부·대기·편집 창의 전송 포트를 분리하고 테스트 대역에서 매장별 최신 티켓을 재생한다.",
+  "checks": "terminal.test.tsx 3건 통과. 두 매장과 두 기기의 중복·역순·재연결·수신 실패 및 창 종료 검사.",
+  "remaining": "메모리 대역만 검증했다. 실기·Electron·DESK-01 검증과 독립적이다."
+}
