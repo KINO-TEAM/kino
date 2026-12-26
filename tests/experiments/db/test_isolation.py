@@ -36,3 +36,36 @@ def test_cleanup_needs_exact_container_and_run_id():
         require_owned(info, "b" * 64, "owned")
     with pytest.raises(ValueError):
         require_owned(info, "a" * 64, "other")
+
+
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_cancellation_allows_cleanup_without_starting_replay(name):
+    import signal
+    import subprocess
+    import sys
+
+    probe = """
+import os, signal, sys
+from contextlib import contextmanager
+from tests.experiments.db import run
+
+signum = getattr(signal, sys.argv.pop())
+
+@contextmanager
+def simulated():
+    try:
+        os.kill(os.getpid(), signum)
+        yield {}
+    finally:
+        print('cleaned')
+
+def unexpected(*args, **kwargs):
+    raise AssertionError("started after cancellation")
+
+run.isolated = simulated
+run.subprocess.run = unexpected
+run.main()
+"""
+    result = subprocess.run([sys.executable, "-c", probe, name], text=True, capture_output=True)
+    assert result.stdout.strip() == "cleaned"
+    assert result.returncode == 128 + getattr(signal, name)

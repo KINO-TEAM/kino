@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -50,6 +51,8 @@ def isolated():
     run_id = uuid4().hex
     print(f"DATA-01 run={run_id}", flush=True)
     config = json.loads((ROOT / "harness/toolchain.json").read_text())
+    if config["postgres"].split(".")[0] != "17":
+        raise ValueError("Review the disposable PostgreSQL data directory before upgrading")
     image = f"postgres:{config['postgres']}-trixie"
     roles = {f"KINO_DB_{kind}_PASSWORD": secrets.token_urlsafe(32) for kind in ("MIGRATOR", "APP")}
     # A collision fails at create. Never look up a container for deletion by name.
@@ -148,18 +151,46 @@ def isolated():
             "KINO_DB_MIGRATOR_USER": "kino_migrator",
         }
     finally:
-        inspect()
-        output(*docker, "rm", "-fv", cid)
-        if output(*docker, "ps", "-aq", "--filter", f"label={LABEL}={run_id}"):
-            raise RuntimeError("Run resources still present")
-        print(f"DATA-01 cleaned={run_id}", flush=True)
+        original = sys.exception()
+        try:
+            inspect()
+            output(*docker, "rm", "-fv", cid)
+            if output(*docker, "ps", "-aq", "--filter", f"label={LABEL}={run_id}"):
+                raise RuntimeError("Run resources still present")
+            print(f"DATA-01 cleaned={run_id}", flush=True)
+        except Exception as error:
+            if original is None:
+                raise
+            raise BaseExceptionGroup(
+                f"DATA-01 replay and cleanup failed, run={run_id}", [original, error]
+            ) from None
+
+
+@contextmanager
+def cancellation():
+    # Never interrupt the interval between Docker creating a container and returning its ID.
+    pending = []
+
+    def defer(signum, frame):
+        pending.append(signum)
+
+    previous = {sig: signal.signal(sig, defer) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield pending
+    finally:
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+    if pending:
+        raise SystemExit(128 + pending[0])
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--fail-after-start", action="store_true")
     args = parser.parse_args()
-    with isolated() as db:
+    with cancellation() as pending, isolated() as db:
+        if pending:
+            return
         if args.fail_after_start:
             raise SystemExit("DATA-01 injected failure")
         env = {k: v for k, v in os.environ.items() if k not in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")}
@@ -175,6 +206,7 @@ def main():
             ],
             cwd=ROOT,
             env={**env, **db},
+            timeout=120,
             check=True,
         )
 
