@@ -257,11 +257,13 @@ def test_two_different_external_references_cannot_claim_the_same_order_after_res
     assert restored.linked(A, "baemin", "test_42") == first.order_id
 
 
-def test_same_order_uuid_in_two_store_scopes_cannot_affect_the_other_receipt():
+def test_a_global_order_id_cannot_be_claimed_by_another_store():
     orders = FakeOrders()
     box = PracticeInbox(orders)
     first = box.receive(A, "baemin", sample())
     orders.create = lambda *_: first.order_id
     restored = box.restart()
-    assert restored.receive(B, "yogiyo", sample(B, channel="yogiyo")) == first
+    assert restored.receive(B, "yogiyo", sample(B, channel="yogiyo")) == Result("CONFLICT")
+    assert restored.linked(A, "baemin", "test_42") == first.order_id
+    assert restored.linked(B, "yogiyo", "test_42") is None
     assert restored.linked(A, "yogiyo", "test_42") is None

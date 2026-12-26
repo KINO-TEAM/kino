@@ -124,7 +124,7 @@ class PracticeInbox:
         self._orders = orders
         self._lock = Lock()
         self._entries: dict[tuple[Channel, str], _Receipt] = {}
-        self._linked_orders: set[tuple[UUID, UUID]] = set()
+        self._linked_orders: dict[UUID, UUID] = {}
         self._stopped = False
 
     def stop(self) -> None:
@@ -204,9 +204,8 @@ class PracticeInbox:
                 return Result("STOPPED")
             if not isinstance(confirmed, UUID):
                 return Result("UNKNOWN")
-            key = (entry.store, confirmed)
-            if key in self._linked_orders:
+            if confirmed in self._linked_orders:
                 return Result("CONFLICT")
-            self._linked_orders.add(key)
+            self._linked_orders[confirmed] = entry.store
             entry.order_id = confirmed
             return Result("ACCEPTED", confirmed)
