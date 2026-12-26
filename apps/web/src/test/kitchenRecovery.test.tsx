@@ -80,3 +80,26 @@ it("never resurrects a cancelled ticket on reconnect", async () => {
   await d.reply({ ...snapshot, state: { ...original, rev: 2 } });
   expect(screen.getByText(/미확인/)).toBeVisible();
 });
+
+it("matches by ID across reorder and rejects missing history or a ready reversal", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  await d.reply(snapshot);
+  d.hint(1);
+  await d.reply({
+    ...snapshot,
+    state: { ...original, rev: 1, orders: [...original.orders].reverse() },
+  });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...original, rev: 2, orders: original.orders.slice(1) } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  const started = original.orders.find((o) => o.status === "started")!;
+  const finished = apply(original, { type: "finish", id: started.id }, Date.now());
+  d.hint(3);
+  await d.reply({ ...snapshot, state: { ...finished, rev: 3 }, timer: "staff" });
+  expect(screen.getByText("직원 완료")).toBeVisible();
+  d.hint(4);
+  await d.reply({ ...snapshot, state: { ...original, rev: 4 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+});

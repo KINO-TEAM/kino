@@ -45,12 +45,11 @@ export function Screen({
     }
   }
   useEffect(() => {
-    if (mirror) return;
-    void refresh();
-    const off = port.subscribe(() => void refresh());
+    if (!mirror) void refresh();
+    const off = mirror ? undefined : port.subscribe(() => void refresh());
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => {
-      off();
+      off?.();
       clearInterval(timer);
     };
   }, [port, mirror]);

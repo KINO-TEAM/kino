@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Screen } from "./Screen";
-import { decode, type State } from "./model";
+import { decode, seed, type State } from "./model";
 import { practice } from "./store";
 
 export type Snapshot = { store: string; state: State; timer: "running" | "elapsed" | "staff" };
@@ -33,13 +33,19 @@ export function KitchenRecovery({ store, epoch, source }: Props) {
         .read()
         .then((result) => {
           if (!live || token !== sequence) return;
-          const state = decode(JSON.stringify(result.state));
+          const expected = seed(0, epoch).orders;
+          const byId = new Map(result.state.orders.map((row) => [row.id, row]));
+          if (result.state.orders.length !== expected.length || byId.size !== expected.length)
+            return;
+          const state = decode(
+            JSON.stringify({ ...result.state, orders: expected.map((row) => byId.get(row.id)) }),
+          );
           if (result.store !== store || state.epoch !== epoch || state.rev < floor) return;
           if (
             last?.orders.some(
-              (old, i) =>
+              (old) =>
                 (old.status === "cancelled" || old.status === "ready") &&
-                state.orders[i]?.status !== old.status,
+                byId.get(old.id)?.status !== old.status,
             )
           )
             return;
