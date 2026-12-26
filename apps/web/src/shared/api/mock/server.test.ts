@@ -456,6 +456,7 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
         payment_status: "paid",
       },
       "receipt",
+      order,
     );
     expect(Object.keys(paid).sort()).toEqual([
       "id",
@@ -469,6 +470,7 @@ describe("Mock 주문 방식·손님·결제(계약 3-3절 제안)", () => {
         order.id,
         { payment_method: "cash", payment_status: "paid" },
         "receipt",
+        order,
       ),
     ).toEqual(paid);
     expect(paid.payment_status).toBe("paid");
@@ -837,4 +839,64 @@ it("메뉴와 분류 생성 키는 64자까지 허용한다", async () => {
     api.createMenuItem(menu, key + "y"),
   ])
     expect((await problemOf(result)).code).toBe("IDEMPOTENCY_KEY_REQUIRED");
+});
+
+describe("수금 직전의 주문 개정과 표시 금액", () => {
+  const cokeOnly = { menu_item_id: menu("코카콜라500ml 추가").id, quantity: 1 };
+  const cash = { payment_method: "cash", payment_status: "paid" } as const;
+  it("주문 금액만 다르거나 버전만 달라도 수금하지 않고 같은 키에 선행조건을 바꿀 수 없다", async () => {
+    const { api } = setup();
+    const order = await api.createOrder({ items: [{ ...cokeOnly, quantity: 2 }] }, "order");
+    const wrong = { version: order.version, total: { ...order.total, amount: 1 } };
+    expect((await problemOf(api.recordPayment(order.id, cash, "wrong", wrong))).status).toBe(412);
+    expect((await problemOf(api.recordPayment(order.id, cash, "wrong", order))).code).toBe(
+      "IDEMPOTENCY_KEY_REUSED",
+    );
+    await api.updateOrder(order.id, order.version, { memo: "변경" });
+    expect((await problemOf(api.recordPayment(order.id, cash, "old", order))).status).toBe(412);
+    await expect(api.getOrder(order.id)).resolves.toMatchObject({
+      version: 2,
+      payment_status: "unpaid",
+    });
+  });
+
+  it("서로 다른 키로 동시에 수금해도 한 번만 반영하고 성공 응답 유실 시 원래 응답만 재생한다", async () => {
+    const { api } = setup();
+    const order = await api.createOrder({ items: [{ ...cokeOnly, quantity: 2 }] }, "order");
+    const pay = (key: string) => api.recordPayment(order.id, cash, key, order);
+    const results = await Promise.allSettled([pay("a"), pay("b")]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const index = results.findIndex((r) => r.status === "fulfilled");
+    const key = index === 0 ? "a" : "b";
+    expect(await pay(key)).toMatchObject({ version: 2, payment_status: "paid" });
+    const latest = await api.getOrder(order.id);
+    expect((await problemOf(api.recordPayment(order.id, cash, key, latest))).code).toBe(
+      "IDEMPOTENCY_KEY_REUSED",
+    );
+    expect((await problemOf(api.recordPayment(order.id, cash, "new", latest))).status).toBe(409);
+    expect(
+      (
+        await problemOf(
+          api.updateOrder(order.id, latest.version, {
+            items: [cokeOnly],
+            expected_total: order.total.amount / 2,
+          }),
+        )
+      ).code,
+    ).toBe("PAID_TOTAL_CHANGED");
+    expect(await api.getOrder(order.id)).toEqual(latest);
+  });
+
+  it("버전·금액 없이 직접 보낸 요청은 보류한다", async () => {
+    const { api, server } = setup();
+    const order = await api.createOrder({ items: [cokeOnly] }, "order");
+    const path = `/v1/stores/${MOCK_STORE_ID}/orders/${order.id}/payment`;
+    const result = await server.fetch(path, {
+      method: "POST",
+      headers: { "Idempotency-Key": "no-proof" },
+      body: JSON.stringify(cash),
+    });
+    expect(result.status).toBe(412);
+    expect((await api.getOrder(order.id)).payment_status).toBe("unpaid");
+  });
 });

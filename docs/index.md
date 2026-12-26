@@ -57,7 +57,7 @@
 | 예약 주문 연습                       | [예약과 주문 전환](../apps/web/reservations.md)                                                      |
 | 취소 연습                            | [주문 취소와 이력](../apps/web/cancellation.md)                                                      |
 | 공통 기반 사용법                     | [Business Core 안내](../packages/business-core/README.md)                                            |
-| 메뉴·주문 API 초안                   | [계약 초안 v1](contracts/menu-orders-v1-draft.md)                                                    |
+| 메뉴·주문 API 초안                   | [계약 초안 v1](contracts/menu-orders-v1-draft.md) · [연습 수금 조건](audit-payment.md)               |
 | 비서 도구 로컬 실험                  | [도구 계약](contracts/local-assistant-tools.md)                                                      |
 | 외부 주문·영수증 예행                | [로컬 어댑터](contracts/local-adapters.md)                                                           |
 | 메뉴·옵션 Python 모델                | [POS 대조표](../packages/contracts/README.md)                                                        |

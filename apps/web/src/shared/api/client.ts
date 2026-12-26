@@ -90,6 +90,7 @@ export interface ApiClient {
     id: Uuid,
     body: { payment_method: PaymentMethod | null; payment_status: PaymentStatus },
     idempotencyKey: string,
+    expected: Pick<Order, "version" | "total">,
   ): Promise<PaymentRecorded>;
   searchCustomers(q: string): Promise<Customer[]>;
   getCustomer(id: Uuid): Promise<CustomerDetail>;
@@ -211,12 +212,18 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         body: JSON.stringify(body),
       }),
     getOrder: (id) => request<Order>(`/orders/${id}`),
-    recordPayment: (id, body, idempotencyKey) =>
-      request<PaymentRecorded>(`/orders/${id}/payment`, {
+    recordPayment: async (id, body, idempotencyKey, expected) => {
+      if (options.local) throw new Error("수금 기록은 가상 매장에서만 지원해요.");
+      return request<PaymentRecorded>(`/orders/${id}/payment`, {
         method: "POST",
-        headers: { "Idempotency-Key": idempotencyKey },
+        headers: {
+          "Idempotency-Key": idempotencyKey,
+          "If-Match": String(expected.version),
+          "X-Kino-Expected-Total": String(expected.total.amount),
+        },
         body: JSON.stringify(body),
-      }),
+      });
+    },
     searchCustomers: async (q) => {
       const params = new URLSearchParams({ q, limit: "20" });
       return (await request<Page<Customer>>(`/customers?${params}`)).items;
