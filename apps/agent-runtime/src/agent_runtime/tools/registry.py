@@ -117,6 +117,7 @@ class Contract:
     description: str
     keywords: tuple[str, ...]
     topic: str
+    explicit: tuple[str, ...]
     output: type[Reply] = Reply
 
 
@@ -127,6 +128,7 @@ CONTRACTS = {
         "현재 선택된 주문만 조회. 최근 접수로 대체하지 않는다.",
         ("선택", "이 주문", "이거"),
         "선택 주문",
+        ("선택", "이 주문", "이거"),
     ),
     "get_latest_order": Contract(
         "orders",
@@ -134,6 +136,11 @@ CONTRACTS = {
         "질문 시점 최근 확정 접수만 조회. 초안 제외.",
         ("방금", "최근", "마지막"),
         "최근 확정 주문",
+        tuple(
+            f"{when} {target}"
+            for when in ("방금", "최근", "마지막")
+            for target in ("주문", "접수", "받은", "확정", "들어온")
+        ),
     ),
     "get_kitchen_load": Contract(
         "kitchen",
@@ -141,6 +148,7 @@ CONTRACTS = {
         "관측된 주방 대기 건·판·사이드 조회. 누락 추정 금지.",
         ("주방", "몇 판", "밀렸", "대기량"),
         "주방 대기",
+        ("주방", "밀렸", "대기량"),
     ),
 }
 

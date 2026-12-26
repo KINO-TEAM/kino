@@ -346,7 +346,7 @@ async def test_unregistered_window_starts_no_work():
 
 @pytest.mark.parametrize(
     "batch,seen,missing",
-    [([ORDER], "A41", "주방"), ([LOAD], "9판", "선택 주문"), ([LATEST], "선택 주문", "주방")],
+    [([ORDER], "A41", "주방"), ([LOAD], "9판", "선택 주문")],
 )
 @offline
 async def test_partial_compound_evidence(batch, seen, missing):
@@ -390,3 +390,28 @@ async def test_compound_deadline_does_not_display_partial_evidence():
 async def test_quantity_alone_does_not_add_kitchen_topic():
     r = await Case().ask([ORDER], "answer", question="이 주문 몇 판이야?")
     assert r.reason == "answer" and "2판" in r.text and "미확인" not in r.text
+
+
+@pytest.mark.parametrize("question", ["방금 주방 대기 몇 건이야?", "최근 주방 밀렸어?"])
+@offline
+async def test_time_modifier_does_not_require_latest_order(question):
+    r = await Case().ask([LOAD], "answer", question=question)
+    assert r.reason == "answer" and "9판" in r.text and "미확인" not in r.text
+
+
+@offline
+async def test_explicit_latest_order_needs_evidence_and_tie_keeps_clarification():
+    c = Case()
+    question = "최근 주문이랑 주방 대기는?"
+    r = await c.ask([LOAD], "answer", question=question)
+    assert r.reason == "unavailable" and "최근 확정 주문 미확인" in r.text
+    c.source = replace(c.source, orders=(replace(c.a, accepted_at=c.b.accepted_at), c.b))
+    r = await c.ask([LATEST], "answer", question=question)
+    assert r.reason == "clarify" and "동시" in r.text and "주방 대기 미확인" in r.text
+
+
+@offline
+async def test_unrelated_answer_is_not_a_compound_source():
+    r = await Case().ask([LATEST], "answer", question="이 주문이랑 주방 대기는?")
+    assert r.reason == "unavailable" and "A42" not in r.text
+    assert "선택 주문, 주방 대기 미확인" in r.text

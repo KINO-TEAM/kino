@@ -191,7 +191,7 @@ class Run:
         topics = {
             tool.name: tool.contract.topic
             for tool in self.registry.items
-            if any(word != "몇 판" and word in self.question for word in tool.contract.keywords)
+            if any(word in self.question for word in tool.contract.explicit)
         }
         missing = []
         if len(topics) > 1:
@@ -205,7 +205,8 @@ class Run:
         parts = [f.summary() for f in facts.values()]
         if missing:
             parts.append(", ".join(missing) + " 미확인")
-            reason = "unavailable"
+            if reason == "answer":
+                reason = "unavailable"
         text = " / ".join(parts)
         return self.outcome(reason, f"{self.budget.request.as_of.isoformat()} 기준 · {text}")
 
