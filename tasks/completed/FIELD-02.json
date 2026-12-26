@@ -4,6 +4,6 @@
   "status": "done",
   "tool": "codex",
   "result": "합성 2건의 차액과 수동 절차 모사·연습 POS를 대조했다. 양쪽 확인표 미확인으로 현장 시험을 보류한다.",
-  "checks": "tests/test_closing_rehearsal.py 9건 및 로컬 Chrome tests/closing_smoke.py 통과. 누락·오판 0건.",
+  "checks": "tests/test_closing_rehearsal.py 10건 및 로컬 Chrome tests/closing_smoke.py 통과. 누락·오판 0건.",
   "remaining": "실매장·사람의 시간은 미측정이다. 두 자료의 독립성과 허용 근거 확인 전 기존 마감을 유지한다."
 }

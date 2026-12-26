@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from fixtures.closing.discovery import assess
 from fixtures.closing.field import compare, missing_checks, pairs
 
 
@@ -19,21 +20,23 @@ def test_reconcile_both_orders():
 
 
 @pytest.mark.parametrize(
-    "change",
+    "change,scope,reason",
     [
-        {"independent": False},
-        {"independent": None},
-        {"requires_reentry": True},
-        {"permitted": None},
-        {"source": "synthetic-pos"},
-        {"verified_key": None},
-        {"channel": "yogiyo"},
+        ({"independent": False}, "stop", "duplicate_source"),
+        ({"independent": None}, "hold", "source"),
+        ({"requires_reentry": True}, "stop", "reentry"),
+        ({"permitted": None}, "hold", "permission"),
+        ({"source": "synthetic-pos"}, "stop", "duplicate_source"),
+        ({"verified_key": None}, "totals", "no_common_key"),
+        ({"channel": "yogiyo"}, "hold", "channel"),
     ],
 )
-def test_stop_before_disclosure(change):
+def test_stop_before_disclosure(change, scope, reason):
     sample = pairs()
     base, other = sample[-1]
     sample[-1] = (base, replace(other, **change))
+    decision = assess(*sample[-1])
+    assert (decision.scope, decision.reason) == (scope, reason)
     assert compare(sample) is None
     assert compare(pairs()).scope == "orders"
 
@@ -73,3 +76,7 @@ def test_preview_http_matches_the_drill():
     )
     assert response.status_code == 200
     assert response.json() == compare(pairs()).model_dump(mode="json")
+
+
+def test_verified_reordered_pairs_are_not_rejected_by_fixture_identity():
+    assert compare(pairs()[::-1]) == compare(pairs())

@@ -52,7 +52,20 @@ def checked_request(sample):
     # Only these two synthetic pairs may enter the drill. Never turn checklists into approval.
     if len(sample) != 2 or any(assess(a, b).scope != "order" for a, b in sample):
         return None
-    if sample != pairs():
+    if {a.verified_key for a, _ in sample} != {"synthetic-S01", "synthetic-S02"}:
+        return None
+    first_order = sample[0][0]
+    if first_order.store != STORE or any(
+        (a.channel, a.business_day(), a.cutoff, a.discounts, a.cancellations)
+        != (
+            first_order.channel,
+            first_order.business_day(),
+            first_order.cutoff,
+            first_order.discounts,
+            first_order.cancellations,
+        )
+        for a, _ in sample
+    ):
         return None
 
     def sheet(side):
