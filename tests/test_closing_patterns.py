@@ -15,8 +15,9 @@ DAY = date(2026, 1, 1)
 scope = Scope(STORE, TASK, PROPOSAL)
 
 
-def evidence():
-    db = Store({(STORE, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+def evidence(db=None):
+    if db is None:
+        db = Store({(STORE, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
     book = TraceBook(db.session(STORE, USER), 8)
     run = replay(STORE, confirmed=True)
     rows = []
@@ -83,6 +84,57 @@ def test_order_of_evidence_cannot_hide_conflicts_or_restore_a_withdrawn_response
     with pytest.raises(PermissionError):
         p.correct(scope, "manual")
     assert not p.responses
+
+
+def test_another_stores_backup_cannot_authorize_identical_manual_days():
+    other = UUID(int=90)
+    db = Store({(STORE, USER), (other, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    book, rows = evidence(db)
+    book.backup()
+    target = TraceBook(db.session(other, USER), 8)
+    db.save(other, "trace-backup", other, db.load(STORE, "trace-backup", STORE))
+    with pytest.raises(PermissionError):
+        target.restore()
+    copied = [replace(row, store=other) for row in rows]
+    assert summarize(target, copied, confirmed=True).days == 0
+    p = Proposals(target, copied, minimum=2)
+    assert p.show(replace(scope, store=other), peak=False, confirmed=True) == ("required",)
+
+
+def test_erased_evidence_stays_out_of_the_candidate_after_a_stale_restore():
+    db = Store({(STORE, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    book, rows = evidence(db)
+    p = Proposals(book, rows, minimum=2)
+    assert p.show(scope, peak=False, confirmed=True) == ("required", "proposal")
+    p.reply(scope, "review")
+    book.backup()
+    image = db.load(STORE, "trace-backup", STORE)
+    book.erase(rows[0].event)
+    db.save(STORE, "trace", STORE, {})
+    db.save(STORE, "trace-backup", STORE, image)
+    book.restore()
+    assert not p.responses
+    with pytest.raises(PermissionError):
+        p.correct(scope, "manual")
+    summary = summarize(book, rows, confirmed=True)
+    assert (summary.successes, summary.days, summary.excluded) == (1, 3, {"unavailable": 1})
+    assert Proposals(book, rows, minimum=2).show(scope, peak=False, confirmed=True) == ("required",)
+
+
+def test_proposal_responses_cannot_follow_a_retargeted_session_with_the_same_refs():
+    other = UUID(int=90)
+    db = Store({(STORE, USER), (other, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    book, rows = evidence(db)
+    p = Proposals(book, rows, minimum=2)
+    assert p.show(scope, peak=False, confirmed=True) == ("required", "proposal")
+    p.reply(scope, "review")
+    target = TraceBook(db.session(other, USER), 8)
+    for row in rows:
+        assert target.collect(row.event, {"count": len(row.steps)}, db.now + timedelta(hours=1))
+    target.replay()
+    book.session.store = other
+    with pytest.raises(PermissionError):
+        p.correct(scope, "manual")
 
 
 @pytest.mark.parametrize("defect", [{"steps": None}, {"steps": []}, {"day": "x"}, {"success": 1}])
