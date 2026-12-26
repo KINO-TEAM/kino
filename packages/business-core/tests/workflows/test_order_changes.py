@@ -845,3 +845,426 @@ def test_invalid_measurement_and_wrong_store_cannot_complete_the_linked_ticket()
     with pytest.raises(BusinessRejected, match="KITCHEN"):
         progress(db, "staff")
     assert db.rows == before
+
+
+def approve_pin(db, command, *, actor=U, decision=True):
+    """A verifier is injected by the store, never by the command."""
+    ticket = db.load(command.store, "ticket", command.order)
+    before = db.load(command.store, "sale", command.order).order
+
+    def verified(target):
+        return (
+            target.actor == actor
+            and target.command == command
+            and target.before == before
+            and target.ticket == ticket
+            and decision
+        )
+
+    db.settings["owner_pin_verified"] = verified
+
+
+def test_waiting_full_cancel_commits_with_pin_and_releases_once():
+    from restaurant.workflows.order_changes import read_collection
+
+    db = setup_store()
+    full = replace(CANCEL, counts=(2,))
+    approve_pin(db, full)
+    first = apply(db, full)
+    assert first == apply(db, full)
+    assert reserved(db) == 0 and reserved(db, B) == 2
+    assert db.load(A, "stock-head", ORDER).state == "released"
+    assert db.load(A, "ticket", ORDER).state == "cancelled"
+    sale = db.load(A, "sale", ORDER)
+    assert (sale.order.order, sale.order.number, sale.order.version) == (ORDER, 42, 2)
+    assert sale.order.cancelled and sale.bill.total == Money.won(0)
+    assert read_collection(ctx(A), db.session(A, U), ORDER).outstanding == 0
+    with pytest.raises(BusinessRejected):
+        apply(db, replace(COLLECT, version=2, displayed_total=Money.won(0)))
+    with pytest.raises(BusinessRejected):
+        apply(db, replace(HALVE, version=2))
+
+
+@pytest.mark.parametrize("stage", ["cooking", "timer", "done"])
+@pytest.mark.parametrize("waste", [True, False])
+def test_linked_cancel_reconciles_actual_waste_and_keeps_consumption(stage, waste):
+    from restaurant.orders.public import cancellation_counts
+
+    db = setup_store()
+    start(db)
+    if stage == "done":
+        finish_pizza(db)
+    elif stage == "timer":
+        progress(db, "insert")
+        db.now += timedelta(seconds=360)
+        assert progress(db, "timer").actual is None
+    full = replace(CANCEL, counts=(2,), waste=waste)
+    clean = replace(full, reason=None) if stage == "done" else full
+    approve_pin(db, clean)
+    if stage == "done":
+        full = replace(full, reason="must-never-persist")
+    event = apply(db, full)
+    assert event.request == clean and event.after.remaining == (0,)
+    assert event.completed_at == (60 if stage == "done" else None)
+    assert event.delta == -14000
+    assert db.load(A, "ticket", ORDER).state == "cancelled"
+    assert db.load(A, "stock-head", ORDER).waste is waste
+    assert db.load(A, "balance", ("도우", "개")) == (
+        stock.Balance(5, 0, 2) if stage == "done" else stock.Balance(5, 2, 0)
+    )
+    assert reserved(db, B) == 2
+    del db.settings["owner_pin_verified"]
+    assert apply(db, clean) == event
+    assert cancellation_counts(ctx(A), [event, event]) == {DAY: 1}
+    with pytest.raises(KeyReused):
+        apply(db, replace(clean, waste=not waste))
+    assert "must-never-persist" not in repr((db.keys, db.rows, db.audit, db.events))
+    assert db.audit.count((A, U, "sim.cancel", "accepted", db.now)) == 1
+
+
+def test_timer_does_not_waive_reason_and_invalid_waste_cannot_prove_a_decision():
+    db = setup_store()
+    start(db)
+    progress(db, "insert")
+    db.now += timedelta(seconds=360)
+    progress(db, "timer")
+    before = db.rows.copy()
+    for index, (waste, reason) in enumerate([(False, None), (None, "mistake"), (1, "mistake")]):
+        invalid = replace(CANCEL, counts=(2,), waste=waste, reason=reason)
+        approve_pin(db, invalid)
+        with pytest.raises(BusinessRejected, match="REASON|WASTE|INVALID_CANCEL"):
+            apply(db, invalid, key=f"invalid-{index}")
+    assert db.rows == before
+
+
+@pytest.mark.parametrize("preview", [True, False], ids=["preview", "save"])
+@pytest.mark.parametrize(
+    "edit",
+    [
+        Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000),
+        Edit(A, ORDER, 1, (0,), (Addition(PASTA, 1),), 8000),
+        Edit(A, ORDER, 1, (3,), (), 21000),
+    ],
+    ids=["add", "replace-cheaper", "increase-kept"],
+)
+def test_done_rejects_new_items_and_increases_even_with_owner_pin(edit, preview):
+    db = setup_store()
+    if edit.add:
+        approve(db, edit)
+    start(db)
+    finish_pizza(db)
+    approve_pin(db, edit)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        if preview:
+            preview_change(ctx(A), db.session(A, U), edit)
+        else:
+            apply(db, edit)
+    assert (db.rows, db.events) == before
+
+
+def test_done_edit_reprices_without_recooking_and_cancel_keeps_the_original_consumption():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    approve(db, HALVE)
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, HALVE)
+    approve_pin(db, HALVE)
+    edited = apply(db, replace(HALVE, reason="must-never-persist"))
+    assert edited == apply(db, HALVE)
+    assert (edited.order, edited.number, edited.version, edited.snapshot.total.amount) == (
+        ORDER,
+        42,
+        2,
+        7000,
+    )
+    assert db.load(A, "ticket", ORDER).state == "done"
+    assert db.load(A, "stock-head", ORDER).command.kind == "staff"
+    cancel = Cancel(A, ORDER, 2, (1,), waste=False)
+    approve_pin(db, cancel)
+    assert apply(db, cancel).delta == -7000
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+    assert "must-never-persist" not in repr((db.keys, db.rows, db.audit, db.events))
+
+
+@pytest.mark.parametrize(
+    "fault", ["pending", "fake", "foreign", "actor", "truthy", "paid", "prepaid"]
+)
+def test_unverified_completion_approval_or_collection_never_cancels(fault):
+    db = setup_store()
+    start(db)
+    if fault == "fake":
+        row = progress(db, "insert")
+        db.save(A, "ticket", ORDER, replace(row, state="done", actual=0))
+    else:
+        finish_pizza(db)
+    if fault == "paid":
+        apply(db, COLLECT)
+    elif fault == "prepaid":
+        sale = db.load(A, "sale", ORDER)
+        db.save(A, "sale", ORDER, replace(sale, bill=replace(sale.bill, prepaid=True)))
+    full = Cancel(A, ORDER, 1, (2,), waste=False)
+    if fault != "pending":
+        approve_pin(
+            db,
+            replace(full, store=B) if fault == "foreign" else full,
+            actor=B if fault == "actor" else U,
+            decision=1 if fault == "truthy" else True,
+        )
+    before = db.rows.copy()
+    with pytest.raises(
+        BusinessRejected, match="PAID" if fault in ("paid", "prepaid") else "KITCHEN|APPROVAL"
+    ):
+        apply(db, full)
+    assert db.rows == before
+
+
+def test_failed_completed_cancel_rolls_back_and_retries_without_saving_reason(monkeypatch):
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = Cancel(A, ORDER, 1, (2,), waste=True)
+    approve_pin(db, full)
+    before = db.rows.copy(), db.events.copy()
+    save = db.save
+
+    def fail(store, kind, ref, value):
+        save(store, kind, ref, value)
+        if kind == "sale":
+            raise BusinessRejected("SIMULATED")
+
+    monkeypatch.setattr(db, "save", fail)
+    with pytest.raises(BusinessRejected, match="SIMULATED"):
+        apply(db, replace(full, reason="must-never-persist"))
+    assert (db.rows, db.events) == before
+    assert "must-never-persist" not in repr((db.keys, db.audit))
+    with pytest.raises(KeyReused):
+        apply(db, replace(full, waste=False))
+    monkeypatch.setattr(db, "save", save)
+    assert apply(db, full) == apply(db, full)
+
+
+@pytest.mark.parametrize("rival", ["start", "staff", "collect", "duplicate"])
+def test_whole_order_cancel_races_only_the_approved_ticket_and_bill(rival):
+    db = setup_store()
+    full = replace(CANCEL, counts=(2,))
+    if rival == "staff":
+        start(db)
+        progress(db, "insert")
+        full = replace(full, waste=True)
+    elif rival in ("collect", "duplicate"):
+        start(db)
+        finish_pizza(db)
+        full = replace(full, reason=None, waste=False)
+    approve_pin(db, full)
+    barrier = Barrier(2, timeout=5)
+
+    def run(name):
+        barrier.wait()
+        try:
+            if name == "start":
+                return start(db)
+            if name == "staff":
+                return progress(db, "staff", revision=1, version=3)
+            if name == "collect":
+                return apply(db, COLLECT)
+            return apply(db, full)
+        except BusinessRejected as exc:
+            assert exc.code in {"APPROVAL", "PAID", "REVISION", "CANCELLED", "KITCHEN"}
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(run, ("cancel", rival)))
+    if rival == "duplicate":
+        assert results[0] == results[1] and results[0] is not None
+    else:
+        assert results.count(None) == 1
+    sale = db.load(A, "sale", ORDER)
+    assert sale.order.cancelled == (results[0] is not None)
+    assert (db.load(A, "ticket", ORDER).state == "cancelled") == sale.order.cancelled
+    assert (db.load(A, "stock-head", ORDER).command.kind == "cancel") == sale.order.cancelled
+    assert db.audit.count((A, U, "sim.cancel", "accepted", db.now)) == int(sale.order.cancelled)
+    assert reserved(db, B) == 2
+
+
+def test_completed_cancel_replay_requires_session_and_matching_staff_audit():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = Cancel(A, ORDER, 1, (2,), waste=False)
+    approve_pin(db, full)
+    event = apply(db, full)
+    db.grants.remove((A, U))
+    with pytest.raises(PermissionError):
+        apply(db, full)
+    db.grants.add((A, U))
+    db.keys[A, U, "sim.cancel", "same"] = (full, replace(event, completed_at=61))
+    with pytest.raises(BusinessRejected, match="INVALID_RECEIPT"):
+        apply(db, full)
+
+
+def test_explicit_pin_denial_cannot_fall_back_to_legacy_approval_or_rebind_key():
+    db = setup_store()
+    db.settings["owner_pin_verified"] = lambda target: False
+    before = db.rows.copy()
+    for command in (CANCEL, HALVE):
+        with pytest.raises(BusinessRejected, match="APPROVAL"):
+            apply(db, command)
+    assert db.rows == before
+    approve_pin(db, replace(CANCEL, counts=(2,)))
+    with pytest.raises(KeyReused):
+        apply(db, replace(CANCEL, counts=(2,)))
+    approve_pin(db, CANCEL)
+    assert apply(db, CANCEL).delta == -7000
+
+
+def test_rejected_cancel_rechecks_pin_after_completion_without_rebinding_or_saving_reason():
+    db = setup_store()
+    full = replace(CANCEL, counts=(2,), waste=False)
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, full)
+    start(db)
+    finish_pizza(db)
+    clean = replace(full, reason=None)
+    before = db.rows.copy()
+    with pytest.raises(KeyReused):
+        apply(db, replace(full, reason="different"))
+    with pytest.raises(KeyReused):
+        apply(db, replace(full, waste=True))
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, full)
+    assert db.rows == before
+    assert "mistake" not in repr((db.keys, db.audit, db.rows, db.events))
+    approve_pin(db, clean)
+    event = apply(db, full)
+    assert event.request == clean and event == apply(db, clean)
+    assert "mistake" not in repr((db.keys, db.audit, db.rows, db.events))
+
+
+@pytest.mark.parametrize("preview", [True, False], ids=["preview", "save"])
+def test_waiting_edit_rejects_free_text_before_binding_a_key_or_audit(preview):
+    db = setup_store()
+    edit = replace(HALVE, reason="must-never-persist")
+    db.settings["edit_approvals"][A, U, edit] = db.settings["edit_approvals"][A, U, HALVE]
+    approve_pin(db, edit)
+    with pytest.raises(BusinessRejected, match="REASON"):
+        if preview:
+            preview_change(ctx(A), db.session(A, U), edit)
+        else:
+            apply(db, edit)
+    assert "must-never-persist" not in repr((db.keys, db.rows, db.audit, db.events))
+
+
+def test_stale_change_after_staff_does_not_persist_a_reason_or_affect_original_replay():
+    db = setup_store()
+    first = apply(db, HALVE)
+    # A legacy successful edit had a reason in both the receipt and the approval.
+    old = replace(HALVE, reason="before")
+    db.keys[A, U, "sim.order.edit", "same"] = (old, first)
+    audit = db.load(A, "order-change", (ORDER, 1))
+    legacy = replace(audit, target=replace(audit.target, command=old))
+    db.save(A, "order-change", (ORDER, 1), legacy)
+    start(db, revision=2)
+    finish_pizza(db)
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        apply(db, replace(old, reason="must-never-persist"), key="late")
+    assert "must-never-persist" not in repr((db.rows, db.audit, db.keys))
+    assert first == apply(db, old)
+    with pytest.raises(KeyReused):
+        apply(db, HALVE)
+
+
+def test_staff_at_zero_can_cancel_without_reason_but_not_without_policy_or_waste():
+    db = setup_store()
+    swap = Edit(A, ORDER, 1, (0,), (Addition(PASTA, 1),), 8000)
+    approve(db, swap)
+    apply(db, swap)
+    start(db, revision=2)
+    assert progress(db, "staff").actual == 0
+    cancel = Cancel(A, ORDER, 2, (1,), waste=True)
+    approve_pin(db, cancel)
+    with pytest.raises(BusinessRejected, match="HOLD"):
+        change(ctx(A), db.session(A, U), cancel, key="no-policy", today=DAY)
+    missing = replace(cancel, waste=None)
+    approve_pin(db, missing)
+    with pytest.raises(BusinessRejected, match="WASTE"):
+        apply(db, missing, key="no-waste")
+    approve_pin(db, cancel)
+    assert apply(db, cancel).completed_at == 0
+    assert db.load(A, "balance", ("면", "개")) == stock.Balance(5, 0, 1)
+
+
+def test_done_edit_allows_pending_notice_recovery_on_the_manufactured_revision():
+    db = setup_store()
+    db.settings["outcome"] = "failed"
+    start(db)
+    finish_pizza(db)
+    approve(db, HALVE)
+    approve_pin(db, HALVE)
+    assert apply(db, HALVE).version == 2
+    db.now += timedelta(seconds=2)
+    db.settings["outcome"] = "ok"
+    head = db.load(A, "stock-head", ORDER)
+    assert progress(db, "retry", revision=1).notice == "sent"
+    assert db.load(A, "stock-head", ORDER) == head
+    cancel = Cancel(A, ORDER, 2, (1,), waste=True)
+    approve_pin(db, cancel)
+    assert apply(db, cancel).completed_at == 60
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+
+
+def test_completed_cancellation_requires_owner_even_with_positive_verifier():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = replace(CANCEL, counts=(2,), reason=None, waste=False)
+    db.settings["owner_pin_verified"] = lambda target: True
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change(
+            staff,
+            db.session(A, U),
+            full,
+            key="staff-cancel",
+            policy=CancelPolicy(frozenset({"mistake"}), "order_day"),
+            today=DAY,
+        )
+    assert not db.load(A, "sale", ORDER).order.cancelled
+
+
+def test_completed_cancellation_rejects_same_order_id_from_another_store():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = replace(CANCEL, counts=(2,), reason=None, waste=True)
+    approve_pin(db, full)
+    with pytest.raises(PermissionError):
+        apply(db, full, store=B)
+    assert not db.load(A, "sale", ORDER).order.cancelled
+    assert reserved(db, B) == 2
+
+
+def test_completed_edit_requires_owner_before_price_confirmation():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    approve(db, HALVE)
+    approve_pin(db, HALVE)
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change(staff, db.session(A, U), HALVE, key="staff-edit")
+    assert db.load(A, "sale", ORDER).order.version == 1
+
+
+@pytest.mark.parametrize("counts", [(1,), (2,)])
+def test_waiting_cancellation_rejects_premature_waste(counts):
+    db = setup_store()
+    premature = replace(CANCEL, counts=counts, waste=True)
+    approve_pin(db, premature)
+    with pytest.raises(BusinessRejected, match="WASTE"):
+        apply(db, premature)
+    assert db.load(A, "ticket", ORDER).state == "waiting"
+    assert reserved(db) == 2

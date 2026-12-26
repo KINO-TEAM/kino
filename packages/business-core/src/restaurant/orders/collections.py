@@ -169,12 +169,56 @@ def _check(bill, store, order):
     return bill
 
 
-def require_editable(tx, command, total: Money) -> None:
-    """The transaction must hold the order, kitchen and bill until it commits."""
-    store, order = command.store, command.order
+@dataclass(frozen=True)
+class KitchenEvidence:
+    """Linked ticket and stock checked under the order lock."""
+
+    state: str
+    actual: int | None = None
+
+
+def change_evidence(tx, command) -> KitchenEvidence:
     kitchen = getattr(tx, "kitchen", None)
-    if not callable(kitchen) or kitchen(store, order) != "waiting":
+    evidence = kitchen(command.store, command.order) if callable(kitchen) else None
+    # Older adapters can only attest to a waiting ticket.
+    if evidence == "waiting":
+        return KitchenEvidence("waiting")
+    if not isinstance(evidence, KitchenEvidence):
         raise BusinessRejected("KITCHEN")
+    if evidence.state == "done":
+        if type(evidence.actual) is not int or evidence.actual < 0:
+            raise BusinessRejected("KITCHEN")
+    elif evidence.state not in ("waiting", "cooking", "baking") or evidence.actual is not None:
+        raise BusinessRejected("KITCHEN")
+    return evidence
+
+
+def canonical_change(tx, command, prior):
+    """Check the original key binding before dropping a completed ticket's reason."""
+    completed = getattr(tx, "completed", None)
+    done = callable(completed) and completed(command, prior) is True
+    clean = replace(command, reason=None) if done else command
+    if prior is None:
+        return clean, None
+    original, result = prior
+    # A rejection before staff completion can still bind the supplied reason.
+    compare_raw = result is None and getattr(original, "reason", None) is not None
+    if original != (command if compare_raw else clean):
+        raise KeyReused
+    return clean, result
+
+
+def require_editable(tx, command, total: Money) -> KitchenEvidence:
+    """The transaction must hold the order, kitchen and bill until it commits."""
+    evidence = change_evidence(tx, command)
+    if evidence.state not in ("waiting", "done"):
+        raise BusinessRejected("KITCHEN")
+    require_unpaid(tx, command, total)
+    return evidence
+
+
+def require_unpaid(tx, command, total: Money) -> None:
+    store, order = command.store, command.order
     reader = getattr(tx, "bill", None)
     bill = reader(store, order) if callable(reader) else None
     if not isinstance(bill, Bill):

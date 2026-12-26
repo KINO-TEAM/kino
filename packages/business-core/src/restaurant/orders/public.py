@@ -11,6 +11,7 @@ from restaurant.access.public import (
     require_permission,
 )
 from restaurant.orders.cancellation import Cancel as Cancel
+from restaurant.orders.cancellation import Cancellation as Cancellation
 from restaurant.orders.cancellation import CancelPolicy as CancelPolicy
 from restaurant.orders.cancellation import CancelState as CancelState
 from restaurant.orders.cancellation import cancel_order as cancel_order
@@ -18,9 +19,10 @@ from restaurant.orders.cancellation import cancellation_counts as cancellation_c
 from restaurant.orders.cancellation import cancellation_totals as cancellation_totals
 from restaurant.orders.collections import Bill as Bill
 from restaurant.orders.collections import Confirmation as Confirmation
+from restaurant.orders.collections import KitchenEvidence as KitchenEvidence
+from restaurant.orders.collections import canonical_change, require_editable
 from restaurant.orders.collections import collection_ledger as collection_ledger
 from restaurant.orders.collections import confirm_collection as confirm_collection
-from restaurant.orders.collections import require_editable
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
     MenuItemSoldOut,
@@ -37,7 +39,6 @@ from restaurant.orders.ledger import creation_fields
 from restaurant.orders.repository.orders import OrderRepository
 from restaurant.shared.idempotency import (
     BusinessRejected,
-    KeyReused,
     OutboxEvent,
     WriteSuccess,
     validate_key,
@@ -164,7 +165,7 @@ def save(ctx: StoreContext, snapshot: OrderSnapshot) -> WriteSuccess:
     )
 
 
-# SIM-10: synthetic pre-cooking edits. No production write path.
+# Synthetic revisions. A terminal cancellation retains the last priced lines.
 @dataclass(frozen=True)
 class Revision:
     order: UUID
@@ -172,6 +173,11 @@ class Revision:
     version: int
     snapshot: OrderSnapshot
     paid: bool = False
+    cancelled: bool = False
+
+    @property
+    def total(self) -> Money:
+        return Money.won(0) if self.cancelled else self.snapshot.total
 
 
 @dataclass(frozen=True)
@@ -196,6 +202,7 @@ class Edit:
     keep: tuple[int, ...]
     add: tuple[Addition, ...]
     confirmed: int | None = None
+    reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,8 +239,17 @@ def _authorize_edit(ctx, cmd):
             for a in cmd.add
         )
         or (cmd.confirmed is not None and type(cmd.confirmed) is not int)
+        or (cmd.reason is not None and type(cmd.reason) is not str)
     ):
         raise BusinessRejected("INVALID_EDIT")
+
+
+def _edit_command(tx, cmd, prior=None):
+    cmd, result = canonical_change(tx, cmd, prior)
+    # No edit reason codes are defined. Existing successes remain replayable.
+    if cmd.reason is not None and result is None:
+        raise BusinessRejected("REASON")
+    return cmd, result
 
 
 def _reprice(ctx, tx, cmd):
@@ -243,15 +259,23 @@ def _reprice(ctx, tx, cmd):
     if type(before.version) is not int or before.version != cmd.version:
         raise BusinessRejected("VERSION_CONFLICT")
     old = before.snapshot
+    if before.cancelled is not False:
+        raise BusinessRejected("CANCELLED")
     if before.paid is not False:
         raise BusinessRejected("PAID")
-    require_editable(tx, cmd, old.total)
+    evidence = require_editable(tx, cmd, old.total)
+    if evidence.state == "done" and ctx.role != Role.OWNER:
+        raise BusinessRejected("APPROVAL")
+    if evidence.state == "done" and cmd.add:
+        raise BusinessRejected("KITCHEN")
     if len(old.items) != len(cmd.keep):
         raise BusinessRejected("INVALID_QUANTITY")
     if not cmd.add and cmd.keep == tuple(item.quantity for item in old.items):
         raise BusinessRejected("UNCHANGED_EDIT")
     lines = []
     for original, n in zip(old.items, cmd.keep, strict=True):
+        if evidence.state == "done" and n > original.quantity:
+            raise BusinessRejected("KITCHEN")
         if type(n) is not int or not 0 <= n <= original.quantity:
             raise BusinessRejected("INVALID_QUANTITY")
         if n:
@@ -272,6 +296,7 @@ def _reprice(ctx, tx, cmd):
 def prepare_edit(ctx: StoreContext, repository, cmd: Edit) -> EditPreview:
     _authorize_edit(ctx, cmd)
     with repository.transaction() as tx:
+        cmd, _ = _edit_command(tx, cmd)
         return _reprice(ctx, tx, cmd)
 
 
@@ -285,24 +310,20 @@ def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revisio
     validate_key(key)
     scope = (ctx.store_id, ctx.user.id, "sim.order.edit", key)
     with repository.transaction() as tx:
-        previous = tx.prior(scope)
-        if previous is not None:
-            original, result = previous
-            if original != cmd:
-                raise KeyReused
-            if result is not None:
-                if cmd.confirmed is not None and ctx.role != Role.OWNER:
-                    raise PermissionDeniedError
-                if (
-                    result.order != cmd.order
-                    or result.snapshot.store_id != ctx.store_id
-                    or type(result.version) is not int
-                    or result.version != cmd.version + 1
-                ):
-                    raise PermissionDeniedError
-                if cmd.confirmed is not None and result.snapshot.total.amount != cmd.confirmed:
-                    raise BusinessRejected("INVALID_RECEIPT")
-                return result
+        cmd, result = _edit_command(tx, cmd, tx.prior(scope))
+        if result is not None:
+            if cmd.confirmed is not None and ctx.role != Role.OWNER:
+                raise PermissionDeniedError
+            if (
+                result.order != cmd.order
+                or result.snapshot.store_id != ctx.store_id
+                or type(result.version) is not int
+                or result.version != cmd.version + 1
+            ):
+                raise PermissionDeniedError
+            if cmd.confirmed is not None and result.snapshot.total.amount != cmd.confirmed:
+                raise BusinessRejected("INVALID_RECEIPT")
+            return result
         try:
             preview = _reprice(ctx, tx, cmd)
             before, snapshot = preview.before, preview.after

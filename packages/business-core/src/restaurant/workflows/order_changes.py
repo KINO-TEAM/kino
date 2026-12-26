@@ -1,9 +1,9 @@
-"""Serialized, synthetic order edits, partial cancellations and manual collections."""
+"""Serialized synthetic order edits, cancellations and manual collections."""
 
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from restaurant.access.public import Permission, Role, StoreContext, require_permission
@@ -12,11 +12,13 @@ from restaurant.kitchen.public import Ticket, current_ticket, save_ticket
 from restaurant.orders.public import (
     Bill,
     Cancel,
+    Cancellation,
     CancelPolicy,
     CancelState,
     Confirmation,
     Edit,
     EditPreview,
+    KitchenEvidence,
     Revision,
     cancel_order,
     collection_ledger,
@@ -48,6 +50,25 @@ class Sale:
             self.bill.order,
         ) != (store, order):
             raise PermissionError
+
+
+@dataclass(frozen=True)
+class OwnerPinTarget:
+    """The trusted adapter matches a verified decision to this exact change."""
+
+    actor: UUID
+    command: Edit | Cancel
+    before: Revision
+    ticket: Ticket
+    preview: EditPreview | None
+
+
+@dataclass(frozen=True)
+class ChangeAudit:
+    target: OwnerPinTarget
+    at: datetime
+    after: Revision
+    cancellation: Cancellation | None
 
 
 def _variant(tx, store, line):
@@ -108,6 +129,41 @@ def _partial(order, event):
     return replace(order, version=event.after.version, snapshot=snapshot)
 
 
+def _cancel_sale(tx, sale, event, ticket):
+    cmd = event.request
+    if sale.bill.total.amount + event.delta != 0:
+        raise BusinessRejected("AMOUNT_MISMATCH")
+    action = Action(cmd.store, cmd.order, ticket.version, "cancel", revision=ticket.revision)
+    cancelled = _advance(tx, ticket, action)
+    stock.cancel_order(tx, ticket, cancelled, waste=cmd.waste)
+    return replace(sale.order, version=event.after.version, cancelled=True)
+
+
+def _manufactured(tx, sale, ticket):
+    """Financial edits preserve the recipe and completed ticket of the actual cook."""
+    if ticket.state != "done" or ticket.revision >= sale.order.version:
+        raise BusinessRejected("KITCHEN")
+    store, order = ticket.store, ticket.order
+    made = tx.load(store, "sale-history", (order, ticket.revision))
+    audit = tx.load(store, "order-change", (order, sale.order.version - 1))
+    if not isinstance(made, Sale) or not isinstance(audit, ChangeAudit):
+        raise BusinessRejected("KITCHEN")
+    made.check_scope(store, order)
+    approved = audit.target.ticket
+    if (
+        made.order.version != ticket.revision
+        or made.selection != sale.selection
+        or audit.after != sale.order
+        or not isinstance(audit.target.command, Edit)
+        or approved.state != "done"
+        or (approved.store, approved.order, approved.revision, approved.actual)
+        != (store, order, ticket.revision, ticket.actual)
+        or approved.version > ticket.version
+    ):
+        raise BusinessRejected("KITCHEN")
+    return made
+
+
 @dataclass
 class _LockedOrder:
     """Adapt the three existing order services to a single rehearsal transaction."""
@@ -115,6 +171,7 @@ class _LockedOrder:
     session: object
     command: Edit | Cancel | Confirmation | None
     failure: BusinessRejected | None = None
+    approval: OwnerPinTarget | None = None
 
     @contextmanager
     def transaction(self, scope=None):
@@ -132,19 +189,74 @@ class _LockedOrder:
     def catalog(self, store):
         return self.tx.settings.get("catalog", {}).get(store, {})
 
+    def completed(self, command, prior):
+        if prior is not None and prior[1] is not None:
+            # Check the immutable audit, not the phase of a later revision.
+            original, result = prior
+            if type(original) is not type(command) or original.store != self.session.store:
+                raise BusinessRejected("INVALID_RECEIPT")
+            ref = (original.order, original.version)
+            audit = self.tx.load(original.store, "order-change", ref)
+            if (
+                not isinstance(audit, ChangeAudit)
+                or audit.target.actor != self.session.actor
+                or audit.target.command != original
+                or result != (audit.cancellation if isinstance(original, Cancel) else audit.after)
+            ):
+                raise BusinessRejected("INVALID_RECEIPT")
+            ticket = audit.target.ticket
+        else:
+            ticket = current_ticket(self.tx, command.store, command.order)
+        return ticket is not None and (ticket.state == "done" or ticket.actual is not None)
+
+    def _approve(self, actor, command, *, preview=None):
+        store, order = command.store, command.order
+        ticket = current_ticket(self.tx, store, order)
+        if ticket is None:
+            raise BusinessRejected("KITCHEN")
+        before = self._sale(store, order).order
+        if before.version != command.version:
+            raise BusinessRejected("VERSION_CONFLICT")
+        target = OwnerPinTarget(actor, command, before, ticket, preview)
+        settings = self.tx.settings
+        if "owner_pin_verified" in settings:
+            verify = settings["owner_pin_verified"]
+            if not callable(verify) or verify(target) is not True:
+                return False
+        elif ticket.state != "waiting":
+            return False
+        elif isinstance(command, Cancel):
+            # The older simulation grants only cover waiting partial cancellations.
+            if (store, actor, command) not in settings.get("cancel_approvals", ()):
+                return False
+            if command.counts == tuple(item.quantity for item in before.snapshot.items):
+                raise BusinessRejected("FULL_CANCEL_HOLD")
+        self.approval = target
+        return True
+
     def approved_edit(self, actor, command, preview):
         approvals = self.tx.settings.get("edit_approvals", {})
-        return approvals.get((command.store, actor, command)) == preview
+        return approvals.get((command.store, actor, command)) == preview and self._approve(
+            actor, command, preview=preview
+        )
 
     def kitchen(self, store, order):
         ticket = current_ticket(self.tx, store, order)
+        sale = self._sale(store, order)
         if (
             ticket is None
-            or ticket.version != self.command.version
-            or ticket.revision != ticket.version
+            or type(ticket.version) is not int
+            or type(ticket.revision) is not int
+            or ticket.revision != sale.selection.revision
+            or ticket.version < ticket.revision
+            or (ticket.state == "waiting" and ticket.version != ticket.revision)
         ):
             raise BusinessRejected("KITCHEN")
-        return ticket.state
+        if ticket.revision != sale.order.version:
+            sale = _manufactured(self.tx, sale, ticket)
+        _pinned(self.tx, sale)
+        stock.check_ticket(self.tx, ticket)
+        return KitchenEvidence(ticket.state, ticket.actual)
 
     def _sale(self, store, order, *, version=None):
         sale = (
@@ -164,7 +276,8 @@ class _LockedOrder:
             or sale.order.version < 1
             or (version is not None and sale.order.version != version)
             or type(sale.bill.version) is not int
-            or sale.bill.total != sale.order.snapshot.total
+            or type(sale.order.cancelled) is not bool
+            or sale.bill.total != sale.order.total
             or sale.order.paid is not False
             or sale.bill.version != sale.order.version + len(sale.bill.history)
         ):
@@ -175,13 +288,18 @@ class _LockedOrder:
         return self._sale(store, order).bill
 
     def load_for_update(self, store, order):
-        return self.bill(store, order)
+        sale = self._sale(store, order)
+        if sale.order.cancelled:
+            raise BusinessRejected("CANCELLED")
+        return sale.bill
 
     def load(self, store, order):
         sale = self._sale(store, order)
         if self.command is None:
             return sale.bill
         current = sale.order
+        if current.cancelled:
+            raise BusinessRejected("CANCELLED")
         if isinstance(self.command, Cancel):
             return CancelState(
                 order,
@@ -202,7 +320,45 @@ class _LockedOrder:
         actor = ctx.store_id, ctx.user.id
         if command is None:
             return actor in self.tx.settings.get("collectors", ())
-        return (*actor, command) in self.tx.settings.get("cancel_approvals", ())
+        if ctx.role != Role.OWNER:
+            ticket = current_ticket(self.tx, command.store, command.order)
+            if ticket is not None and (ticket.state == "done" or ticket.actual is not None):
+                return False
+        return self._approve(ctx.user.id, command)
+
+    def _revise(self, sale, command, result):
+        store, order = command.store, command.order
+        ref = (order, sale.order.version)
+        target = self.approval
+        if (
+            target is None
+            or target.command != command
+            or target.before != sale.order
+            or target.ticket != current_ticket(self.tx, store, order)
+        ):
+            raise BusinessRejected("APPROVAL")
+        if (
+            self.tx.load(store, "sale-history", ref) is not None
+            or self.tx.load(store, "order-change", ref) is not None
+        ):
+            raise BusinessRejected("VERSION_CONFLICT")
+        self.tx.save(store, "sale-history", ref, sale)
+        selection = sale.selection
+        if isinstance(command, Cancel) and not any(result.after.remaining):
+            after = _cancel_sale(self.tx, sale, result, target.ticket)
+        elif target.ticket.state == "done":
+            after = result
+        else:
+            if isinstance(command, Cancel):
+                after, keep = _partial(sale.order, result), result.after.remaining
+            else:
+                after, keep = result, command.keep
+            selection = _reserve(self.tx, sale, after, keep)
+            _revise_ticket(self.tx, after)
+        cancellation = result if isinstance(command, Cancel) else None
+        audit = ChangeAudit(target, self.tx.now, after, cancellation)
+        self.tx.save(store, "order-change", ref, audit)
+        return Sale(after, replace(sale.bill, total=after.total, version=after.version), selection)
 
     def record(self, scope, command, result, *, expected=None):
         if result is None:
@@ -216,21 +372,7 @@ class _LockedOrder:
                         raise BusinessRejected("VERSION_CONFLICT")
                     updated = replace(sale, bill=result)
                 else:
-                    if isinstance(command, Cancel):
-                        after, keep = _partial(sale.order, result), result.after.remaining
-                    else:
-                        after, keep = result, command.keep
-                    ref = (command.order, sale.order.version)
-                    if self.tx.load(command.store, "sale-history", ref) is not None:
-                        raise BusinessRejected("VERSION_CONFLICT")
-                    self.tx.save(command.store, "sale-history", ref, sale)
-                    selection = _reserve(self.tx, sale, after, keep)
-                    _revise_ticket(self.tx, after)
-                    updated = Sale(
-                        after,
-                        replace(sale.bill, total=after.snapshot.total, version=after.version),
-                        selection,
-                    )
+                    updated = self._revise(sale, command, result)
                 self.tx.save(command.store, "sale", command.order, updated)
         except BusinessRejected as exc:
             # Preserve a failed key binding only after rolling back every business write.
@@ -376,13 +518,22 @@ def _linked_ticket(tx, cmd, *, accepting=False):
     sale = tx.load(store, "sale", order)
     if (
         not isinstance(sale, Sale)
+        or sale.order.cancelled is not False
         or type(sale.order.version) is not int
-        or sale.order.version != cmd.revision
     ):
         raise BusinessRejected("REVISION")
     sale.check_scope(store, order)
-    _pinned(tx, sale)
     ticket = current_ticket(tx, store, order)
+    if sale.order.version != cmd.revision:
+        if (
+            not isinstance(cmd, Action)
+            or cmd.name not in ("retry", "confirmed", "unavailable")
+            or ticket is None
+            or ticket.revision != cmd.revision
+        ):
+            raise BusinessRejected("REVISION")
+        sale = _manufactured(tx, sale, ticket)
+    _pinned(tx, sale)
     if ticket is None or (not accepting and ticket.revision != cmd.revision):
         raise BusinessRejected("KITCHEN")
     if ticket.state == "waiting" and ticket.version != cmd.revision:
