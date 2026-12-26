@@ -1,6 +1,6 @@
 # KINO 개발 문맥
 
-[현석의 잔여 38건과 여섯 상태](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건). 44건은 완료된 합성 범위다. 성근의 Agent 작업 상태와 현석의 업무 전이를 분리한다.
+[현석의 잔여 38건과 여섯 상태](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건)
 
 [현석의 47건 분리와 가상 개발 44건](../virtual-store-plan.md) · [ORCA 실행 지시문](../context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 
