@@ -11,7 +11,7 @@ import {
 import { Icon } from "../shared/ui";
 import { useState, useRef, useLayoutEffect } from "react";
 import type { ApiClient } from "../shared/api/client";
-import { closingSample } from "../shared/api/closing";
+import { closingPreviewInput, closingSample } from "../shared/api/closing";
 import type { ClosingResult } from "../shared/api/types";
 import { formatWon } from "../shared/format";
 import "./closing-preview.css";
@@ -25,7 +25,12 @@ export function ClosingPreview({ api }: { api: ApiClient }) {
   const session = useClosingSession();
   if (session && (session.store !== api.storeId || session.status === "revoked"))
     return <p role="status">세션 종료 · 마감 자료를 닫았어요.</p>;
-  return <Comparison key={JSON.stringify([api.storeId, session?.actor])} api={api} />;
+  return (
+    <Comparison
+      key={JSON.stringify([api.storeId, session?.actor, session?.disclosure])}
+      api={api}
+    />
+  );
 }
 
 function Comparison({ api }: { api: ApiClient }) {
@@ -58,16 +63,35 @@ function Comparison({ api }: { api: ApiClient }) {
         </button>
       </section>
     );
+  const totalsOnly = session !== null && session.disclosure !== "orders";
+  const businessDay = closingSample(api.storeId).base.business_date;
   const ready = !manual || (valid(left) && valid(right));
   async function compare() {
     if (!ready) return;
     const id = ++generation.current;
     setResult("busy");
     try {
-      const value = await api.previewClosing(
-        closingSample(api.storeId, manual ? [Number(left), Number(right)] : undefined),
+      const request = closingPreviewInput(
+        api.storeId,
+        manual ? [Number(left), Number(right)] : undefined,
+        totalsOnly,
       );
-      if (id === generation.current) setResult(value);
+      const expected =
+        manual || totalsOnly ? [request.base.rows[0]!.total, request.other.rows[0]!.total] : null;
+      const value = await api.previewClosing(request);
+      if (id !== generation.current) return;
+      if (
+        expected &&
+        value.scope !== "unavailable" &&
+        (value.scope !== "totals" ||
+          value.base_total !== expected[0] ||
+          value.other_total !== expected[1] ||
+          value.delta !== value.other_total - value.base_total)
+      ) {
+        setResult("failed");
+        return;
+      }
+      setResult(value);
     } catch {
       if (id === generation.current) setResult("failed");
     }
@@ -75,7 +99,7 @@ function Comparison({ api }: { api: ApiClient }) {
   return (
     <section className="closing-preview" aria-label="마감 비교 연습">
       <header>
-        <strong>{manual ? "합계 입력" : "주문별 비교"}</strong>
+        <strong>{manual ? "합계 입력" : totalsOnly ? "합계 비교" : "주문별 비교"}</strong>
         <button
           type="button"
           className="wbtn"
@@ -87,6 +111,11 @@ function Comparison({ api }: { api: ApiClient }) {
           {manual ? "합성 주문 예제" : "합계 직접 입력"}
         </button>
       </header>
+      {session && (
+        <p>
+          매장 {session.store} · 영업일 {businessDay}
+        </p>
+      )}
       {manual ? (
         <>
           <p>같은 영업일의 연습 금액만 원 단위로 입력하세요.</p>
@@ -143,7 +172,7 @@ function Comparison({ api }: { api: ApiClient }) {
                 <strong>차액 · 비교 − POS</strong>
                 <strong>{signed(result.delta)}</strong>
               </div>
-              {result.scope === "totals" && <p>공통 키가 없어 합계만 비교했어요.</p>}
+              {result.scope === "totals" && <p>합계만 비교했어요.</p>}
               {(result.delta !== 0 ||
                 (result.scope === "orders" && result.differences.length > 0)) && (
                 <p>원인 미확인 · 두 자료를 대조하세요.</p>

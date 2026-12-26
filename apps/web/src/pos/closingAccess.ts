@@ -6,6 +6,7 @@ export type ClosingSession = Readonly<{
   actor: string;
   status: "challenge" | "expired" | "verified" | "revoked";
   epoch: number;
+  disclosure?: "totals" | "orders";
   confirm: () => void;
 }>;
 export const PracticeAccess = createContext<ClosingSession | null>(null);
