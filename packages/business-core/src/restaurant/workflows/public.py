@@ -1,17 +1,30 @@
 """Coordinate catalog and orders within the same store transaction (ADR-015)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
+from hmac import compare_digest
+from typing import Protocol
 from uuid import UUID
 
-from restaurant.access.public import AuthenticatedUser, Permission, StoreAccess, run_write
+from restaurant.access.public import (
+    AuthenticatedUser,
+    Permission,
+    StoreAccess,
+    StoreContext,
+    require_permission,
+    run_write,
+)
 from restaurant.catalog.public import get_orderable_items
 from restaurant.orders.public import calculate, quote, save
 from restaurant.shared.idempotency import (
     BusinessRejected,
     InputHasher,
+    KeyReused,
+    ResultUnavailable,
     WriteContract,
     WriteOutcome,
     WriteRequest,
+    validate_key,
 )
 
 _COMMON = {
@@ -62,10 +75,54 @@ def _snapshot(ctx, data, *, preview):
 
 
 @dataclass(frozen=True)
+class AcceptedOrder:
+    """Synthetic committed outcome. The reader supplies the expiration boundary."""
+
+    store_id: UUID
+    actor: UUID
+    operation: str
+    key: str = field(repr=False)
+    hash_version: int
+    digest: bytes = field(repr=False)
+    order_id: UUID
+    expires_at: datetime
+
+
+class AcceptanceReader(Protocol):
+    def find(self, ctx: StoreContext, operation: str, key: str) -> AcceptedOrder | None: ...
+
+
+@dataclass(frozen=True)
 class OrderService:
     access: StoreAccess
     user: AuthenticatedUser
     store_id: UUID
+
+    def recover_accepted(
+        self, data: dict, *, key: str, hasher: InputHasher, reader: AcceptanceReader, now: datetime
+    ) -> UUID:
+        """SIM-07 read-only rehearsal. No automatic retry or production endpoint."""
+        validate_key(key)
+        with self.access.open(self.user, self.store_id, Permission.ORDER_READ) as ctx:
+            require_permission(ctx.role, Permission.ORDER_READ)
+            if ctx.store_id != self.store_id or ctx.user.id != self.user.id:
+                raise ResultUnavailable
+            row = reader.find(ctx, _CREATE.operation, key)
+            if (
+                row is None
+                or row.store_id != ctx.store_id
+                or row.actor != ctx.user.id
+                or row.operation != _CREATE.operation
+                or row.key != key
+                or not isinstance(row.order_id, UUID)
+                or now.utcoffset() is None
+                or row.expires_at.utcoffset() is None
+                or now >= row.expires_at
+            ):
+                raise ResultUnavailable
+            if not compare_digest(row.digest, hasher.digest(data, version=row.hash_version)):
+                raise KeyReused
+            return row.order_id
 
     def quote(self, data: dict) -> dict:
         with self.access.open(self.user, self.store_id, Permission.ORDER_CREATE) as ctx:
