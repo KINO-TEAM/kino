@@ -121,15 +121,38 @@ def test_retry_budget_and_external_identity_survive_fresh_sessions(stores):
 def test_cross_store_rls_and_fault_before_commit_leave_no_half_event(stores):
     app, a, b, user = stores
     host = RestartStore(app, a, user, AT, cutoff=time(4))
-    with pytest.raises(RuntimeError):
+    with host.transaction(a, user, "seed") as tx:
+        tx.enqueue((a, "preserved"))
+    with pytest.raises(RuntimeError, match="after write"):
         with host.transaction(a, user, "test") as tx:
+            assert (
+                tx.conn.execute(text("UPDATE hs_restart.state SET checkpoint = NULL")).rowcount == 1
+            )
             tx.enqueue((a, "dropped"))
-            raise RuntimeError
-    assert host.pending() == []
-    with pytest.raises(DBAPIError):
+            raise RuntimeError("after write")
+    assert host.pending() == [(a, "preserved")]
+    with pytest.raises(DBAPIError) as exc:
         with host.transaction(a, user, "test") as tx:
             tx.conn.execute(text("INSERT INTO hs_restart.state(store_id) VALUES (:b)"), {"b": b})
-    assert not host.pending()
+    assert exc.value.orig.sqlstate == "42501"
+    assert "row-level security" in str(exc.value.orig)
+    other = RestartStore(app, b, user, AT)
+    with other.transaction(b, user, "seed") as tx:
+        tx.enqueue((b, "other"))
+    for source, target in ((a, b), (b, a)):
+        with RestartStore(app, source, user, AT).transaction(source, user, "check") as tx:
+            assert tx.conn.execute(
+                text("SELECT store_id FROM hs_restart.state")
+            ).scalars().all() == [source]
+            assert (
+                tx.conn.execute(
+                    text("UPDATE hs_restart.state SET checkpoint=NULL WHERE store_id=:target"),
+                    dict(target=target),
+                ).rowcount
+                == 0
+            )
+    assert host.pending() == [(a, "preserved")]
+    assert other.pending() == [(b, "other")]
 
 
 def test_trace_replay_and_restore_respect_withdrawal_and_expiration(stores):
