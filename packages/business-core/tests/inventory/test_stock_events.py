@@ -262,3 +262,26 @@ def test_changed_recipe_evidence_cannot_alter_a_retained_lines_requirements():
         with session.transaction(A, ACTOR, "edit") as tx:
             revise_reservation(tx, Selection(A, ORDER, (("L", 1, 1),), revision=2))
     assert (db.rows, db.events) == before
+
+
+@pytest.mark.parametrize("store", [A, B])
+def test_orphan_ticket_cannot_reserve_and_stock_only_cannot_claim_staff_completion(store):
+    from restaurant.workflows.ticket import Ticket
+
+    db = prepare()
+    session = db.session(store, ACTOR)
+    accepted = mark(db, store, ACCEPT, 1, "accept")
+    db.save(store, "ticket", ORDER, Ticket(store, ORDER, 1, "waiting"))
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        consume_event(session, accepted, "orphan")
+    assert db.rows == before
+
+    db = prepare()
+    session = db.session(store, ACTOR)
+    consume_event(session, mark(db, store, ACCEPT, 1, "accept"), "reserve")
+    consume_event(session, mark(db, store, START, 2, "start"), "start")
+    before = db.rows.copy()
+    with pytest.raises(PermissionError):
+        consume_event(session, mark(db, store, UUID(int=55), 3, "staff"), "fake")
+    assert db.rows == before
