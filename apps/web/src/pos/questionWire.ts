@@ -105,8 +105,10 @@ export class QuestionGate {
     latest: Target | null,
     actions: Actions,
     now = Date.now,
+    valid = () => true,
   ) {
-    const active = this.begin();
+    const current = this.begin();
+    const active = () => current() && valid() && current();
     const q = structuredClone(local);
     const identity = { ...session };
     const last = structuredClone(latest);
