@@ -1,3 +1,4 @@
+import { closingSample } from "../shared/api/closing";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { ClosingPreview } from "../pos/ClosingPreview";
@@ -123,4 +124,49 @@ it("gates the mounted sales header until a fresh same-store response", async () 
   expect(title()).toHaveTextContent("—");
   await screen.findByText(/영업일$/);
   expect(title()).toHaveTextContent(/원/);
+});
+
+it("limits the lookup to one total per sheet when the source only permits totals", async () => {
+  const { api, change } = drill();
+  const compare = vi.spyOn(api, "previewClosing");
+  change({ disclosure: "totals" });
+  expect(screen.getByText(/2026-12-21/)).toHaveTextContent(api.storeId);
+  click("합성 주문 비교");
+  expect(await screen.findByText(/합계만 비교/)).toBeVisible();
+  const [request] = compare.mock.calls[0]!;
+  for (const sheet of [request.base, request.other]) {
+    expect(sheet.rows).toEqual([{ local_id: 1, total: 50200 }]);
+  }
+  expect(screen.queryByText(/synthetic-S/)).toBeNull();
+});
+
+it("drops detailed results when access narrows without an epoch change", async () => {
+  const { api, change } = drill();
+  change({ disclosure: "orders" });
+  click("합성 주문 비교");
+  expect(await screen.findByText(/불일치 주문 2건/)).toBeVisible();
+  const detail = await api.previewClosing(closingSample(api.storeId));
+  change({ disclosure: "totals" });
+  expect(screen.queryByText(/불일치 주문 2건/)).toBeNull();
+  api.previewClosing = async () => detail;
+  click("합성 주문 비교");
+  expect(await screen.findByText(/다시 시도/)).toBeVisible();
+  expect(screen.queryByText(/synthetic-S/)).toBeNull();
+});
+
+it("rejects a total that does not belong to the submitted draft", async () => {
+  const { api, change } = drill();
+  change({});
+  api.previewClosing = async () => ({
+    scope: "totals",
+    base_total: 100,
+    other_total: 200,
+    delta: 100,
+  });
+  click("합계 직접 입력");
+  fireEvent.change(screen.getByLabelText("POS 장부"), { target: { value: "900" } });
+  fireEvent.change(screen.getByLabelText("비교 자료"), { target: { value: "800" } });
+  click("합계 비교");
+  expect(await screen.findByText(/다시 시도/)).toBeVisible();
+  expect(screen.queryByText("+100원")).toBeNull();
 });

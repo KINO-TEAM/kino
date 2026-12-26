@@ -24,3 +24,16 @@ export function closingSample(store: string, totals?: [number, number]): Closing
   }
   return { base: sheet(0), other: sheet(1) };
 }
+
+// The synthetic sample has one row per order. Never aggregate repeated item rows here.
+export function closingPreviewInput(
+  store: string,
+  totals: [number, number] | undefined,
+  totalsOnly: boolean,
+) {
+  const sample = closingSample(store, totals);
+  if (!totalsOnly || totals) return sample;
+  const sum = (sheet: ClosingRequest["base"]) =>
+    sheet.rows.reduce((total, row) => total + row.total, 0);
+  return closingSample(store, [sum(sample.base), sum(sample.other)]);
+}
