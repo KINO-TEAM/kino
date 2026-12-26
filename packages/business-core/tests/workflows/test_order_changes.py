@@ -379,3 +379,25 @@ def test_kitchen_grant_required_before_start_and_before_replay():
     db.settings["cooks"].clear()
     with pytest.raises(PermissionError):
         start_cooking(db.session(A, U), event, "cook")
+
+
+@pytest.mark.parametrize("increase", [True, False])
+def test_only_incremental_deficit_is_attributed_to_revision(increase):
+    db = setup_store()
+    other = {k: v for k, v in db.rows.items() if k[0] == B}
+    # Two of seven reservations belong to this order. The store is already short by five.
+    db.save(A, "balance", ("도우", "개"), stock.Balance(2, 7, 0))
+    more = Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000)
+    apply(db, more if increase else HALVE)
+    plan = db.load(A, "requirements", ORDER)
+    assert plan.shortages == ((Ingredient("도우", "개", 1),) if increase else ())
+    assert db.load(A, "requirements-history", (ORDER, 2)) == plan
+    event = mark(db, A, "start", 2, 2)
+    session = db.session(A, U)
+    started = start_cooking(session, event, "cook")
+    assert started == start_cooking(session, event, "again")
+    consumed = 3 if increase else 1
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(2, 5, consumed)
+    assert started.shortages == (Ingredient("도우", "개", 3 + consumed),)
+    assert db.load(A, "ticket", ORDER).state == "cooking"
+    assert {k: v for k, v in db.rows.items() if k[0] == B} == other

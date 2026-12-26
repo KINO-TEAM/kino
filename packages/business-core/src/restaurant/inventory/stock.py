@@ -119,6 +119,6 @@ def rebalance(tx, store, order, previous, updated):
         item = after.get(key)
         delta = (item.quantity if item else 0) - old
         balance = _adjust(tx, store, key, delta, minimum=old)
-        if item and balance.available < 0:
-            shortages.append(replace(item, quantity=-balance.available))
+        if item and delta > 0 and balance.available < 0:
+            shortages.append(replace(item, quantity=min(delta, -balance.available)))
     return tuple(shortages)
