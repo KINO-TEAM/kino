@@ -22,7 +22,13 @@ from restaurant.orders.public import (
 )
 from restaurant.shared.idempotency import InputHasher
 from restaurant.shared.money import Money
-from restaurant.workflows.order_changes import Sale, change, preview_change, start_cooking
+from restaurant.workflows.order_changes import (
+    Sale,
+    change,
+    preview_change,
+    progress_kitchen,
+    start_cooking,
+)
 from restaurant.workflows.public import AcceptedOrder, OrderService
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.slips import Issue, SlipSource, history, issue
@@ -107,6 +113,7 @@ def replay(sample, store):
         {(store, actor)},
         now,
         origin=now,
+        outcome="ok",
         committed={(store, accepted_stock.event): accepted_stock},
         opening={(store, "도우", "개"): 2},
         catalog={store: {new: item(sample["replacement"])}},
@@ -123,6 +130,13 @@ def replay(sample, store):
     publish(session, Recipe(store, "pizza", 1, (Ingredient("도우", "개", 1),)), "recipe")
     freeze(session, plan, "freeze")
     consume_event(session, accepted_stock, "accept")
+    stock_history = []
+
+    def record_stock(step):
+        balance = db.load(store, "balance", ("도우", "개"))
+        stock_history.append((step, balance.reserved, balance.consumed))
+
+    record_stock("accept")
     draft = Edit(store, recovered, original.version, (1,), (Addition(new, 1),))
     preview = preview_change(ctx, session, draft)
     command = replace(draft, confirmed=preview.after.total.amount)
@@ -134,15 +148,13 @@ def replay(sample, store):
     started = stock.Event(store, order, UUID(int=12), 2, "start", revision.version)
     db.settings["committed"][store, started.event] = started
     start_cooking(session, started, "start")
-    kitchen.row = db.load(store, "ticket", order)
-    for version, (name, seconds) in enumerate(
-        [("insert", 0), ("extend", 300), ("staff", 420)], start=kitchen.row.version
-    ):
-        kitchen.now = seconds
-        ticket = board.run(
-            Action(store, revision.order, version, name, 120 if name == "extend" else 0), key=name
-        )
-    db.save(store, "ticket", order, ticket)
+    record_stock("start")
+    ticket = db.load(store, "ticket", order)
+    for name, elapsed, extension in [("insert", 0, 0), ("extend", 300, 120), ("staff", 420, 0)]:
+        db.now = now + timedelta(seconds=elapsed)
+        action = Action(store, order, ticket.version, name, extension, revision.version)
+        ticket = progress_kitchen(session, action, key=name)
+        record_stock(name)
     confirm = Confirmation(
         store,
         ticket.order,
@@ -229,6 +241,7 @@ def replay(sample, store):
         totals=[total, collected, copy.content.amount.amount, compared.base_total],
         delta=compared.delta,
         actual=ticket.actual,
+        stockHistory=stock_history,
         reserved=balance.reserved,
         consumed=balance.consumed,
         collectionVersion=bill.version,

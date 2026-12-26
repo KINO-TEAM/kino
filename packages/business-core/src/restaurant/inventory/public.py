@@ -189,7 +189,11 @@ def _save(tx, result, recipes):
 
 
 def current_selection(tx, store: UUID, order: UUID, revision: int) -> Selection:
-    return stock.current_plan(tx, store, order, revision).selection
+    plan = stock.current_plan(tx, store, order, revision)
+    recipes = tx.load(store, "requirements-recipes", (order, revision))
+    if not recipes or _ingredients(plan.selection, recipes) != plan.ingredients:
+        raise BusinessRejected("REVISION")
+    return plan.selection
 
 
 def revise_reservation(tx, updated: Selection) -> Requirements:

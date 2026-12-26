@@ -1,13 +1,14 @@
 """Serialized, synthetic order edits, partial cancellations and manual collections."""
 
 from collections import Counter
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date
 from uuid import UUID
 
 from restaurant.access.public import Permission, Role, StoreContext, require_permission
 from restaurant.inventory.public import Selection, current_selection, revise_reservation, stock
+from restaurant.kitchen.public import Ticket, current_ticket, save_ticket
 from restaurant.orders.public import (
     Bill,
     Cancel,
@@ -32,7 +33,7 @@ from restaurant.shared.idempotency import (
 from restaurant.workflows.pizza_batch import Plan
 from restaurant.workflows.public import OrderService
 from restaurant.workflows.rehearsal import execute
-from restaurant.workflows.ticket import Action, Board
+from restaurant.workflows.ticket import Action, advance
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,13 @@ class Sale:
     order: Revision
     bill: Bill
     selection: Selection
+
+    def check_scope(self, store, order):
+        if (self.order.snapshot.store_id, self.order.order) != (store, order) or (
+            self.bill.store,
+            self.bill.order,
+        ) != (store, order):
+            raise PermissionError
 
 
 def _variant(tx, store, line):
@@ -75,13 +83,15 @@ def _reserve(tx, sale, after, keep):
 
 def _revise_ticket(tx, after):
     store = after.snapshot.store_id
-    current = tx.load(store, "ticket", after.order)
+    current = current_ticket(tx, store, after.order)
     pizza = tx.settings.get("pizza", {})
     flags = [pizza.get((store, line.menu_item_id)) for line in after.snapshot.items]
     if not all(type(v) is bool for v in flags):
         raise BusinessRejected("UNKNOWN_MENU_TYPE")
-    revised = replace(current, version=after.version, requires_oven=any(flags))
-    tx.save(store, "ticket", after.order, revised)
+    revised = replace(
+        current, version=after.version, revision=after.version, requires_oven=any(flags)
+    )
+    save_ticket(tx, revised)
 
 
 def _partial(order, event):
@@ -127,11 +137,11 @@ class _LockedOrder:
         return approvals.get((command.store, actor, command)) == preview
 
     def kitchen(self, store, order):
-        ticket = self.tx.load(store, "ticket", order)
-        if ticket is None or (ticket.store, ticket.order, ticket.version) != (
-            store,
-            order,
-            self.command.version,
+        ticket = current_ticket(self.tx, store, order)
+        if (
+            ticket is None
+            or ticket.version != self.command.version
+            or ticket.revision != ticket.version
         ):
             raise BusinessRejected("KITCHEN")
         return ticket.state
@@ -148,11 +158,7 @@ class _LockedOrder:
             or not isinstance(sale.order, Revision)
         ):
             raise BusinessRejected("UNKNOWN_LEDGER")
-        if (sale.order.snapshot.store_id, sale.order.order) != (store, order) or (
-            sale.bill.store,
-            sale.bill.order,
-        ) != (store, order):
-            raise PermissionError
+        sale.check_scope(store, order)
         if (
             type(sale.order.version) is not int
             or sale.order.version < 1
@@ -361,64 +367,85 @@ def change(
     raise BusinessRejected("INVALID_COMMAND")
 
 
-@dataclass(frozen=True)
-class _StartTicket:
-    """Share the stock transaction with Board, without opening a second lock."""
-
-    tx: object
-    event: stock.Event
-    now: int
-    outcome: None = None
-
-    def transaction(self):
-        return nullcontext(self)
-
-    def allowed(self, store, actor, action):
-        return _can_start(self.tx, store, actor) and (
-            store,
-            action.order,
-            action.name,
-            action.version,
-        ) == (
-            self.event.store,
-            self.event.order,
-            self.event.kind,
-            self.event.revision,
-        )
-
-    def prior(self, scope):
-        return self.tx.prior(scope)
-
-    def load(self, store, order):
-        return self.tx.load(store, "ticket", order)
-
-    def record(self, scope, action, result):
-        if result is not None:
-            self.tx.save(action.store, "ticket", action.order, result)
-            self.tx.record(scope, action, result, "accepted")
-
-
-def _can_start(tx, store, actor):
+def _can_cook(tx, store, actor):
     return (store, actor) in tx.settings.get("cooks", ())
 
 
-def start_cooking(session, event: stock.Event, key: str) -> stock.Movement:
-    """Consume a confirmed start and advance its waiting ticket in the same unit of work."""
+def _linked_ticket(tx, cmd, *, accepting=False):
+    store, order = cmd.store, cmd.order
+    sale = tx.load(store, "sale", order)
+    if (
+        not isinstance(sale, Sale)
+        or type(sale.order.version) is not int
+        or sale.order.version != cmd.revision
+    ):
+        raise BusinessRejected("REVISION")
+    sale.check_scope(store, order)
+    _pinned(tx, sale)
+    ticket = current_ticket(tx, store, order)
+    if ticket is None or (not accepting and ticket.revision != cmd.revision):
+        raise BusinessRejected("KITCHEN")
+    if ticket.state == "waiting" and ticket.version != cmd.revision:
+        raise BusinessRejected("REVISION")
+    return ticket
 
-    def start(tx, cmd):
-        store, order = cmd.store, cmd.order
-        if cmd.kind != "start":
+
+def link_reservation(tx, event: stock.Event):
+    ticket = _linked_ticket(tx, event, accepting=True)
+    if ticket.state != "waiting" or ticket.actual is not None or ticket.revision is not None:
+        raise BusinessRejected("KITCHEN")
+    save_ticket(tx, replace(ticket, revision=event.revision))
+
+
+def _advance(tx, current, action):
+    now = int((tx.now - tx.settings["origin"]).total_seconds())
+    result = advance(current, action, now=now, outcome=tx.settings.get("outcome"))
+    save_ticket(tx, result)
+    return result
+
+
+def _confirmed_kitchen_event(session, event, key, kind):
+    def transition(tx, cmd):
+        if cmd.kind != kind:
             raise BusinessRejected("INVALID_ACTION")
-        sale = tx.load(store, "sale", order)
-        if not sale or sale.order.version != cmd.revision:
-            raise BusinessRejected("REVISION")
-        if (sale.order.snapshot.store_id, sale.order.order) != (store, order):
-            raise PermissionError
-        _pinned(tx, sale)
-        movement = stock.apply(tx, cmd)
-        now = int((tx.now - tx.settings["origin"]).total_seconds())
-        board = Board(store, session.actor, _StartTicket(tx, cmd, now))
-        board.run(Action(store, order, cmd.revision, "start"), key=f"stock-{cmd.event}")
+        current = _linked_ticket(tx, cmd)
+        replay = stock.previous(tx, cmd)
+        if replay is not None:
+            return replay
+        action = Action(cmd.store, cmd.order, current.version, kind, revision=cmd.revision)
+        scope = (cmd.store, session.actor, "sim.ticket", f"stock-{cmd.event}")
+        if tx.prior(scope) is not None:
+            raise KeyReused
+        ticket = _advance(tx, current, action)
+        movement = stock.progress(tx, current, ticket, event=cmd)
+        tx.record(scope, action, ticket, "accepted")
         return movement
 
-    return execute(session, "sim.order.start", event, key, start, authorize=_can_start)
+    return execute(session, f"sim.order.{kind}", event, key, transition, authorize=_can_cook)
+
+
+def start_cooking(session, event: stock.Event, key: str) -> stock.Movement:
+    """Advance the waiting ticket and retain the reservation."""
+    return _confirmed_kitchen_event(session, event, key, "start")
+
+
+def cancel_reservation(session, event: stock.Event, key: str) -> stock.Movement:
+    """Reflect an already confirmed cancellation, without approving it or changing the sale."""
+    return _confirmed_kitchen_event(session, event, key, "cancel")
+
+
+def progress_kitchen(session, action: Action, key: str) -> Ticket:
+    """Persist one kitchen action and its stock effect under the same rehearsal lock."""
+    action.validate()
+    if action.revision is None:
+        raise BusinessRejected("REVISION")
+
+    def progress(tx, cmd):
+        if cmd.name in ("accept", "start", "cancel"):
+            raise BusinessRejected("INVALID_ACTION")
+        current = _linked_ticket(tx, cmd)
+        result = _advance(tx, current, cmd)
+        stock.progress(tx, current, result)
+        return result
+
+    return execute(session, "sim.ticket", action, key, progress, authorize=_can_cook)

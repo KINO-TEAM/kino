@@ -300,10 +300,15 @@
     }
   },
   "expected_consumed_g": {
-    "dough": 1550,
-    "cheese": 715,
-    "beef": 150,
+    "dough": 1070,
+    "cheese": 525,
+    "beef": 50,
     "pasta": 180
+  },
+  "expected_reserved_g": {
+    "dough": 1375,
+    "cheese": 620,
+    "beef": 100
   },
   "observations": [
     {

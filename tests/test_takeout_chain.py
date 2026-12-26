@@ -19,6 +19,13 @@ def test_identity_and_recovery():
     assert result["copies"] == result["printed"] == 1
     assert result["status"] == "printed"
     assert result["delta"] == 0
+    assert result["stockHistory"] == [
+        ("accept", 2, 0),
+        ("start", 2, 0),
+        ("insert", 2, 0),
+        ("extend", 2, 0),
+        ("staff", 0, 2),
+    ]
     assert result["reserved"] == 0 and result["consumed"] == 2
     assert result["collectionVersion"] == 3
     assert result["actual"] == 420

@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from kino_contracts.six import Evidence, Reference, compare_reference
+from restaurant.shared.money import Money
 
 
 def _read(name):
@@ -23,6 +24,21 @@ _ROWS = _read("six.json")["cases"]
 CASES = {
     row["reference"]["target"]["kind"]: Reference.model_validate(row["reference"]) for row in _ROWS
 }
+
+
+def shift_catalog():
+    seed = json.loads(
+        (Path(__file__).parent / "seed/pizzanews-menu.json").read_text(encoding="utf-8")
+    )
+    groups = {g["id"]: g for g in seed["option_groups"]}
+    return {
+        UUID(m["id"]): {
+            **m,
+            "price": Money.from_contract(m["price"]),
+            "groups": [groups[key] for key in m["option_group_ids"]],
+        }
+        for m in seed["menu_items"]
+    }
 
 
 class FakeHost:

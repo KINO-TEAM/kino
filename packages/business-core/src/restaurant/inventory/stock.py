@@ -3,7 +3,9 @@
 from dataclasses import dataclass, replace
 from uuid import UUID
 
+from restaurant.kitchen.public import Ticket, current_ticket
 from restaurant.shared.idempotency import BusinessRejected
+from restaurant.shared.ids import new_id
 
 
 @dataclass(frozen=True)
@@ -22,7 +24,7 @@ class Event:
             or self.sequence < 1
             or type(self.revision) is not int
             or self.revision < 1
-            or self.kind not in ("accept", "start", "cancel")
+            or self.kind not in ("accept", "start", "staff", "cancel")
         ):
             raise ValueError("invalid stock event")
 
@@ -46,6 +48,7 @@ class Movement:
     command: Event
     state: str
     shortages: tuple
+    actual: int | None = None
 
 
 @dataclass(frozen=True)
@@ -58,11 +61,14 @@ class ShortageNotice:
     shortages: tuple
 
 
+# Acceptance and start both reserve the ingredients. Only the former is editable.
 _TRANSITIONS = {
     (None, "accept"): ("reserved", 1, 0),
-    ("reserved", "start"): ("consumed", -1, 1),
-    ("reserved", "cancel"): ("released", -1, 0),
-    ("consumed", "cancel"): ("waste_review", 0, 0),
+    ("accept", "start"): ("reserved", 0, 0),
+    ("start", "staff"): ("consumed", -1, 1),
+    ("accept", "cancel"): ("released", -1, 0),
+    ("start", "cancel"): ("waste_review", 0, 0),
+    ("staff", "cancel"): ("waste_review", 0, 0),
 }
 
 
@@ -94,30 +100,95 @@ def _head(tx, plan):
     if (
         applied != (plan.selection, plan.ingredients)
         or tx.load(store, "stock-event", last.command.event) != last
+        or (last.command.kind != "accept" and last.command.revision != plan.selection.revision)
     ):
         raise BusinessRejected("REVISION")
     return last
 
 
-def apply(tx, cmd: Event) -> Movement:
-    store = cmd.store
-    old = tx.load(store, "stock-event", cmd.event)
-    if old:
-        if old.store != store or old.command != cmd:
-            raise BusinessRejected("CONFLICT")
-        return old
-    if tx.settings["committed"].get((store, cmd.event)) != cmd:
+def previous(tx, cmd: Event) -> Movement | None:
+    old = tx.load(cmd.store, "stock-event", cmd.event)
+    if old is not None and (old.store != cmd.store or old.command != cmd):
+        raise BusinessRejected("CONFLICT")
+    return old
+
+
+def _confirmed(tx, cmd):
+    if tx.settings["committed"].get((cmd.store, cmd.event)) != cmd:
         raise BusinessRejected("UNCONFIRMED")
-    plan = current_plan(tx, store, cmd.order, cmd.revision, missing="NO_RECIPE")
+
+
+def apply(tx, cmd: Event) -> Movement:
+    if cmd.kind == "staff" or (
+        cmd.kind != "accept" and current_ticket(tx, cmd.store, cmd.order) is not None
+    ):
+        raise PermissionError
+    old = previous(tx, cmd)
+    if old is not None:
+        return old
+    _confirmed(tx, cmd)
+    plan = current_plan(tx, cmd.store, cmd.order, cmd.revision, missing="NO_RECIPE")
+    return _append(tx, cmd, plan, _head(tx, plan))
+
+
+def progress(tx, before: Ticket, after: Ticket, *, event: Event | None = None) -> Movement | None:
+    """Check the old stock position against the ticket before using its saved successor."""
+    store, order, revision = before.store, before.order, before.revision
+    if (after.store, after.order) != (store, order) or current_ticket(tx, store, order) != after:
+        raise PermissionError
+    if after.revision != revision or after.version != before.version + 1:
+        raise BusinessRejected("REVISION")
+    plan = current_plan(tx, store, order, revision)
     last = _head(tx, plan)
+    expected = {
+        "waiting": ("accept", "reserved"),
+        "cooking": ("start", "reserved"),
+        "baking": ("start", "reserved"),
+        "done": ("staff", "consumed"),
+    }
+    if (
+        last is None
+        or expected.get(before.state) != (last.command.kind, last.state)
+        or before.actual != last.actual
+        or (before.actual is not None) != (before.state == "done")
+    ):
+        raise BusinessRejected("KITCHEN")
+    if event is not None:
+        if (event.store, event.order, event.revision) != (store, order, revision):
+            raise BusinessRejected("REVISION")
+        if (event.kind, after.state) not in (("start", "cooking"), ("cancel", "cancelled")):
+            raise BusinessRejected("KITCHEN")
+        _confirmed(tx, event)
+        return _append(tx, event, plan, last)
+
+    if after.actual == before.actual:
+        return None
+    if (
+        before.actual is not None
+        or after.state != "done"
+        or type(after.actual) is not int
+        or after.actual != after.updated
+    ):
+        raise BusinessRejected("KITCHEN")
+    cmd = Event(
+        store, order, new_id(clock=lambda: tx.now), last.command.sequence + 1, "staff", revision
+    )
+    return _append(tx, cmd, plan, last, actual=after.actual)
+
+
+def _append(tx, cmd, plan, last, *, actual=None):
+    store = cmd.store
+    if previous(tx, cmd) is not None:
+        raise BusinessRejected("CONFLICT")
     if cmd.sequence != (last.command.sequence + 1 if last else 1):
         raise BusinessRejected("SEQUENCE")
-    step = _TRANSITIONS.get((last.state if last else None, cmd.kind))
+    step = _TRANSITIONS.get((last.command.kind if last else None, cmd.kind))
     if not step:
         raise BusinessRejected("TRANSITION")
     state, reserve, consume = step
-    shortages, _ = _move(tx, plan, reserve, consume)
-    result = Movement(store, cmd, state, shortages)
+    held = last is not None and last.state == "reserved"
+    shortages, _ = _move(tx, plan, reserve, consume, held=held)
+    result = Movement(store, cmd, state, shortages, actual)
     tx.save(store, "stock-event", cmd.event, result)
     tx.save(store, "stock-head", cmd.order, result)
     return result
@@ -146,13 +217,13 @@ def rebalance(tx, previous, updated):
     if after.revision != before.revision + 1:
         raise BusinessRejected("REVISION")
     last = _head(tx, previous)
-    if last is None or last.state != "reserved":
+    if last is None or last.command.kind != "accept" or last.state != "reserved":
         raise BusinessRejected("KITCHEN")
     _, added = _move(tx, updated, reserve=1, consume=0, previous=previous.ingredients)
     return added
 
 
-def _move(tx, plan, reserve, consume, *, previous=()):
+def _move(tx, plan, reserve, consume, *, previous=(), held=False):
     """Apply an event or replace an existing reservation by its ingredient deltas."""
     store, selection = plan.store, plan.selection
     if selection.store != store:
@@ -165,7 +236,9 @@ def _move(tx, plan, reserve, consume, *, previous=()):
         item = after.get(key)
         quantity = item.quantity if item else 0
         delta = reserve * quantity - old
-        balance = _adjust(tx, store, key, delta, consume * quantity, minimum=old)
+        balance = _adjust(
+            tx, store, key, delta, consume * quantity, minimum=quantity if held else old
+        )
         if item and balance.available < 0:
             deficits.append(replace(item, quantity=-balance.available))
             if delta > 0:
