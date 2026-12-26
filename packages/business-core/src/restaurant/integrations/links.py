@@ -98,17 +98,17 @@ def receive(session, source: Source, version: int, key: str, *, reprint: bool = 
         prior = tx.prior(scope)
         if prior and prior[0] != command:
             raise KeyReused
+        if prior and prior[1] is not None:
+            # A receipt proves the original operation only. resolve() checks current eligibility.
+            saved = prior[1]
+            if saved.source != source or saved.version != version:
+                raise PermissionError
+            return saved
         try:
             row, old = _match(tx, source)
             if row.version != version or (reprint and old != row):
                 raise BusinessRejected("REFRESH")
-            if prior and prior[1] is not None:
-                if prior[1] != row or old != row:
-                    raise BusinessRejected("CONFLICT")
-                return row
         except BusinessRejected as exc:
-            if prior and prior[1] is not None:
-                raise
             failure = exc
             tx.record(scope, command, None, exc.code)
         else:

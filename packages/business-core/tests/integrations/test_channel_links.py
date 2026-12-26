@@ -71,8 +71,9 @@ def test_missing_conflicting_and_stale_candidates_are_never_guessed():
     assert db.events == []
     assert links.receive(a, source, 2, "same") == row
     db.settings["confirmed"] = (replace(row, version=3, cancelled=True),)
+    assert links.receive(a, source, 2, "same") == row
     with pytest.raises(BusinessRejected):
-        links.receive(a, source, 2, "same")
+        links.receive(a, source, 2, "fresh")
     with pytest.raises(BusinessRejected):
         links.resolve(a, source)
     assert db.events == [row]
@@ -94,8 +95,9 @@ def test_newer_snapshot_requires_refresh_and_never_reassigns_an_order():
     db.settings["confirmed"] = (updated,)
     with pytest.raises(BusinessRejected):
         links.resolve(s, source)
+    assert links.receive(s, source, 2, "first") == row
     with pytest.raises(BusinessRejected):
-        links.receive(s, source, 2, "first")
+        links.receive(s, source, 2, "fresh")
     assert links.receive(s, source, 4, "refresh") == updated
     moved = replace(source, channel="ddangyo")
     db.settings["confirmed"] = (replace(updated, source=moved),)
@@ -118,3 +120,19 @@ def test_interrupted_registration_rolls_back_mapping_key_and_ticket(monkeypatch)
     assert not db.events and not db.rows and not db.keys
     assert links.receive(s, source, 2, "key") == row
     assert db.events == [row]
+
+
+def test_concurrent_distinct_keys_create_one_ticket_and_revocation_blocks_replay():
+    from concurrent.futures import ThreadPoolExecutor
+
+    db = make(row)
+    s = db.session(A, USER)
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(lambda key: links.receive(s, source, 2, key), ["one", "two"])) == [
+            row,
+            row,
+        ]
+    assert db.events == [row]
+    db.grants.remove((A, USER))
+    with pytest.raises(PermissionError):
+        links.receive(s, source, 2, "one")
