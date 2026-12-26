@@ -120,6 +120,52 @@ def test_retained_units_never_repriced():
     assert not db.events
 
 
+@pytest.mark.parametrize("version", [None, True, 1.0, 0])
+def test_addition_requires_a_positive_integer_catalog_version(version):
+    db = Memory()
+    item = menu(10000)
+    if version is None:
+        del item["version"]
+    else:
+        item["version"] = version
+    db.catalog = lambda _: {OTHER: item}
+    with pytest.raises(BusinessRejected, match="UNKNOWN_CATALOG_VERSION"):
+        preview_edit(ctx(A), db, cmd)
+    with pytest.raises(BusinessRejected, match="UNKNOWN_CATALOG_VERSION"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events and db.load(A, ORDER).version == 1
+
+
+@pytest.mark.parametrize("version", [None, True, 1.0])
+def test_invalid_order_version_cannot_replay_a_success(version):
+    db = Memory()
+    confirmed = replace(cmd, confirmed=17000)
+    run(db, confirmed)
+    with pytest.raises(BusinessRejected, match="INVALID_EDIT"):
+        run(db, replace(confirmed, version=version))
+    assert len(db.events) == 1
+
+
+def test_tampered_edit_receipt_cannot_be_replayed():
+    db = Memory()
+    confirmed = replace(cmd, confirmed=17000)
+    result = run(db, confirmed)
+    scope, before, _ = db.events[0]
+    for invalid in (
+        replace(result, order=OTHER),
+        replace(result, snapshot=replace(result.snapshot, store_id=B)),
+        replace(result, version=3),
+        replace(result, version=2.0),
+    ):
+        db.keys[scope] = (confirmed, invalid)
+        with pytest.raises(PermissionDeniedError):
+            run(db, confirmed)
+    db.keys[scope] = (confirmed, replace(result, snapshot=before.snapshot))
+    with pytest.raises(BusinessRejected, match="INVALID_RECEIPT"):
+        run(db, confirmed)
+    assert db.load(A, ORDER) == result and len(db.events) == 1
+
+
 def test_same_revision_only_one_writer():
     db = Memory()
 

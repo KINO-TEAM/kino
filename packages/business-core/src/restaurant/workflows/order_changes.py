@@ -291,20 +291,42 @@ def recover_prices(ctx: StoreContext, session, plan: Plan, *, key: str) -> Price
         )
 
 
+def _check_accepted_items(data, original: Revision) -> None:
+    try:
+        for item, line in zip(data["items"], original.snapshot.items, strict=True):
+            if (
+                UUID(item["menu_item_id"]) != line.menu_item_id
+                or type(item["quantity"]) is not int
+                or item["quantity"] != line.quantity
+            ):
+                raise ResultUnavailable
+            for selected, option in zip(item.get("options", []), line.options, strict=True):
+                count = selected.get("quantity", 1)
+                if (
+                    UUID(selected["option_id"]) != option.option_id
+                    or type(count) is not int
+                    or count != option.quantity
+                ):
+                    raise ResultUnavailable
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ResultUnavailable from exc
+
+
 def recover_order(
     service: OrderService, session, data: dict, *, key, hasher, reader, now
 ) -> Revision:
-    """Resolve the scoped acceptance first. Never substitute a later revision for it."""
+    """Acceptance supplies only the order UUID. Sale v1 owns original prices and options."""
     repository = _locked(service, session)
     order = service.recover_accepted(data, key=key, hasher=hasher, reader=reader, now=now)
     with repository.transaction() as tx:
         try:
             current = tx._sale(service.store_id, order).order
-            if current.version == 1:
-                return current
-            original = tx._sale(service.store_id, order, version=1).order
+            original = current
+            if current.version != 1:
+                original = tx._sale(service.store_id, order, version=1).order
             if original.number != current.number:
                 raise ResultUnavailable
+            _check_accepted_items(data, original)
             return original
         except (BusinessRejected, PermissionError) as exc:
             raise ResultUnavailable from exc
