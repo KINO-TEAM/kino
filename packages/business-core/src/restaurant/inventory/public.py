@@ -6,6 +6,8 @@ from uuid import UUID
 
 from restaurant.shared.idempotency import BusinessRejected
 
+from . import stock as stock
+
 BASE_UNITS = ("g", "ml", "개")
 
 
