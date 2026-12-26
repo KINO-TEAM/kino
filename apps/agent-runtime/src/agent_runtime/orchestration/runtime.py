@@ -71,8 +71,9 @@ class OfflineChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-def _mentioned(question: str, words: tuple[str, ...]) -> bool:
-    """Recognize only explicit synthetic subjects, not location or exclusion phrases."""
+def _mention(question: str, words: tuple[str, ...]) -> str | None:
+    """Post-check only. An explicit exclusion takes precedence within the same topic."""
+    result = None
     for word in words:
         for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
             suffix = question[match.end() :]
@@ -80,10 +81,12 @@ def _mentioned(question: str, words: tuple[str, ...]) -> bool:
                 r"(?:의?\s*(?:대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*(?:말고|제외|빼고)",
                 suffix,
             ):
+                return "excluded"
+            if word == "주방" and re.match(r"에\s+(?:있는|넘어간)", suffix):
                 continue
-            if re.match(r"(?:$|\W|은|는|이|가|을|를|만|과|와|랑|도|하고|의|에서|으로)", suffix):
-                return True
-    return False
+            # The catalog includes stems such as 밀렸. Inflection is not a tool choice.
+            result = "requested"
+    return result
 
 
 class Run:
@@ -203,16 +206,21 @@ class Run:
         if action != "answer" or not self.evidence:
             raise Stop()
         facts = {f.source: f for f in self.evidence}
-        # Post-check only. A quantity alone can refer to the selected order.
-        topics = {
-            tool.name: tool.contract.topic
-            for tool in self.registry.items
-            if _mentioned(self.question, tool.contract.explicit)
-        }
+        topics = {}
+        excluded = set()
+        for tool in self.registry.items:
+            mention = _mention(self.question, tool.contract.explicit)
+            if mention == "requested":
+                topics[tool.name] = tool.contract.topic
+            elif mention == "excluded":
+                excluded.add(tool.name)
+                facts.pop(tool.name, None)
         missing = []
-        if len(topics) > 1:
+        if len(topics) > 1 or (topics and excluded):
             facts = {name: fact for name, fact in facts.items() if name in topics}
             missing = [label for name, label in topics.items() if name not in facts]
+        if not facts and not missing:
+            return self.outcome("unavailable", "확인할 근거가 없습니다.")
         reason = "answer"
         for status in ("unavailable", "clarify"):
             if any(f.status == status for f in facts.values()):

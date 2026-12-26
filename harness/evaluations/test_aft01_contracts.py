@@ -447,5 +447,34 @@ async def test_excluded_kitchen_phrase_does_not_need_load(question):
 async def test_explicit_selected_order_phrase_needs_both_sources(selected):
     r = await Case().ask([LOAD], "answer", question=f"{selected}과 주방의 대기량은?")
     assert r.reason == "unavailable" and "선택 주문 미확인" in r.text
+
+
+@offline
+async def test_choice_is_not_a_selected_order():
     r = await Case().ask([LOAD], "answer", question="선택 가능한 메뉴 말고 주방 대기는?")
     assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "이 주문에 대해서랑 주방 대기는?",
+        "이 주문이랑 몇 판 밀렸나요?",
+        "이 주문이랑 주방에 대기 몇 건?",
+    ],
+)
+@offline
+async def test_compound_suffixes_do_not_drop_load(question):
+    r = await Case().ask([ORDER], "answer", question=question)
+    assert r.reason == "unavailable" and "주방 대기 미확인" in r.text
+
+
+@pytest.mark.parametrize("batch", [[LOAD], [ORDER, LOAD]])
+@offline
+async def test_excluded_evidence_is_never_rendered(batch):
+    r = await Case().ask(batch, "answer", question="주방 대기는 빼고 이 주문만")
+    assert "9판" not in r.text and "4건" not in r.text
+    if ORDER in batch:
+        assert r.reason == "answer" and "A41" in r.text
+    else:
+        assert r.reason == "unavailable" and "선택 주문 미확인" in r.text
