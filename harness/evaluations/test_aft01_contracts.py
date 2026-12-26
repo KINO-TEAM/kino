@@ -544,6 +544,10 @@ async def test_negation_keeps_order_topics(subject):
 @pytest.mark.parametrize(
     "suffix,keep",
     [
+        ("제외해서는 안 돼,", True),
+        ("제외 해선 안 돼,", True),
+        ("제외 금지,", True),
+        ("빼고 답하면 안 돼,", True),
         ("말고", False),
         ("빼고", False),
         ("제외해줘,", False),
