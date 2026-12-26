@@ -80,3 +80,29 @@ def test_preview_http_matches_the_drill():
 
 def test_verified_reordered_pairs_are_not_rejected_by_fixture_identity():
     assert compare(pairs()[::-1]) == compare(pairs())
+
+
+@pytest.mark.parametrize(
+    "field", ["store", "at", "cutoff", "discounts", "cancellations", "verified_key"]
+)
+def test_consistent_pair_does_not_override_batch(field):
+    from datetime import time, timedelta
+    from uuid import UUID
+
+    items = pairs()
+    changes = {
+        "store": UUID(int=99),
+        "at": items[0][0].at + timedelta(days=1),
+        "cutoff": time(4),
+        "discounts": "no_discount",
+        "cancellations": "no_cancellation",
+        "verified_key": "synthetic-S01",
+    }
+    items[1] = tuple(replace(row, **{field: changes[field]}) for row in items[1])
+    assert assess(*items[1]).scope == "order"
+    assert compare(items) is None
+
+
+def test_only_two_sample_orders():
+    assert compare(pairs()[:1]) is None
+    assert compare(pairs() + pairs()[:1]) is None
