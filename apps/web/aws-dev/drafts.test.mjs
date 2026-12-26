@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { test, expect, onTestFinished } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createVault } from "./drafts.cjs";
@@ -114,32 +114,31 @@ test("시간이 최초 저장보다 앞서도 미확인 키는 조회와 명시�
   expect(open()({ op: "list" })).toEqual([]);
 });
 
-test("복호화 실패는 암호문을 격리하고 장부 대조 안내 뒤 새 초안을 허용한다", () => {
+test("키체인이 일시 중단돼도 쓰기를 차단하고 최초 키를 복원한다", () => {
   const { open, data, dir, safe } = setup();
-  open()({ ...data, op: "put" });
+  const pending = { ...data, revision: 2, key: crypto.randomUUID() };
+  const original = open();
+  original({ ...data, op: "put" });
+  original({ ...pending, op: "put" });
   const encrypted = readFileSync(join(dir, "takeout-v1"));
   const decrypt = safe.decryptString;
   safe.decryptString = () => {
     throw Error("keychain");
   };
   const vault = open();
-  expect(readFileSync(join(dir, "takeout-v1.corrupt"))).toEqual(encrypted);
-  expect(vault({ op: "list" })).toEqual({ corrupt: true });
+  expect(() => vault({ op: "list" })).toThrow();
+  expect(() => vault({ ...data, revision: 3, op: "put" })).toThrow();
+  expect(readFileSync(join(dir, "takeout-v1"))).toEqual(encrypted);
   safe.decryptString = decrypt;
-  vault({ ...data, op: "put" });
-  expect(vault({ op: "list" })).toEqual([data]);
+  expect(vault({ op: "list" })).toEqual([pending]);
 });
 
-test("열린 창에서 파일이 손상되면 그 쓰기는 막고 다음 초안은 저장한다", () => {
-  const { open, data, safe } = setup();
+test("구조가 손상되면 그 쓰기는 막고 다음 초안은 저장한다", () => {
+  const { open, data, dir } = setup();
   const vault = open();
   vault({ ...data, op: "put" });
-  const decrypt = safe.decryptString;
-  safe.decryptString = () => {
-    throw Error("keychain");
-  };
+  writeFileSync(join(dir, "takeout-v1"), "{");
   expect(vault({ ...data, revision: 2, op: "put" })).toEqual({ corrupt: true });
-  safe.decryptString = decrypt;
   vault({ ...data, op: "put" });
   expect(vault({ op: "list" })).toEqual([data]);
 });

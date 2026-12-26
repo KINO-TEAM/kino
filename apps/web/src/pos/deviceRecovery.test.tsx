@@ -141,6 +141,7 @@ it("미도달 후 복구 경로 404는 키를 보관하고 장부 대조와 폐�
   await add();
   await click(/포장 주문 접수/);
   await click(/접수 결과 조회/);
+  await screen.findByText(/조회 실패/);
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
   try {
     await click(/장부 대조 후 폐기/);

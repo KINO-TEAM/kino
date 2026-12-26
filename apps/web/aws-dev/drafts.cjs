@@ -45,9 +45,14 @@ function createVault(directory, safeStorage, now = Date.now) {
     if (!safeStorage.isEncryptionAvailable()) throw Error("no secure storage");
     if (!fs.existsSync(file)) return { seen: 0, rows: [] };
     const encrypted = fs.readFileSync(file, "utf8");
+    let accessingKeychain = false;
     try {
       const { wrapped, iv, tag, ciphertext } = JSON.parse(encrypted);
-      const key = Buffer.from(safeStorage.decryptString(Buffer.from(wrapped, "base64")), "base64");
+      const sealed = Buffer.from(wrapped, "base64");
+      accessingKeychain = true;
+      const key = Buffer.from(safeStorage.decryptString(sealed), "base64");
+      if (key.length !== 32) throw Error("key unavailable");
+      accessingKeychain = false;
       const aes = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
       aes.setAuthTag(Buffer.from(tag, "base64"));
       const data = JSON.parse(
@@ -63,6 +68,8 @@ function createVault(directory, safeStorage, now = Date.now) {
         throw Error("invalid vault");
       return data;
     } catch {
+      // A locked OS key store says nothing about the integrity of an outstanding order.
+      if (accessingKeychain) throw Error("key unavailable");
       const quarantine = fs.existsSync(file + ".corrupt")
         ? file + "." + crypto.randomUUID() + ".corrupt"
         : file + ".corrupt";

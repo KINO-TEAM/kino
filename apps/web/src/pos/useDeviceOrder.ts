@@ -191,8 +191,14 @@ export function useDeviceOrder(
         let order: Order;
         try {
           order = await api.recoverOrder(first.body, first.key);
-          if (!live() || !original(order, device.book.actor, first.body)) return;
+          if (!live()) return;
+          if (!original(order, device.book.actor, first.body)) {
+            setMessage("접수 결과 미확인 · 주문 내역이 일치하지 않아요. 장부와 대조하세요.");
+            return;
+          }
         } catch {
+          if (live())
+            setMessage("접수 결과 미확인 · 조회 실패. 다시 조회하거나 장부와 대조하세요.");
           return;
         }
         await sheet.confirm();
@@ -237,7 +243,7 @@ export function useDeviceOrder(
       : pending && !busy
         ? clockSkew
           ? "기기 시간 이상 · 접수 결과를 조회하고 장부와 대조하세요."
-          : "접수 결과 미확인 · 결과를 조회하거나 주문 장부에서 대조하세요."
+          : message || "접수 결과 미확인 · 결과를 조회하거나 주문 장부에서 대조하세요."
         : message;
   return {
     pending,
