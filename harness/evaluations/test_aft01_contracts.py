@@ -498,3 +498,18 @@ async def test_excluded_latest_phrase_drops_its_evidence_only(phrase):
     q = f"{phrase} 이 주문만 알려줘"
     r = await Case().ask([ORDER, LATEST], "answer", question=q)
     assert r.reason == "answer" and "A41" in r.text and "A42" not in r.text
+
+
+@pytest.mark.parametrize("phrase", ["제외해줘", "제외하고는", "빼고는"])
+@offline
+async def test_inflected_exclusion_still_hides_kitchen(phrase):
+    r = await Case().ask([ORDER, LOAD], "answer", question=f"이 주문만 알려줘, 주방 {phrase}")
+    assert r.reason == "answer" and "A41" in r.text and "9판" not in r.text
+
+
+@pytest.mark.parametrize("subject", ["이 주문", "최근 주문"])
+@offline
+async def test_negation_keeps_order_topics(subject):
+    q = f"{subject}은 제외하지 말고 주방 대기도 알려줘"
+    r = await Case().ask([LOAD], "answer", question=q)
+    assert r.reason == "unavailable" and "주문 미확인" in r.text

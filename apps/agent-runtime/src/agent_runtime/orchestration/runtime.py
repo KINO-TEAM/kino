@@ -71,10 +71,10 @@ class OfflineChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-# An exclusion is a complete affirmative phrase. "제외하지 말고" retains the subject.
+# Keep inflected exclusion forms. "제외하지 말고" retains the subject.
 _EXCLUSION = re.compile(
     r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
-    r"(?:말고|빼고|제외(?:하고|한|해)?)(?!\w)(?!\s*하지)"
+    r"(?:말고|빼고|제외(?!\s*(?:하지|않)))"
 )
 
 
