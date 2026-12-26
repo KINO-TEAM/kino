@@ -78,6 +78,7 @@ class Requirements:
     store: UUID
     selection: Selection
     ingredients: tuple[Ingredient, ...]
+    shortages: tuple[Ingredient, ...] = ()
 
 
 def _convert(tx, store, item):
@@ -170,5 +171,5 @@ def revise_reservation(tx, updated: Selection) -> Requirements:
     current_selection(tx, store, order, updated.revision - 1)
     previous = tx.load(store, "requirements", order)
     result = _requirements(tx, updated)
-    stock.rebalance(tx, store, order, previous.ingredients, result.ingredients)
-    return _save(tx, result)
+    warnings = stock.rebalance(tx, store, order, previous.ingredients, result.ingredients)
+    return _save(tx, replace(result, shortages=warnings))

@@ -112,10 +112,13 @@ def rebalance(tx, store, order, previous, updated):
     if (last.store, last.command.store, last.command.order) != (store, store, order):
         raise PermissionError
     before = {(i.name, i.unit): i.quantity for i in previous}
-    after = {(i.name, i.unit): i.quantity for i in updated}
+    after = {(i.name, i.unit): i for i in updated}
+    shortages = []
     for key in sorted(before.keys() | after.keys()):
         old = before.get(key, 0)
-        delta = after.get(key, 0) - old
+        item = after.get(key)
+        delta = (item.quantity if item else 0) - old
         balance = _adjust(tx, store, key, delta, minimum=old)
-        if delta > 0 and balance.available < 0:
-            raise BusinessRejected("SHORTAGE_HOLD")
+        if item and delta > 0 and balance.available < 0:
+            shortages.append(replace(item, quantity=min(delta, -balance.available)))
+    return tuple(shortages)
