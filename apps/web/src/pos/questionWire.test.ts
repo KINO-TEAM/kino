@@ -27,9 +27,9 @@ function start() {
 it("freezes 42 separately from 43 and never executes a stream or repeated command", () => {
   const { question, query, session, action, done, open } = start();
   query.payload.entity = null;
-  question.receive(session, example("notification"));
+  expect(question.notice(session, example("notification"))).toBe(action.payload.target.id);
   expect(question.selected()?.id.endsWith("042")).toBe(true);
-  question.receive(session, example("agent.delta"));
+  expect(question.delta(session, example("agent.delta"))).toBe("43번 주문을 열게요.");
   question.receive(session, action);
   expect(open).not.toHaveBeenCalled();
   question.receive(session, done);
@@ -136,6 +136,50 @@ it("rejects stale window, version, expiration and cancellation", () => {
   question.receive(session, action);
   action.payload.target.version--;
   question.receive(session, { ...done, type: "agent.cancel", payload: {} });
+  question.receive(session, action);
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("reserves before a reentrant callback and scopes action IDs to a question", () => {
+  const { question, gate, session, query, action, done, open, highlight } = start();
+  open.mockImplementationOnce(() => {
+    expect(question.receive(session, action)).toBeUndefined();
+    return true;
+  });
+  question.receive(session, done);
+  expect(question.receive(session, action)?.payload.status).toBe("succeeded");
+  expect(open).toHaveBeenCalledTimes(1);
+  const request_id = crypto.randomUUID();
+  const next = gate.capture(
+    { ...query, request_id },
+    session,
+    action.payload.target,
+    { open, highlight },
+    () => Date.parse("2026-12-25T09:30:10Z"),
+  );
+  next.receive(session, { ...done, request_id });
+  expect(next.receive(session, { ...action, request_id })?.payload.status).toBe("succeeded");
+  expect(open).toHaveBeenCalledTimes(2);
+});
+
+it("distinguishes a standalone notification from a correlated stream", () => {
+  const { question, session } = start();
+  const notice = example("notification");
+  expect(question.notice(session, notice)).toBe(notice.payload.entity_id);
+  expect(question.notice({ ...session, store: "B" }, notice)).toBeUndefined();
+  expect(
+    question.notice(session, Object.assign({}, notice, { request_id: notice.message_id })),
+  ).toBeUndefined();
+  const delta = example("agent.delta");
+  expect(question.delta(session, { ...delta, window_id: "win_03" })).toBeUndefined();
+  expect(question.delta(session, delta)).toBe(delta.payload.text);
+  expect(question.delta(session, delta)).toBeUndefined();
+});
+
+it("rejects a completion predating the query", () => {
+  const { question, session, action, done, open } = start();
+  done.payload.as_of = "2026-12-25T09:29:59Z";
+  question.receive(session, done);
   question.receive(session, action);
   expect(open).not.toHaveBeenCalled();
 });

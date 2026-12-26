@@ -90,7 +90,6 @@ function sameTarget(target: Target, known: Target | null) {
 // One gate per practice session. The GUI supplies trusted local snapshots, never network JSON.
 export class QuestionGate {
   private epoch = 0;
-  private consumed = new Set<string>();
   invalidate() {
     this.epoch++;
   }
@@ -123,14 +122,15 @@ export class QuestionGate {
       window_id: q.window_id,
       focus_epoch: q.focus_epoch,
     };
-    const matches = (source: Session, f: Frame) =>
+    const sameSession = (source: Session) =>
       active() &&
       source.device === identity.device &&
       source.store === identity.store &&
-      source.session === identity.session &&
+      source.session === identity.session;
+    const matches = (source: Session, f: Extract<Frame, { request_id: string }>) =>
+      sameSession(source) &&
       exact(f, ...Object.keys(envelope), "type", "message_id", "payload") &&
       uuid(f.message_id) &&
-      "request_id" in f &&
       f.schema_version === "1.0" &&
       f.request_id === q.request_id &&
       f.conversation_id === q.conversation_id &&
@@ -138,8 +138,38 @@ export class QuestionGate {
       f.focus_epoch === q.focus_epoch;
     let completed: Schemas["ActionResponse"] | undefined;
     let ended = false;
-    const consumed = this.consumed;
+    let sequence = 0;
     return {
+      notice(source: Session, f: Schemas["NotificationFrame"]) {
+        if (
+          !sameSession(source) ||
+          !exact(f, "type", "schema_version", "message_id", "payload") ||
+          f.schema_version !== "1.0" ||
+          f.type !== "notification" ||
+          !uuid(f.message_id)
+        )
+          return;
+        const p = f.payload;
+        if (
+          exact(p, "kind", "entity_id", "expires_at") &&
+          (p.kind === "order_accepted" || p.kind === "kitchen_ready") &&
+          uuid(p.entity_id) &&
+          future(p.expires_at, now())
+        )
+          return p.entity_id;
+      },
+      delta(source: Session, f: Schemas["AgentDeltaFrame"]) {
+        if (ended || !matches(source, f) || f.type !== "agent.delta") return;
+        const p = f.payload;
+        if (
+          !exact(p, "seq", "text") ||
+          p.seq !== sequence + 1 ||
+          !["주문", "을 확인했습니다.", "43번 주문을 열게요."].includes(p.text)
+        )
+          return;
+        sequence = p.seq;
+        return p.text;
+      },
       selected: () => (active() && chosen ? { ...chosen } : null),
       recent: () => (active() ? projectRecent(q.payload.recent_actions) : []),
       context(
@@ -177,7 +207,10 @@ export class QuestionGate {
           },
         };
       },
-      receive(source: Session, f: Frame): Schemas["ActionResultFrame"] | undefined {
+      receive(
+        source: Session,
+        f: Extract<Frame, { type: "agent.completed" | "agent.cancel" | "action.request" }>,
+      ): Schemas["ActionResultFrame"] | undefined {
         if (!matches(source, f)) return;
         if (f.type === "agent.cancel") {
           ended = true;
@@ -191,7 +224,7 @@ export class QuestionGate {
             exact(p, "response_type", "message", "basis", "as_of", "action_id") &&
             p.response_type === "action" &&
             uuid(p.action_id) &&
-            future(p.as_of, 0) &&
+            future(p.as_of, Date.parse(q.payload.captured_at) - 1) &&
             Date.parse(p.as_of) <= now()
           )
             completed = { ...p };
@@ -202,7 +235,6 @@ export class QuestionGate {
         if (
           !exact(p, "name", "action_id", "target", "expires_at", "sheet_id", "draft_revision") ||
           p.action_id !== completed.action_id ||
-          consumed.has(p.action_id) ||
           !device.capabilities.includes(p.name) ||
           p.sheet_id !== (task?.sheet_id ?? null) ||
           p.draft_revision !== (task?.draft_revision ?? null) ||
@@ -228,7 +260,6 @@ export class QuestionGate {
           execute = () => actions.highlight(item);
         } else return;
         // Reserve before invoking a callback that can itself switch the active window.
-        consumed.add(p.action_id);
         completed = undefined;
         let ok = false;
         try {
