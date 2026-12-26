@@ -135,6 +135,7 @@ it("수정한 메모는 유무만 남고 수금한 주문은 기간 미수에서
     target.id,
     { payment_method: "cash", payment_status: "paid" },
     "ledger-payment",
+    await api.getOrder(target.id),
   );
   expect(unpaid().some((o) => o.id === target.id)).toBe(false);
 });

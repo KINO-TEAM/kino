@@ -37,7 +37,12 @@ it("개정 충돌과 중복 취소, 취소 후 수정·수금을 막고 원본�
   expect(mock.cancellation.get(id)?.history).toEqual([original, current, after]);
   await expect(api.updateOrder(id, after.version, { memo: "수정" })).rejects.toThrow();
   await expect(
-    api.recordPayment(id, { payment_method: "cash", payment_status: "paid" }, crypto.randomUUID()),
+    api.recordPayment(
+      id,
+      { payment_method: "cash", payment_status: "paid" },
+      crypto.randomUUID(),
+      after,
+    ),
   ).rejects.toThrow();
   const active = await api.listOrders();
   expect(active.summary.total.amount).toBe(page.summary.total.amount - current.total.amount);

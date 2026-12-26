@@ -15,18 +15,20 @@ function pendingOf(api: ApiClient) {
 
 /**
  * 수금을 기록한다. 응답을 잃은 뒤 같은 요청을 다시 보내면 처음 키를 쓴다.
- * 서버로 보내는 값이 바뀌면 새 요청이다. 주문 버전은 보내지 않으므로 비교하지 않는다.
+ * 표시한 주문 개정·총액·수단이 바뀌면 다시 확인한 새 의도다.
  */
-export async function receivePayment(api: ApiClient, orderId: Uuid, method: PaymentMethod) {
+export async function receivePayment(api: ApiClient, order: Order, method: PaymentMethod) {
+  const { id: orderId, version, total } = order;
+  const expected = { version, total };
   const body = { payment_method: method, payment_status: "paid" } as const;
-  const input = JSON.stringify(body);
+  const input = JSON.stringify([version, total.amount, body]);
   const pending = pendingOf(api);
   let request = pending.get(orderId);
   if (request?.input !== input) {
     request = { input, key: crypto.randomUUID() };
     pending.set(orderId, request);
   }
-  const paid = await api.recordPayment(orderId, body, request.key);
+  const paid = await api.recordPayment(orderId, body, request.key, expected);
   if (pending.get(orderId) === request) pending.delete(orderId);
   return paid;
 }

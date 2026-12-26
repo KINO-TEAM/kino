@@ -376,7 +376,7 @@ export function OrderListScreen({
     setPaying(true);
     setPaymentCheck(null);
     try {
-      await receivePayment(api, detail.id, method);
+      await receivePayment(api, detail, method);
     } catch (error) {
       // 명시적인 거절만 바로 표시한다. 충돌·시간 초과·서버 오류는 실제 상태를 확인한다.
       if (error instanceof ApiError && [400, 401, 403, 404, 422].includes(error.problem.status)) {

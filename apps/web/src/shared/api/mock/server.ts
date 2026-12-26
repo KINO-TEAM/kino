@@ -124,8 +124,8 @@ interface MockServerOptions {
 
 interface StoredReply {
   bodyHash: string;
-  status: number;
-  body: unknown;
+  status?: number;
+  body?: unknown;
 }
 
 const ORDER_FIELDS = new Set([
@@ -1080,8 +1080,16 @@ export function createMockServer(options: MockServerOptions = {}) {
           "멱등 키가 필요해요",
           "Idempotency-Key 헤더를 확인해 주세요.",
         );
-      const scoped = (paymentMatch ? "payment:" : "customer:") + key;
-      const bodyHash = await requestDigest(path!, rawBody);
+      const expectedVersion = headers.get("If-Match");
+      const expectedTotal = headers.get("X-Kino-Expected-Total");
+      const scoped = paymentMatch
+        ? await requestDigest("payment", [storeId, headers.get("Authorization"), key])
+        : "customer:" + key;
+      const bodyHash = await requestDigest(
+        path!,
+        paymentMatch ? [rawBody, expectedVersion, expectedTotal] : rawBody,
+      );
+      // 이 지점부터 대조와 저장 사이에는 비동기 작업을 두지 않는다.
       const previous = receipts.get(scoped);
       if (previous) {
         if (previous.bodyHash !== bodyHash)
@@ -1091,7 +1099,7 @@ export function createMockServer(options: MockServerOptions = {}) {
             "같은 키로 다른 요청을 보냈어요",
             "새 요청에는 새 키를 사용하세요.",
           );
-        return [previous.status, previous.body, true];
+        if (previous.status !== undefined) return [previous.status, previous.body, true];
       }
       if (!paymentMatch) {
         const body = checkCustomerBody(rawBody, false);
@@ -1100,6 +1108,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         receipts.set(scoped, { bodyHash, status: 201, body: result });
         return [201, result];
       }
+      receipts.set(scoped, { bodyHash });
       const index = orders.findIndex((o) => o.id === paymentMatch[1]);
       if (index < 0) {
         throw new MockProblem(404, "ORDER_NOT_FOUND", "주문이 없어요", "주문을 찾을 수 없어요.");
@@ -1113,6 +1122,25 @@ export function createMockServer(options: MockServerOptions = {}) {
         throw validation("결제 방식을 확인해 주세요.");
       }
       const prev = orders[index]!;
+      ensureActive(prev.id);
+      if (
+        prev.status !== "accepted" ||
+        expectedVersion !== String(prev.version) ||
+        expectedTotal !== String(prev.total.amount)
+      )
+        throw new MockProblem(
+          412,
+          "VERSION_CONFLICT",
+          "주문 변경",
+          "현재 주문과 수금 확인 내용이 달라요. 최신 금액을 다시 확인해 주세요.",
+        );
+      if (prev.payment_status === status)
+        throw new MockProblem(
+          409,
+          "PAYMENT_STATE_CONFLICT",
+          "수금 상태 확인",
+          "이미 반영된 수금 상태예요. 다시 확인해 주세요.",
+        );
       const updated: Order = {
         ...prev,
         payment_method: methodValue as PaymentMethod | null,
@@ -1120,7 +1148,6 @@ export function createMockServer(options: MockServerOptions = {}) {
         paid_at: status === "paid" ? (prev.paid_at ?? now().toISOString()) : null,
         version: prev.version + 1,
       };
-      ensureActive(prev.id);
       remember(prev);
       orders[index] = updated;
       const { id, payment_method, payment_status, paid_at, version } = updated;
