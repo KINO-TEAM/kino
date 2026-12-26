@@ -34,6 +34,7 @@ class Action:
     name: str
     device: UUID
     copy: UUID | None = None
+    from_device: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class Registry:
     queue: tuple[tuple[UUID, UUID], ...] = ()
     results: tuple[DeviceResult, ...] = ()
     requests: tuple[tuple[UUID, str, Action], ...] = ()
+    held: frozenset[UUID] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,12 @@ class DeviceQueue:
         validate_key(key)
         prior, state = self._load()
         device = command.device
-        if type(device) is not UUID or (command.name != "queue" and command.copy is not None):
+        if (
+            type(device) is not UUID
+            or (command.name not in ("queue", "transfer") and command.copy is not None)
+            or (command.name != "transfer" and command.from_device is not None)
+            or (command.name == "transfer" and type(command.from_device) is not UUID)
+        ):
             raise ValueError("invalid device action")
         for actor, k, previous in state.requests:
             if (actor, k) == (self.actor, key):
@@ -76,14 +83,28 @@ class DeviceQueue:
                 state, active=state.active | {device}, generations=(*state.generations, device)
             )
         elif command.name == "revoke" and device in state.active:
-            after = replace(state, active=state.active - {device})
-        elif command.name == "queue" and device in state.active:
+            # Re-registering the device cannot implicitly resume its former queue.
+            started = {r.copy for r in state.results}
+            held = {c for d, c in state.queue if d == device and c not in started}
+            after = replace(state, active=state.active - {device}, held=state.held | held)
+        elif command.name in ("queue", "transfer") and device in state.active:
             ref = command.copy
             if type(ref) is not UUID or self.repo.owns_copy(self.store, ref) is not True:
                 raise BusinessRejected("UNKNOWN_COPY")
-            if any(c == ref for _, c in state.queue):
-                raise BusinessRejected("DUPLICATE")
-            after = replace(state, queue=(*state.queue, (device, ref)))
+            if command.name == "transfer":
+                if (
+                    command.from_device in state.active
+                    or (command.from_device, ref) not in state.queue
+                    or ref not in state.held
+                    or any(r.copy == ref for r in state.results)
+                ):
+                    raise BusinessRejected("NOT_TRANSFERABLE")
+                queue = tuple((device if c == ref else d, c) for d, c in state.queue)
+                after = replace(state, queue=queue, held=state.held - {ref})
+            else:
+                if any(c == ref for _, c in state.queue):
+                    raise BusinessRejected("DUPLICATE")
+                after = replace(state, queue=(*state.queue, (device, ref)))
         else:
             raise BusinessRejected("INVALID_ACTION")
         after = replace(after, requests=(*state.requests, (self.actor, key, command)))
@@ -106,7 +127,7 @@ class DeviceQueue:
                 state = current()
                 done = {r.copy for r in state.results}
                 for owner, ref in state.queue:
-                    if owner == device and ref not in done:
+                    if owner == device and ref not in done and ref not in state.held:
                         if self.repo.owns_copy(self.store, ref) is not True:
                             raise PermissionError
                         return CopyRef(ref)
@@ -150,9 +171,11 @@ class DeviceQueue:
                     or result.status not in ("printed", "failed", "unknown", "waiting")
                 ):
                     raise ValueError("invalid device result")
-                if (device, result.copy) not in state.queue or self.repo.owns_copy(
-                    self.store, result.copy
-                ) is not True:
+                if (
+                    (device, result.copy) not in state.queue
+                    or result.copy in state.held
+                    or self.repo.owns_copy(self.store, result.copy) is not True
+                ):
                     raise PermissionError
                 for row in state.results:
                     if row.copy == result.copy:

@@ -146,3 +146,93 @@ def test_missing_order_is_not_issued():
     with pytest.raises(BusinessRejected, match="ORDER_NOT_FOUND"):
         run(db)
     assert not db.rows
+
+
+@pytest.mark.parametrize("kind", ["customer", "kitchen", "delivery"])
+def test_explicit_correction_preserves_every_copy_and_collection(kind):
+    db = Memory()
+    before = collection_ledger(ctx(A), db, ORDER)
+    original = run(db, kind=kind)
+    db.source = lambda s, o: SlipSource(s, o, 42, 2, 3, Money.won(23000))
+    with pytest.raises(BusinessRejected, match="ORIGINAL_REQUIRED"):
+        run(db, kind=kind, key="new")
+    old = run(db, kind=kind, original=original.id, key="old")
+    assert old.content == original.content
+    assert old.content.version == 1 and old.content.quantity == 2
+    assert old.content.amount == (Money.won(9000) if kind == "customer" else None)
+
+    request = Issue(A, ORDER, kind, original.id, correction_version=2)
+    correction = issue(ctx(A), db, request, key="correct")
+    assert correction.original == original.id and correction.correction_version == 2
+    assert correction.content.version == 2 and correction.content.quantity == 3
+    assert correction.content.amount == (Money.won(23000) if kind == "customer" else None)
+    assert correction.status == "unknown"
+    assert db.audit_log[-1].correction_version == 2
+    with pytest.raises(KeyReused):
+        run(db, kind=kind, original=original.id, key="correct")
+    db.source = lambda s, o: SlipSource(s, o, 42, 3, 4, Money.won(26000))
+    assert issue(ctx(A), db, request, key="correct") == correction
+    reprint = run(db, kind=kind, original=correction.id, key="reprint")
+    assert reprint.content == correction.content and reprint.correction_version is None
+    assert history(ctx(A), db, ORDER) == (original, old, correction, reprint)
+    assert collection_ledger(ctx(A), db, ORDER) == before
+
+
+def test_correction_requires_same_store_order_kind_original_and_newer_live_version():
+    db = Memory()
+    original = run(db)
+    foreign = run(db, s=B)
+    db.source = lambda s, o: SlipSource(s, o, 42, 2, 3, Money.won(23000))
+    for n, request in enumerate(
+        (
+            Issue(A, ORDER, "customer", None, 2),
+            Issue(A, ORDER, "customer", foreign.id, 2),
+            Issue(A, ORDER, "kitchen", original.id, 2),
+            Issue(A, REF, "customer", original.id, 2),
+            Issue(A, ORDER, "customer", original.id, 1),
+            Issue(A, ORDER, "customer", original.id, 3),
+            Issue(A, ORDER, "customer", original.id, 2.0),
+        )
+    ):
+        with pytest.raises(BusinessRejected):
+            issue(ctx(A), db, request, key=f"wrong-{n}")
+    with pytest.raises(PermissionDeniedError):
+        issue(ctx(B), db, Issue(A, ORDER, "customer", original.id, 2), key="cross")
+    assert history(ctx(A), db, ORDER) == (original,)
+    assert history(ctx(B), db, ORDER) == (foreign,)
+
+
+def test_only_one_correction_per_revision_even_with_concurrent_keys_and_source_rollback():
+    from concurrent.futures import ThreadPoolExecutor
+
+    db = Memory()
+    original = run(db)
+    db.source = lambda s, o: SlipSource(s, o, 42, 3, 3, Money.won(23000))
+    request = Issue(A, ORDER, "customer", original.id, 3)
+
+    def attempt(key):
+        try:
+            return issue(ctx(A), db, request, key=key)
+        except BusinessRejected as exc:
+            return exc.code
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(attempt, ("a", "b")))
+    assert results.count("STALE_CORRECTION") == 1
+    db.source = lambda s, o: SlipSource(s, o, 42, 2, 3, Money.won(12000))
+    with pytest.raises(BusinessRejected, match="STALE_CORRECTION"):
+        issue(ctx(A), db, Issue(A, ORDER, "customer", original.id, 2), key="back")
+    assert [r.content.version for r in history(ctx(A), db, ORDER)] == [1, 3]
+
+
+def test_reprint_and_correction_fail_closed_with_ambiguous_originals():
+    from dataclasses import replace
+
+    db = Memory()
+    original = run(db)
+    db.rows.append(replace(original, id=REF))
+    db.source = lambda s, o: SlipSource(s, o, 42, 2, 3, Money.won(23000))
+    for version in (None, 2):
+        request = Issue(A, ORDER, "customer", original.id, version)
+        with pytest.raises(BusinessRejected, match="UNKNOWN_ORIGINAL"):
+            issue(ctx(A), db, request, key=f"ambiguous-{version}")

@@ -29,6 +29,7 @@ class Issue:
     order: UUID
     kind: str
     original: UUID | None = None
+    correction_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class Slip:
     original: UUID | None
     content: Content
     status: str
+    correction_version: int | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,7 @@ class IssueAudit:
     original: UUID | None
     outcome: str
     slip: UUID | None
+    correction_version: int | None = None
 
 
 def _rows(ctx, tx, order):
@@ -78,17 +81,37 @@ def history(ctx: StoreContext, repo, order: UUID) -> tuple[Slip, ...]:
 
 
 def _copy(ctx, tx, request):
-    originals = [
-        r
-        for r in _rows(ctx, tx, request.order)
-        if r.content.kind == request.kind and r.original is None
-    ]
-    if request.original is not None:
-        if len(originals) != 1 or originals[0].id != request.original:
-            raise BusinessRejected("UNKNOWN_ORIGINAL")
-        return originals[0].content
-    if originals:
-        raise BusinessRejected("ORIGINAL_REQUIRED")
+    rows = [r for r in _rows(ctx, tx, request.order) if r.content.kind == request.kind]
+    version = request.correction_version
+    if request.original is None:
+        if rows or version is not None:
+            raise BusinessRejected("ORIGINAL_REQUIRED")
+        return _snapshot(ctx, tx, request)
+
+    originals = [r for r in rows if r.original is None]
+    if len(originals) != 1:
+        raise BusinessRejected("UNKNOWN_ORIGINAL")
+    original = originals[0]
+    if version is None:
+        # A reprint always keeps the selected snapshot, even after further revisions.
+        for row in rows:
+            if row.id == request.original and (
+                row == original
+                or (row.original == original.id and row.correction_version == row.content.version)
+            ):
+                return row.content
+        raise BusinessRejected("UNKNOWN_ORIGINAL")
+    if original.id != request.original:
+        raise BusinessRejected("UNKNOWN_ORIGINAL")
+    if version <= max(r.content.version for r in rows):
+        raise BusinessRejected("STALE_CORRECTION")
+    content = _snapshot(ctx, tx, request)
+    if content.version != version or content.number != original.content.number:
+        raise BusinessRejected("STALE_CORRECTION")
+    return content
+
+
+def _snapshot(ctx, tx, request):
     source = tx.source(ctx.store_id, request.order)
     if source is None:
         raise BusinessRejected("ORDER_NOT_FOUND")
@@ -114,6 +137,10 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
     validate_key(key)
     if request.kind not in ("customer", "kitchen", "delivery"):
         raise BusinessRejected("INVALID_KIND")
+    if request.correction_version is not None and (
+        type(request.correction_version) is not int or request.correction_version <= 0
+    ):
+        raise BusinessRejected("INVALID_CORRECTION")
     scope = (ctx.store_id, ctx.user.id, "sim.issue", key)
     with repo.transaction() as tx:
         if tx.allowed(ctx) is not True:
@@ -145,6 +172,7 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
                     request.original,
                     exc.code,
                     None,
+                    request.correction_version,
                 )
             )
         else:
@@ -152,7 +180,14 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
             evidence = tx.evidence(scope, request)
             status = evidence if evidence in ("printed", "failed") else "unknown"
             result = Slip(
-                uuid4(), ctx.store_id, request.order, ctx.user.id, request.original, content, status
+                uuid4(),
+                ctx.store_id,
+                request.order,
+                ctx.user.id,
+                request.original,
+                content,
+                status,
+                request.correction_version,
             )
             tx.record(scope, request, result)
             tx.audit(
@@ -164,6 +199,7 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
                     request.original,
                     status,
                     result.id,
+                    request.correction_version,
                 )
             )
             return result
