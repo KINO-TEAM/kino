@@ -1,0 +1,9 @@
+{
+  "id": "SIM-03",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "독립 합성 주문·품목 장부를 CLOSE-02로 변환하고 날짜 경계와 할인·취소를 대조했다.",
+  "checks": "test_virtual_ledgers 4건 통과. A/B 격리·반복 재생·복제와 누락 거부·키 없는 합계 확인.",
+  "remaining": "실제 자료의 독립성과 권한 확인은 SOURCE-01에 남긴다."
+}
