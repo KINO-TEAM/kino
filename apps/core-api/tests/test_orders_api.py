@@ -290,6 +290,179 @@ def test_concurrent_submit_and_restart(catalog, migrated_database, migrator_engi
     assert counts(migrator_engine, members) == [1, 1, 0, 2, 2, 2]
 
 
+def test_read_only_recovery_after_restart(catalog, migrated_database, migrator_engine, members):
+    from datetime import timedelta
+
+    from core_api.main import create_app
+    from fastapi.testclient import TestClient
+    from pydantic import SecretStr
+    from restaurant.access.public import DevTokens
+    from restaurant.shared.idempotency import InputHasher, expires_at
+
+    first, root = catalog
+    group = post(
+        first,
+        root + "/option-groups",
+        dict(
+            name="토핑",
+            min_select=1,
+            max_select=1,
+            options=[dict(name="치즈", price_delta=dict(amount=500, currency="KRW"))],
+        ),
+    ).json()
+    item = menu(first, root, option_group_ids=[group["id"]])
+    data = order(item, group["options"][0]["id"])
+    path = root + "/orders"
+    key = "lost-acceptance"
+    created = post(first, path, data, key)
+    assert created.status_code == 201
+    original = first.get(path + "/" + created.json()["id"]).json()
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("UPDATE catalog.menu_items SET price_amount=24000 WHERE store_id=:store"),
+            members,
+        )
+        db.execute(
+            text("UPDATE catalog.options SET price_delta_amount=1000 WHERE store_id=:store"),
+            members,
+        )
+
+    def evidence():
+        with migrator_engine.connect() as db:
+            row = db.execute(
+                text(
+                    "SELECT id, succeeded_at, expires_at FROM shared.idempotency_records "
+                    "WHERE store_id=:store AND actor_id=:owner AND operation='orders.order.create'"
+                ),
+                members,
+            ).one()
+        assert row.expires_at == expires_at(row.succeeded_at)
+        return row, counts(migrator_engine, members)
+
+    before = evidence()
+    # The second client only knows the submitted key and body, never the order UUID.
+    tokens = DevTokens(SecretStr("t" * 40))
+    rotated = InputHasher(2, {1: b"h" * 32, 2: b"r" * 32})
+    with TestClient(create_app(migrated_database, tokens, input_hasher=rotated)) as second:
+        token = tokens.issue(members["owner"], valid_for=timedelta(hours=1))
+        second.headers["Authorization"] = f"Bearer {token}"
+        for client in (second, first, second):
+            recovered = post(client, path + "/recover", data, key)
+            assert recovered.status_code == 200 and recovered.json() == original
+            assert recovered.json()["version"] == 1
+            assert recovered.json()["items"][0]["unit_price"]["amount"] == 20500
+        changed = post(second, path + "/recover", dict(data, utensils_needed=False), key)
+        assert (changed.status_code, changed.json()["code"]) == (422, "IDEMPOTENCY_KEY_REUSED")
+        second.app.state.input_hasher = InputHasher(2, {2: b"r" * 32})
+        assert post(second, path + "/recover", data, key).status_code == 409
+    assert evidence() == before
+
+
+def test_recovery_scoped_to_creator_store_and_current_membership(catalog, members, migrator_engine):
+    from pydantic import SecretStr
+    from restaurant.access.public import DevTokens
+
+    client, root = catalog
+    data = order(menu(client, root))
+    path = root + "/orders"
+    tokens = DevTokens(SecretStr("t" * 40))
+
+    def login(actor):
+        client.headers["Authorization"] = "Bearer " + tokens.issue(members[actor])
+
+    login("both")
+    saved = post(client, path, data, "a").json()
+    before = counts(migrator_engine, members)
+    other = f"/v1/stores/{members['other']}/orders/recover"
+    for actor, endpoint, status in (
+        ("both", other, 409),
+        ("owner", path + "/recover", 409),
+        ("staff", other, 404),
+    ):
+        login(actor)
+        result = post(client, endpoint, data, "a")
+        assert result.status_code == status and saved["id"] not in result.text
+    login("both")
+    assert post(client, path + "/recover", data, "a").json()["id"] == saved["id"]
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("DELETE FROM access.memberships WHERE store_id=:store AND user_id=:both"),
+            members,
+        )
+    assert post(client, path + "/recover", data, "a").status_code == 404
+    assert counts(migrator_engine, members) == before
+    assert counts(migrator_engine, dict(store=members["other"])) == [0] * 6
+
+
+def test_unknown_busy_rejected_and_expired_keys_never_create(catalog, members, migrator_engine):
+    from restaurant.shared.db.writes import WriteScope, try_lock
+
+    client, root = catalog
+    path = root + "/orders"
+    item = post(
+        client,
+        root + "/menu-items",
+        dict(name="콤비", price=dict(amount=20000, currency="KRW")),
+        "other-operation",
+    ).json()["id"]
+    data = order(item)
+    rejected = order(str(uuid4()))
+    assert post(client, path, rejected, "rejected").status_code == 422
+    assert post(client, path, data, "expired").status_code == 201
+    with migrator_engine.begin() as db:
+        db.execute(
+            text(
+                "UPDATE shared.idempotency_records SET expires_at=now() "
+                "WHERE store_id=:store AND actor_id=:owner AND idempotency_key='expired'"
+            ),
+            members,
+        )
+    before = counts(migrator_engine, members)
+    with migrator_engine.begin() as db:
+        scope = WriteScope(members["store"], members["owner"])
+        assert try_lock(db, scope, "orders.order.create", "busy")
+        for key, body, code in (
+            ("missing", data, "IDEMPOTENCY_RESULT_UNAVAILABLE"),
+            ("other-operation", data, "IDEMPOTENCY_RESULT_UNAVAILABLE"),
+            ("rejected", rejected, "IDEMPOTENCY_RESULT_UNAVAILABLE"),
+            ("expired", data, "IDEMPOTENCY_KEY_EXPIRED"),
+            ("busy", data, "IDEMPOTENCY_IN_PROGRESS"),
+        ):
+            result = post(client, path + "/recover", body, key)
+            assert (result.status_code, result.json()["code"]) == (409, code)
+            assert "items" not in result.json()
+    assert counts(migrator_engine, members) == before
+
+
+@pytest.mark.parametrize(
+    "corrupt",
+    [
+        "UPDATE orders.orders SET version=2",
+        "UPDATE orders.order_items SET quantity=1, line_total_amount=unit_price_amount",
+        "UPDATE shared.idempotency_records SET result_status=200",
+        "UPDATE shared.idempotency_records SET result_version=9",
+        """UPDATE shared.idempotency_records SET result_body=result_body || '{"memo":"probe"}'""",
+    ],
+)
+def test_recovery_never_accepts_inconsistent_records(
+    catalog, members, migrator_engine, corrupt, caplog
+):
+    client, root = catalog
+    path = root + "/orders"
+    data = order(menu(client, root))
+    saved = post(client, path, data, "inconsistent").json()
+    before = counts(migrator_engine, members)
+    with migrator_engine.begin() as db:
+        where = " WHERE store_id=:store"
+        if "shared." in corrupt:
+            where += " AND operation='orders.order.create'"
+        db.execute(text(corrupt + where), members)
+    failed = post(client, path + "/recover", data, "inconsistent")
+    assert (failed.status_code, failed.json()["code"]) == (409, "IDEMPOTENCY_RESULT_UNAVAILABLE")
+    assert saved["id"] not in failed.text and "probe" not in failed.text + caplog.text
+    assert counts(migrator_engine, members) == before
+
+
 def test_unsupported_fields_never_become_an_order(catalog, migrator_engine, members):
     c, root = catalog
     data = dict(order(menu(c, root)), memo="synthetic-only")

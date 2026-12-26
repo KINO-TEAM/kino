@@ -6,15 +6,117 @@ from datetime import date
 from hashlib import sha256
 from uuid import UUID
 
-from restaurant.access.public import AuthenticatedUser, Permission, StoreAccess
+from restaurant.access.public import AuthenticatedUser, Permission, StoreAccess, StoreContext
 from restaurant.orders.domain.business_date import business_date_of
-from restaurant.orders.repository.orders import OrderRepository, StoredOrder
+from restaurant.orders.domain.snapshots import ItemSnapshot, OptionSnapshot
+from restaurant.orders.repository.orders import OrderRepository, StoredLine, StoredOrder
 from restaurant.shared.clock import utc_now
+from restaurant.shared.idempotency import ResultUnavailable, canonical
 from restaurant.shared.money import Money
 
 
 class InvalidOrderCursor(ValueError):
     pass
+
+
+def creation_fields(row) -> dict:
+    """The JSON fields shared by the original receipt and placement event."""
+    return dict(
+        order_no=row.order_no,
+        status=row.status,
+        channel=row.channel,
+        ordered_at=row.ordered_at.isoformat(),
+        business_date=row.business_date.isoformat(),
+        total=row.total_amount.to_contract(),
+    )
+
+
+def _verify_line(line: StoredLine, order, position: int, requested: dict) -> None:
+    item = line.item
+    if (
+        item.store_id != order.store_id
+        or item.order_id != order.id
+        or item.line_no != position
+        or str(item.menu_item_id) != requested["menu_item_id"]
+        or type(requested["quantity"]) is not int
+        or item.quantity != requested["quantity"]
+    ):
+        raise ResultUnavailable
+    options = []
+    pairs = zip(line.options, requested.get("options", []), strict=True)
+    for index, (opt, selection) in enumerate(pairs, 1):
+        quantity = selection.get("quantity", 1)
+        if (
+            opt.store_id != order.store_id
+            or opt.order_item_id != item.id
+            or opt.position != index
+            or str(opt.option_id) != selection["option_id"]
+            or type(quantity) is not int
+            or opt.quantity != quantity
+        ):
+            raise ResultUnavailable
+        options.append(
+            OptionSnapshot(
+                opt.option_group_id,
+                opt.option_group_name,
+                opt.price_rule,
+                opt.option_id,
+                opt.name,
+                opt.price_delta_amount,
+                opt.quantity,
+            )
+        )
+    # Check arithmetic against the original base and option prices, never today's catalog.
+    snapshot = ItemSnapshot(
+        item.menu_item_id, item.name, item.base_price_amount, item.quantity, tuple(options)
+    )
+    if (
+        snapshot.unit_price != item.unit_price_amount
+        or snapshot.line_total != item.line_total_amount
+    ):
+        raise ResultUnavailable
+
+
+def verified_acceptance(
+    ctx: StoreContext, stored: StoredOrder, receipt: dict, items: list[dict]
+) -> dict:
+    """Only v1 is available in the immutable POS store. Never substitute a later revision."""
+    order = stored.order
+    if (
+        order.store_id != ctx.store_id
+        or order.created_by_type != "user"
+        or order.created_by_id != ctx.user.id
+        or order.version != 1
+        or order.status != "accepted"
+        or order.channel != "pos"
+        or not stored.lines
+        or stored.adjustments
+        or order.items_total_amount != order.total_amount
+        or Money.total(line.item.line_total_amount for line in stored.lines) != order.total_amount
+    ):
+        raise ResultUnavailable
+    expected = dict(creation_fields(order), id=str(order.id), version=1)
+    try:
+        # JSON equality also distinguishes true from 1 and rejects missing or extra fields.
+        if canonical(receipt) != canonical(expected):
+            raise ResultUnavailable
+        pairs = zip(stored.lines, items, strict=True)
+        for position, (line, requested) in enumerate(pairs, 1):
+            _verify_line(line, order, position, requested)
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise ResultUnavailable from None
+    return _detail(stored)
+
+
+def accepted_detail(ctx: StoreContext, receipt: dict, items: list[dict]) -> dict:
+    try:
+        order_id = UUID(receipt["id"])
+    except (KeyError, ValueError, TypeError, AttributeError):
+        raise ResultUnavailable from None
+    stored = OrderRepository(ctx).get(order_id)
+    if stored is None:
+        raise ResultUnavailable
+    return verified_acceptance(ctx, stored, receipt, items)
 
 
 def _header(order):

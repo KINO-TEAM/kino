@@ -1,4 +1,4 @@
-"""POS order creation and side-effect-free quotes."""
+"""POS order creation, quotes, ledger and read-only acceptance recovery."""
 
 from typing import Annotated
 from uuid import UUID
@@ -12,8 +12,17 @@ from kino_contracts.orders import (
     OrderPage,
     OrderQuote,
 )
+from pydantic import ValidationError
 from restaurant.orders.public import InvalidOrderCursor, OrderReader
-from restaurant.shared.idempotency import BusinessRejected, Rejection
+from restaurant.shared.idempotency import (
+    BusinessRejected,
+    ExpiredKey,
+    InProgress,
+    InvalidKey,
+    KeyReused,
+    Rejection,
+    ResultUnavailable,
+)
 from restaurant.workflows.public import OrderService
 
 from core_api.access_errors import problem
@@ -62,6 +71,65 @@ def create(
         _rejected,
         unknown_message="다시 접수하기 전에 주문 장부에서 저장 여부를 확인해 주세요.",
     )
+
+
+def _recovered_order(detail: dict, actor: UUID) -> Order:
+    # The general detail contract can also represent deliveries and private notes.
+    try:
+        order = Order.model_validate(detail)
+    except ValidationError:
+        raise ResultUnavailable from None
+    if (
+        order.version != 1
+        or order.channel != "pos"
+        or order.created_by.actor_type != "user"
+        or order.created_by.actor_id != actor
+        or order.fulfillment_type != "takeout"
+        or order.payment_status != "unpaid"
+        or order.utensils_needed
+        or order.adjustments
+        or order.table_label is not None
+        or order.payment_method is not None
+        or order.paid_at is not None
+        or order.customer_id is not None
+        or order.contact is not None
+        or order.memo is not None
+        or order.store_request is not None
+        or order.rider_request is not None
+    ):
+        raise ResultUnavailable
+    return order
+
+
+@router.post("/recover", response_model=Order)
+def recover(
+    request: Request, response: Response, svc: Orders, data: OrderCreateRequest, key: Key = None
+):
+    """Look up the original POS order. This operation never submits an order."""
+    if request.query_params or not key or len(key) != 1:
+        return problem(request, 400, InvalidKey.code, "요청 키를 헤더에 하나만 지정해 주세요.")
+    hasher = request.app.state.input_hasher
+    if hasher is None:
+        return problem(request, 503, "WRITE_UNAVAILABLE", "접수 결과를 확인할 수 없어요.")
+    try:
+        detail = svc.recover(
+            data.model_dump(mode="json", exclude_unset=True),
+            key=key[0],
+            correlation_id=request.state.correlation_id,
+            hasher=hasher,
+        )
+        order = _recovered_order(detail, svc.user.id)
+    except InvalidKey:
+        return problem(request, 400, InvalidKey.code, "요청 키를 확인해 주세요.")
+    except KeyReused:
+        return problem(request, 422, KeyReused.code, "같은 키로 다른 입력을 보낼 수 없어요.")
+    except InProgress:
+        return problem(request, 409, InProgress.code, "잠시 뒤 같은 키로 다시 조회해 주세요.")
+    except (ExpiredKey, ResultUnavailable) as error:
+        return problem(request, 409, error.code, "주문 장부에서 접수 여부를 확인해 주세요.")
+
+    response.headers["Cache-Control"] = "no-store"
+    return order
 
 
 def reader(store_id: UUID, user: CurrentUserDep, access: StoreAccessDep) -> OrderReader:
