@@ -128,6 +128,8 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
       onChanged?.();
     } catch (e) {
       setGroupNote(errorMessage(e));
+      // Invalidate the open order sheets too. This does not confirm the write.
+      onChanged?.();
       load();
     } finally {
       setBusy(false);
@@ -219,6 +221,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
           onChanged?.();
         } catch (e) {
           setNote({ ok: false, text: errorMessage(e) });
+          onChanged?.();
           // The write may have committed. Keep this form's key even if the refresh fails.
           try {
             setItems(await api.listMenuItems());

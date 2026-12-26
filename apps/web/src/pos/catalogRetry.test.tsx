@@ -5,7 +5,7 @@ import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
 import { MenuAdminScreen } from "./MenuAdminScreen";
 
-function mount() {
+function mount(onChanged: () => void) {
   const api = createApiClient({
     storeId: MOCK_STORE_ID,
     token: "dev",
@@ -14,7 +14,7 @@ function mount() {
   });
   render(
     <ApiProvider value={api}>
-      <MenuAdminScreen />
+      <MenuAdminScreen onChanged={onChanged} />
     </ApiProvider>,
   );
   return api;
@@ -24,7 +24,8 @@ const fill = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
 it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별도 의도다", async () => {
-  const api = mount();
+  const changed = vi.fn();
+  const api = mount(changed);
   const create = api.createMenuItem;
   const send = vi.spyOn(api, "createMenuItem").mockImplementationOnce(async (body, key) => {
     await create(body, key);
@@ -39,6 +40,7 @@ it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별�
   await waitFor(() => expect(screen.getByRole("button", { name: "등록" })).toBeEnabled());
   expect(send).toHaveBeenCalledTimes(1);
   expect(await screen.findByText("시연", { selector: "td" })).toBeVisible();
+  expect(changed).toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "메뉴 추가" })).toBeDisabled();
   click("등록");
   await screen.findByRole("button", { name: "저장" });
@@ -53,7 +55,8 @@ it("유실 후 동일 입력은 재생하고 새 등록은 같은 이름도 별�
 });
 
 it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 키로 보낸다", async () => {
-  const api = mount();
+  const changed = vi.fn();
+  const api = mount(changed);
   const create = api.createMenuGroup;
   const send = vi
     .spyOn(api, "createMenuGroup")
@@ -70,6 +73,7 @@ it("분류 생성은 유실된 응답만 재시도하고 바뀐 본문은 새 �
     await waitFor(() => expect(screen.getByRole("button", { name: "만들기" })).toBeEnabled());
   }
   expect(send.mock.calls[1]![1]).toBe(send.mock.calls[0]![1]);
+  await waitFor(() => expect(changed).toHaveBeenCalled());
   fill("분류 이름", "수정 예행");
   click("만들기");
   await waitFor(() => expect(screen.getByRole("button", { name: "만들기" })).toBeEnabled());
