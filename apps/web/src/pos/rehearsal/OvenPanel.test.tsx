@@ -8,6 +8,7 @@ it("K1 shows the extended deadline and first staff confirmation", () => {
   click("마지막 판 투입");
   click("5분 진행");
   click("2분 연장");
+  click("2분 연장");
   expect(screen.getByText(/통지 예정 18:08:00/)).toBeVisible();
   click("1분 진행");
   click("1분 진행");

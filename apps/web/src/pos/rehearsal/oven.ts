@@ -19,6 +19,7 @@ export class Oven {
   needsReview = false;
   private revision = 1;
   private generation = 0;
+  lastExtension: number | null = null;
   private extensions = new Map<string, { input: string; due: number }>();
   constructor(
     readonly store: string,
@@ -79,6 +80,7 @@ export class Oven {
     )
       return null;
     this.due += seconds;
+    this.lastExtension = this.now;
     this.generation++;
     this.extensions.set(key, { input, due: this.due });
     return this.due;

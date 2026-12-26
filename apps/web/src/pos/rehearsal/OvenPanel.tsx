@@ -55,8 +55,8 @@ export function OvenPanel() {
           마지막 판 투입
         </ActionButton>
         <ActionButton
-          disabled={disabled || o.due === null || o.now >= o.due}
-          onClick={run(() => o.extend(String(ticket.generation), ticket, 120))}
+          disabled={disabled || o.due === null || o.now >= o.due || o.lastExtension === o.now}
+          onClick={run(() => o.extend(String(o.now), ticket, 120))}
         >
           2분 연장
         </ActionButton>
