@@ -1,13 +1,14 @@
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
+from threading import Lock
 from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
 from restaurant.access.public import AuthenticatedUser, PermissionDeniedError, Role
 from restaurant.orders.public import Bill, Confirmation, collection_ledger, confirm_collection
-from restaurant.shared.idempotency import BusinessRejected, KeyReused
+from restaurant.shared.idempotency import BusinessRejected, InProgress, KeyReused
 from restaurant.shared.money import Money
 
 A, B, ORDER, USER, REF = (UUID(int=i) for i in range(1, 6))
@@ -26,9 +27,27 @@ class Memory:
         self.keys = {}
         self.events = []
         self.allowed = True
+        self.guard = Lock()
+        self.active = set()
+        self.serial = Lock()
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, scope=None):
+        with self.guard:
+            if scope is not None:
+                if scope in self.active:
+                    raise InProgress
+                self.active.add(scope)
+        try:
+            with self.serial, self.atomic():
+                yield self
+        finally:
+            if scope is not None:
+                with self.guard:
+                    self.active.remove(scope)
+
+    @contextmanager
+    def atomic(self):
         before = self.rows.copy(), self.keys.copy(), self.events.copy()
         try:
             yield self
@@ -51,7 +70,12 @@ class Memory:
     def prior(self, scope):
         return self.keys.get(scope)
 
-    def record(self, scope, command, result):
+    def load_for_update(self, store, order):
+        return self.load(store, order)
+
+    def record(self, scope, command, result, *, expected):
+        if self.load(command.store, command.order).version != expected:
+            raise BusinessRejected("VERSION_CONFLICT")
         self.keys[scope] = (command, result)
         if result:
             self.events.append((scope, command, result))
@@ -139,3 +163,40 @@ def test_correction_keeps_original_actor_and_timestamp():
     assert [entry.command for entry in bill.history] == [request, correction]
     assert all(entry.actor == USER and entry.at == db.now() for entry in bill.history)
     assert bill.entries == (correction,)
+
+
+def test_inflight_conflict_then_replay_and_stale_writer():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from restaurant.shared.idempotency import InProgress
+
+    db = Memory()
+    started, release = Event(), Event()
+    original = db.record
+
+    def pause(*args, **kwargs):
+        if not started.is_set():
+            started.set()
+            assert release.wait(3)
+        return original(*args, **kwargs)
+
+    db.record = pause
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(run, db)
+        assert started.wait(2)
+        second = pool.submit(run, db, request, A, "another")
+        try:
+            with pytest.raises(InProgress):
+                pool.submit(run, db).result(timeout=2)
+        finally:
+            release.set()
+        assert first.result() == run(db)
+        with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+            second.result()
+    assert len(db.events) == 1
+
+
+def test_future_receipt_rejected():
+    with pytest.raises(BusinessRejected, match="INVALID_DATE"):
+        run(Memory(), replace(request, collected=date(2026, 1, 3)))

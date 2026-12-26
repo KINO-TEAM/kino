@@ -1,12 +1,16 @@
 """SIM-12 synthetic manual confirmations only. No provider, settlement or refund."""
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from typing import Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from restaurant.access.public import (
     Permission,
     PermissionDeniedError,
+    Role,
     StoreContext,
     require_permission,
 )
@@ -53,6 +57,31 @@ class Ledger:
     outstanding: int
 
 
+Scope = tuple[UUID, UUID, str, str]
+
+
+class CollectionTransaction(Protocol):
+    def now(self) -> datetime: ...
+    def authorized(self, ctx: StoreContext) -> bool: ...
+    def confirmation_roles(self, store: UUID) -> set[Role]: ...
+    def prior(self, scope: Scope) -> tuple[Confirmation, Bill | None] | None: ...
+    def load(self, store: UUID, order: UUID) -> Bill: ...
+    def load_for_update(self, store: UUID, order: UUID) -> Bill: ...
+    def record(
+        self, scope: Scope, command: Confirmation, result: Bill | None, *, expected: int
+    ) -> None:
+        """Compare version before writing bill, audit and unique scoped receipt, or raise."""
+        ...
+
+
+class CollectionRepository(Protocol):
+    def transaction(
+        self, scope: Scope | None = None
+    ) -> AbstractContextManager[CollectionTransaction]:
+        """Reserve scope until commit. Raise InProgress (409) for an in-flight key."""
+        ...
+
+
 def _check(bill, store, order):
     if (bill.store, bill.order) != (store, order):
         raise PermissionDeniedError
@@ -79,7 +108,7 @@ def _check(bill, store, order):
     return bill
 
 
-def collection_ledger(ctx: StoreContext, repository, order: UUID) -> Ledger:
+def collection_ledger(ctx: StoreContext, repository: CollectionRepository, order: UUID) -> Ledger:
     require_permission(ctx.role, Permission.ORDER_READ)
     with repository.transaction() as tx:
         bill = _check(tx.load(ctx.store_id, order), ctx.store_id, order)
@@ -92,7 +121,10 @@ def collection_ledger(ctx: StoreContext, repository, order: UUID) -> Ledger:
 
 
 def _apply(bill, cmd, actor, at):
-    if at.utcoffset() is None or cmd.collected < bill.order_day:
+    if (
+        at.utcoffset() is None
+        or not bill.order_day <= cmd.collected <= at.astimezone(ZoneInfo("Asia/Seoul")).date()
+    ):
         raise BusinessRejected("INVALID_DATE")
     if bill.prepaid or not cmd.confirmed or cmd.method not in ("cash", "external_card"):
         raise BusinessRejected("UNCONFIRMED")
@@ -113,7 +145,9 @@ def _apply(bill, cmd, actor, at):
     )
 
 
-def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key: str) -> Bill:
+def confirm_collection(
+    ctx: StoreContext, repository: CollectionRepository, cmd: Confirmation, *, key: str
+) -> Bill:
     """Serialize order and key, recording operator, receipt and history in one transaction."""
     require_permission(ctx.role, Permission.ORDER_CREATE)
     if cmd.store != ctx.store_id:
@@ -131,7 +165,7 @@ def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key:
     ):
         raise BusinessRejected("INVALID_INPUT")
     scope = (ctx.store_id, ctx.user.id, "sim.collection", key)
-    with repository.transaction() as tx:
+    with repository.transaction(scope) as tx:
         # Explicit simulation grant only. D11 remains open for production.
         if ctx.role not in tx.confirmation_roles(ctx.store_id) or tx.authorized(ctx) is not True:
             raise PermissionDeniedError
@@ -144,13 +178,13 @@ def confirm_collection(ctx: StoreContext, repository, cmd: Confirmation, *, key:
                 if result.version != cmd.version + 1 or cmd not in result.entries:
                     raise BusinessRejected("INVALID_RECEIPT")
                 return _check(result, ctx.store_id, cmd.order)
-        bill = _check(tx.load(ctx.store_id, cmd.order), ctx.store_id, cmd.order)
+        bill = _check(tx.load_for_update(ctx.store_id, cmd.order), ctx.store_id, cmd.order)
         try:
             result = _apply(bill, cmd, ctx.user.id, tx.now())
         except BusinessRejected as exc:
             failure = exc
-            tx.record(scope, cmd, None)
+            tx.record(scope, cmd, None, expected=bill.version)
         else:
-            tx.record(scope, cmd, result)
+            tx.record(scope, cmd, result, expected=bill.version)
             return result
     raise failure
