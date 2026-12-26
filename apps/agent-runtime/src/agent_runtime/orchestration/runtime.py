@@ -187,12 +187,26 @@ class Run:
         if action != "answer" or not self.evidence:
             raise Stop()
         facts = {f.source: f for f in self.evidence}
+        # Post-check only. A quantity alone can refer to the selected order.
+        topics = {
+            tool.name: tool.contract.topic
+            for tool in self.registry.items
+            if any(word != "몇 판" and word in self.question for word in tool.contract.keywords)
+        }
+        missing = []
+        if len(topics) > 1:
+            facts = {name: fact for name, fact in facts.items() if name in topics}
+            missing = [label for name, label in topics.items() if name not in facts]
         reason = "answer"
         for status in ("unavailable", "clarify"):
             if any(f.status == status for f in facts.values()):
                 reason = status
                 break
-        text = " / ".join(f.summary() for f in facts.values())
+        parts = [f.summary() for f in facts.values()]
+        if missing:
+            parts.append(", ".join(missing) + " 미확인")
+            reason = "unavailable"
+        text = " / ".join(parts)
         return self.outcome(reason, f"{self.budget.request.as_of.isoformat()} 기준 · {text}")
 
     async def graph(self) -> Outcome:

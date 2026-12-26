@@ -342,3 +342,51 @@ async def test_unregistered_window_starts_no_work():
     r = await c.ask(window="private", source=snapshots.append)
     assert r.reason == "unavailable" and not snapshots and not c.prompts and not c.displayed
     assert r.proposals == r.calls == r.turns == 0 and "private" not in repr(r)
+
+
+@pytest.mark.parametrize(
+    "batch,seen,missing",
+    [([ORDER], "A41", "주방"), ([LOAD], "9판", "선택 주문"), ([LATEST], "선택 주문", "주방")],
+)
+@offline
+async def test_partial_compound_evidence(batch, seen, missing):
+    c = Case()
+    r = await c.ask(batch, "answer", question="이 주문이랑 주방 대기는?")
+    assert r.reason == "unavailable" and "미확인" in r.text
+    assert seen in r.text and missing in r.text and "A42" not in r.text
+    assert r.calls == 1 and c.displayed == [r]
+
+
+@offline
+async def test_compound_requires_distinct_evidence_and_keeps_authority():
+    question = "이 주문이랑 주방 대기는?"
+    c = Case()
+    r = await c.ask([ORDER, LOAD], "answer", question=question)
+    assert r.reason == "answer" and "A41" in r.text and "9판" in r.text
+    assert "미확인" not in r.text and r.calls == 2
+
+    c.host.set("one", c.session.model_copy(update={"permissions": frozenset(["orders"])}))
+    r = await c.ask(question=question)
+    assert r.reason == "unavailable" and "미확인" in r.text and "A41" in r.text
+    assert "9판" not in r.text and "get_kitchen_load" not in c.prompts[-1].tools
+    assert r.calls == 1
+    denied = await c.ask([ORDER, LOAD], "answer", question=question)
+    assert denied.reason == "denied" and not denied.text and not denied.calls
+
+
+@offline
+async def test_compound_deadline_does_not_display_partial_evidence():
+    c = Case()
+
+    async def late(prompt):
+        c.clock.advance(100)
+        return "answer"
+
+    r = await c.ask([ORDER], late, question="이 주문이랑 주방 대기는?")
+    assert r.reason == "timeout" and not r.text and not c.displayed
+
+
+@offline
+async def test_quantity_alone_does_not_add_kitchen_topic():
+    r = await Case().ask([ORDER], "answer", question="이 주문 몇 판이야?")
+    assert r.reason == "answer" and "2판" in r.text and "미확인" not in r.text
