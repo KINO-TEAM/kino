@@ -20,11 +20,14 @@ CREATE TABLE data01.entries (
     actor_id uuid NOT NULL,
     request_key uuid NOT NULL,
     UNIQUE (store_id, actor_id, request_key),
-    revision integer NOT NULL,
+    -- Version 1 lives in orders.orders. Later versions must also have a matching edit.
+    revision integer NOT NULL CHECK (revision >= 1),
+    edited_revision integer GENERATED ALWAYS AS (NULLIF(revision, 1)) STORED,
     entry_id uuid NOT NULL DEFAULT gen_random_uuid(),
     amount bigint NOT NULL CHECK (amount > 0),
     PRIMARY KEY (store_id, order_id, entry_id),
-    FOREIGN KEY (store_id, order_id, revision)
+    FOREIGN KEY (store_id, order_id) REFERENCES orders.orders (store_id, id),
+    FOREIGN KEY (store_id, order_id, edited_revision)
         REFERENCES data01.revisions(store_id, order_id, revision)
 );
 

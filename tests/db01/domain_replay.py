@@ -36,10 +36,10 @@ class Placed:
         return self.service.store_id
 
 
-def place(service, item):
+def place(service, item, *, key="data01-same-key"):
     receipt = service.create(
         {"items": [{"menu_item_id": str(item), "quantity": 2}]},
-        key="data01-same-key",
+        key=key,
         correlation_id=uuid4(),
         hasher=InputHasher(active=1, keys={1: b"w" * 32}),
     )
@@ -77,6 +77,8 @@ def order_pair(engine, uow):
     finally:
         with engine.begin() as db:
             db.exec_driver_sql("DROP SCHEMA data01 CASCADE")
+        # Test DB only: remove the synthetic stores and the audit rows they generated.
+        with engine.begin() as db:
             for table in (
                 "orders.order_items",
                 "orders.orders",
@@ -123,7 +125,17 @@ def current(db, order):
     ).one_or_none()
 
 
-def locked(db, order):
+class KeyInProgress(ValueError):
+    """The rehearsal equivalent of a concurrent-request 409, before waiting for an order."""
+
+
+def locked(db, order, operation, key):
+    # Use the same scope as the unique constraint, including across different orders.
+    if not db.scalar(
+        text("SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 1))"),
+        dict(key=f"data01:{order.store}:{order.service.user.id}:{operation}:{key}"),
+    ):
+        raise KeyInProgress("Key in progress")
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         dict(key=f"data01:{order.store}:{order.id}"),
@@ -135,7 +147,7 @@ def locked(db, order):
 
 
 def edit(db, order, *, key, expected, qty):
-    version, before, unit, _, paid, _ = locked(db, order)
+    version, before, unit, _, paid, _ = locked(db, order, "edit", key)
     values = dict(
         s=order.store, o=order.id, actor=order.service.user.id, k=key, v=expected + 1, q=qty, p=unit
     )
@@ -169,7 +181,7 @@ def edit(db, order, *, key, expected, qty):
 
 
 def collect(db, order, *, key, expected, amount):
-    version, _, _, total, paid, _ = locked(db, order)
+    version, _, _, total, paid, _ = locked(db, order, "collect", key)
     values = dict(
         s=order.store, o=order.id, actor=order.service.user.id, k=key, v=expected, a=amount
     )

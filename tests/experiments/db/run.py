@@ -37,11 +37,11 @@ def require_owned(info, cid, run_id):
 
 
 def output(*args):
-    return subprocess.check_output(args, text=True, cwd=ROOT).strip()
+    return subprocess.check_output(args, text=True, cwd=ROOT, timeout=20).strip()
 
 
 @contextmanager
-def isolated():
+def isolated(pending):
     reject_targets(os.environ)
     endpoint = output(
         "docker", "context", "inspect", "--format", '{{ (index .Endpoints "docker").Host }}'
@@ -56,27 +56,8 @@ def isolated():
     image = f"postgres:{config['postgres']}-trixie"
     roles = {f"KINO_DB_{kind}_PASSWORD": secrets.token_urlsafe(32) for kind in ("MIGRATOR", "APP")}
     # A collision fails at create. Never look up a container for deletion by name.
-    cid = subprocess.check_output(
-        [
-            *docker,
-            "create",
-            "--name",
-            f"kino-data01-{run_id}",
-            "--label",
-            f"{LABEL}={run_id}",
-            "--tmpfs",
-            f"{DATA}:rw,size=512m",
-            "-p",
-            "127.0.0.1::5432",
-            "-e",
-            "POSTGRES_DB=kino_test",
-            "-e",
-            "POSTGRES_PASSWORD",
-            image,
-        ],
-        env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)},
-        text=True,
-    ).strip()
+    cid = None
+    by_run = (*docker, "ps", "-aq", "--no-trunc", "--filter", f"label={LABEL}={run_id}")
 
     def inspect():
         data = json.loads(output(*docker, "container", "inspect", cid))[0]
@@ -84,6 +65,30 @@ def isolated():
         return data
 
     try:
+        cid = subprocess.check_output(
+            [
+                *docker,
+                "create",
+                "--name",
+                f"kino-data01-{run_id}",
+                "--label",
+                f"{LABEL}={run_id}",
+                "--tmpfs",
+                f"{DATA}:rw,size=512m",
+                "-p",
+                "127.0.0.1::5432",
+                "-e",
+                "POSTGRES_DB=kino_test",
+                "-e",
+                "POSTGRES_PASSWORD",
+                image,
+            ],
+            env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)},
+            text=True,
+            timeout=120,
+            start_new_session=True,
+        ).strip()
+        check_cancelled(pending)
         if DATA not in inspect()["HostConfig"]["Tmpfs"]:
             raise RuntimeError("Missing disposable data directory")
         output(*docker, "start", cid)
@@ -94,6 +99,7 @@ def isolated():
         if binding["HostIp"] != "127.0.0.1":
             raise RuntimeError("Refusing non-loopback binding")
         for _ in range(90):
+            check_cancelled(pending)
             if (
                 subprocess.run(
                     [
@@ -108,7 +114,8 @@ def isolated():
                         "postgres",
                         "-d",
                         "kino_test",
-                    ]
+                    ],
+                    timeout=5,
                 ).returncode
                 == 0
             ):
@@ -116,6 +123,7 @@ def isolated():
             time.sleep(0.5)
         else:
             raise TimeoutError("PostgreSQL did not become ready")
+        check_cancelled(pending)
         # Use the owned container's local socket to provision roles. No password arguments.
         with (ROOT / "scripts/db_roles.sql").open("rb") as sql:
             subprocess.run(
@@ -140,6 +148,7 @@ def isolated():
                 ],
                 env={**os.environ, **roles},
                 stdin=sql,
+                timeout=10,
                 check=True,
             )
         yield {
@@ -153,9 +162,15 @@ def isolated():
     finally:
         original = sys.exception()
         try:
-            inspect()
-            output(*docker, "rm", "-fv", cid)
-            if output(*docker, "ps", "-aq", "--filter", f"label={LABEL}={run_id}"):
+            if not cid:
+                # An interrupted client can lose the create response. Reject ambiguous results.
+                matches = output(*by_run).splitlines()
+                if matches:
+                    [cid] = matches
+            if cid:
+                inspect()
+                output(*docker, "rm", "-fv", cid)
+            if output(*by_run):
                 raise RuntimeError("Run resources still present")
             print(f"DATA-01 cleaned={run_id}", flush=True)
         except Exception as error:
@@ -174,27 +189,55 @@ def cancellation():
     def defer(signum, frame):
         pending.append(signum)
 
-    previous = {sig: signal.signal(sig, defer) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    previous = {
+        sig: signal.signal(sig, defer) for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    }
     try:
         yield pending
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
+    check_cancelled(pending)
+
+
+def check_cancelled(pending):
     if pending:
         raise SystemExit(128 + pending[0])
+
+
+def run_child(command, env, pending, timeout=120):
+    check_cancelled(pending)
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(command, cwd=ROOT, env=env) as child:
+        try:
+            while child.poll() is None:
+                check_cancelled(pending)
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                time.sleep(0.05)
+            check_cancelled(pending)
+            if child.returncode:
+                raise subprocess.CalledProcessError(child.returncode, command)
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    child.kill()
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--fail-after-start", action="store_true")
     args = parser.parse_args()
-    with cancellation() as pending, isolated() as db:
+    with cancellation() as pending, isolated(pending) as db:
         if pending:
             return
         if args.fail_after_start:
             raise SystemExit("DATA-01 injected failure")
         env = {k: v for k, v in os.environ.items() if k not in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS")}
-        subprocess.run(
+        run_child(
             [
                 sys.executable,
                 "-m",
@@ -204,10 +247,8 @@ def main():
                 "integration",
                 "tests/db01/test_data01.py",
             ],
-            cwd=ROOT,
             env={**env, **db},
-            timeout=120,
-            check=True,
+            pending=pending,
         )
 
 

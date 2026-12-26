@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.experiments.db.run import check_endpoint, reject_targets, require_owned
+from tests.experiments.db.run import ROOT, check_endpoint, reject_targets, require_owned
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def test_cleanup_needs_exact_container_and_run_id():
         require_owned(info, "a" * 64, "other")
 
 
-@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
 def test_cancellation_allows_cleanup_without_starting_replay(name):
     import signal
     import subprocess
@@ -52,7 +52,7 @@ from tests.experiments.db import run
 signum = getattr(signal, sys.argv.pop())
 
 @contextmanager
-def simulated():
+def simulated(pending):
     try:
         os.kill(os.getpid(), signum)
         yield {}
@@ -63,9 +63,36 @@ def unexpected(*args, **kwargs):
     raise AssertionError("started after cancellation")
 
 run.isolated = simulated
-run.subprocess.run = unexpected
+run.run_child = unexpected
 run.main()
 """
-    result = subprocess.run([sys.executable, "-c", probe, name], text=True, capture_output=True)
+    result = subprocess.run(
+        [sys.executable, "-c", probe, name], cwd=ROOT, timeout=8, text=True, capture_output=True
+    )
     assert result.stdout.strip() == "cleaned"
     assert result.returncode == 128 + getattr(signal, name)
+
+
+def test_running_child_is_reaped_on_cancellation(monkeypatch):
+    import os
+    import signal
+    import subprocess
+    import sys
+
+    from tests.experiments.db import run
+
+    pending = []
+    children = []
+    spawn = subprocess.Popen
+
+    def cancel_after_spawn(*args, **kwargs):
+        child = spawn(*args, **kwargs)
+        children.append(child)
+        pending.append(signal.SIGTERM)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", cancel_after_spawn)
+    with pytest.raises(SystemExit) as caught:
+        run.run_child([sys.executable, "-c", "import time;time.sleep(5)"], os.environ, pending)
+    assert caught.value.code == 143
+    assert children[0].returncode == -signal.SIGTERM
