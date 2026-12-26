@@ -168,6 +168,7 @@ def test_pressure_is_continuous_and_includes_unconfirmed_packing():
     assert monitor.observe(waiting, confirmed=True).busy_for == timedelta()
     db.now = NOW
     assert monitor.observe(waiting, confirmed=True) is None
+    assert monitor.observe(waiting, confirmed=True).busy_for == timedelta()
     assert not db.events
 
 

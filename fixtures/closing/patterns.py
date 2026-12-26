@@ -89,15 +89,14 @@ class Scope:
 class Proposals:
     """One offline run for the manual worksheet sequence, with optional simulation thresholds."""
 
-    def __init__(self, book, rows, *, minimum=None):
-        self.policy = minimum is None
-        if self.policy:
-            minimum = 5
-        if type(minimum) is not int or minimum < 1:
-            raise ValueError("minimum")
+    minimum = 5
+
+    def _qualifies(self, summary):
+        return summary.successes >= self.minimum and 5 * summary.successes >= 4 * summary.days
+
+    def __init__(self, book, rows):
         self.book = book
         self.rows = tuple(rows)
-        self.minimum = minimum
         self._responses = {}
         self.shown = None
         self._evidence = frozenset()
@@ -118,11 +117,7 @@ class Proposals:
         if confirmed is not True or peak is not False or self.shown is not None:
             return ("required",)
         summary, evidence = _analyze(self.book, self.rows, confirmed=confirmed)
-        if (
-            summary.successes < self.minimum
-            or (self.policy and 5 * summary.successes < 4 * summary.days)
-            or self.book.closing_suppressed()
-        ):
+        if not self._qualifies(summary) or self.book.closing_suppressed():
             return ("required",)
         self._evidence = evidence
         if not self._evidence.issubset(self.book.results()):

@@ -67,7 +67,7 @@ class PressureMonitor:
 
     def observe(self, waiting_since, *, confirmed: bool) -> Pressure | None:
         last, start = self._last, self._start
-        self._start = None
+        self._last = self._start = None
         load = read_load(self._book, waiting_since, confirmed=confirmed)
         if load is None or (last is not None and load.observed_at < last):
             return None
