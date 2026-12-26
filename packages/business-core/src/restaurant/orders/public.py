@@ -1,8 +1,15 @@
 """Order application functions. The workflow owns the transaction."""
 
+from dataclasses import dataclass, replace
 from uuid import UUID
 
-from restaurant.access.public import Permission, StoreContext, require_permission
+from restaurant.access.public import (
+    Permission,
+    PermissionDeniedError,
+    Role,
+    StoreContext,
+    require_permission,
+)
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
     MenuItemSoldOut,
@@ -15,7 +22,13 @@ from restaurant.orders.domain.snapshots import ItemSnapshot, OptionSnapshot, Ord
 from restaurant.orders.ledger import InvalidOrderCursor as InvalidOrderCursor
 from restaurant.orders.ledger import OrderReader as OrderReader
 from restaurant.orders.repository.orders import OrderRepository
-from restaurant.shared.idempotency import BusinessRejected, OutboxEvent, WriteSuccess
+from restaurant.shared.idempotency import (
+    BusinessRejected,
+    KeyReused,
+    OutboxEvent,
+    WriteSuccess,
+    validate_key,
+)
 from restaurant.shared.money import Money
 
 
@@ -143,3 +156,133 @@ def save(ctx: StoreContext, snapshot: OrderSnapshot) -> WriteSuccess:
     return WriteSuccess(
         status=201, body=body, target_type="order", target_id=row.id, events=(event,)
     )
+
+
+# SIM-10: synthetic pre-cooking edits. No production write path.
+@dataclass(frozen=True)
+class Revision:
+    order: UUID
+    number: int
+    version: int
+    snapshot: OrderSnapshot
+    paid: bool = False
+
+
+@dataclass(frozen=True)
+class Addition:
+    item: UUID
+    quantity: int
+    options: tuple[tuple[str, int], ...] = ()
+
+    def line(self):
+        return dict(
+            menu_item_id=str(self.item),
+            quantity=self.quantity,
+            options=[dict(option_id=k, quantity=n) for k, n in self.options],
+        )
+
+
+@dataclass(frozen=True)
+class Edit:
+    store: UUID
+    order: UUID
+    version: int
+    keep: tuple[int, ...]
+    add: tuple[Addition, ...]
+    confirmed: int | None = None
+
+
+def _authorize_edit(ctx, cmd):
+    require_permission(ctx.role, Permission.ORDER_CREATE)
+    if ctx.store_id != cmd.store:
+        raise PermissionDeniedError
+    if (
+        type(cmd.version) is not int
+        or cmd.version < 1
+        or not isinstance(cmd.order, UUID)
+        or type(cmd.keep) is not tuple
+        or type(cmd.add) is not tuple
+        or any(type(n) is not int for n in cmd.keep)
+        or any(
+            not isinstance(a, Addition)
+            or not isinstance(a.item, UUID)
+            or type(a.quantity) is not int
+            or type(a.options) is not tuple
+            or any(
+                type(pair) is not tuple
+                or len(pair) != 2
+                or type(pair[0]) is not str
+                or type(pair[1]) is not int
+                for pair in a.options
+            )
+            for a in cmd.add
+        )
+        or (cmd.confirmed is not None and type(cmd.confirmed) is not int)
+    ):
+        raise BusinessRejected("INVALID_EDIT")
+
+
+def _reprice(ctx, tx, cmd):
+    before = tx.load(ctx.store_id, cmd.order)
+    if before.snapshot.store_id != ctx.store_id or before.order != cmd.order:
+        raise PermissionDeniedError
+    if before.version != cmd.version:
+        raise BusinessRejected("VERSION_CONFLICT")
+    old = before.snapshot
+    if len(old.items) != len(cmd.keep):
+        raise BusinessRejected("INVALID_QUANTITY")
+    lines = []
+    for original, n in zip(old.items, cmd.keep, strict=True):
+        if type(n) is not int or not 0 <= n <= original.quantity:
+            raise BusinessRejected("INVALID_QUANTITY")
+        if n:
+            lines.append(replace(original, quantity=n))
+    if cmd.add:
+        fresh = calculate(ctx, [row.line() for row in cmd.add], tx.catalog(ctx.store_id))
+        lines.extend(fresh.items)
+    if not lines:
+        raise BusinessRejected("EMPTY_EDIT")
+    return before, replace(old, items=tuple(lines))
+
+
+def preview_edit(ctx: StoreContext, repository, cmd: Edit) -> dict:
+    _authorize_edit(ctx, cmd)
+    with repository.transaction() as tx:
+        _, snapshot = _reprice(ctx, tx, cmd)
+        return quote(snapshot)
+
+
+def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revision:
+    """Serialize order and request scope. Record the revision, audit and receipt atomically."""
+    _authorize_edit(ctx, cmd)
+    validate_key(key)
+    scope = (ctx.store_id, ctx.user.id, "sim.order.edit", key)
+    with repository.transaction() as tx:
+        previous = tx.prior(scope)
+        if previous is not None:
+            original, result = previous
+            if original != cmd:
+                raise KeyReused
+            if result is not None:
+                if (
+                    result.order != cmd.order
+                    or result.snapshot.store_id != ctx.store_id
+                    or result.version != cmd.version + 1
+                ):
+                    raise PermissionDeniedError
+                return result
+        try:
+            before, snapshot = _reprice(ctx, tx, cmd)
+            if snapshot.total != before.snapshot.total:
+                if before.paid:
+                    raise BusinessRejected("PAID")
+                if ctx.role != Role.OWNER or cmd.confirmed != snapshot.total.amount:
+                    raise BusinessRejected("RECONFIRM")
+        except BusinessRejected as exc:
+            rejection = exc
+            tx.record(scope, cmd, None)
+        else:
+            after = replace(before, version=before.version + 1, snapshot=snapshot)
+            tx.record(scope, cmd, after)
+            return after
+    raise rejection
