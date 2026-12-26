@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -92,3 +93,122 @@ def test_restore_lost_rows_reapplies_completion_without_rerunning_analytics():
     a.erase(REF)
     a.restore()
     assert a.results() == {}
+
+
+@pytest.mark.parametrize("source", ["other_store", "other_ref"])
+def test_restore_rejects_misplaced_evidence_even_with_a_valid_count(source):
+    db, a, b = books()
+    assert a.collect(REF, {"count": 3}, db.now + timedelta(minutes=5))
+    a.replay()
+    a.backup()
+    image = db.load(A, "trace-backup", A)
+    if source == "other_ref":
+        db.save(A, "trace-backup", A, {OTHER: image[REF]})
+        target = a
+    else:
+        db.save(B, "trace-backup", B, image)
+        target = b
+    with pytest.raises(PermissionError):
+        target.restore()
+    assert b.results() == {} and a.results() == {REF: 3}
+
+
+def test_lost_rows_cannot_transfer_a_completed_replay_to_another_input():
+    db, a, _ = books()
+    deadline = db.now + timedelta(minutes=1)
+    assert a.collect(REF, {"count": 2}, deadline)
+    a.backup()
+    assert a.replay() == 1
+    db.save(A, "trace", A, {})
+    with pytest.raises(KeyReused):
+        a.collect(REF, {"count": 7}, deadline)
+    assert a.results() == {}
+    a.restore()
+    assert a.results() == {REF: 2} and a.replay() == 0
+
+
+def test_restore_does_not_trust_completion_from_a_different_replay():
+    db, a, _ = books()
+    source, previous, _ = books()
+    for book in (a, previous):
+        assert book.collect(REF, {"count": 2}, db.now + timedelta(minutes=1))
+    previous.replay()
+    previous.backup()
+    db.save(A, "trace-backup", A, source.load(A, "trace-backup", A))
+    db.save(A, "trace", A, {})
+    a.restore()
+    assert a.results() == {}
+    assert a.replay() == 1 and a.results() == {REF: 2}
+
+
+def test_a_changed_backup_cannot_inherit_a_replayed_refs_approval():
+    db, a, _ = books()
+    assert a.collect(REF, {"count": 2}, db.now + timedelta(minutes=1))
+    a.replay()
+    a.backup()
+    row = db.load(A, "trace-backup", A)[REF]
+    db.save(A, "trace-backup", A, {REF: replace(row, count=7)})
+    db.save(A, "trace", A, {})
+    with pytest.raises(KeyReused):
+        a.restore()
+    assert not a.results()
+
+
+def test_erase_without_receipt_blocks_even_an_older_backup_in_that_store_only():
+    db, a, b = books()
+    deadline = db.now + timedelta(minutes=1)
+    for book in (a, b):
+        assert book.collect(REF, {"count": 2}, deadline)
+        book.backup()
+    image = db.load(A, "trace-backup", A)
+    db.save(A, "trace-receipts", A, {})
+    db.grants.remove((A, OP))
+    with pytest.raises(PermissionError):
+        a.erase(REF)
+    db.grants.add((A, OP))
+    with pytest.raises(KeyReused):
+        a.results()
+    a.erase(REF)
+    assert db.load(A, "trace", A) == db.load(A, "trace-backup", A) == {}
+    db.save(A, "trace-backup", A, image)
+    a.restore()
+    assert not a.replay() and not a.collect(REF, {"count": 2}, deadline)
+    b.restore()
+    assert b.replay() == 1 and b.results() == {REF: 2}
+
+
+def test_erase_leaves_an_unrelated_corrupt_row_for_read_and_restore_to_reject():
+    db, a, _ = books()
+    for ref in (REF, OTHER):
+        assert a.collect(ref, {"count": 2}, db.now + timedelta(minutes=1))
+    a.backup()
+    image = db.load(A, "trace-backup", A)
+    corrupt = replace(image[OTHER], count=7)
+    db.save(A, "trace", A, {REF: image[REF], OTHER: corrupt})
+    a.erase(REF)
+    assert db.load(A, "trace", A) == {OTHER: corrupt}
+    assert db.load(A, "trace-backup", A) == {OTHER: image[OTHER]}
+    with pytest.raises(KeyReused):
+        a.results()
+    with pytest.raises(KeyReused):
+        a.restore()
+
+
+@pytest.mark.parametrize("removal", ["erase", "withdraw", "expire"])
+def test_removal_also_clears_the_recovery_copy_when_live_rows_are_lost(removal):
+    db, a, _ = books()
+    deadline = db.now + timedelta(minutes=1)
+    assert a.collect(REF, {"count": 2}, deadline)
+    a.backup()
+    db.save(A, "trace", A, {})
+    if removal == "erase":
+        a.erase(REF)
+    elif removal == "withdraw":
+        a.withdraw()
+    else:
+        db.now = deadline
+    assert a.results() == {}
+    assert db.load(A, "trace-backup", A) == {}
+    assert not a.collect(REF, {"count": 2}, deadline + timedelta(minutes=1))
+    a.restore()
+    assert a.replay() == 0
