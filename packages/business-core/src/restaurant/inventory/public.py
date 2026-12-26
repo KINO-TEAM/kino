@@ -53,9 +53,15 @@ class Selection:
     store: UUID
     order: UUID
     lines: tuple[tuple[str, int, int], ...]  # variant, version, quantity
+    revision: int = 1
 
     def __post_init__(self):
-        if type(self.order) is not UUID or type(self.lines) is not tuple or not self.lines:
+        if (
+            not _positive(self.revision)
+            or type(self.order) is not UUID
+            or type(self.lines) is not tuple
+            or not self.lines
+        ):
             raise ValueError("selection")
         for line in self.lines:
             if (
@@ -116,6 +122,13 @@ def pin(tx, selection: Selection) -> Requirements:
         if previous.selection != selection:
             raise BusinessRejected("PINNED")
         return previous
+    if selection.revision != 1:
+        raise BusinessRejected("REVISION")
+    return _save(tx, _requirements(tx, selection))
+
+
+def _requirements(tx, selection):
+    store = selection.store
     totals = Counter()
     for variant, version, quantity in selection.lines:
         row = tx.load(store, "recipe", (variant, version))
@@ -125,8 +138,37 @@ def pin(tx, selection: Selection) -> Requirements:
             raise PermissionError
         for item in row.ingredients:
             totals[item.name, item.unit] += item.quantity * quantity
-    result = Requirements(
+    return Requirements(
         store, selection, tuple(Ingredient(*key, n) for key, n in sorted(totals.items()))
     )
-    tx.save(store, "requirements", selection.order, result)
+
+
+def _save(tx, result):
+    selection = result.selection
+    identity = (selection.order, selection.revision)
+    if tx.load(result.store, "requirements-history", identity) is not None:
+        raise BusinessRejected("REVISION")
+    tx.save(result.store, "requirements-history", identity, result)
+    tx.save(result.store, "requirements", selection.order, result)
     return result
+
+
+def current_selection(tx, store: UUID, order: UUID, revision: int) -> Selection:
+    plan = tx.load(store, "requirements", order)
+    if plan is None or plan.selection.revision != revision:
+        raise BusinessRejected("REVISION")
+    if (plan.store, plan.selection.store, plan.selection.order) != (store, store, order):
+        raise PermissionError
+    if tx.load(store, "requirements-history", (order, revision)) != plan:
+        raise BusinessRejected("REVISION")
+    return plan.selection
+
+
+def revise_reservation(tx, updated: Selection) -> Requirements:
+    """Called inside the order transaction, under the same lock as stock events."""
+    store, order = updated.store, updated.order
+    current_selection(tx, store, order, updated.revision - 1)
+    previous = tx.load(store, "requirements", order)
+    result = _requirements(tx, updated)
+    stock.rebalance(tx, store, order, previous.ingredients, result.ingredients)
+    return _save(tx, result)

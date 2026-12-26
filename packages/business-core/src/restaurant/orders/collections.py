@@ -108,6 +108,24 @@ def _check(bill, store, order):
     return bill
 
 
+def require_editable(tx, command, total: Money) -> None:
+    """The transaction must hold the order, kitchen and bill until it commits."""
+    store, order = command.store, command.order
+    kitchen = getattr(tx, "kitchen", None)
+    if not callable(kitchen) or kitchen(store, order) != "waiting":
+        raise BusinessRejected("KITCHEN")
+    reader = getattr(tx, "bill", None)
+    bill = reader(store, order) if callable(reader) else None
+    if not isinstance(bill, Bill):
+        raise BusinessRejected("UNKNOWN_LEDGER")
+    _check(bill, store, order)
+    if bill.prepaid is not False or bill.entries or bill.history:
+        raise BusinessRejected("PAID")
+    # An unpaid ledger is advanced together with every order revision.
+    if type(bill.version) is not int or bill.version != command.version or bill.total != total:
+        raise BusinessRejected("STALE_LEDGER")
+
+
 def collection_ledger(ctx: StoreContext, repository: CollectionRepository, order: UUID) -> Ledger:
     require_permission(ctx.role, Permission.ORDER_READ)
     with repository.transaction() as tx:

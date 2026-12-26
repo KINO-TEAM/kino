@@ -7,6 +7,7 @@ from uuid import UUID
 
 from kino_contracts.closing import ClosingRequest
 from restaurant.access.public import AuthenticatedUser, Role
+from restaurant.inventory.public import Ingredient, Recipe, Selection, stock
 from restaurant.operations.public import compare_closing
 from restaurant.orders.public import (
     Addition,
@@ -16,14 +17,15 @@ from restaurant.orders.public import (
     Revision,
     calculate,
     collection_ledger,
-    confirm_collection,
-    edit_order,
     quote,
 )
 from restaurant.shared.idempotency import InputHasher
 from restaurant.shared.money import Money
+from restaurant.workflows.order_changes import Sale, change, start_cooking
 from restaurant.workflows.public import AcceptedOrder, OrderService
+from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.slips import Issue, SlipSource, history, issue
+from restaurant.workflows.stock_events import consume_event
 from restaurant.workflows.ticket import Action, Board
 from restaurant.workflows.virtual_device import Action as DeviceAction
 from restaurant.workflows.virtual_device import (
@@ -33,6 +35,8 @@ from restaurant.workflows.virtual_device import (
     dispatch,
     reconcile,
 )
+
+from fixtures.atomic import Store
 
 
 class Memory:
@@ -49,14 +53,10 @@ class Memory:
     def load(self, store, order):
         return self.row
 
-    load_for_update = load
-
     def prior(self, key):
         return self.keys.get(key)
 
-    def record(self, key, command, result, **kwargs):
-        if "expected" in kwargs:
-            assert self.row.version == kwargs["expected"]
+    def record(self, key, command, result):
         self.keys[key] = (command, result)
         if result:
             self.row = result
@@ -77,7 +77,7 @@ def replay(sample, store):
 
     body = {"items": [dict(menu_item_id=str(old), quantity=2)]}
     initial = calculate(ctx, body["items"], {old: item(sample["original"])})
-    orders = Memory(Revision(order, sample["number"], 1, initial))
+    original = Revision(order, sample["number"], 1, initial)
     hasher = InputHasher(1, {1: bytes(range(32))})
     accepted = AcceptedOrder(
         store,
@@ -86,40 +86,62 @@ def replay(sample, store):
         "lost",
         1,
         hasher.digest(body),
-        orders.row.order,
+        original.order,
         now + timedelta(minutes=1),
     )
     # The original response is deliberately not delivered to the caller.
     service = OrderService(SimpleNamespace(open=lambda *_: nullcontext(ctx)), ctx.user, store)
     reader = SimpleNamespace(find=lambda *_: accepted)
     recovered = service.recover_accepted(body, key="lost", hasher=hasher, reader=reader, now=now)
-    orders.catalog = lambda _: {new: item(sample["replacement"])}
-    command = Edit(
-        store, recovered, 1, (1,), (Addition(new, 1),), sample["original"] + sample["replacement"]
-    )
-    revision = edit_order(ctx, orders, command, key="edit")
-    total = quote(revision.snapshot)["total"]["amount"]
-    if total != sample["expected"]:
-        raise ValueError("unexpected amount")
     kitchen = Memory(None)
     kitchen.allowed = lambda *_: True
     kitchen.outcome = "ok"
+    kitchen.now = 0
     board = Board(store, actor, kitchen)
+    waiting = board.run(Action(store, order, 0, "accept"), key="accept")
+    accepted_stock = stock.Event(store, order, UUID(int=11), 1, "accept")
+    db = Store(
+        {(store, actor)},
+        now,
+        origin=now,
+        committed={(store, accepted_stock.event): accepted_stock},
+        opening={(store, "도우", "개"): 2},
+        catalog={store: {new: item(sample["replacement"])}},
+        variants={(store, sku, ()): ("pizza", 1) for sku in (old, new)},
+        pizza={(store, sku): True for sku in (old, new)},
+        collectors={(store, actor)},
+    )
+    session = db.session(store, actor)
+    db.save(store, "sale", order, Sale(original, Bill(store, order, day, initial.total)))
+    db.save(store, "ticket", order, waiting)
+    publish(session, Recipe(store, "pizza", 1, (Ingredient("도우", "개", 1),)), "recipe")
+    freeze(session, Selection(store, order, (("pizza", 1, 2),)), "freeze")
+    consume_event(session, accepted_stock, "accept")
+    command = Edit(
+        store, recovered, 1, (1,), (Addition(new, 1),), sample["original"] + sample["replacement"]
+    )
+    revision = change(ctx, session, command, key="edit")
+    total = quote(revision.snapshot)["total"]["amount"]
+    if total != sample["expected"]:
+        raise ValueError("unexpected amount")
+    started = stock.Event(store, order, UUID(int=12), 2, "start", revision.version)
+    db.settings["committed"][store, started.event] = started
+    start_cooking(session, started, "start")
+    kitchen.row = db.load(store, "ticket", order)
     for version, (name, seconds) in enumerate(
-        [("accept", 0), ("start", 0), ("insert", 0), ("extend", 300), ("staff", 420)]
+        [("insert", 0), ("extend", 300), ("staff", 420)], start=kitchen.row.version
     ):
         kitchen.now = seconds
         ticket = board.run(
             Action(store, revision.order, version, name, 120 if name == "extend" else 0), key=name
         )
-    bills = Memory(Bill(store, ticket.order, day, revision.snapshot.total))
-    bills.now = lambda: now
-    bills.authorized = lambda _: True
-    bills.confirmation_roles = lambda _: {Role.OWNER}
+    db.save(store, "ticket", order, ticket)
     confirm = Confirmation(
-        store, ticket.order, UUID(int=10), 1, day, "cash", Money.won(total), True
+        store, ticket.order, UUID(int=10), revision.version, day, "cash", Money.won(total), True
     )
-    bill = confirm_collection(ctx, bills, confirm, key="collect")
+    bill = change(ctx, session, confirm, key="collect")
+    bills = Memory(db.load(store, "sale", order).bill)
+    balance = db.load(store, "balance", ("도우", "개"))
     slips = Memory(None)
     slips.allowed = lambda _: True
     slips.source = lambda *_: SlipSource(
@@ -192,6 +214,9 @@ def replay(sample, store):
         totals=[total, collected, copy.content.amount.amount, compared.base_total],
         delta=compared.delta,
         actual=ticket.actual,
+        reserved=balance.reserved,
+        consumed=balance.consumed,
+        collectionVersion=bill.version,
         copies=len(history(ctx, slips, order)),
         printed=len(printed),
         status=result.status,

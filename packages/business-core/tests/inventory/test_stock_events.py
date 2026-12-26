@@ -107,3 +107,14 @@ def test_releasing_one_order_cannot_free_another_orders_reservation():
     consume_event(s, mark(db, A, CANCEL, 2, "cancel"), "cancel")
     assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 100, 0)
     assert db.load(A, "balance", ("도우", "개")).available == 4
+
+
+def test_start_rejects_an_order_revision_not_covered_by_the_reservation():
+    db = prepare()
+    s = db.session(A, ACTOR)
+    consume_event(s, mark(db, A, ACCEPT, 1, "accept"), "accept")
+    stale = stock.Event(A, ORDER, START, 2, "start", revision=2)
+    db.settings["committed"][A, START] = stale
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        consume_event(s, stale, "start")
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)

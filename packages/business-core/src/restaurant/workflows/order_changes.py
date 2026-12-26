@@ -1,0 +1,278 @@
+"""Serialized, synthetic order edits, partial cancellations and manual collections."""
+
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, replace
+from datetime import date
+
+from restaurant.access.public import Role, StoreContext
+from restaurant.inventory.public import Selection, current_selection, revise_reservation, stock
+from restaurant.orders.public import (
+    Bill,
+    Cancel,
+    CancelPolicy,
+    CancelState,
+    Confirmation,
+    Edit,
+    Revision,
+    cancel_order,
+    confirm_collection,
+    edit_order,
+)
+from restaurant.shared.idempotency import BusinessRejected
+from restaurant.workflows.rehearsal import execute
+from restaurant.workflows.ticket import Action, Board
+
+
+@dataclass(frozen=True)
+class Sale:
+    order: Revision
+    bill: Bill
+
+
+def _variant(tx, store, line):
+    options = tuple(sorted((o.option_id, o.quantity) for o in line.options))
+    ref = (store, line.menu_item_id, options)
+    variant = tx.settings.get("variants", {}).get(ref)
+    if variant is None:
+        raise BusinessRejected("MISSING_RECIPE")
+    return variant
+
+
+def _pinned(tx, order):
+    store = order.snapshot.store_id
+    plan = current_selection(tx, store, order.order, order.version)
+    if len(plan.lines) != len(order.snapshot.items):
+        raise BusinessRejected("REVISION")
+    for item, (variant, _, original) in zip(order.snapshot.items, plan.lines, strict=True):
+        if item.quantity != original or _variant(tx, store, item)[0] != variant:
+            raise BusinessRejected("REVISION")
+    return plan.lines
+
+
+def _reserve(tx, before, after, keep):
+    store, order = before.snapshot.store_id, before.order
+    # Keep the original recipe version even if the catalog now selects a new one.
+    lines = [(name, v, n) for (name, v, _), n in zip(_pinned(tx, before), keep, strict=True) if n]
+    for item in after.snapshot.items[len(lines) :]:
+        lines.append((*_variant(tx, store, item), item.quantity))
+    revise_reservation(tx, Selection(store, order, tuple(lines), after.version))
+
+
+def _revise_ticket(tx, after):
+    store = after.snapshot.store_id
+    current = tx.load(store, "ticket", after.order)
+    pizza = tx.settings.get("pizza", {})
+    flags = [pizza.get((store, line.menu_item_id)) for line in after.snapshot.items]
+    if not all(type(v) is bool for v in flags):
+        raise BusinessRejected("UNKNOWN_MENU_TYPE")
+    revised = replace(current, version=after.version, requires_oven=any(flags))
+    tx.save(store, "ticket", after.order, revised)
+
+
+def _partial(order, event):
+    lines = tuple(
+        replace(item, quantity=n)
+        for item, n in zip(order.snapshot.items, event.after.remaining, strict=True)
+        if n
+    )
+    if not lines:
+        raise BusinessRejected("FULL_CANCEL_HOLD")
+    snapshot = replace(order.snapshot, items=lines)
+    if order.snapshot.total.amount + event.delta != snapshot.total.amount:
+        raise BusinessRejected("AMOUNT_MISMATCH")
+    return replace(order, version=event.after.version, snapshot=snapshot)
+
+
+@dataclass
+class _LockedOrder:
+    """Adapt the three existing order services to a single rehearsal transaction."""
+
+    session: object
+    command: Edit | Cancel | Confirmation
+    failure: BusinessRejected | None = None
+
+    @contextmanager
+    def transaction(self, scope=None):
+        session = self.session
+        with session.transaction(session.store, session.actor, "sim.order.change") as tx:
+            self.tx = tx
+            yield self
+        if self.failure:
+            raise self.failure
+
+    def prior(self, scope):
+        return self.tx.prior(scope)
+
+    def catalog(self, store):
+        return self.tx.settings.get("catalog", {}).get(store, {})
+
+    def kitchen(self, store, order):
+        ticket = self.tx.load(store, "ticket", order)
+        if ticket is None or (ticket.store, ticket.order, ticket.version) != (
+            store,
+            order,
+            self.command.version,
+        ):
+            raise BusinessRejected("KITCHEN")
+        return ticket.state
+
+    def _sale(self, store, order):
+        sale = self.tx.load(store, "sale", order)
+        if not isinstance(sale, Sale) or not isinstance(sale.bill, Bill):
+            raise BusinessRejected("UNKNOWN_LEDGER")
+        if (sale.order.snapshot.store_id, sale.order.order) != (store, order) or (
+            sale.bill.store,
+            sale.bill.order,
+        ) != (store, order):
+            raise PermissionError
+        if (
+            sale.bill.total != sale.order.snapshot.total
+            or sale.order.paid is not False
+            or sale.bill.version != sale.order.version + len(sale.bill.history)
+        ):
+            raise BusinessRejected("STALE_LEDGER")
+        return sale
+
+    def bill(self, store, order):
+        return self._sale(store, order).bill
+
+    def load_for_update(self, store, order):
+        return self.bill(store, order)
+
+    def load(self, store, order):
+        sale = self._sale(store, order)
+        current = sale.order
+        if isinstance(self.command, Cancel):
+            return CancelState(
+                order,
+                current.version,
+                sale.bill.order_day,
+                current.snapshot,
+                tuple(line.quantity for line in current.snapshot.items),
+            )
+        return current
+
+    def now(self):
+        return self.tx.now
+
+    def confirmation_roles(self, store):
+        return {Role.OWNER}
+
+    def authorized(self, ctx, command=None):
+        actor = ctx.store_id, ctx.user.id
+        if command is None:
+            return actor in self.tx.settings.get("collectors", ())
+        return (*actor, command) in self.tx.settings.get("cancel_approvals", ())
+
+    def record(self, scope, command, result, *, expected=None):
+        if result is None:
+            self.tx.record(scope, command, None, "rejected")
+            return
+        try:
+            with self.tx.savepoint():
+                sale = self._sale(command.store, command.order)
+                if isinstance(command, Confirmation):
+                    if sale.bill.version != expected:
+                        raise BusinessRejected("VERSION_CONFLICT")
+                    updated = Sale(sale.order, result)
+                else:
+                    if isinstance(command, Cancel):
+                        after, keep = _partial(sale.order, result), result.after.remaining
+                    else:
+                        after, keep = result, command.keep
+                    ref = (command.order, sale.order.version)
+                    if self.tx.load(command.store, "sale-history", ref) is not None:
+                        raise BusinessRejected("VERSION_CONFLICT")
+                    self.tx.save(command.store, "sale-history", ref, sale)
+                    _reserve(self.tx, sale.order, after, keep)
+                    _revise_ticket(self.tx, after)
+                    updated = Sale(
+                        after, replace(sale.bill, total=after.snapshot.total, version=after.version)
+                    )
+                self.tx.save(command.store, "sale", command.order, updated)
+        except BusinessRejected as exc:
+            # Preserve a failed key binding only after rolling back every business write.
+            self.failure = exc
+            self.tx.record(scope, command, None, exc.code)
+        else:
+            self.tx.record(scope, command, result, "accepted")
+
+
+def change(
+    ctx: StoreContext,
+    session,
+    command: Edit | Cancel | Confirmation,
+    *,
+    key: str,
+    policy: CancelPolicy | None = None,
+    today: date | None = None,
+):
+    if (session.store, session.actor) != (
+        ctx.store_id,
+        ctx.user.id,
+    ) or command.store != session.store:
+        raise PermissionError
+    repository = _LockedOrder(session, command)
+    if isinstance(command, Edit):
+        return edit_order(ctx, repository, command, key=key)
+    if isinstance(command, Cancel):
+        if type(today) is not date:
+            raise BusinessRejected("HOLD")
+        return cancel_order(ctx, repository, command, key=key, policy=policy, today=today)
+    if isinstance(command, Confirmation):
+        return confirm_collection(ctx, repository, command, key=key)
+    raise BusinessRejected("INVALID_COMMAND")
+
+
+@dataclass(frozen=True)
+class _StartTicket:
+    """Share the stock transaction with Board, without opening a second lock."""
+
+    tx: object
+    event: stock.Event
+    now: int
+    outcome: None = None
+
+    def transaction(self):
+        return nullcontext(self)
+
+    def allowed(self, store, actor, action):
+        return (store, action.order, action.name, action.version) == (
+            self.event.store,
+            self.event.order,
+            self.event.kind,
+            self.event.revision,
+        )
+
+    def prior(self, scope):
+        return self.tx.prior(scope)
+
+    def load(self, store, order):
+        return self.tx.load(store, "ticket", order)
+
+    def record(self, scope, action, result):
+        if result is not None:
+            self.tx.save(action.store, "ticket", action.order, result)
+            self.tx.record(scope, action, result, "accepted")
+
+
+def start_cooking(session, event: stock.Event, key: str) -> stock.Movement:
+    """Consume a confirmed start and advance its waiting ticket in the same unit of work."""
+
+    def start(tx, cmd):
+        store, order = cmd.store, cmd.order
+        if cmd.kind != "start":
+            raise BusinessRejected("INVALID_ACTION")
+        sale = tx.load(store, "sale", order)
+        if not sale or sale.order.version != cmd.revision:
+            raise BusinessRejected("REVISION")
+        if (sale.order.snapshot.store_id, sale.order.order) != (store, order):
+            raise PermissionError
+        _pinned(tx, sale.order)
+        movement = stock.apply(tx, cmd)
+        now = int((tx.now - tx.settings["origin"]).total_seconds())
+        board = Board(store, session.actor, _StartTicket(tx, cmd, now))
+        board.run(Action(store, order, cmd.revision, "start"), key=f"stock-{cmd.event}")
+        return movement
+
+    return execute(session, "sim.order.start", event, key, start)

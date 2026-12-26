@@ -10,8 +10,10 @@ from restaurant.access.public import (
     StoreContext,
     require_permission,
 )
+from restaurant.orders.collections import require_editable
 from restaurant.orders.domain.snapshots import OrderSnapshot
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
+from restaurant.shared.money import Money
 
 
 @dataclass(frozen=True)
@@ -57,8 +59,6 @@ def _cancel(ctx, tx, cmd, policy, today):
         raise BusinessRejected("REASON")
     if state.version != cmd.version:
         raise BusinessRejected("VERSION_CONFLICT")
-    if tx.kitchen(ctx.store_id, cmd.order) != "waiting":
-        raise BusinessRejected("KITCHEN")
     lines = state.snapshot.items
     if len(lines) != len(cmd.counts) or len(lines) != len(state.remaining) or not any(cmd.counts):
         raise BusinessRejected("QUANTITY")
@@ -70,6 +70,8 @@ def _cancel(ctx, tx, cmd, policy, today):
         left.append(available - count)
         # Snapshot unit_price includes options under both sum and highest rules.
         delta -= line.unit_price.amount * count
+    total = Money.total(line.unit_price * n for line, n in zip(lines, state.remaining, strict=True))
+    require_editable(tx, cmd, total)
     after = replace(state, remaining=tuple(left), version=state.version + 1)
     return Cancellation(
         ctx.user.id, cmd, after, state.order_day if policy.basis == "order_day" else today, delta
