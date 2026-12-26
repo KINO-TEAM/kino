@@ -82,3 +82,26 @@ it("drops late responses after session replacement and blocks double lookup", as
   expect(screen.queryByText("접수 완료")).toBeNull();
   expect(lookup).toHaveBeenCalledOnce();
 });
+it.each([
+  { actor: "other" },
+  { request: "other" },
+  { id: "invalid" },
+  { number: 0 },
+  { number: 1.5 },
+  { status: "unknown" as const },
+])("blocks mismatched or unknown result %j", async (patch) => {
+  const { lookup, open, change } = setup();
+  change({});
+  lookup.mockResolvedValueOnce({ ...accepted, ...patch });
+  click("접수 결과 조회");
+  await screen.findByText("결과 불명");
+  expect(open).not.toHaveBeenCalled();
+  change({ status: "revoked" });
+  expect(screen.queryByRole("button")).toBeNull();
+});
+it("permits another confirmation after cancellation", async () => {
+  const { confirm } = setup();
+  confirm.mockResolvedValueOnce(undefined);
+  click("다시 인증");
+  expect(await screen.findByRole("button", { name: "다시 인증" })).toBeEnabled();
+});

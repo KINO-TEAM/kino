@@ -32,9 +32,15 @@ function Reconfirm({ confirm }: { confirm: () => void }) {
     <button
       type="button"
       disabled={asked}
-      onClick={() => {
+      onClick={async () => {
         setAsked(true);
-        confirm();
+        try {
+          await confirm();
+        } catch {
+          // Only the verified session can unlock recovery.
+        } finally {
+          setAsked(false);
+        }
       }}
     >
       {asked ? "인증 대기 중" : "다시 인증"}
