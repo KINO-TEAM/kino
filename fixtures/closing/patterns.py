@@ -32,34 +32,51 @@ class Summary:
 
 
 def summarize(book: TraceBook, rows, *, confirmed: bool) -> Summary:
+    return _analyze(book, rows, confirmed=confirmed)[0]
+
+
+def _analyze(book, rows, *, confirmed):
     if confirmed is not True:
         raise PermissionError
     visible = book.results()
     excluded = Counter()
     by_day = defaultdict(list)
-    inputs = tuple(rows)
+    eligible = []
+    evidence = set()
     identities = defaultdict(set)
-    for row in inputs:
+    for row in rows:
         if row.store != book.session.store:
             raise PermissionError
+        if (
+            type(row.event) is not UUID
+            or type(row.day) is not date
+            or type(row.manual) is not bool
+            or type(row.success) is not bool
+            or type(row.steps) is not tuple
+            or not all(type(step) is str for step in row.steps)
+        ):
+            excluded["incomplete"] += 1
+            continue
         identities[row.event].add(row)
-    for row in inputs:
+        eligible.append(row)
+    for row in eligible:
         if row.manual is not True:
             excluded["automatic"] += 1
         elif len(identities[row.event]) != 1:
             excluded["conflict"] += 1
         elif visible.get(row.event) != len(row.steps):
             excluded["unavailable"] += 1
-        elif type(row.day) is not date or type(row.success) is not bool or row.steps != MANUAL:
+        elif row.steps != MANUAL:
             excluded["incomplete"] += 1
         else:
+            evidence.add(row.event)
             by_day[row.day].append(row.success)
     successes = 0
     for values in by_day.values():
         successes += any(values)
         if len(values) > 1:
             excluded["duplicate"] += len(values) - 1
-    return Summary(successes, len(by_day), dict(excluded))
+    return Summary(successes, len(by_day), dict(excluded)), frozenset(evidence)
 
 
 @dataclass(frozen=True)
@@ -97,10 +114,10 @@ class Proposals:
             raise PermissionError
         if confirmed is not True or peak is not False or self.shown is not None:
             return ("required",)
-        summary = summarize(self.book, self.rows, confirmed=confirmed)
+        summary, evidence = _analyze(self.book, self.rows, confirmed=confirmed)
         if summary.successes < self.minimum:
             return ("required",)
-        self._evidence = frozenset(row.event for row in self.rows if row.manual)
+        self._evidence = evidence
         if not self._evidence.issubset(self.book.results()):
             return ("required",)
         self.shown = scope

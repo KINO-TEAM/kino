@@ -83,3 +83,16 @@ def test_order_of_evidence_cannot_hide_conflicts_or_restore_a_withdrawn_response
     with pytest.raises(PermissionError):
         p.correct(scope, "manual")
     assert not p.responses
+
+
+@pytest.mark.parametrize("defect", [{"steps": None}, {"steps": []}, {"day": "x"}, {"success": 1}])
+def test_incomplete_record_does_not_abort_eligible_days(defect):
+    book, rows = evidence()
+    mixed = [*rows[:2], replace(rows[2], **defect)]
+    summary = summarize(book, mixed, confirmed=True)
+    assert (summary.successes, summary.days, summary.excluded) == (2, 2, {"incomplete": 1})
+    p = Proposals(book, mixed, minimum=2)
+    assert p.show(scope, peak=False, confirmed=True) == ("required", "proposal")
+    with pytest.raises(ValueError):
+        p.reply(scope, "execute")
+    assert p.responses == {}
