@@ -103,3 +103,21 @@ it("G2 binds only saved draft and rejects cross-draft and previous session callb
   valid();
   expect(apply).toHaveBeenCalledOnce();
 });
+
+it("replays a missed notice after reconnect without saving again or taking focus", () => {
+  const { windows, history } = setup();
+  const owner = windows.editor(ticket),
+    other = windows.editor();
+  owner.focus();
+  const save = owner.save()!;
+  other.focus();
+  const committed = { ...ticket, version: 2 };
+  expect(save(id(1), committed)).toBe(true);
+  const render = vi.fn();
+  const close = windows.observe("ledger", () => committed, render);
+  expect(render).toHaveBeenCalledWith(committed);
+  expect(save(id(1), committed)).toBe(false);
+  expect(render).toHaveBeenCalledOnce();
+  expect(history.current()?.order).toBeNull();
+  close();
+});
