@@ -21,5 +21,5 @@ Status: accepted, 2026-12-26 KST. 오현석이 여섯 업무 상태와 세 프�
 
 ## Evidence
 
-- 오현석의 2026-12-26 요청에서 LangGraph 담당을 분리하고 남은 38건의 개발 계획·작업표·ORCA 지시문 갱신을 지정했다.
+- 오현석은 Procrastinate, python-statemachine, OpenTelemetry의 적용 검토를 요청한 뒤 “내 담당 남은 38건에 아까 논의한 프레임워크 3가지랑 6가지 상태 머신 설계를 반영”하도록 지정했다. 2026-12-26 요청에서 LangGraph 담당을 분리하고 남은 38건의 개발 계획·작업표·ORCA 지시문 갱신을 지정했다.
 - [GUI와 업무 결정](ADR-030-gui-observation.md), [공개 조회 기준](../contracts/six.md), [합성 구현 대조표](../virtual-store-plan.md), [미결정 항목](open-questions.md). 오현석의 #212 후속 요청으로 저장·전달·조회 설계 및 선행 관계를 재편했다. 거래 경계·DB 변경·운영 환경·실발송 결정은 각 카드의 기존 근거를 따른다.
