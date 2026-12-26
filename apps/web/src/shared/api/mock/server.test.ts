@@ -900,3 +900,76 @@ describe("수금 직전의 주문 개정과 표시 금액", () => {
     expect((await api.getOrder(order.id)).payment_status).toBe("unpaid");
   });
 });
+
+it.each(["메뉴", "분류"])(
+  "주문만 비운 뒤에도 %s 생성 재시도는 원래 항목을 재생한다",
+  async (kind) => {
+    const { server, api } = setup();
+    const create = (name: string) =>
+      kind === "메뉴"
+        ? api.createMenuItem(
+            { name, price: { amount: 9000, currency: "KRW" }, menu_group_id: null },
+            "lost",
+          )
+        : api.createMenuGroup(name, "lost");
+    const original = await create("연습 추가");
+    server.clearOrders();
+    expect(await create("연습 추가")).toEqual(original);
+    const rows = kind === "메뉴" ? await api.listMenuItems() : await api.listMenuGroups();
+    expect(rows.filter((row) => row.name === "연습 추가")).toHaveLength(1);
+    expect((await problemOf(create("다른 입력"))).code).toBe("IDEMPOTENCY_KEY_REUSED");
+  },
+);
+
+it.each(["받음", "미수 복귀"])(
+  "수금 이력이 있는 %s 주문은 같은 금액의 품목 교체도 보류한다",
+  async (stage) => {
+    const { api, server } = setup();
+    const original = [{ menu_item_id: menu("불고기스파게티 추가").id, quantity: 1 }];
+    const items = [{ menu_item_id: menu("미트볼스파게티 추가").id, quantity: 1 }];
+    const order = await api.createOrder({ items: original }, "new");
+    expect((await api.quoteOrderEdit(order.id, 1, items)).total.amount).toBe(7500);
+    await api.recordPayment(
+      order.id,
+      { payment_status: "paid", payment_method: "cash" },
+      "cash",
+      order,
+    );
+    if (stage === "미수 복귀") {
+      await api.recordPayment(
+        order.id,
+        { payment_status: "unpaid", payment_method: null },
+        "undo",
+        await api.getOrder(order.id),
+      );
+    }
+    const before = await api.getOrder(order.id);
+    const patch = { items, expected_total: 7500, memo: "보류해야 함" };
+    expect(
+      (
+        await problemOf(
+          api.updateOrder(order.id, before.version, { ...patch, expected_total: 7000 }),
+        )
+      ).code,
+    ).toBe("QUOTE_CHANGED");
+    const unchanged = [{ ...original[0]!, order_item_id: before.items[0]!.id }];
+    expect(
+      (await problemOf(api.updateOrder(order.id, before.version, { ...patch, items: unchanged })))
+        .code,
+    ).toBe("PAID_ITEMS_LOCKED");
+    expect((await problemOf(api.updateOrder(order.id, before.version, patch))).code).toBe(
+      "PAID_ITEMS_LOCKED",
+    );
+    expect((await problemOf(api.quoteOrderEdit(order.id, before.version, items))).code).toBe(
+      "PAID_ITEMS_LOCKED",
+    );
+    expect(() => server.cancellation.cancel(order.id, before.version, "중복", true)).toThrow();
+    expect(await api.getOrder(order.id)).toEqual(before);
+    await api.updateOrder(order.id, before.version, { memo: "메모만" });
+    expect(await api.getOrder(order.id)).toMatchObject({
+      memo: "메모만",
+      items: before.items,
+      total: before.total,
+    });
+  },
+);

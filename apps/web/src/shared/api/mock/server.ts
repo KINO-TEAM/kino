@@ -343,6 +343,12 @@ export function createMockServer(options: MockServerOptions = {}) {
         "취소된 주문은 변경할 수 없습니다.",
       );
   }
+  function hasCollection(order: Order) {
+    return (
+      order.payment_status === "paid" ||
+      revisions.get(order.id)?.some((prior) => prior.payment_status === "paid")
+    );
+  }
   const cancellation: import("../../practice").Cancellation = {
     has(id) {
       return cancelled.has(id);
@@ -359,6 +365,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         !order ||
         order.version !== version ||
         order.payment_status !== "unpaid" ||
+        hasCollection(order) ||
         order.status !== "accepted" ||
         approved !== true ||
         !reason.trim() ||
@@ -379,10 +386,10 @@ export function createMockServer(options: MockServerOptions = {}) {
   }
   const customers: Customer[] = [];
   // Practice sessions stand in for actors. Keep only the scope digest.
-  const replies = new Map<string, { bodyHash: string; result?: MenuGroup | MenuItem }>();
+  const catalogReplies = new Map<string, { bodyHash: string; result?: MenuGroup | MenuItem }>();
   function catalogReceipt(scope: string, raw: unknown) {
     const bodyHash = canonical(raw);
-    const previous = replies.get(scope);
+    const previous = catalogReplies.get(scope);
     if (previous && previous.bodyHash !== bodyHash)
       throw new MockProblem(
         422,
@@ -392,7 +399,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       );
     if (previous) return previous;
     const receipt: { bodyHash: string; result?: MenuGroup | MenuItem } = { bodyHash };
-    replies.set(scope, receipt);
+    catalogReplies.set(scope, receipt);
     return receipt;
   }
   // 단일 연습 매장·사용자. 주문은 다른 업무와 키를 공유하지 않는다.
@@ -586,7 +593,7 @@ export function createMockServer(options: MockServerOptions = {}) {
   }
 
   // 원 주문의 줄 ID와 메뉴·옵션 구성을 모두 확인한다. 가격과 품절 여부는 추가분만 조회한다.
-  function priceEdit(order: Order, inputs: OrderEditItem[]) {
+  function priceEdit(order: Order, inputs: OrderEditItem[], expectedTotal?: number) {
     const remaining = new Map(order.items.map((i) => [i.id, i]));
     const stored: OrderItem[] = [];
     const preview = inputs.map((input) => {
@@ -632,7 +639,30 @@ export function createMockServer(options: MockServerOptions = {}) {
         line_total: won(parts.reduce((n, i) => n + i.line_total.amount, 0)),
       };
     });
-    return { stored, preview, ...totals(stored, order.adjustments) };
+    const priced = { stored, preview, ...totals(stored, order.adjustments) };
+    if (expectedTotal !== undefined && priced.total.amount !== expectedTotal)
+      throw new MockProblem(
+        409,
+        "QUOTE_CHANGED",
+        "견적 변경",
+        "금액이 달라졌어요. 다시 확인해 주세요.",
+      );
+    if (hasCollection(order)) {
+      if (priced.total.amount !== order.total.amount)
+        throw new MockProblem(
+          409,
+          "PAID_TOTAL_CHANGED",
+          "수금 이력",
+          "수금 이력이 있어 합계 금액을 바꿀 수 없어요.",
+        );
+      throw new MockProblem(
+        409,
+        "PAID_ITEMS_LOCKED",
+        "수금 이력",
+        "수금 이력이 있어 금액이 같아도 메뉴를 바꿀 수 없어요.",
+      );
+    }
+    return priced;
   }
 
   function editOrder(order: Order, raw: unknown): Order {
@@ -675,21 +705,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         expected_total < 0
       )
         throw validation("견적 금액을 확인해 주세요.");
-      const priced = priceEdit(order, items);
-      if (priced.total.amount !== expected_total)
-        throw new MockProblem(
-          409,
-          "QUOTE_CHANGED",
-          "견적 변경",
-          "금액이 달라졌어요. 다시 확인해 주세요.",
-        );
-      if (order.payment_status === "paid" && priced.total.amount !== order.total.amount)
-        throw new MockProblem(
-          409,
-          "PAID_TOTAL_CHANGED",
-          "수금 완료",
-          "수금한 주문은 합계 금액을 바꿀 수 없어요.",
-        );
+      const priced = priceEdit(order, items, expected_total);
       next.items = priced.stored;
       next.items_total = priced.items_total;
       next.total = priced.total;
@@ -1488,7 +1504,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     revisions.clear();
     orders.length = 0;
     customers.length = 0;
-    replies.clear();
+    // Menu items and groups survive this reset, so their creation receipts must survive too.
     receipts.clear();
     orderReceipts.clear();
   }

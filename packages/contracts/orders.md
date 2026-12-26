@@ -35,6 +35,8 @@
 
 ## 수정 견적과 저장
 
+[웹 연습의 임시 보류](../../docs/audit-payment.md)는 수금 이력이 있는 주문의 품목 변경을 막는다. 이때 합계가 같은 경우의 `PAID_ITEMS_LOCKED`는 Mock 전용 오류다. 공개 REST 스키마와 생성 클라이언트의 변경은 없다.
+
 | 요청                    | 입력                            | 성공 응답                          |
 | ----------------------- | ------------------------------- | ---------------------------------- |
 | POST /orders/{id}/quote | OrderEditQuoteRequest, If-Match | 200 OrderEditQuote                 |
