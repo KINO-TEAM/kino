@@ -1,6 +1,8 @@
+import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -155,22 +157,15 @@ def test_excel_is_rejected_before_parsing():
         preview_csv(session, 7, b"", b"", format="xlsx")
 
 
-if __name__ == "__main__":
-    # The local React drill selects one of two fixed cases, never a path or CSV payload.
-    import sys
-
-    match sys.argv[1:]:
-        case ["orders"]:
-            totals_only = False
-        case ["totals"]:
-            totals_only = True
-        case _:
-            raise SystemExit(2)
-    _, active = setup_pair(pos=replace(POS, permission=sys.argv[1]))
+@pytest.mark.parametrize("limit", ["orders", "totals"])
+def test_simulated_csv_matches_web_example(limit):
+    examples = Path(__file__).resolve().parents[1] / "fixtures/closing/comparison.json"
+    totals_only = limit == "totals"
+    _, active = setup_pair(pos=replace(POS, permission=limit))
     result = preview_csv(
         active,
         PIN.epoch,
         sample_csv(ORDERS, totals=totals_only),
         sample_csv(ITEMS, totals=totals_only),
     )
-    print(result.model_dump_json())
+    assert result.model_dump(mode="json") == json.loads(examples.read_text(encoding="utf8"))[limit]
