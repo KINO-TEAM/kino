@@ -96,3 +96,52 @@ def test_cross_check_returned_snapshot_even_if_reader_is_faulty(change):
     reader = SimpleNamespace(find=lambda *_: replace(accepted(A, FIRST), **change))
     with pytest.raises(ResultUnavailable):
         recover(reader)
+
+
+def test_recovery_uses_the_accepted_revision_after_an_edit_or_a_price_change():
+    from restaurant.inventory.public import Selection
+    from restaurant.orders.public import Bill, Revision, calculate
+    from restaurant.shared.money import Money
+    from restaurant.workflows.order_changes import Sale, recover_order
+
+    from fixtures.atomic import Store
+
+    db = Store({(A, USER), (B, USER)}, NOW)
+    reader = Snapshot(accepted(A, FIRST))
+    menu_id = UUID(int=10)
+
+    def sale(store, version, price):
+        menu = dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[])
+        snapshot = calculate(
+            SimpleNamespace(store_id=store, role=Role.STAFF), BODY["items"], {menu_id: menu}
+        )
+        return Sale(
+            Revision(FIRST, 42, version, snapshot),
+            Bill(store, FIRST, NOW.date(), snapshot.total, version),
+            Selection(store, FIRST, (("L", 1, 1),), version),
+        )
+
+    def read(store=A, body=BODY):
+        service = OrderService(Access(), AuthenticatedUser(USER), A)
+        return recover_order(
+            service, db.session(store, USER), body, key=KEY, hasher=HASHER, reader=reader, now=NOW
+        )
+
+    original = sale(A, 1, 14000)
+    db.save(A, "sale", FIRST, original)
+    assert read() == original.order
+    db.save(A, "sale", FIRST, sale(A, 2, 16000))
+    for missing in (None, sale(B, 1, 14000), sale(A, 2, 16000)):
+        db.save(A, "sale-history", (FIRST, 1), missing)
+        with pytest.raises(ResultUnavailable):
+            read()
+    db.save(A, "sale-history", (FIRST, 1), original)
+    assert read() == original.order
+    with pytest.raises(KeyReused):
+        read(body={"items": []})
+    with pytest.raises(PermissionError):
+        read(B)
+    db.grants.remove((A, USER))
+    with pytest.raises(PermissionError):
+        read()
+    assert not db.audit and not db.keys

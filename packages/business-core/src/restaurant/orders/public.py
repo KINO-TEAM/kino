@@ -14,6 +14,7 @@ from restaurant.orders.cancellation import Cancel as Cancel
 from restaurant.orders.cancellation import CancelPolicy as CancelPolicy
 from restaurant.orders.cancellation import CancelState as CancelState
 from restaurant.orders.cancellation import cancel_order as cancel_order
+from restaurant.orders.cancellation import cancellation_counts as cancellation_counts
 from restaurant.orders.cancellation import cancellation_totals as cancellation_totals
 from restaurant.orders.collections import Bill as Bill
 from restaurant.orders.collections import Confirmation as Confirmation
@@ -202,6 +203,14 @@ class Edit:
     confirmed: int | None = None
 
 
+@dataclass(frozen=True)
+class EditPreview:
+    before: Revision
+    after: OrderSnapshot
+    # In addition order. Kept lines are pinned by the original snapshot.
+    catalog_versions: tuple[int, ...]
+
+
 def _authorize_edit(ctx, cmd):
     require_permission(ctx.role, Permission.ORDER_CREATE)
     if ctx.store_id != cmd.store:
@@ -236,7 +245,7 @@ def _reprice(ctx, tx, cmd):
     before = tx.load(ctx.store_id, cmd.order)
     if before.snapshot.store_id != ctx.store_id or before.order != cmd.order:
         raise PermissionDeniedError
-    if before.version != cmd.version:
+    if type(before.version) is not int or before.version != cmd.version:
         raise BusinessRejected("VERSION_CONFLICT")
     old = before.snapshot
     if before.paid is not False:
@@ -244,25 +253,35 @@ def _reprice(ctx, tx, cmd):
     require_editable(tx, cmd, old.total)
     if len(old.items) != len(cmd.keep):
         raise BusinessRejected("INVALID_QUANTITY")
+    if not cmd.add and cmd.keep == tuple(item.quantity for item in old.items):
+        raise BusinessRejected("UNCHANGED_EDIT")
     lines = []
     for original, n in zip(old.items, cmd.keep, strict=True):
         if type(n) is not int or not 0 <= n <= original.quantity:
             raise BusinessRejected("INVALID_QUANTITY")
         if n:
             lines.append(replace(original, quantity=n))
+    versions = ()
     if cmd.add:
-        fresh = calculate(ctx, [row.line() for row in cmd.add], tx.catalog(ctx.store_id))
+        catalog = tx.catalog(ctx.store_id)
+        fresh = calculate(ctx, [row.line() for row in cmd.add], catalog)
+        versions = tuple(catalog[row.item].get("version") for row in cmd.add)
+        if any(type(v) is not int or v < 1 for v in versions):
+            raise BusinessRejected("UNKNOWN_CATALOG_VERSION")
         lines.extend(fresh.items)
     if not lines:
         raise BusinessRejected("EMPTY_EDIT")
-    return before, replace(old, items=tuple(lines))
+    return EditPreview(before, replace(old, items=tuple(lines)), versions)
+
+
+def prepare_edit(ctx: StoreContext, repository, cmd: Edit) -> EditPreview:
+    _authorize_edit(ctx, cmd)
+    with repository.transaction() as tx:
+        return _reprice(ctx, tx, cmd)
 
 
 def preview_edit(ctx: StoreContext, repository, cmd: Edit) -> dict:
-    _authorize_edit(ctx, cmd)
-    with repository.transaction() as tx:
-        _, snapshot = _reprice(ctx, tx, cmd)
-        return quote(snapshot)
+    return quote(prepare_edit(ctx, repository, cmd).after)
 
 
 def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revision:
@@ -277,18 +296,28 @@ def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revisio
             if original != cmd:
                 raise KeyReused
             if result is not None:
+                if cmd.confirmed is not None and ctx.role != Role.OWNER:
+                    raise PermissionDeniedError
                 if (
                     result.order != cmd.order
                     or result.snapshot.store_id != ctx.store_id
+                    or type(result.version) is not int
                     or result.version != cmd.version + 1
                 ):
                     raise PermissionDeniedError
+                if cmd.confirmed is not None and result.snapshot.total.amount != cmd.confirmed:
+                    raise BusinessRejected("INVALID_RECEIPT")
                 return result
         try:
-            before, snapshot = _reprice(ctx, tx, cmd)
-            if snapshot.total != before.snapshot.total:
+            preview = _reprice(ctx, tx, cmd)
+            before, snapshot = preview.before, preview.after
+            if snapshot.total != before.snapshot.total or cmd.confirmed is not None:
                 if ctx.role != Role.OWNER or cmd.confirmed != snapshot.total.amount:
                     raise BusinessRejected("RECONFIRM")
+            # The adapter checks the displayed selection, plus owner approval on price changes.
+            approved = getattr(tx, "approved_edit", None)
+            if not callable(approved) or approved(ctx.user.id, cmd, preview) is not True:
+                raise BusinessRejected("APPROVAL")
         except BusinessRejected as exc:
             rejection = exc
             tx.record(scope, cmd, None)

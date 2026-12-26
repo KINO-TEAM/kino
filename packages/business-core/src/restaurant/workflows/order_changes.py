@@ -1,10 +1,12 @@
 """Serialized, synthetic order edits, partial cancellations and manual collections."""
 
+from collections import Counter
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import date
+from uuid import UUID
 
-from restaurant.access.public import Role, StoreContext
+from restaurant.access.public import Permission, Role, StoreContext, require_permission
 from restaurant.inventory.public import Selection, current_selection, revise_reservation, stock
 from restaurant.orders.public import (
     Bill,
@@ -13,12 +15,22 @@ from restaurant.orders.public import (
     CancelState,
     Confirmation,
     Edit,
+    EditPreview,
     Revision,
     cancel_order,
+    collection_ledger,
     confirm_collection,
     edit_order,
+    prepare_edit,
 )
-from restaurant.shared.idempotency import BusinessRejected
+from restaurant.shared.idempotency import (
+    BusinessRejected,
+    KeyReused,
+    ResultUnavailable,
+    validate_key,
+)
+from restaurant.workflows.pizza_batch import Plan
+from restaurant.workflows.public import OrderService
 from restaurant.workflows.rehearsal import execute
 from restaurant.workflows.ticket import Action, Board
 
@@ -91,13 +103,14 @@ class _LockedOrder:
     """Adapt the three existing order services to a single rehearsal transaction."""
 
     session: object
-    command: Edit | Cancel | Confirmation
+    command: Edit | Cancel | Confirmation | None
     failure: BusinessRejected | None = None
 
     @contextmanager
     def transaction(self, scope=None):
         session = self.session
-        with session.transaction(session.store, session.actor, "sim.order.change") as tx:
+        operation = "sim.order.read" if self.command is None else "sim.order.change"
+        with session.transaction(session.store, session.actor, operation) as tx:
             self.tx = tx
             yield self
         if self.failure:
@@ -109,6 +122,10 @@ class _LockedOrder:
     def catalog(self, store):
         return self.tx.settings.get("catalog", {}).get(store, {})
 
+    def approved_edit(self, actor, command, preview):
+        approvals = self.tx.settings.get("edit_approvals", {})
+        return approvals.get((command.store, actor, command)) == preview
+
     def kitchen(self, store, order):
         ticket = self.tx.load(store, "ticket", order)
         if ticket is None or (ticket.store, ticket.order, ticket.version) != (
@@ -119,9 +136,17 @@ class _LockedOrder:
             raise BusinessRejected("KITCHEN")
         return ticket.state
 
-    def _sale(self, store, order):
-        sale = self.tx.load(store, "sale", order)
-        if not isinstance(sale, Sale) or not isinstance(sale.bill, Bill):
+    def _sale(self, store, order, *, version=None):
+        sale = (
+            self.tx.load(store, "sale", order)
+            if version is None
+            else self.tx.load(store, "sale-history", (order, version))
+        )
+        if (
+            not isinstance(sale, Sale)
+            or not isinstance(sale.bill, Bill)
+            or not isinstance(sale.order, Revision)
+        ):
             raise BusinessRejected("UNKNOWN_LEDGER")
         if (sale.order.snapshot.store_id, sale.order.order) != (store, order) or (
             sale.bill.store,
@@ -129,7 +154,11 @@ class _LockedOrder:
         ) != (store, order):
             raise PermissionError
         if (
-            sale.bill.total != sale.order.snapshot.total
+            type(sale.order.version) is not int
+            or sale.order.version < 1
+            or (version is not None and sale.order.version != version)
+            or type(sale.bill.version) is not int
+            or sale.bill.total != sale.order.snapshot.total
             or sale.order.paid is not False
             or sale.bill.version != sale.order.version + len(sale.bill.history)
         ):
@@ -144,6 +173,8 @@ class _LockedOrder:
 
     def load(self, store, order):
         sale = self._sale(store, order)
+        if self.command is None:
+            return sale.bill
         current = sale.order
         if isinstance(self.command, Cancel):
             return CancelState(
@@ -203,6 +234,90 @@ class _LockedOrder:
             self.tx.record(scope, command, result, "accepted")
 
 
+def _check_session(ctx, session):
+    if (session.store, session.actor) != (ctx.store_id, ctx.user.id):
+        raise PermissionError
+
+
+def _locked(ctx, session, command=None):
+    _check_session(ctx, session)
+    if command is not None and command.store != session.store:
+        raise PermissionError
+    return _LockedOrder(session, command)
+
+
+@dataclass(frozen=True)
+class PriceRecovery:
+    confirmed: tuple[UUID, ...]
+    unconfirmed: tuple[UUID, ...]
+
+
+def recover_prices(ctx: StoreContext, session, plan: Plan, *, key: str) -> PriceRecovery:
+    """Read the original batch receipt only. A later catalog price cannot prove success."""
+    require_permission(ctx.role, Permission.MENU_WRITE)
+    _check_session(ctx, session)
+    if plan.store != ctx.store_id:
+        raise PermissionError
+    validate_key(key)
+    scope = (session.store, session.actor, "sim.price.apply", key)
+    with session.transaction(session.store, session.actor, "sim.price.read") as tx:
+        receipt = tx.prior(scope)
+        if receipt is None:
+            raise ResultUnavailable
+        original, result = receipt
+        if original != plan:
+            raise KeyReused
+        expected = {row.ref: row for row in plan.after}
+        if not expected or len(expected) != len(plan.after):
+            raise ResultUnavailable
+        if result is None:
+            return PriceRecovery((), tuple(expected))
+        if (
+            result.store != ctx.store_id
+            or result.before != plan.before
+            or result.increase != plan.increase
+            or any(row.store != ctx.store_id or row.ref not in expected for row in result.after)
+        ):
+            raise ResultUnavailable
+        counts = Counter(row.ref for row in result.after)
+        matched = {
+            row.ref
+            for row in result.after
+            if counts[row.ref] == 1 and type(row.version) is int and row == expected[row.ref]
+        }
+        return PriceRecovery(
+            tuple(ref for ref in expected if ref in matched),
+            tuple(ref for ref in expected if ref not in matched),
+        )
+
+
+def recover_order(
+    service: OrderService, session, data: dict, *, key, hasher, reader, now
+) -> Revision:
+    """Resolve the scoped acceptance first. Never substitute a later revision for it."""
+    repository = _locked(service, session)
+    order = service.recover_accepted(data, key=key, hasher=hasher, reader=reader, now=now)
+    with repository.transaction() as tx:
+        try:
+            current = tx._sale(service.store_id, order).order
+            if current.version == 1:
+                return current
+            original = tx._sale(service.store_id, order, version=1).order
+            if original.number != current.number:
+                raise ResultUnavailable
+            return original
+        except (BusinessRejected, PermissionError) as exc:
+            raise ResultUnavailable from exc
+
+
+def read_collection(ctx: StoreContext, session, order):
+    return collection_ledger(ctx, _locked(ctx, session), order)
+
+
+def preview_change(ctx: StoreContext, session, command: Edit) -> EditPreview:
+    return prepare_edit(ctx, _locked(ctx, session, command), command)
+
+
 def change(
     ctx: StoreContext,
     session,
@@ -212,12 +327,7 @@ def change(
     policy: CancelPolicy | None = None,
     today: date | None = None,
 ):
-    if (session.store, session.actor) != (
-        ctx.store_id,
-        ctx.user.id,
-    ) or command.store != session.store:
-        raise PermissionError
-    repository = _LockedOrder(session, command)
+    repository = _locked(ctx, session, command)
     if isinstance(command, Edit):
         return edit_order(ctx, repository, command, key=key)
     if isinstance(command, Cancel):

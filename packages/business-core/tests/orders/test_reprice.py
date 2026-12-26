@@ -29,7 +29,7 @@ def ctx(store):
 
 
 def menu(price):
-    return dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[])
+    return dict(name="pizza", price=Money.won(price), sale_status="on_sale", groups=[], version=1)
 
 
 class Memory:
@@ -62,6 +62,9 @@ class Memory:
 
     def kitchen(self, store, order):
         return "waiting"
+
+    def approved_edit(self, actor, command, preview):
+        return actor == USER
 
     def bill(self, store, order):
         row = self.load(store, order)
@@ -184,4 +187,36 @@ def test_legacy_adapter_without_evidence_stays_on_hold(reader):
     setattr(db, reader, None)
     with pytest.raises(BusinessRejected):
         run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+
+
+def test_owner_total_alone_cannot_replace_approval_and_replay_rechecks_role():
+    db = Memory()
+    approved = replace(cmd, confirmed=17000)
+    db.approved_edit = lambda *_: False
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        run(db, approved)
+    assert not db.events
+    db.approved_edit = lambda *_: True
+    result = run(db, approved)
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(PermissionDeniedError):
+        edit_order(staff, db, approved, key="edit")
+    db.approved_edit = None
+    assert run(db, approved) == result and len(db.events) == 1
+
+
+def test_equal_total_does_not_override_a_different_confirmed_amount():
+    db = Memory()
+    db.catalog = lambda _: {OTHER: menu(7000)}
+    with pytest.raises(BusinessRejected, match="RECONFIRM"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+
+
+def test_keeping_every_line_without_additions_cannot_create_an_item_revision():
+    db = Memory()
+    with pytest.raises(BusinessRejected, match="UNCHANGED"):
+        run(db, Edit(A, ORDER, 1, (2,), ()))
     assert not db.events

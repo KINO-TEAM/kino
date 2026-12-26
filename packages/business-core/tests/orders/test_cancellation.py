@@ -176,3 +176,30 @@ def test_unknown_collection_status_blocks_cancellation():
     with pytest.raises(BusinessRejected, match="LEDGER"):
         run(db)
     assert not db.events
+
+
+@pytest.mark.parametrize("patch", [dict(version=3), dict(version=2.0), dict(remaining=(2,))])
+def test_inconsistent_cancel_receipt_is_never_returned_as_a_success(patch):
+    db = Memory()
+    done = run(db)
+    corrupt = replace(done, after=replace(done.after, **patch))
+    db.receipts[A, U, "sim.cancel", "cancel"] = (cmd, corrupt)
+    with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
+        run(db)
+    assert db.events == [done]
+
+
+def test_daily_count_uses_committed_order_revisions_not_redeliveries_or_amounts():
+    from restaurant.orders.public import cancellation_counts
+
+    db = Memory()
+    first = run(db)
+    other = run(db, replace(cmd, store=B), B)
+    second = run(db, replace(cmd, version=2), key="second")
+    events = (first, second, other, first, second)
+    assert cancellation_counts(ctx(A), events) == {later: 2}
+    assert cancellation_counts(ctx(B), events) == {later: 1}
+    with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
+        cancellation_counts(ctx(A), (*events, replace(first, day=day)))
+    with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
+        cancellation_counts(ctx(A), [replace(first, delta=1)])

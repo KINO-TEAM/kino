@@ -37,6 +37,9 @@ class Memory:
     def load(self, store, item):
         return self.rows[store, item]
 
+    def approved_price(self, actor, current, command):
+        return actor == USER
+
     def commit(self, scope, command, result):
         self.audit.append((scope, result))
         self.rows[result.store, result.item] = result
@@ -113,3 +116,66 @@ def test_conflict_keeps_request_identity_without_replaying_failure():
     change_offer(ctx(), db, change, key="first")
     assert change_offer(ctx(), db, future, key="future").version == 3
     assert len(db.audit) == 2
+
+
+def test_price_approval_binds_the_actual_before_and_after_and_is_not_reused_for_writes():
+    db = Memory()
+    before = db.load(A, ITEM)
+    approvals = set()
+    db.approved_price = lambda actor, current, command: (actor, current, command) in approvals
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change_offer(ctx(), db, change, key="price")
+    assert not db.audit
+    approvals.add((USER, before, change))
+    db.rows[A, ITEM] = replace(before, price=Money.won(8000))
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change_offer(ctx(), db, change, key="price")
+    db.rows[A, ITEM] = before
+    first = change_offer(ctx(), db, change, key="price")
+    approvals.clear()
+    assert change_offer(ctx(), db, change, key="price") == first
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change_offer(ctx(), db, replace(change, version=2, price=before.price), key="new")
+    assert db.load(B, ITEM) == replace(before, store=B) and len(db.audit) == 1
+
+
+@pytest.mark.parametrize(
+    "drift", [dict(size="S"), dict(channel="app"), dict(version=3), dict(price=Money.won(1234))]
+)
+def test_recover_only_matching_price_results_without_retrying_an_unknown_target(drift):
+    from datetime import UTC, datetime, timedelta
+
+    from restaurant.shared.idempotency import ResultUnavailable
+    from restaurant.workflows.order_changes import recover_prices
+    from restaurant.workflows.pizza_batch import Approval, Price, apply_prices, preview
+
+    from fixtures.atomic import Store
+
+    db = Store({(A, USER), (B, USER)}, datetime(2026, 1, 1, tzinfo=UTC))
+    session = db.session(A, USER)
+    other = UUID(int=55)
+    for ref in (ITEM, other):
+        db.save(A, "price", ref, Price(A, ref, "pizza", "pos", "L", 1, Money.won(7000)))
+    plan = preview(session, (ITEM, other), Money.won(1000))
+    db.save(A, "price-approval", USER, Approval(plan, db.now + timedelta(minutes=5)))
+    apply_prices(session, plan, "once")
+    scope = (A, USER, "sim.price.apply", "once")
+    before = db.rows.copy(), db.audit.copy()
+    assert recover_prices(ctx(), session, plan, key="once").unconfirmed == ()
+    first, second = plan.after
+    for rows in ((first,), (first, replace(second, **drift)), (first, second, second)):
+        db.keys[scope] = (plan, replace(plan, after=rows))
+        result = recover_prices(ctx(), session, plan, key="once")
+        assert result.confirmed == (ITEM,) and result.unconfirmed == (other,)
+    with pytest.raises(ResultUnavailable):
+        recover_prices(ctx(), session, plan, key="new")
+    with pytest.raises(KeyReused):
+        recover_prices(ctx(), session, replace(plan, after=(first,)), key="once")
+    with pytest.raises(PermissionDeniedError):
+        recover_prices(ctx(role=Role.STAFF), session, plan, key="once")
+    with pytest.raises(PermissionError):
+        recover_prices(ctx(B), session, plan, key="once")
+    db.grants.remove((A, USER))
+    with pytest.raises(PermissionError):
+        recover_prices(ctx(), session, plan, key="once")
+    assert (db.rows, db.audit) == before and set(db.keys) == {scope}

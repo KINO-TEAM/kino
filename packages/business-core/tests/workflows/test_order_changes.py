@@ -22,7 +22,7 @@ from restaurant.orders.public import (
 )
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
 from restaurant.shared.money import Money
-from restaurant.workflows.order_changes import Sale, change, start_cooking
+from restaurant.workflows.order_changes import Sale, change, preview_change, start_cooking
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.stock_events import consume_event
 from restaurant.workflows.ticket import Ticket
@@ -34,7 +34,9 @@ AT = datetime(2026, 1, 1, 3, tzinfo=UTC)
 DAY = AT.date()
 HALVE = Edit(A, ORDER, 1, (1,), (), 7000)
 CANCEL = Cancel(A, ORDER, 1, (1,), "mistake")
-COLLECT = Confirmation(A, ORDER, REF, 1, DAY, "cash", Money.won(7000), True)
+COLLECT = Confirmation(
+    A, ORDER, REF, 1, DAY, "cash", Money.won(7000), True, displayed_total=Money.won(14000)
+)
 
 
 def ctx(store):
@@ -42,7 +44,12 @@ def ctx(store):
 
 
 def menu(name, price):
-    return dict(name=name, price=Money.won(price), sale_status="on_sale", groups=[])
+    return dict(name=name, price=Money.won(price), sale_status="on_sale", groups=[], version=1)
+
+
+def approve(db, edit):
+    preview = preview_change(ctx(edit.store), db.session(edit.store, U), edit)
+    db.settings["edit_approvals"][edit.store, U, edit] = preview
 
 
 def mark(db, store, kind, seq, revision):
@@ -61,6 +68,7 @@ def setup_store():
         opening={},
         catalog={},
         variants={},
+        edit_approvals={},
         cancel_approvals=set(),
         collectors=set(),
         cooks={(A, U), (B, U)},
@@ -88,6 +96,7 @@ def setup_store():
         db.save(store, "ticket", ORDER, Ticket(store, ORDER, 1, "waiting"))
         freeze(session, plan, "freeze")
         consume_event(session, mark(db, store, "accept", 1, 1), "accept")
+        approve(db, replace(HALVE, store=store))
     return db
 
 
@@ -124,6 +133,7 @@ def test_edit_and_cancel_advance_bill_and_reservation_once_and_preserve_original
     publish(db.session(A, U), Recipe(A, "L", 2, (Ingredient("도우", "개", 2),)), "new")
     db.settings["variants"][A, PIZZA, ()] = ("L", 2)
     add = Edit(A, ORDER, 2, (1,), (Addition(PIZZA, 1),), 16000)
+    approve(db, add)
     result = apply(db, add, key="add")
     assert result.snapshot.total.amount == 16000
     assert reserved(db) == 3
@@ -143,6 +153,7 @@ def test_edit_and_cancel_advance_bill_and_reservation_once_and_preserve_original
 def test_failed_replacement_is_atomic_and_retries_with_the_same_command():
     db = setup_store()
     swap = Edit(A, ORDER, 1, (0,), (Addition(PASTA, 1),), 8000)
+    approve(db, swap)
     before = db.rows.copy(), db.events.copy()
     save = db.save
 
@@ -233,6 +244,7 @@ def test_incomplete_reservation_or_unapproved_amount_never_changes_sale_or_stock
         elif case == "mapping":
             del db.settings["variants"][A, PIZZA, ()]
             command = Edit(A, ORDER, 1, (1,), (Addition(PIZZA, 1),), 16000)
+            approve(db, command)
         elif case == "pizza":
             del db.settings["pizza"][A, PIZZA]
         elif case == "approval":
@@ -255,11 +267,87 @@ def test_edited_amount_is_collectible_once_and_forbids_any_later_repricing():
     apply(db, HALVE)
     with pytest.raises(BusinessRejected, match="AMOUNT_MISMATCH"):
         apply(db, replace(COLLECT, version=2, amount=Money.won(14000)), key="old-total")
-    bill = apply(db, replace(COLLECT, version=2))
+    bill = apply(db, replace(COLLECT, version=2, displayed_total=Money.won(7000)))
     assert bill.total == bill.entries[0].amount == Money.won(7000)
     with pytest.raises(BusinessRejected, match="PAID"):
         apply(db, Edit(A, ORDER, 2, (1,), (Addition(PIZZA, 1),), 16000), key="new")
     assert reserved(db) == 1
+
+
+def test_refreshed_version_cannot_convert_a_stale_display_into_a_partial_collection():
+    db = setup_store()
+    swap = Edit(A, ORDER, 1, (1,), (Addition(PIZZA, 1),), 16000)
+    approve(db, swap)
+    assert apply(db, swap).snapshot.total == Money.won(16000)
+    stale = replace(COLLECT, version=2, amount=Money.won(14000))
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="AMOUNT_MISMATCH"):
+        apply(db, stale)
+    assert db.rows == before
+    confirmed = replace(stale, displayed_total=Money.won(16000))
+    with pytest.raises(KeyReused):
+        apply(db, confirmed)
+    first = apply(db, confirmed, "reviewed")
+    assert first == apply(db, confirmed, "reviewed")
+    assert first.entries == (confirmed,)
+    from restaurant.workflows.order_changes import read_collection
+
+    ledger = read_collection(ctx(A), db.session(A, U), ORDER)
+    assert (ledger.version, ledger.total, ledger.outstanding) == (3, Money.won(16000), 2000)
+    assert read_collection(ctx(B), db.session(B, U), ORDER).status == "unpaid"
+    with pytest.raises(PermissionError):
+        read_collection(ctx(B), db.session(A, U), ORDER)
+    db.grants.remove((A, U))
+    with pytest.raises(PermissionError):
+        apply(db, confirmed, "reviewed")
+    with pytest.raises(PermissionError):
+        read_collection(ctx(A), db.session(A, U), ORDER)
+
+
+@pytest.mark.parametrize("change_menu", ["revision", "option"])
+def test_approval_detects_same_total_drift_and_replay_keeps_the_old_options(change_menu):
+    db = setup_store()
+    option = UUID(int=88)
+    group = dict(
+        id=str(UUID(int=89)),
+        name="toppings",
+        price_rule="sum",
+        min_select=0,
+        max_select=1,
+        options=[
+            dict(
+                id=str(option),
+                name="cheese",
+                max_quantity=1,
+                sale_status="on_sale",
+                price_delta=Money.won(1000).to_contract(),
+            )
+        ],
+    )
+    db.settings["variants"][A, PIZZA, ((option, 1),)] = ("L", 1)
+    catalog = db.settings["catalog"][A]
+    catalog[PIZZA] = dict(menu("pizza", 9000), version=4, groups=[group])
+    edit = Edit(A, ORDER, 1, (1,), (Addition(PIZZA, 1, ((str(option), 1),)),), 17000)
+    approve(db, edit)
+    if change_menu == "revision":
+        catalog[PIZZA]["version"] += 1
+    else:
+        catalog[PIZZA]["price"] = Money.won(9500)
+        group["options"][0]["price_delta"] = Money.won(500).to_contract()
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, edit)
+    assert db.rows == before
+    approve(db, edit)
+    accepted = apply(db, edit)
+    original, new = accepted.snapshot.items
+    assert original.unit_price.amount == 7000 and new.unit_price.amount == 10000
+    catalog[PIZZA]["sale_status"] = "sold_out"
+    group["options"][0]["name"] = "renamed"
+    db.settings["edit_approvals"].clear()
+    assert apply(db, edit) == accepted
+    assert new.options[0].name == "cheese"
+    assert db.load(A, "sale-history", (ORDER, 1)).order.snapshot.total.amount == 14000
 
 
 def test_missing_approval_and_full_cancellation_remain_on_hold():
@@ -311,7 +399,9 @@ def test_kitchen_consumes_the_edited_quantity_and_rejects_delayed_or_unconfirmed
     db = setup_store()
     apply(db, HALVE)
     if count == 2:
-        apply(db, Edit(A, ORDER, 2, (1,), (Addition(PIZZA, 1),), 16000), key="increase")
+        increase = Edit(A, ORDER, 2, (1,), (Addition(PIZZA, 1),), 16000)
+        approve(db, increase)
+        apply(db, increase, key="increase")
     session = db.session(A, U)
     assert reserved(db) == count
     with pytest.raises(BusinessRejected, match="REVISION"):
@@ -328,13 +418,16 @@ def test_increased_reservation_warns_once_without_blocking_or_marking_sold_out()
     db = setup_store()
     db.save(A, "balance", ("도우", "개"), stock.Balance(2, 2, 0))
     more = Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000)
+    approve(db, more)
     assert apply(db, more) == apply(db, more)
     assert reserved(db) == 3
     plan = db.load(A, "requirements", ORDER)
     assert plan.shortages == (Ingredient("도우", "개", 1),)
     assert db.load(A, "requirements-history", (ORDER, 2)) == plan
     assert db.settings["catalog"][A][PIZZA]["sale_status"] == "on_sale"
-    apply(db, Edit(A, ORDER, 2, (2, 0), (), 14000), "smaller")
+    smaller = Edit(A, ORDER, 2, (2, 0), (), 14000)
+    approve(db, smaller)
+    apply(db, smaller, "smaller")
     assert db.load(A, "requirements", ORDER).shortages == ()
     assert reserved(db) == 2
 
@@ -388,6 +481,7 @@ def test_only_incremental_deficit_is_attributed_to_revision(increase):
     # Two of seven reservations belong to this order. The store is already short by five.
     db.save(A, "balance", ("도우", "개"), stock.Balance(2, 7, 0))
     more = Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000)
+    approve(db, more)
     apply(db, more if increase else HALVE)
     plan = db.load(A, "requirements", ORDER)
     assert plan.shortages == ((Ingredient("도우", "개", 1),) if increase else ())
