@@ -123,39 +123,75 @@ def current(db, order):
     ).one_or_none()
 
 
-def locked(db, order, expected):
+def locked(db, order):
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
         dict(key=f"data01:{order.store}:{order.id}"),
     )
     snapshot = current(db, order)
-    if snapshot is None or snapshot[0] != expected:
+    if snapshot is None:
         raise Stale
     return snapshot
 
 
-def edit(db, order, *, expected, qty):
-    _, before, unit, _, paid, _ = locked(db, order, expected)
+def edit(db, order, *, key, expected, qty):
+    version, before, unit, _, paid, _ = locked(db, order)
+    values = dict(
+        s=order.store, o=order.id, actor=order.service.user.id, k=key, v=expected + 1, q=qty, p=unit
+    )
+    prior = db.execute(
+        text(
+            "SELECT order_id,revision,quantity FROM data01.revisions "
+            "WHERE store_id=:s AND actor_id=:actor AND request_key=:k"
+        ),
+        values,
+    ).one_or_none()
+    if prior is not None:
+        if prior != (order.id, expected + 1, qty):
+            raise ValueError("Key reused with different input")
+        return prior.revision
+    if version != expected:
+        raise Stale
     if paid or not 0 < qty < before:
         raise ValueError("Only an unpaid quantity decrease is in this rehearsal")
-    values = dict(s=order.store, o=order.id, v=expected + 1, q=qty, p=unit)
     db.execute(
         text(
-            "INSERT INTO data01.revisions(store_id,order_id,revision,quantity,unit_amount) "
-            "VALUES (:s,:o,:v,:q,:p)"
+            "INSERT INTO data01.revisions"
+            "(store_id,order_id,actor_id,request_key,revision,quantity,unit_amount) "
+            "VALUES (:s,:o,:actor,:k,:v,:q,:p)"
         ),
         values,
     )
     db.execute(
         text("INSERT INTO data01.outbox(store_id,order_id,revision) VALUES (:s,:o,:v)"), values
     )
+    return expected + 1
 
 
-def collect(db, order, *, expected, amount):
-    _, _, _, total, paid, _ = locked(db, order, expected)
+def collect(db, order, *, key, expected, amount):
+    version, _, _, total, paid, _ = locked(db, order)
+    values = dict(
+        s=order.store, o=order.id, actor=order.service.user.id, k=key, v=expected, a=amount
+    )
+    prior = db.execute(
+        text(
+            "SELECT order_id,revision,amount,entry_id FROM data01.entries "
+            "WHERE store_id=:s AND actor_id=:actor AND request_key=:k"
+        ),
+        values,
+    ).one_or_none()
+    if prior is not None:
+        if prior[:3] != (order.id, expected, amount):
+            raise ValueError("Key reused with different input")
+        return prior.entry_id
+    if version != expected:
+        raise Stale
     if paid + amount > total:
         raise ValueError("Exceeds current total")
-    db.execute(
-        text("INSERT INTO data01.entries(store_id,order_id,revision,amount) VALUES (:s,:o,:v,:a)"),
-        dict(s=order.store, o=order.id, v=expected, a=amount),
+    return db.scalar(
+        text(
+            "INSERT INTO data01.entries(store_id,order_id,actor_id,request_key,revision,amount) "
+            "VALUES (:s,:o,:actor,:k,:v,:a) RETURNING entry_id"
+        ),
+        values,
     )

@@ -62,7 +62,7 @@ def isolated():
             "--label",
             f"{LABEL}={run_id}",
             "--tmpfs",
-            f"{DATA}:rw",
+            f"{DATA}:rw,size=512m",
             "-p",
             "127.0.0.1::5432",
             "-e",

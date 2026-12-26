@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from restaurant.shared.db import UnitOfWork, create_db_engine, create_session_factory
@@ -36,8 +37,8 @@ def test_reconnect_after_lost_ack_preserves_original_and_latest(
     a, b = pair
     assert a.number == b.number
     with scoped(replay_engine, a) as db:
-        edit(db, a, expected=1, qty=1)
-        collect(db, a, expected=2, amount=5000)
+        edit(db, a, key=uuid4(), expected=1, qty=1)
+        collect(db, a, key=uuid4(), expected=2, amount=5000)
         original_pid = db.scalar(text("SELECT pg_backend_pid()"))
     replay_engine.dispose()
     receipt = place(a.service, a.item)
@@ -71,7 +72,7 @@ def test_concurrent_edits_commit_exactly_one_version(pair, replay_engine):
         try:
             with scoped(replay_engine, a) as db:
                 ready.wait()
-                edit(db, a, expected=1, qty=1)
+                edit(db, a, key=uuid4(), expected=1, qty=1)
         except Stale:
             return False
         return True
@@ -86,11 +87,11 @@ def test_rollback_removes_delta_ledger_and_event(pair, replay_engine):
     a, _ = pair
     with pytest.raises(IntegrityError) as exc:
         with scoped(replay_engine, a) as db:
-            edit(db, a, expected=1, qty=1)
-            collect(db, a, expected=2, amount=4000)
+            edit(db, a, key=uuid4(), expected=1, qty=1)
+            collect(db, a, key=uuid4(), expected=2, amount=4000)
             with scoped(replay_engine, a) as reader:
                 assert current(reader, a) == (1, 2, 20900, 41800, 0, 0)
-            collect(db, a, expected=2, amount=-1)
+            collect(db, a, key=uuid4(), expected=2, amount=-1)
     assert exc.value.orig.sqlstate == "23514"
     with scoped(replay_engine, a) as db:
         assert current(db, a) == (1, 2, 20900, 41800, 0, 0)
@@ -101,19 +102,45 @@ def test_rollback_removes_delta_ledger_and_event(pair, replay_engine):
 def test_stale_collection_and_cross_store_write_are_rejected(pair, replay_engine):
     a, b = pair
     with scoped(replay_engine, a) as db:
-        edit(db, a, expected=1, qty=1)
+        edit(db, a, key=uuid4(), expected=1, qty=1)
     with pytest.raises(Stale), scoped(replay_engine, a) as db:
-        collect(db, a, expected=1, amount=41800)
+        collect(db, a, key=uuid4(), expected=1, amount=41800)
     with pytest.raises(DBAPIError) as exc, scoped(replay_engine, b) as db:
         db.execute(
             text(
-                "INSERT INTO data01.entries(store_id,order_id,revision,amount) "
-                "VALUES (:s,:o,2,1000)"
+                "INSERT INTO data01.entries"
+                "(store_id,order_id,revision,amount,actor_id,request_key) "
+                "VALUES (:s,:o,2,1000,gen_random_uuid(),gen_random_uuid())"
             ),
             dict(s=a.store, o=a.id),
         )
     assert exc.value.orig.sqlstate == "42501"
     with scoped(replay_engine, a) as db:
         assert current(db, a) == (2, 1, 20900, 20900, 0, 1)
+    with scoped(replay_engine, b) as db:
+        assert current(db, b) == (1, 2, 20900, 41800, 0, 0)
+        assert db.scalar(text("SELECT count(*) FROM data01.revisions")) == 0
+    # A pooled connection with no store selected must also see no rows.
     with replay_engine.connect() as db:
         assert db.scalar(text("SELECT count(*) FROM data01.revisions")) == 0
+
+
+def test_edit_and_collection_replay_after_disconnect(pair, replay_engine):
+    a, _ = pair
+    edit_key, payment_key = uuid4(), uuid4()
+    with scoped(replay_engine, a) as db:
+        revision = edit(db, a, key=edit_key, expected=1, qty=1)
+        first = collect(db, a, key=payment_key, expected=2, amount=5000)
+    replay_engine.dispose()
+    with scoped(replay_engine, a) as db:
+        assert collect(db, a, key=payment_key, expected=2, amount=5000) == first
+        assert edit(db, a, key=edit_key, expected=1, qty=1) == revision == 2
+        assert current(db, a) == (2, 1, 20900, 20900, 5000, 1)
+    with pytest.raises(ValueError, match="Key reused"), scoped(replay_engine, a) as db:
+        collect(db, a, key=payment_key, expected=2, amount=4000)
+    with pytest.raises(ValueError, match="Key reused"), scoped(replay_engine, a) as db:
+        edit(db, a, key=edit_key, expected=1, qty=2)
+    with scoped(replay_engine, a) as db:
+        assert current(db, a) == (2, 1, 20900, 20900, 5000, 1)
+        assert collect(db, a, key=uuid4(), expected=2, amount=5000) != first
+        assert current(db, a) == (2, 1, 20900, 20900, 10000, 1)

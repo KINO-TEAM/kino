@@ -3,6 +3,9 @@ CREATE SCHEMA data01;
 CREATE TABLE data01.revisions (
     store_id uuid NOT NULL,
     order_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    request_key uuid NOT NULL,
+    UNIQUE (store_id, actor_id, request_key),
     revision integer NOT NULL CHECK (revision >= 2),
     quantity integer NOT NULL CHECK (quantity > 0),
     unit_amount bigint NOT NULL CHECK (unit_amount >= 0),
@@ -14,6 +17,9 @@ CREATE TABLE data01.revisions (
 CREATE TABLE data01.entries (
     store_id uuid NOT NULL,
     order_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    request_key uuid NOT NULL,
+    UNIQUE (store_id, actor_id, request_key),
     revision integer NOT NULL,
     entry_id uuid NOT NULL DEFAULT gen_random_uuid(),
     amount bigint NOT NULL CHECK (amount > 0),
