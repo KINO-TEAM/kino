@@ -593,7 +593,7 @@ export function createMockServer(options: MockServerOptions = {}) {
   }
 
   // 원 주문의 줄 ID와 메뉴·옵션 구성을 모두 확인한다. 가격과 품절 여부는 추가분만 조회한다.
-  function priceEdit(order: Order, inputs: OrderEditItem[]) {
+  function priceEdit(order: Order, inputs: OrderEditItem[], expectedTotal?: number) {
     const remaining = new Map(order.items.map((i) => [i.id, i]));
     const stored: OrderItem[] = [];
     const preview = inputs.map((input) => {
@@ -640,6 +640,13 @@ export function createMockServer(options: MockServerOptions = {}) {
       };
     });
     const priced = { stored, preview, ...totals(stored, order.adjustments) };
+    if (expectedTotal !== undefined && priced.total.amount !== expectedTotal)
+      throw new MockProblem(
+        409,
+        "QUOTE_CHANGED",
+        "견적 변경",
+        "금액이 달라졌어요. 다시 확인해 주세요.",
+      );
     if (hasCollection(order)) {
       if (priced.total.amount !== order.total.amount)
         throw new MockProblem(
@@ -698,14 +705,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         expected_total < 0
       )
         throw validation("견적 금액을 확인해 주세요.");
-      const priced = priceEdit(order, items);
-      if (priced.total.amount !== expected_total)
-        throw new MockProblem(
-          409,
-          "QUOTE_CHANGED",
-          "견적 변경",
-          "금액이 달라졌어요. 다시 확인해 주세요.",
-        );
+      const priced = priceEdit(order, items, expected_total);
       next.items = priced.stored;
       next.items_total = priced.items_total;
       next.total = priced.total;

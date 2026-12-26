@@ -945,6 +945,18 @@ it.each(["받음", "미수 복귀"])(
     }
     const before = await api.getOrder(order.id);
     const patch = { items, expected_total: 7500, memo: "보류해야 함" };
+    expect(
+      (
+        await problemOf(
+          api.updateOrder(order.id, before.version, { ...patch, expected_total: 7000 }),
+        )
+      ).code,
+    ).toBe("QUOTE_CHANGED");
+    const unchanged = [{ ...original[0]!, order_item_id: before.items[0]!.id }];
+    expect(
+      (await problemOf(api.updateOrder(order.id, before.version, { ...patch, items: unchanged })))
+        .code,
+    ).toBe("PAID_ITEMS_LOCKED");
     expect((await problemOf(api.updateOrder(order.id, before.version, patch))).code).toBe(
       "PAID_ITEMS_LOCKED",
     );
