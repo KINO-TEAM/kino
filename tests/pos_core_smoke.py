@@ -14,7 +14,8 @@ PREFIX = ORIGIN + "/__kino_core/v1/stores/00000000-0000-4000-8000-00000000d00"
 
 def run(browser):
     name = "검증피자" + uuid4().hex[:9]
-    keys = []
+    submissions = []
+    lookups = []
     receipts = []
     unexpected = []
 
@@ -29,15 +30,16 @@ def run(browser):
         if req.method == "POST":
             if path in {PREFIX + "1/menu-items", PREFIX + "1/orders/quote"}:
                 return route.continue_()
-            if path == PREFIX + "1/orders" and len(keys) < 2:
-                keys.append(req.headers.get("idempotency-key"))
+            if path == PREFIX + "1/orders" and not submissions:
+                submissions.append((req.headers.get("idempotency-key"), req.post_data))
                 result = route.fetch(max_redirects=0)
                 assert result.status == 201
                 receipts.append(result.json())
-                if len(keys) == 1:
-                    return route.abort()
-                assert result.headers.get("idempotent-replayed") == "true"
-                return route.fulfill(response=result)
+                return route.abort()
+            if path == PREFIX + "1/orders/recover" and receipts and not lookups:
+                lookups.append((req.headers.get("idempotency-key"), req.post_data))
+                assert lookups == submissions and all(lookups[0])
+                return route.continue_()
         unexpected.append(req.method)
         return route.abort()
 
@@ -85,14 +87,20 @@ def run(browser):
     p.get_by_role("button", name="새 주문", exact=True).click()
     p.locator(".menu-key").filter(has_text=name).click()
     p.locator("button.go").click()
-    p.get_by_text("연결이 끊겨 저장", exact=False).wait_for()
+    p.get_by_text("접수 결과 미확인", exact=False).wait_for()
+    assert not lookups
     with p.expect_response(
-        lambda r: r.url.endswith("/orders") and r.request.method == "POST"
-    ) as retry:
-        p.locator("button.go").click()
-    assert retry.value.status == 201
-    assert len(keys) == 2 and keys[0] and keys[0] == keys[1]
-    assert receipts[0] == receipts[1] and receipts[0]["total"]["amount"] == 24900
+        lambda r: r.url == PREFIX + "1/orders/recover" and r.request.method == "POST"
+    ) as recovery:
+        p.get_by_role("button", name="접수 결과 조회", exact=False).click()
+    assert recovery.value.status == 200
+    assert recovery.value.headers.get("cache-control") == "no-store"
+    original = recovery.value.json()
+    assert all(original[k] == v for k, v in receipts[0].items())
+    assert original["total"]["amount"] == 24900
+    p.get_by_role("button", name=f"{original['order_no']}번 주문 열기").click()
+    expect(p.locator(".receipt__turn")).to_have_text(f"#{original['order_no']}")
+    assert len(submissions) == len(lookups) == 1
     p.close()
     p = login("A")
     row = p.get_by_role("row").filter(has_text=name)
@@ -119,6 +127,6 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(channel="chrome")
         try:
             run(browser)
-            print("PASS: local POS order replay, reopen and store isolation")
+            print("PASS: local POS order recovery, reopen and store isolation")
         finally:
             browser.close()

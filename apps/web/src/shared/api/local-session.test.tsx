@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { createMockServer } from "./mock/server";
 import { LocalSession } from "./LocalSession";
 import { localStores } from "./local";
 
@@ -29,6 +30,34 @@ it("매장 A로 매장 B의 인증을 보내면 입력을 지우고 장부나 �
       "Bearer synthetic-B",
     );
     expect(fetch.mock.calls[0]![0]).not.toContain("synthetic-B");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("Core가 인증한 계정이어도 암호화 저장소가 없으면 평문 저장이나 접수를 하지 않는다", async () => {
+  const payload = btoa(
+    JSON.stringify({
+      iss: "kino-dev",
+      aud: "kino-core-api",
+      exp: Math.floor(Date.now() / 1000) + 60,
+      sub: crypto.randomUUID(),
+    }),
+  );
+  const mock = createMockServer();
+  const fetch = vi.fn((url: string, init?: RequestInit) =>
+    mock.fetch(url.replace("/__kino_core", ""), init),
+  );
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("indexedDB", undefined);
+  try {
+    render(<LocalSession />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("개발용 토큰"), "x." + payload + ".x{Enter}");
+    await user.click(await screen.findByRole("button", { name: "새 주문" }));
+    expect(await screen.findByText(/기기에 초안을 저장/)).toBeVisible();
+    expect(screen.getByRole("button", { name: /포장 주문 접수/ })).toBeDisabled();
+    expect(JSON.stringify(localStorage)).not.toContain(payload);
   } finally {
     vi.unstubAllGlobals();
   }

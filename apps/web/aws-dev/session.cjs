@@ -2,7 +2,14 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 
-function createSession({ client, store, socketPath, fetch = globalThis.fetch, now = Date.now }) {
+function createSession({
+  client,
+  store,
+  socketPath,
+  drafts,
+  fetch = globalThis.fetch,
+  now = Date.now,
+}) {
   let auth,
     owner,
     challenge,
@@ -89,7 +96,7 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch, no
       if (owner && owner !== subject) return json(403);
       owner = subject;
       auth = { ...next, expiresAt };
-      return json(200, { store, expiresAt });
+      return json(200, { store, expiresAt, actor: subject });
     } finally {
       if (auth?.AccessToken !== next.AccessToken) revoke(next);
     }
@@ -101,9 +108,10 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch, no
     if (!url.pathname.startsWith(root)) return json(404);
     const op = url.pathname.slice(root.length);
     const write = req.method === "POST";
+    if (op === "orders/recover" && url.search) return json(403);
     if (
       write
-        ? !/^(menu-items|menu-groups|orders|orders\/quote)$/.test(op)
+        ? !/^(menu-items|menu-groups|orders|orders\/(?:quote|recover))$/.test(op)
         : req.method !== "GET" ||
           !/^(menu-groups|(?:menu-items|orders|option-groups)(?:\/[0-9a-f-]{36})?)$/.test(op)
     )
@@ -134,6 +142,10 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch, no
             if (attempt !== epoch)
               return resolve(write && op !== "orders/quote" ? Response.error() : json(401));
             if (r.statusCode === 401) invalidate();
+            else if (op === "orders" && req.method === "GET" && auth)
+              auth.canRead = r.statusCode === 200;
+            else if (op === "orders/recover" && [403, 404].includes(r.statusCode) && auth)
+              auth.canRead = false;
             resolve(
               new Response([204, 205, 304].includes(r.statusCode) ? null : Buffer.concat(chunks), {
                 status: r.statusCode,
@@ -168,6 +180,18 @@ function createSession({ client, store, socketPath, fetch = globalThis.fetch, no
         return await login(req, route);
       } catch {
         return json(401);
+      }
+    }
+    if (route === "/drafts" && req.method === "POST" && !url.search && drafts) {
+      const attempt = epoch;
+      const allowed = () => attempt === epoch && auth?.canRead && now() < auth.expiresAt;
+      if (!allowed()) return json(403);
+      try {
+        const data = await req.json();
+        if (!allowed() || data.store !== store || data.actor !== owner) return json(403);
+        return json(200, drafts({ client, store, actor: owner }, data));
+      } catch {
+        return json(409);
       }
     }
     if (route.startsWith("/v1/")) {

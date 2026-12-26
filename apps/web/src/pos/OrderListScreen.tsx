@@ -122,6 +122,7 @@ function MenuSummary({ lines }: { lines: OrderSummary["item_lines"] }) {
 }
 
 export function OrderListScreen({
+  original,
   today,
   kitchen = false,
   demo = false,
@@ -133,6 +134,7 @@ export function OrderListScreen({
   refreshKey = 0,
   onChanged,
 }: {
+  original?: Order;
   today?: OrderPage | null;
   kitchen?: boolean;
   demo?: boolean;
@@ -151,13 +153,14 @@ export function OrderListScreen({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const [selected, setSelected] = useState<Uuid | null>(null);
+  const [selected, setSelected] = useState<Uuid | null>(original?.id ?? null);
   const [reveal, setReveal] = useState(false);
   const [contactVisible, setContactVisible] = useState(false);
   const [preview, setPreview] = useState(false);
   const [editRequested, setEditRequested] = useState(false);
   const [reload, setReload] = useState(0);
-  const [detail, setDetail] = useState<Order | null>(null);
+  const [detail, setDetail] = useState<Order | null>(original ?? null);
+  const initialOriginal = useRef(original);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [search, setSearch] = useState<string | null>(null);
@@ -312,6 +315,7 @@ export function OrderListScreen({
   const assistant = useOrderFocus(target, publishFocus);
 
   function showOrder(id: Uuid | null, edit = false) {
+    initialOriginal.current = undefined;
     if (paying) return;
     if (id && cancellation?.has(id)) edit = false;
     setReveal(false);
@@ -425,7 +429,7 @@ export function OrderListScreen({
   }
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || initialOriginal.current?.id === selected) return;
     let current = true;
     setDetail(null);
     setDetailError(null);

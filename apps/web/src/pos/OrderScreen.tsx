@@ -28,7 +28,9 @@ import {
 } from "../shared/format";
 import { errorMessage, Icon, Notice, Stepper } from "../shared/ui";
 
-import { addLine, type CartLine, changeQuantity, toRequest } from "./cart";
+import { useDeviceOrder } from "./useDeviceOrder";
+import type { DraftDevice, SavedDraft } from "./deviceDraft";
+import { lineKey, addLine, type CartLine, changeQuantity, toRequest } from "./cart";
 import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
 import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
@@ -66,6 +68,9 @@ export type Draft = {
   payment: { method: PaymentMethod | null; paid: boolean };
 };
 export function OrderScreen({
+  device,
+  restored,
+  openOriginal,
   draft,
   reserve,
   converting,
@@ -79,6 +84,9 @@ export function OrderScreen({
   onClose,
   onPending,
 }: {
+  device?: DraftDevice;
+  restored?: SavedDraft;
+  openOriginal?: (order: Order) => void;
   draft?: Draft;
   reserve?: { date: string; save: (draft: Draft, summary: string) => void };
   converting?: boolean;
@@ -102,7 +110,17 @@ export function OrderScreen({
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [optionFor, setOptionFor] = useState<{ item: MenuItem; line?: CartLine } | null>(null);
-  const [cart, setCart] = useState<CartLine[]>(draft?.cart ?? []);
+  const [cart, setCart] = useState<CartLine[]>(
+    () =>
+      restored?.body.items.map((item) => ({
+        key: lineKey(item.menu_item_id, item.options ?? []),
+        menu_item_id: item.menu_item_id,
+        quantity: item.quantity,
+        options: item.options ?? [],
+      })) ??
+      draft?.cart ??
+      [],
+  );
   const [kind, setKind] = useState<FulfillmentType>(draft?.kind ?? "takeout");
   const [table, setTable] = useState(draft?.table ?? "");
   const [customer, setCustomer] = useState<Intake["customer"] | null>(draft?.customer ?? null);
@@ -181,13 +199,22 @@ export function OrderScreen({
       request ? { items: request.items, ...(adjustments.length ? { adjustments } : {}) } : null,
     [request, adjustments],
   );
-  const quote = useQuote(quoteBody);
+  const journal = useDeviceOrder(device, restored, request);
+  const quote = useQuote(
+    journal.pending || journal.recovered || journal.blocked ? null : quoteBody,
+  );
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const [unresolved, setUnresolved] = useState(false);
-  const locked = submit.status === "sending" || unresolved;
+  const locked =
+    submit.status === "sending" ||
+    unresolved ||
+    journal.busy ||
+    journal.pending ||
+    !!journal.recovered ||
+    journal.blocked;
   const posting = useRef(false);
   useEffect(() => {
-    if ((!api.local && !converting) || !locked) return;
+    if ((!api.local && !converting) || !locked || journal.recovered || journal.blocked) return;
     onPending?.(true);
     function warn(event: BeforeUnloadEvent) {
       event.preventDefault();
@@ -198,7 +225,7 @@ export function OrderScreen({
       window.removeEventListener("beforeunload", warn);
       onPending?.(false);
     };
-  }, [api.local, converting, locked, onPending]);
+  }, [api.local, converting, locked, journal.recovered, journal.blocked, onPending]);
 
   function pick(item: MenuItem) {
     if (locked || item.sale_status === "sold_out") return;
@@ -287,6 +314,11 @@ export function OrderScreen({
 
   async function placeOrder() {
     if (!request || posting.current) return;
+    if (device) {
+      if (journal.recovered) openOriginal?.(journal.recovered);
+      else await journal.run((order) => onOrderPlaced({ ...order, fulfillment_type: "takeout" }));
+      return;
+    }
     if (reserve) {
       if (!quoted || !canSubmit) return;
       posting.current = true;
@@ -339,7 +371,11 @@ export function OrderScreen({
   }
 
   const quoted = quote.status === "ok" ? quote.quote : null;
-  const shownQuote = quoted ?? (quote.status === "loading" ? quote.previous : null);
+  const shownQuote =
+    journal.recovered ??
+    (journal.pending || journal.blocked
+      ? null
+      : (quoted ?? (quote.status === "loading" ? quote.previous : null)));
   const blocker =
     kind === "delivery" && !customer
       ? "배달: 손님 번호 필요"
@@ -349,7 +385,9 @@ export function OrderScreen({
   const canSubmit = Boolean(
     (!reserve || Number.isFinite(Date.parse(reserve.date))) &&
     request &&
-    quoted &&
+    (quoted || journal.pending || journal.recovered) &&
+    !journal.blocked &&
+    !journal.busy &&
     !blocker &&
     submit.status !== "sending",
   );
@@ -365,16 +403,21 @@ export function OrderScreen({
     .join(" · ");
   const lineCount = cart.reduce((sum, l) => sum + l.quantity, 0);
 
-  const submitLabel =
-    submit.status === "sending"
-      ? "접수 중…"
-      : reserve
-        ? "예약 저장"
-        : converting
-          ? unresolved
-            ? "전환 재시도"
-            : "전환 접수"
-          : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
+  const submitLabel = journal.recovered
+    ? journal.recovered.order_no + "번 주문 열기"
+    : journal.busy
+      ? "처리 중…"
+      : journal.pending
+        ? "접수 결과 조회"
+        : submit.status === "sending"
+          ? "접수 중…"
+          : reserve
+            ? "예약 저장"
+            : converting
+              ? unresolved
+                ? "전환 재시도"
+                : "전환 접수"
+              : `${FULFILLMENT_LABEL[kind]}${kind === "dine_in" && table ? ` ${table.replace("홀 ", "")}` : ""} 주문 접수`;
   const fkeys: {
     key: string;
     label: string;
@@ -477,6 +520,12 @@ export function OrderScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [keyBlocked]);
 
+  if (journal.expired)
+    return (
+      <div className="pad">
+        <Notice tone="warn">{journal.warning}</Notice>
+      </div>
+    );
   return (
     <div className="pos">
       {menuError ? (
@@ -809,7 +858,13 @@ export function OrderScreen({
         </div>
 
         <footer className="ticket__foot">
-          {quote.status === "error" && <Notice tone="error">{errorMessage(quote.error)}</Notice>}
+          {journal.warning && <Notice tone="warn">{journal.warning}</Notice>}
+          {journal.recovered && (
+            <Notice tone="done">접수 완료 · {journal.recovered.order_no}번 포장</Notice>
+          )}
+          {!journal.pending && !journal.recovered && quote.status === "error" && (
+            <Notice tone="error">{errorMessage(quote.error)}</Notice>
+          )}
           {unresolved && submit.status === "error" && !(submit.error instanceof NetworkError) && (
             <Notice tone="warn">
               첫 접수 결과를 확인하지 못했어요. 장부에서 확인하거나 같은 주문서로 다시 시도하세요.
@@ -850,7 +905,11 @@ export function OrderScreen({
               </span>
             </span>
             <span className="ticket__sum-value num" aria-live="polite">
-              {shownQuote ? formatWon(shownQuote.total) : "0원"}
+              {shownQuote
+                ? formatWon(shownQuote.total)
+                : journal.pending || journal.blocked
+                  ? "미확인"
+                  : "0원"}
             </span>
           </div>
           {blocker && cart.length > 0 && <p className="ticket__hint">{blocker}</p>}
@@ -884,7 +943,7 @@ export function OrderScreen({
         }}
       >
         {submitLabel}
-        <span className="go__key">F11</span>
+        {!locked && <span className="go__key">F11</span>}
       </button>
 
       {dialog === "customer" && (

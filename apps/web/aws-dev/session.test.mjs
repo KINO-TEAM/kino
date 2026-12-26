@@ -11,7 +11,7 @@ const orders = "/v1/stores/" + store + "/orders";
 const begin = () => request("/login", { email: "user@example.invalid", password: "sample" });
 const finish = () => request("/verify", { otp: "123456" });
 
-function setup({ socketPath, verify, subject = () => "a", now = () => 1000 } = {}) {
+function setup({ socketPath, drafts, verify, subject = () => "a", now = () => 1000 } = {}) {
   const fake = async (_url, req) => {
     switch (req.headers["X-Amz-Target"].split(".").pop()) {
       case "InitiateAuth":
@@ -29,7 +29,7 @@ function setup({ socketPath, verify, subject = () => "a", now = () => 1000 } = {
         throw new Error("unexpected request");
     }
   };
-  return createSession({ client: "desktop", store, socketPath, fetch: fake, now });
+  return createSession({ client: "desktop", store, socketPath, drafts, fetch: fake, now });
 }
 
 test("인증 전, 비허용 경로, 매장 교차 요청, 로그아웃 뒤에는 Core를 호출하지 않는다", async () => {
@@ -38,7 +38,7 @@ test("인증 전, 비허용 경로, 매장 교차 요청, 로그아웃 뒤에는
   assert.equal((await handle(finish())).status, 401);
   assert.deepEqual(await (await handle(begin())).json(), { challenge: true });
   assert.equal((await handle(request(orders))).status, 401);
-  assert.deepEqual(await (await handle(finish())).json(), { store, expiresAt: 901000 });
+  assert.deepEqual(await (await handle(finish())).json(), { store, expiresAt: 901000, actor: "a" });
   assert.equal((await handle(request(orders.replace("1/orders", "2/orders")))).status, 404);
   assert.equal((await handle(request(orders + "/cancel", {}))).status, 403);
   assert.equal((await handle(request(orders + "/../customers"))).status, 403);
@@ -91,6 +91,14 @@ test("Core 소켓에서 메뉴 등록과 주문 재시도 키를 전달하고 40
       assert.equal(response.headers.get("Idempotent-Replayed"), "true");
       assert.deepEqual(seen.at(-1), ["POST", root + path, "Bearer example", "repeat-" + path]);
     }
+    status = 200;
+    const check = request(orders + "/recover", { items: [] });
+    check.headers.set("Idempotency-Key", "repeat-orders");
+    const recovered = await handle(check);
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.headers.get("Cache-Control"), "no-store");
+    assert.deepEqual(seen.at(-1), ["POST", orders + "/recover", "Bearer example", "repeat-orders"]);
+    assert.equal((await handle(request(orders + "/recover?key=x", {}))).status, 403);
     status = 503;
     assert.equal((await handle(request(orders))).status, 503);
     status = 200;
@@ -99,7 +107,7 @@ test("Core 소켓에서 메뉴 등록과 주문 재시도 키를 전달하고 40
     assert.equal((await handle(request(orders))).status, 401);
     status = 200;
     assert.equal((await handle(request(orders))).status, 401);
-    assert.equal(seen.length, 7);
+    assert.equal(seen.length, 8);
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
@@ -151,6 +159,49 @@ test("잠금 전에 보낸 견적은 재조회할 수 있고 저장 결과는 �
     for (const res of responses) res.end("{}");
     assert.equal((await quote).status, 401);
     assert.equal((await save).type, "error");
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("기기 초안은 주문 조회 권한이 확인된 세션에만 열리고 로그아웃·지연 요청을 차단한다", async () => {
+  const dir = mkdtempSync("/tmp/kino-test-");
+  const socketPath = dir + "/api";
+  const server = createServer((_req, res) => res.end('{"items":[]}'));
+  const calls = [];
+  const actor = crypto.randomUUID();
+  const drafts = (identity, data) => {
+    calls.push([identity, data]);
+    return [];
+  };
+  try {
+    server.listen(socketPath);
+    await once(server, "listening");
+    const { handle } = setup({ socketPath, subject: () => actor, drafts });
+    const read = () => request("/drafts", { op: "list", store, actor });
+    await handle(begin());
+    await handle(finish());
+    assert.equal((await handle(read())).ok, false);
+    await handle(request(orders + "?limit=1"));
+    const result = await handle(read());
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get("cache-control"), "no-store");
+    assert.deepEqual(calls[0][0], { client: "desktop", store, actor });
+    assert.equal(
+      (await handle(request("/drafts", { op: "list", store, actor: crypto.randomUUID() }))).ok,
+      false,
+    );
+    const delayed = read();
+    const gate = Promise.withResolvers();
+    delayed.json = () => gate.promise;
+    const pending = handle(delayed);
+    await handle(request("/logout", {}));
+    gate.resolve({ op: "list", store, actor });
+    assert.equal((await pending).ok, false);
+    assert.equal((await handle(read())).ok, false);
+    assert.equal(calls.length, 1);
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

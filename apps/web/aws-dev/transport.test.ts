@@ -42,3 +42,21 @@ test("로그아웃하면 대기 중인 조회도 새 세션에 전송하지 않�
   await expect(pending).rejects.toMatchObject({ problem: { status: 401 } });
   expect(send).not.toHaveBeenCalled();
 });
+
+test("세션이 바뀐 뒤 도착한 복구 성공 응답은 버리고 자동 재요청하지 않는다", async () => {
+  const workspace = createWorkspace("demo", vi.fn());
+  let finish!: (r: Response) => void;
+  const send = vi.fn(
+    () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  vi.stubGlobal("fetch", send);
+  const pending = workspace.api.recoverOrder({ items: [] }, "first");
+  workspace.lock();
+  workspace.resume();
+  finish(Response.json({ version: 1 }));
+  await expect(pending).rejects.toThrow();
+  expect(send).toHaveBeenCalledOnce();
+});

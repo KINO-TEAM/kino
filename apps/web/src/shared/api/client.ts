@@ -78,6 +78,7 @@ export interface ApiClient {
   setOptionSaleStatus(groupId: Uuid, optionId: Uuid, status: SaleStatus): Promise<OptionGroup>;
   quoteOrder(body: OrderCreateRequest): Promise<OrderQuote>;
   createOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<OrderCreated>;
+  recoverOrder(body: OrderCreateRequest, idempotencyKey: string): Promise<Order>;
   listOrders(query?: OrderListQuery): Promise<OrderPage>;
   quoteOrderEdit(
     id: Uuid,
@@ -119,6 +120,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     } catch (error) {
       throw new NetworkError(error);
     }
+    if (path === "/orders/recover" && response.ok && response.status !== 200)
+      throw new NetworkError("unexpected recovery status");
     if (response.status === 204) return undefined as T;
     let body: unknown;
     try {
@@ -190,6 +193,14 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     createOrder: (body, idempotencyKey) =>
       request<OrderCreated>("/orders", {
         method: "POST",
+        body: JSON.stringify(body),
+        headers: { "Idempotency-Key": idempotencyKey },
+      }),
+    recoverOrder: (body, idempotencyKey) =>
+      request<Order>("/orders/recover", {
+        method: "POST",
+        cache: "no-store",
+        redirect: "error",
         body: JSON.stringify(body),
         headers: { "Idempotency-Key": idempotencyKey },
       }),
