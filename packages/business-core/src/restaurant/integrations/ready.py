@@ -1,0 +1,65 @@
+"""K3 local delivery simulator. Outcome is a fixture, never a live transport."""
+
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from restaurant.shared.idempotency import BusinessRejected
+
+
+@dataclass(frozen=True)
+class Delivery:
+    store: UUID
+    order: UUID
+    destination: str
+    status: str
+    attempts: tuple[str, ...] = ()
+    retry_at: datetime | None = None
+
+
+def advance(tx, store, order, destination, action, attempt):
+    identity = (order, 1, destination, "ready")
+    prior = tx.load(store, "ready-delivery", identity)
+    if prior and (prior.store, prior.order, prior.destination) != (store, order, destination):
+        raise PermissionError
+    initial = action in ("staff", "timer")
+    if initial and prior:
+        return prior
+    if not initial and (not prior or len(prior.attempts) != attempt):
+        raise BusinessRejected("STALE_ATTEMPT")
+    current = prior or Delivery(store, order, destination, "internal")
+    if destination == "internal":
+        if not initial:
+            raise BusinessRejected("INTERNAL")
+        result = current
+    else:
+        if action == "reconcile":
+            if current.status != "unknown":
+                raise BusinessRejected("NOT_UNKNOWN")
+        elif action == "retry":
+            if current.status != "retry" or tx.now < current.retry_at or attempt >= 4:
+                raise BusinessRejected("NO_RETRY")
+        elif not initial:
+            raise BusinessRejected("INVALID_ACTION")
+        outcome = tx.settings["outcome"]
+        if action != "reconcile":
+            current = replace(current, attempts=(*current.attempts, outcome))
+        n = len(current.attempts)
+        retry_at = None
+        if outcome == "confirmed":
+            status = "sent"
+        elif outcome == "not_delivered" and n < 4:
+            status = "retry"
+            jitter = tx.settings["jitter"]
+            if not 0 <= jitter < 1:
+                raise ValueError("jitter")
+            retry_at = tx.now + timedelta(seconds=2 ** (n - 1) + jitter)
+        elif outcome == "lost" and action != "reconcile":
+            status = "unknown"
+        else:
+            status = "manual"
+        result = replace(current, status=status, retry_at=retry_at)
+        if status == "manual":
+            tx.enqueue((store, order, destination, "check-ready"))
+    tx.save(store, "ready-delivery", identity, result)
+    return result

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from . import links as links
+from . import ready as ready
 from . import toss as toss
 
 type Channel = Literal["baemin", "coupang_eats", "yogiyo", "ddangyo"]
