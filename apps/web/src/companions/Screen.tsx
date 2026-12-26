@@ -13,8 +13,17 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { hour12: 
 const labels = { queued: "대기", started: "조리 중", ready: "완료", cancelled: "취소" };
 type View = "현재 주문" | "예약" | "처리 이력";
 
-export function Screen({ kitchen, port }: { kitchen: boolean; port: PracticePort }) {
-  const [state, setState] = useState<State | null>(null);
+export function Screen({
+  kitchen,
+  port,
+  mirror,
+}: {
+  kitchen: boolean;
+  port: PracticePort;
+  mirror?: State;
+}) {
+  const [local, setState] = useState<State | null>(null);
+  const state = mirror ?? local;
   const [now, tick] = useState(Date.now);
   const [view, show] = useState<View>("현재 주문");
   const [error, warn] = useState("");
@@ -36,16 +45,16 @@ export function Screen({ kitchen, port }: { kitchen: boolean; port: PracticePort
     }
   }
   useEffect(() => {
-    void refresh();
-    const off = port.subscribe(() => void refresh());
+    if (!mirror) void refresh();
+    const off = mirror ? undefined : port.subscribe(() => void refresh());
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => {
-      off();
+      off?.();
       clearInterval(timer);
     };
-  }, [port]);
+  }, [port, mirror]);
   async function send(action: Action | "reset", question?: string) {
-    if (pending || (question && !window.confirm(question))) return;
+    if (mirror || pending || (question && !window.confirm(question))) return;
     lock(true);
     try {
       loaded(await port.commit(state, action));
@@ -207,7 +216,7 @@ export function Screen({ kitchen, port }: { kitchen: boolean; port: PracticePort
                     )}
                     {(kitchen || open) && (
                       <Ticket order={order} now={now}>
-                        {kitchen && view === "현재 주문" ? (
+                        {mirror ? null : kitchen && view === "현재 주문" ? (
                           <div className="controls">
                             {status === "queued" ? (
                               <Button
@@ -272,31 +281,33 @@ export function Screen({ kitchen, port }: { kitchen: boolean; port: PracticePort
       ) : (
         !error && <p>연습 주문을 불러오는 중…</p>
       )}
-      <footer>
-        <p>이 브라우저에만 저장 · 실주문 및 외부 전송 없음</p>
-        <p>
-          {synced ? "마지막 조회 " + time(synced) : "조회 전"} ·{" "}
-          <a
-            href={kitchen ? "?practice=owner" : "?practice=kitchen"}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {kitchen ? "점주" : "주방"} 새 창 ↗
-          </a>
-        </p>
-        <div className="controls">
-          <Button variant="neutralWeak" disabled={pending} onClick={() => refresh(true)}>
-            재동기화
-          </Button>
-          <Button
-            variant="neutralWeak"
-            disabled={pending}
-            onClick={() => send("reset", "두 화면의 연습 기록을 모두 초기화할까요?")}
-          >
-            연습 초기화
-          </Button>
-        </div>
-      </footer>
+      {!mirror && (
+        <footer>
+          <p>이 브라우저에만 저장 · 실주문 및 외부 전송 없음</p>
+          <p>
+            {synced ? "마지막 조회 " + time(synced) : "조회 전"} ·{" "}
+            <a
+              href={kitchen ? "?practice=owner" : "?practice=kitchen"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {kitchen ? "점주" : "주방"} 새 창 ↗
+            </a>
+          </p>
+          <div className="controls">
+            <Button variant="neutralWeak" disabled={pending} onClick={() => refresh(true)}>
+              재동기화
+            </Button>
+            <Button
+              variant="neutralWeak"
+              disabled={pending}
+              onClick={() => send("reset", "두 화면의 연습 기록을 모두 초기화할까요?")}
+            >
+              연습 초기화
+            </Button>
+          </div>
+        </footer>
+      )}
     </main>
   );
 }
