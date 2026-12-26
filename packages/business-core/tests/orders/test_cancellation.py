@@ -115,3 +115,37 @@ def test_partial_then_full_and_daily_delta():
     assert cancellation_totals(ctx(A), db.events) == {day: -7000, later: -7000}
     with pytest.raises(BusinessRejected, match="QUANTITY"):
         run(db, replace(cmd, version=3), key="again")
+
+
+def test_partial_cancel_includes_two_options_and_replays_after_approval_consumption():
+    db = Memory()
+    option_id = str(UUID(int=91))
+    option = dict(
+        id=option_id,
+        name="cheese",
+        price_delta=Money.won(500).to_contract(),
+        max_quantity=2,
+        sale_status="on_sale",
+    )
+    group = dict(
+        id=str(UUID(int=92)),
+        name="toppings",
+        price_rule="sum",
+        min_select=0,
+        max_select=2,
+        options=[option],
+    )
+    snapshot = calculate(
+        ctx(A),
+        [dict(menu_item_id=str(ITEM), quantity=2, options=[dict(option_id=option_id, quantity=2)])],
+        {ITEM: dict(name="pizza", price=Money.won(7000), sale_status="on_sale", groups=[group])},
+    )
+    db.orders[A, ORDER] = replace(db.orders[A, ORDER], snapshot=snapshot)
+    event = run(db)
+    assert snapshot.items[0].line_total.amount == 16000
+    assert event.delta == -8000 and event.after.remaining == (1,)
+    db.approved = False
+    assert run(db) == event
+    assert cancellation_totals(ctx(A), db.events) == {later: -8000}
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        run(db, replace(cmd, version=2), key="new")

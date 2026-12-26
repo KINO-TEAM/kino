@@ -68,6 +68,7 @@ def _cancel(ctx, tx, cmd, policy, today):
         if type(available) is not int or not 0 <= count <= available <= line.quantity:
             raise BusinessRejected("QUANTITY")
         left.append(available - count)
+        # Snapshot unit_price includes options under both sum and highest rules.
         delta -= line.unit_price.amount * count
     after = replace(state, remaining=tuple(left), version=state.version + 1)
     return Cancellation(
@@ -99,8 +100,6 @@ def cancel_order(
         raise BusinessRejected("INVALID_CANCEL")
     scope = (ctx.store_id, ctx.user.id, "sim.cancel", key)
     with repository.transaction() as tx:
-        if tx.authorized(ctx, cmd) is not True:
-            raise BusinessRejected("APPROVAL")
         prior = tx.prior(scope)
         if prior is not None:
             original, event = prior
@@ -115,6 +114,8 @@ def cancel_order(
                 ):
                     raise PermissionDeniedError
                 return event
+        if tx.authorized(ctx, cmd) is not True:
+            raise BusinessRejected("APPROVAL")
         try:
             event = _cancel(ctx, tx, cmd, policy, today)
         except BusinessRejected as exc:
