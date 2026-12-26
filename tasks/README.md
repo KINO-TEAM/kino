@@ -1,5 +1,7 @@
 # 두 사람이 같은 작업표로 개발하기
 
+[사전 검증](../docs/roadmap.md#현석의-잔여-작업과-검증)은 DATA-01, RELAY-01, TICKET-01, FACT-01이다. 기존 44건의 일괄 병합 범위에 속하지 않는다. 이 네 건을 완료해도 원래 38건의 승인·실기 증거를 대체하지 않는다.
+
 [현석 38건의 검증 기준](../docs/architecture/domain-state.md#현석-38건-대조표) · [ORCA 후속 지시문](../docs/context/HANDOFF.md#현석-잔여-38건). 내부·병행·환경은 검증 성격을 구분한다. 예약은 작업표의 선행과 보류를 따른다.
 
 [현석의 47건 분리와 가상 개발 44건](../docs/virtual-store-plan.md) · [ORCA 실행 지시문](../docs/context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.

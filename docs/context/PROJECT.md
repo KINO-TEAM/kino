@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+[현석 사전 검증 4건](../roadmap.md#현석의-잔여-작업과-검증)과 기존 38건을 구분한다. 먼저 DATA-01과 FACT-01의 예약 가능 여부를 확인한다.
+
 [현석의 잔여 38건과 여섯 상태](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건)
 
 [현석의 47건 분리와 가상 개발 44건](../virtual-store-plan.md) · [ORCA 실행 지시문](../context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.

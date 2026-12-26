@@ -1,5 +1,7 @@
 # KINO 매장 시스템과 Agent의 개발 경계
 
+[사전 검증 4건](../roadmap.md#현석의-잔여-작업과-검증)은 현석의 합성 범위다. FACT-01은 기존 계약을 변경하지 않고 조회 예시만 인계한다. 공통 DDL과 역할은 성근의 검토와 별도 수락이 필요하다.
+
 [현석의 잔여 38건](domain-state.md)은 여섯 업무 상태, Procrastinate 전달 시험, python-statemachine 주방 비교, OpenTelemetry 도메인 계측을 포함한다. 성근은 OBS-01 서버 진단 기반과 Agent 측 계측·LangGraph 작업 상태를 맡는다. 업무 근거 인계에는 [대조 예시](domain-state.md#성근에게-전달할-근거)를 쓴다.
 
 [분담 결정](../decisions/ADR-029-parallel-ownership.md) · [전체 실행 구조](overview.md) · [GUI 계약](../contracts/gui-agent-context-v1.md) · [ORCA 지시문](../context/HANDOFF.md)

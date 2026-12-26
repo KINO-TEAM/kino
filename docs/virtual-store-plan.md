@@ -1,5 +1,7 @@
 # 현석의 가상 매장 개발과 검증 계획
 
+[사전 검증 네 건](roadmap.md#현석의-잔여-작업과-검증)은 완료된 44건과 구분한다. 아래 47건은 분리 당시 기록이다. 최신 의존성은 [38건 대조표](architecture/domain-state.md#현석-38건-대조표)를 따른다.
+
 [작업표](../tasks/backlog.json) · [개발 순서](roadmap.md) · [ORCA 지시문](context/HANDOFF.md) · [실행 규칙](../tasks/release-loop.md) · [ADR-031](decisions/ADR-031-virtual-store.md)
 
 ## 합성 검증 이후

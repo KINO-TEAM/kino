@@ -4,15 +4,38 @@
 
 [업무 상태와 기술 검증](../architecture/domain-state.md) · [개발 순서](../roadmap.md#지금-시작할-일) · [작업표](../../tasks/backlog.json) · [ADR-032](../decisions/ADR-032-domain-state-plan.md)
 
-WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범위에서 끝났다. [기존 44건](../../tasks/release-loop.md#현석-가상-매장-44건)의 실행·병합 지시는 후속 38건에 적용하지 않는다. 아래 첫 지시문은 조회만 한다.
+WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범위에서 끝났다. [기존 44건](../../tasks/release-loop.md#현석-가상-매장-44건)의 실행·병합 지시는 후속 38건과 별도로 분리한 사전 검증 4건에 적용하지 않는다. 아래 첫 지시문은 조회만 한다.
 
 ```text
 $kino-project-manager 현석의 남은 업무 상태·비동기 전달 계획을 확인해 줘.
 AGENTS.md, docs/context/PROJECT.md, docs/architecture/domain-state.md, tasks/README.md를 읽어.
 최신 main의 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
-38건 대조표에서 완료·진행·선행 대기·보류를 구분하고 첫 후보의 ID, 선행, hold와 필요한 증거를 알려줘.
+사전 검증 4건과 원래 38건을 나눠서 완료·진행·선행 대기·보류를 구분하고 첫 후보의 ID, 선행, hold와 필요한 증거를 알려줘.
 후보가 없다면 먼저 해소할 조건과 담당만 보고해. 예약, 보류 해제, 구현, 외부 전송은 하지 마.
 ```
+
+### 사전 검증 네 건
+
+[저장 설계](../architecture/domain-storage.md), [전달 순서](../architecture/domain-events.md), [조회 계약](../contracts/domain-context.md)을 먼저 읽는다. DATA-01과 FACT-01은 서로 독립적이다. DATA-01 뒤 RELAY-01과 TICKET-01이 열린다. 이 계획이 main에 반영된 뒤 **구현을 요청받았을 때만** 아래 문구를 사용한다.
+
+```text
+$kino-task-runner 현석의 사전 검증 중 현재 가능한 한 건을 Codex로 구현하고 Claude Code 독립 리뷰용 PR까지 진행해 줘.
+./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
+대상은 DATA-01, RELAY-01, TICKET-01, FACT-01 네 건뿐이야. 진행 중인 예약이 있으면 인계와 최신 SHA를 먼저 확인해.
+첫 후보가 범위 밖이면 자동으로 다른 제품 작업을 열지 마. ./kino tasks show ID와 보류·전체 선행을 확인한 뒤 한 건만 예약해.
+DATA-01은 현재 마이그레이션에 시험 스키마를 분리하고 두 매장·동시 개정·응답 유실·원장 복구를 검증해.
+RELAY-01은 직접 조회 기준선을 먼저 기록하고 소비자 둘, 중단, 임대 만료, 큐·계측 장애를 시험해.
+TICKET-01은 연장 전 타이머, 수동 완료 경합, 목적지 변경을 같은 입력으로 비교해.
+FACT-01은 42번 선택과 43번 접수, 수금·실측 미확인, 권한 철회를 검증하고 v1 호환성과 성근 인계 예시를 남겨.
+해당 카드의 실패를 먼저 재현해. 합성 데이터와 실행별 폐기형 로컬 시험 자원만 써. 기존 DB·실채널·장치·운영 계정·Agent 코드는 건드리지 마.
+시험용 인스턴스와 역할·볼륨은 생성 ID가 이번 실행과 일치할 때만 성공·실패 모두 회수해. 실패 시 미회수 목록을 보고해.
+./kino check와 카드별 verify를 실행하고 실제 명령·결과·미실행 범위·복구 방법을 남겨. 비교용 선택 의존성 없이 검사가 건너뛰어졌다면 검증 완료로 쓰지 마.
+완료 기록은 해당 ID 한 건만 남겨. 최신 SHA의 Claude 리뷰·CI를 확인하고 별도 지시 전에는 병합하지 마.
+```
+
+### 원래 38건
+
+기존 보류와 검증 대기 SHA는 유지한다. 승인이 필요한 항목은 [미결정 목록](../decisions/open-questions.md)과 카드 근거를 함께 확인한다. `depends_on`이 줄어도 `hold`가 남아 있으면 예약하지 않는다.
 
 구현 요청이 있을 때 작업표가 허용한 ID로 아래 꺾쇠 부분을 바꿔 사용한다.
 
@@ -23,7 +46,7 @@ docs/architecture/domain-state.md의 해당 상태·비교 기준과 docs/virtua
 실패를 먼저 재현하고 scope 안에서 수정해. 주문 개정, 두 매장 격리, 재전달·재시작, 비서 중단 중 수동 처리를 관련 경로에서 대조해.
 EVENT-01은 일회용 시험 DB에서 Procrastinate와 직접 조회, OpenTelemetry 켬·끔·중단을 각각 비교해. 실패해도 이번 실행에서 만든 일회용 PostgreSQL 인스턴스만 DB·역할과 함께 폐기해. 기존 인스턴스와 역할은 사용하거나 변경하지 마. 공통 DB 변경 필요사항은 성근에게 인계해.
 KDS-03은 시험용 어댑터에서만 python-statemachine과 기존 함수를 대조해. ORD-07과 KDS-03에서 D02 미결 집계·외부 동기화 규칙을 가정하지 마.
-WIRE-04는 두 기기 복구와 진단 실패를 분리해. SYNC-01은 준비 통지 경합과 결과 불명을 모의 수신기로 검사해.
+WIRE-04는 FACT-01을 Core 조회에 연결하고 권한과 개정을 재검사해. 두 기기 복구와 진단 실패를 분리해. SYNC-01은 준비 통지 경합과 결과 불명을 모의 수신기로 검사해.
 해당 카드에 필요한 비교만 해. 합성 데이터만 사용해. 실매장 개인정보, 운영 DB, 실채널·실기기 조작과 배포는 이 지시에서 제외해. 별도 승인이 필요한 검증은 보류로 남겨.
 Agent Task State, LangGraph, Context Builder, 의도 분석, MCP와 성근의 OBS-01은 변경하지 마.
 카드 verify와 ./kino check를 실행하고 입력·결과·미검증·복구·성근 인계 자료를 PR에 기록해.
@@ -65,7 +88,7 @@ Agent Task State, LangGraph, Context Builder, 의도 분석, MCP와 성근의 OB
 
 ### 현석 · 합성 사례 재사용
 
-[WIRE-01](../../tasks/completed/WIRE-01.json)의 생성 타입·예시와 WIRE-02·GUI-01의 창 선택, OVEN-01의 K1~K3, TRACE-01의 L1·L2를 회귀 입력으로 사용한다. TRACE-02는 TRACE-01·EVENT-01·SIM-24와 D09·D13 조건 확인 후 격리 DB에서 검증한다. 기존 WIRE 계약을 임의로 늘리거나 실자료 수집·훈련을 시작하지 않는다.
+[WIRE-01](../../tasks/completed/WIRE-01.json)의 생성 타입·예시와 WIRE-02·GUI-01의 창 선택, OVEN-01의 K1~K3, TRACE-01의 L1·L2를 회귀 입력으로 사용한다. TRACE-02는 TRACE-01·EVENT-01·SIM-24·FACT-01과 D09·D13 조건 확인 후 격리 DB에서 검증한다. 기존 WIRE 계약을 임의로 늘리거나 실자료 수집·훈련을 시작하지 않는다.
 
 ### 성근 · Agent부터
 
@@ -84,7 +107,7 @@ L2의 무응답과 거절, 실측 결측을 구분해. GUI 수집기는 현석 �
 ### 합류와 중단 기준
 
 - 계약 생산자는 입력·성공·실패 예시와 검증 명령을 전달한다. 소비자는 병합 SHA를 확인하고 연결한다. 다른 담당자의 브랜치나 생성물을 복사하지 않는다. 같은 파일 변경은 분리한다.
-- WIRE-04는 현석이 맡는다. WIRE-02·03, AUTH-01·EVENT-01과 D07 다중 서버 전달·위임 검토와 격리 시험 승인 전에는 보류한다. 운영 Redis의 용도를 임의로 늘리지 않는다.
+- WIRE-04는 현석이 맡는다. WIRE-02·03, AUTH-01·EVENT-01·FACT-01과 D07 다중 서버 전달·위임 검토와 격리 시험 승인 전에는 보류한다. 운영 Redis의 용도를 임의로 늘리지 않는다.
 - 각각 요청받은 한 건을 검증하고 `./kino check`와 해당 카드의 추가 검사를 실행한다. 완료 기록과 PR을 함께 올린다. 병합 지시가 없으면 PR과 SHA를 공유하고 멈춘다. 리뷰와 필수 검사를 통과한 뒤 병합하고 최신 main에서 다음 후보를 조회한다.
 
 ## 여섯 업무 인계

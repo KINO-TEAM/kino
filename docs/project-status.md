@@ -1,5 +1,7 @@
 # 구현 기준선
 
+**#212 계획 적용 시** · 팀 99/161, 현석 86/128. [분리한 사전 검증 4건](roadmap.md#현석의-잔여-작업과-검증) 중 DATA-01과 FACT-01은 서로 독립적이다. 원래 38건은 보류를 유지한다. 현재 예약은 최신 main의 작업표에서 확인한다.
+
 **가상 매장 감사 후 기준** · [main f2699bc](https://github.com/KINO-TEAM/kino/commit/f2699bc5d23dcabe21eb092b12cac307bca00c92)에서 팀 99/157, 현석 86/124다. 가상 44건과 #198~#211 보완은 병합됐다. [남은 38건](architecture/domain-state.md#현석-38건-대조표)은 모두 보류 중이다. 프레임워크 검증과 실환경 결과는 별도다. 현재 값은 `./kino tasks context`로 확인한다.
 
 [현석의 47건 분리와 가상 개발 44건](virtual-store-plan.md) · [ORCA 실행 지시문](context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
