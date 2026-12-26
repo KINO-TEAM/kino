@@ -6,7 +6,7 @@
 
 ## 시작점
 
-기준 main [f2699bc](https://github.com/KINO-TEAM/kino/commit/f2699bc5d23dcabe21eb092b12cac307bca00c92)에서 현석 124건 중 86건 완료, 38건 보류다. 합성 44건과 감사 보완을 다시 예약하지 않는다. [기존 SIM 대응표](../virtual-store-plan.md#추가-개발과-환경-검증-38건)의 합성 입력과 실패 검사를 재사용한다. 각 카드의 실제 완료는 작업표의 모든 조건과 해당 환경 증거로 판정한다.
+분리 전후 건수와 기준 커밋은 [진행 현황](../project-status.md)에서 확인한다. 합성 44건과 감사 보완을 다시 예약하지 않는다. [기존 SIM 대응표](../virtual-store-plan.md#추가-개발과-환경-검증-38건)의 합성 입력과 실패 검사를 재사용한다. 각 카드의 실제 완료는 작업표의 모든 조건과 해당 환경 증거로 판정한다.
 
 현재 [주문 저장](../../packages/business-core/src/restaurant/orders/public.py)은 포장 접수 시 `orders.order.placed` v1을 만들고 [공통 쓰기](../../packages/business-core/src/restaurant/shared/db/writes.py)가 업무와 Outbox를 함께 기록한다. [전달](../../packages/business-core/src/restaurant/shared/delivery.py)과 [주방 전이](../../packages/business-core/src/restaurant/workflows/ticket.py)는 합성 기준이다. 아래는 후속 구현 목표다. [주문 공개 계약](../../packages/contracts/src/kino_contracts/orders.py)의 상태 값과 기존 메시지 v1은 유지한다.
 

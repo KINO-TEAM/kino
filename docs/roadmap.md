@@ -17,7 +17,7 @@
 
 [담당별 아키텍처](architecture/parallel-ownership.md) · [분담 결정](decisions/ADR-029-parallel-ownership.md) · [ORCA 지시문](context/HANDOFF.md) · [작업표](../tasks/backlog.json)
 
-[f2699bc 기준](project-status.md) 현석은 86/124건 완료, 38건 보류다. 먼저 `./kino tasks context`와 `./kino tasks next 현석`으로 최신 후보를 확인한다. [ADR-032](decisions/ADR-032-domain-state-plan.md)의 [내부 19건·병행 5건·환경 14건](architecture/domain-state.md#현석-38건-대조표)은 검증 성격에 따른 구분이다. 내부 개발도 선행·검토가 필요하다. 성근은 본인 수락 후 EVAL-01에서 독립 진행할 수 있다.
+완료 수는 [기준 커밋과 작업표](project-status.md)에서 확인한다. 먼저 `./kino tasks context`와 `./kino tasks next 현석`으로 최신 후보를 확인한다. [ADR-032](decisions/ADR-032-domain-state-plan.md)의 [내부 19건·병행 5건·환경 14건](architecture/domain-state.md#현석-38건-대조표)은 검증 성격에 따른 구분이다. 내부 개발도 선행·검토가 필요하다. 성근은 본인 수락 후 EVAL-01에서 독립 진행할 수 있다.
 
 ### 성근의 기존 작업과 합류 지점
 
@@ -30,7 +30,7 @@
 
 ### 현석의 잔여 작업과 검증
 
-[저장과 복구](architecture/domain-storage.md) → [이벤트와 효과](architecture/domain-events.md) → [비서가 읽는 근거](contracts/domain-context.md). 운영 정책을 정하지 않고도 검증할 수 있는 부분을 기존 38건에서 네 카드로 분리했다. 새 기능을 네 개 더하는 계획은 아니다. [작업표](../tasks/backlog.json)의 완료 기록은 분리해 센다. 이 변경 기준으로 팀 99/161, 현석 86/128이며 남은 범위는 원래 38건과 사전 검증 4건이다.
+[저장과 복구](architecture/domain-storage.md) → [이벤트와 효과](architecture/domain-events.md) → [비서가 읽는 근거](contracts/domain-context.md). 운영 정책을 정하지 않고도 검증할 수 있는 부분을 기존 38건에서 네 카드로 분리했다. 새 기능을 네 개 더하는 계획은 아니다. [작업표](../tasks/backlog.json)의 완료 기록은 분리해 센다. 남은 범위는 원래 38건과 사전 검증 4건이다.
 
 | 합성 검증 | 착수 조건                             | 구현 결과와 다음 소비자                                                                   |
 | --------- | ------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -39,7 +39,7 @@
 | TICKET-01 | DATA-01과 OVEN-01, SIM-15·27          | 가짜 시계·DB 재연결 전후의 전이 비교 → KDS-03                                             |
 | FACT-01   | WIRE-01·02, SIX-01, SIM-05·16·27 완료 | 창 선택과 조회 근거의 Python·생성 타입 대조 → WIRE-04, KDS-04, LOAD-01, DESK-03, TRACE-02 |
 
-DATA-01과 FACT-01은 각각 첫 후보가 될 수 있다. 같은 담당자는 한 번에 한 건만 예약한다. 과거 합성 시연을 다시 구현하지 않는다. DB·워커·기기별 검증 없이 제품 완료로 집계하지 않는다.
+DATA-01과 FACT-01은 각각 첫 후보가 될 수 있다. 같은 담당자는 한 번에 한 건만 예약한다. 공유 픽스처 충돌을 막기 위해 DATA-01 병합 후 RELAY-01, TICKET-01 순서를 권장한다. 과거 합성 시연을 다시 구현하지 않는다. DB·워커·기기별 검증 없이 제품 완료로 집계하지 않는다.
 
 ### 선행 관계를 옮긴 이유
 
