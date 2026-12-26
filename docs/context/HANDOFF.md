@@ -1,5 +1,7 @@
 # 작업 인계와 재개
 
+[ADR-033 · 매장 운영 15개 결정](../decisions/ADR-033-store-policies.md) 현석 담당 24건은 이 결정과 작업표를 함께 읽는다. 조리 시작 시 차감하던 기존 합성 시험과 구분한다. 타이머만 만료되면 재고는 예약 상태다. 완료 후 취소는 사유 입력 없이 폐기 여부만 확인한다. 운영 DB 변경·배포·실기 검증은 별도다.
+
 ## 현석 잔여 38건
 
 [업무 상태와 기술 검증](../architecture/domain-state.md) · [개발 순서](../roadmap.md#지금-시작할-일) · [작업표](../../tasks/backlog.json) · [ADR-032](../decisions/ADR-032-domain-state-plan.md)

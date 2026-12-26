@@ -1,5 +1,7 @@
 # Knowledge map
 
+[ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) — 현석 담당 24건의 현재 기준.
+
 [합성 주문의 수정 승인·수금·복구 계약](contracts/order-reconciliation.md)
 
 [DB와 복구](architecture/domain-storage.md) · [사건과 워커](architecture/domain-events.md) · [Context 계약](contracts/domain-context.md) · [선행 재편](roadmap.md#선행-관계를-옮긴-이유)

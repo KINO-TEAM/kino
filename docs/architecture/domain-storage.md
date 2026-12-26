@@ -22,18 +22,18 @@
 
 모든 키와 참조는 `store_id`로 시작한다. 같은 모듈 안에서 복합 유일 키와 복합 외래 키로 매장을 제한한다. 다른 모듈은 UUID·개정 참조와 공개 서비스로만 연동한다. 각 모듈이 자기 데이터만 쓴다. 아래 이름은 저장 후보이며 외부 API 필드가 아니다.
 
-| 업무와 카드               | 자료와 매장 내 고유 키                                                                                                     | 검증할 불변 조건                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 주문 ORD-06·07            | `order_revisions(order_id, revision)`, `revision_lines(order_id, revision, line_id)`                                       | 이전 개정·금액·통화·메뉴/옵션 스냅샷·원본 줄·사유 참조. 남은 수량은 접수가, 추가·교체 수량은 현재가. 허용된 취소 사건은 한 번만 기록한다. |
-| 수금 PAY-01               | `collection_entries(order_id, entry_id)`, 주문별 원장 순번 유일                                                            | 확인 당시 주문 개정·금액·수단·영업일·실제 수금일·증빙 참조를 보존한다. 수금 이력은 덮어쓰지 않는다.                                       |
-| 주방 KDS-03               | `tickets(order_id)`, `ticket_events(order_id, ticket_version)`                                                             | 활성 티켓 하나. 주문 개정·티켓 버전·타이머 세대는 따로 증가한다. 투입·기한·실측·서버 수락 시각을 구별한다.                                |
-| 배달·인계 EXT-02·SYNC-01  | `external_links(source, source_scope, external_id)`, `handoffs(order_id, round, version)`                                  | 원천과 배달 책임, 호출·배차·인계 근거를 분리한다. 번호 재사용 범위가 불분명하면 수동 대조한다.                                            |
-| 예약 RES-01               | `reservations(reservation_id, revision)`                                                                                   | 주문 참조·현지 시각과 시간대·확정 UTC 기한·취소를 저장한다. 재예약 시 옛 작업을 무효화한다.                                               |
-| 주방 준비 의도 KDS-03     | `kitchen.ready_intents(order_id, round, purpose)`                                                                          | kitchen만 생성한다. 회차별 목적지는 고정한다.                                                                                             |
-| 예약 알림 의도 RES-01     | `operations.reminder_intents(reservation_id, revision, recipient, kind)`                                                   | 일정 소유권 검토 후 operations만 예약·무효화한다.                                                                                         |
-| 발송 시도 SYNC-01·PUSH-01 | `integrations.attempts(intent_kind, intent_id, attempt_no)`                                                                | integrations만 전송과 대조 결과를 남긴다. 두 의도는 고유 UUID와 종류로 참조한다. [전달 규칙](domain-events.md)을 따른다.                  |
-| 재고 INV-03·04            | `recipe_lines(recipe_version, item_id, ingredient_id)`, `stock_entries(source_event_id, line_id, ingredient_id, movement)` | 구성별 안정된 줄 키와 단위·레시피 버전을 보존한다. 대기 중 예약 차이와 조리 시작 소비는 따로 계산한다.                                    |
-| 전달 EVENT-01             | 기존 `shared.outbox_events`, 새 `deliveries(consumer, event_id)`                                                           | 사건 본문은 불변이다. 소비자별 처리 결과·임대·다음 시도 기한을 독립적으로 복구한다.                                                       |
+| 업무와 카드               | 자료와 매장 내 고유 키                                                                                                     | 검증할 불변 조건                                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 주문 ORD-06·07            | `order_revisions(order_id, revision)`, `revision_lines(order_id, revision, line_id)`                                       | 이전 개정·금액·통화·메뉴/옵션 스냅샷·원본 줄·완료 전 취소 사유 참조. 남은 수량은 접수가, 추가·교체 수량은 현재가. 허용된 취소 사건은 한 번만 기록한다. |
+| 수금 PAY-01               | `collection_entries(order_id, entry_id)`, 주문별 원장 순번 유일                                                            | 확인 당시 주문 개정·금액·수단·영업일·실제 수금일·증빙 참조를 보존한다. 수금 이력은 덮어쓰지 않는다.                                                    |
+| 주방 KDS-03               | `tickets(order_id)`, `ticket_events(order_id, ticket_version)`                                                             | 활성 티켓 하나. 주문 개정·티켓 버전·타이머 세대는 따로 증가한다. 투입·기한·실측·서버 수락 시각을 구별한다.                                             |
+| 배달·인계 EXT-02·SYNC-01  | `external_links(source, source_scope, external_id)`, `handoffs(order_id, round, version)`                                  | 원천과 배달 책임, 호출·배차·인계 근거를 분리한다. 번호 재사용 범위가 불분명하면 수동 대조한다.                                                         |
+| 예약 RES-01               | `reservations(reservation_id, revision)`                                                                                   | 주문 참조·현지 시각과 시간대·확정 UTC 기한·취소를 저장한다. 재예약 시 옛 작업을 무효화한다.                                                            |
+| 주방 준비 의도 KDS-03     | `kitchen.ready_intents(order_id, round, purpose)`                                                                          | kitchen만 생성한다. 회차별 목적지는 고정한다.                                                                                                          |
+| 예약 알림 의도 RES-01     | `operations.reminder_intents(reservation_id, revision, recipient, kind)`                                                   | 일정 소유권 검토 후 operations만 예약·무효화한다.                                                                                                      |
+| 발송 시도 SYNC-01·PUSH-01 | `integrations.attempts(intent_kind, intent_id, attempt_no)`                                                                | integrations만 전송과 대조 결과를 남긴다. 두 의도는 고유 UUID와 종류로 참조한다. [전달 규칙](domain-events.md)을 따른다.                               |
+| 재고 INV-03·04            | `recipe_lines(recipe_version, item_id, ingredient_id)`, `stock_entries(source_event_id, line_id, ingredient_id, movement)` | 구성별 안정된 줄 키와 단위·레시피 버전을 보존한다. 대기 중 예약 차이와 직원 완료 소비는 따로 계산한다.                                                 |
+| 전달 EVENT-01             | 기존 `shared.outbox_events`, 새 `deliveries(consumer, event_id)`                                                           | 사건 본문은 불변이다. 소비자별 처리 결과·임대·다음 시도 기한을 독립적으로 복구한다.                                                                    |
 
 금액은 원 단위 정수와 기존 계약의 범위를 따른다. 시간은 서버 UTC, 영업일은 최초 주문의 값을 유지한다. 자정과 수금일을 구분한다. 수금은 독립 전이표로 저장하지 않는다. 직접 주문에 한해 확인된 원장 합계와 현재 주문액에서 미수·부분 수금·확인을 계산한다. 음수 잔액, 원장 조회 실패, 미대조 변경은 확인 필요다. 앱 선결제는 별도 출처로 표시하고 직접 수금 원장·합계에서 제외한다. [D02·D11](../decisions/open-questions.md) 결정 전에는 부분 취소 차액·폐기 집계, 수금 후 교환·환불을 가정하지 않는다.
 
@@ -44,7 +44,7 @@
 1. Core가 인증된 매장·행위자·작업 범위를 만들고 [공통 쓰기](../decisions/ADR-010-shared-writes.md)로 멱등 키와 입력 해시를 검사한다. 같은 키·다른 입력은 거절한다.
 2. 주문 모듈에서 해당 매장·주문별 명령을 직렬화한다. DATA-01은 전용 DB에서만 주문별 잠금과 개정 유일 제약을 시험한다. 기존 읽기 권한에 행 잠금 권한이 있다고 가정하지 않는다. 주문 → 티켓 → 관련 원장 순으로 동일한 순서를 사용한다. 기대 개정·점주 승인·현재 합계·조리 시작 여부를 잠금 안에서 다시 확인한다.
 3. 업무 변경, 승인·감사, 멱등 결과, Outbox를 함께 커밋한다. 실패 시 부분 저장이 없어야 한다. 조리와 수정이 경합할 때 먼저 확정된 사실을 후속 명령이 다시 검사한다. 주문 변경 전 티켓으로 조리할 수 없다. 응답 유실은 ORD-05에서 원 요청 결과를 먼저 조회한다.
-4. 접수 거래 안에 주방과 재고를 포함할지는 D13 미결이다. 시험은 별도 소비까지 재생한다. 지연 시 접수 확정·주방 반영 대기를 구분한다. 조리 시작과 재고 소비를 일치시키지 못한 경우 보류하고 대조한다. 발송·WSS·LLM은 거래 밖에서만 호출한다.
+4. 접수 거래 안에 주방과 재고를 포함할지는 D13 미결이다. 시험은 별도 소비까지 재생한다. 지연 시 접수 확정·주방 반영 대기를 구분한다. 직원 완료와 재고 소비를 일치시키지 못한 경우 보류하고 대조한다. 발송·WSS·LLM은 거래 밖에서만 호출한다.
 
 ## 검증과 이행
 
