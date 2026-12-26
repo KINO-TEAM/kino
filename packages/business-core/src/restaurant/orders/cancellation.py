@@ -12,7 +12,7 @@ from restaurant.access.public import (
 )
 from restaurant.orders.collections import canonical_change, change_evidence, require_unpaid
 from restaurant.orders.domain.snapshots import OrderSnapshot
-from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
+from restaurant.shared.idempotency import BusinessRejected, validate_key
 from restaurant.shared.money import Money
 
 
@@ -122,22 +122,17 @@ def cancel_order(
         raise BusinessRejected("INVALID_CANCEL")
     scope = (ctx.store_id, ctx.user.id, "sim.cancel", key)
     with repository.transaction() as tx:
-        prior = tx.prior(scope)
-        cmd = canonical_change(tx, cmd, prior)
-        if prior is not None:
-            original, event = prior
-            if original != cmd:
-                raise KeyReused
-            if event is not None:
-                if (
-                    event.actor != ctx.user.id
-                    or event.request != cmd
-                    or event.after.snapshot.store_id != ctx.store_id
-                    or event.after.order != cmd.order
-                ):
-                    raise PermissionDeniedError
-                _validate_cancellation(event)
-                return event
+        cmd, event = canonical_change(tx, cmd, tx.prior(scope))
+        if event is not None:
+            if (
+                event.actor != ctx.user.id
+                or event.request != cmd
+                or event.after.snapshot.store_id != ctx.store_id
+                or event.after.order != cmd.order
+            ):
+                raise PermissionDeniedError
+            _validate_cancellation(event)
+            return event
         try:
             if tx.authorized(ctx, cmd) is not True:
                 raise BusinessRejected("APPROVAL")

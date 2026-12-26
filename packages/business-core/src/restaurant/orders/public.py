@@ -39,7 +39,6 @@ from restaurant.orders.ledger import creation_fields
 from restaurant.orders.repository.orders import OrderRepository
 from restaurant.shared.idempotency import (
     BusinessRejected,
-    KeyReused,
     OutboxEvent,
     WriteSuccess,
     validate_key,
@@ -245,6 +244,14 @@ def _authorize_edit(ctx, cmd):
         raise BusinessRejected("INVALID_EDIT")
 
 
+def _edit_command(tx, cmd, prior=None):
+    cmd, result = canonical_change(tx, cmd, prior)
+    # No edit reason codes are defined. Existing successes remain replayable.
+    if cmd.reason is not None and result is None:
+        raise BusinessRejected("REASON")
+    return cmd, result
+
+
 def _reprice(ctx, tx, cmd):
     before = tx.load(ctx.store_id, cmd.order)
     if before.snapshot.store_id != ctx.store_id or before.order != cmd.order:
@@ -256,13 +263,17 @@ def _reprice(ctx, tx, cmd):
         raise BusinessRejected("CANCELLED")
     if before.paid is not False:
         raise BusinessRejected("PAID")
-    require_editable(tx, cmd, old.total)
+    evidence = require_editable(tx, cmd, old.total)
+    if evidence.state == "done" and cmd.add:
+        raise BusinessRejected("KITCHEN")
     if len(old.items) != len(cmd.keep):
         raise BusinessRejected("INVALID_QUANTITY")
     if not cmd.add and cmd.keep == tuple(item.quantity for item in old.items):
         raise BusinessRejected("UNCHANGED_EDIT")
     lines = []
     for original, n in zip(old.items, cmd.keep, strict=True):
+        if evidence.state == "done" and n > original.quantity:
+            raise BusinessRejected("KITCHEN")
         if type(n) is not int or not 0 <= n <= original.quantity:
             raise BusinessRejected("INVALID_QUANTITY")
         if n:
@@ -283,6 +294,7 @@ def _reprice(ctx, tx, cmd):
 def prepare_edit(ctx: StoreContext, repository, cmd: Edit) -> EditPreview:
     _authorize_edit(ctx, cmd)
     with repository.transaction() as tx:
+        cmd, _ = _edit_command(tx, cmd)
         return _reprice(ctx, tx, cmd)
 
 
@@ -296,25 +308,20 @@ def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revisio
     validate_key(key)
     scope = (ctx.store_id, ctx.user.id, "sim.order.edit", key)
     with repository.transaction() as tx:
-        previous = tx.prior(scope)
-        cmd = canonical_change(tx, cmd, previous)
-        if previous is not None:
-            original, result = previous
-            if original != cmd:
-                raise KeyReused
-            if result is not None:
-                if cmd.confirmed is not None and ctx.role != Role.OWNER:
-                    raise PermissionDeniedError
-                if (
-                    result.order != cmd.order
-                    or result.snapshot.store_id != ctx.store_id
-                    or type(result.version) is not int
-                    or result.version != cmd.version + 1
-                ):
-                    raise PermissionDeniedError
-                if cmd.confirmed is not None and result.snapshot.total.amount != cmd.confirmed:
-                    raise BusinessRejected("INVALID_RECEIPT")
-                return result
+        cmd, result = _edit_command(tx, cmd, tx.prior(scope))
+        if result is not None:
+            if cmd.confirmed is not None and ctx.role != Role.OWNER:
+                raise PermissionDeniedError
+            if (
+                result.order != cmd.order
+                or result.snapshot.store_id != ctx.store_id
+                or type(result.version) is not int
+                or result.version != cmd.version + 1
+            ):
+                raise PermissionDeniedError
+            if cmd.confirmed is not None and result.snapshot.total.amount != cmd.confirmed:
+                raise BusinessRejected("INVALID_RECEIPT")
+            return result
         try:
             preview = _reprice(ctx, tx, cmd)
             before, snapshot = preview.before, preview.after

@@ -194,18 +194,27 @@ def change_evidence(tx, command) -> KitchenEvidence:
 
 
 def canonical_change(tx, command, prior):
-    """Omit unsolicited reasons before binding even a rejected request key."""
+    """Check the original key binding before dropping a completed ticket's reason."""
     completed = getattr(tx, "completed", None)
-    if callable(completed) and completed(command, prior) is True:
-        return replace(command, reason=None)
-    return command
+    done = callable(completed) and completed(command, prior) is True
+    clean = replace(command, reason=None) if done else command
+    if prior is None:
+        return clean, None
+    original, result = prior
+    # A rejection before staff completion can still bind the supplied reason.
+    compare_raw = result is None and getattr(original, "reason", None) is not None
+    if original != (command if compare_raw else clean):
+        raise KeyReused
+    return clean, result
 
 
-def require_editable(tx, command, total: Money) -> None:
+def require_editable(tx, command, total: Money) -> KitchenEvidence:
     """The transaction must hold the order, kitchen and bill until it commits."""
-    if change_evidence(tx, command).state not in ("waiting", "done"):
+    evidence = change_evidence(tx, command)
+    if evidence.state not in ("waiting", "done"):
         raise BusinessRejected("KITCHEN")
     require_unpaid(tx, command, total)
+    return evidence
 
 
 def require_unpaid(tx, command, total: Money) -> None:

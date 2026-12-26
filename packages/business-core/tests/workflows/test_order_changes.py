@@ -937,6 +937,32 @@ def test_timer_does_not_waive_reason_and_invalid_waste_cannot_prove_a_decision()
     assert db.rows == before
 
 
+@pytest.mark.parametrize("preview", [True, False], ids=["preview", "save"])
+@pytest.mark.parametrize(
+    "edit",
+    [
+        Edit(A, ORDER, 1, (2,), (Addition(PIZZA, 1),), 23000),
+        Edit(A, ORDER, 1, (0,), (Addition(PASTA, 1),), 8000),
+        Edit(A, ORDER, 1, (3,), (), 21000),
+    ],
+    ids=["add", "replace-cheaper", "increase-kept"],
+)
+def test_done_rejects_new_items_and_increases_even_with_owner_pin(edit, preview):
+    db = setup_store()
+    if edit.add:
+        approve(db, edit)
+    start(db)
+    finish_pizza(db)
+    approve_pin(db, edit)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        if preview:
+            preview_change(ctx(A), db.session(A, U), edit)
+        else:
+            apply(db, edit)
+    assert (db.rows, db.events) == before
+
+
 def test_done_edit_reprices_without_recooking_and_cancel_keeps_the_original_consumption():
     db = setup_store()
     start(db)
@@ -1093,17 +1119,60 @@ def test_explicit_pin_denial_cannot_fall_back_to_legacy_approval_or_rebind_key()
     assert apply(db, CANCEL).delta == -7000
 
 
+def test_rejected_cancel_rechecks_pin_after_completion_without_rebinding_or_saving_reason():
+    db = setup_store()
+    full = replace(CANCEL, counts=(2,), waste=False)
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, full)
+    start(db)
+    finish_pizza(db)
+    clean = replace(full, reason=None)
+    before = db.rows.copy()
+    with pytest.raises(KeyReused):
+        apply(db, replace(full, reason="different"))
+    with pytest.raises(KeyReused):
+        apply(db, replace(full, waste=True))
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, full)
+    assert db.rows == before
+    assert "mistake" not in repr((db.keys, db.audit, db.rows, db.events))
+    approve_pin(db, clean)
+    event = apply(db, full)
+    assert event.request == clean and event == apply(db, clean)
+    assert "mistake" not in repr((db.keys, db.audit, db.rows, db.events))
+
+
+@pytest.mark.parametrize("preview", [True, False], ids=["preview", "save"])
+def test_waiting_edit_rejects_free_text_before_binding_a_key_or_audit(preview):
+    db = setup_store()
+    edit = replace(HALVE, reason="must-never-persist")
+    db.settings["edit_approvals"][A, U, edit] = db.settings["edit_approvals"][A, U, HALVE]
+    approve_pin(db, edit)
+    with pytest.raises(BusinessRejected, match="REASON"):
+        if preview:
+            preview_change(ctx(A), db.session(A, U), edit)
+        else:
+            apply(db, edit)
+    assert "must-never-persist" not in repr((db.keys, db.rows, db.audit, db.events))
+
+
 def test_stale_change_after_staff_does_not_persist_a_reason_or_affect_original_replay():
     db = setup_store()
+    first = apply(db, HALVE)
+    # A legacy successful edit had a reason in both the receipt and the approval.
     old = replace(HALVE, reason="before")
-    approve(db, old)
-    first = apply(db, old)
+    db.keys[A, U, "sim.order.edit", "same"] = (old, first)
+    audit = db.load(A, "order-change", (ORDER, 1))
+    legacy = replace(audit, target=replace(audit.target, command=old))
+    db.save(A, "order-change", (ORDER, 1), legacy)
     start(db, revision=2)
     finish_pizza(db)
     with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
         apply(db, replace(old, reason="must-never-persist"), key="late")
     assert "must-never-persist" not in repr((db.rows, db.audit, db.keys))
     assert first == apply(db, old)
+    with pytest.raises(KeyReused):
+        apply(db, HALVE)
 
 
 def test_staff_at_zero_can_cancel_without_reason_but_not_without_policy_or_waste():
