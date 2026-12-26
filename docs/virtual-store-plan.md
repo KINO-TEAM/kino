@@ -2,7 +2,11 @@
 
 [작업표](../tasks/backlog.json) · [개발 순서](roadmap.md) · [ORCA 지시문](context/HANDOFF.md) · [실행 규칙](../tasks/release-loop.md) · [ADR-031](decisions/ADR-031-virtual-store.md)
 
-## 이번에 끝낼 범위
+## 합성 검증 이후
+
+가상 44건은 [f2699bc 기준](project-status.md) 모두 완료했다. 아래 47건 대조표의 원래 38개 ID에 [여섯 업무 상태와 비동기 처리 검증](architecture/domain-state.md)을 반영했다. 내부 19건·병행 5건·환경 14건으로 구분하고 [개발 순서](roadmap.md#지금-시작할-일)와 [ORCA 후속 지시문](context/HANDOFF.md#현석-잔여-38건)을 따른다. 원래 보류와 실기 조건을 유지한다.
+
+## 가상 매장 분리 당시 범위
 
 기준은 [#152](https://github.com/KINO-TEAM/kino/pull/152) `fa26c9e`다. 당시 현석 89건 중 완료 42건, 남은 원래 목표 47건이다. [리뷰 보완본](https://github.com/KINO-TEAM/kino/commit/a109e750fac0140d64574e5656fa58d8b9d2514e)에서도 이 수와 담당은 동일하다. 작업표에서 다음 세 묶음을 따로 센다.
 

@@ -1,5 +1,7 @@
 # KINO 실행 구조와 모듈 경계
 
+[여섯 업무 상태와 커밋 후 전달](domain-state.md) · [ADR-032](../decisions/ADR-032-domain-state-plan.md). 주문·주방·수금·배달·예약·알림은 Core가 각자의 근거로 판정한다. LangGraph 실행 상태는 성근의 Agent Host에서 관리한다.
+
 [관찰 자료의 흐름과 보존](gui-observation.md) · [ADR-030](../decisions/ADR-030-gui-observation.md). 업무 이벤트 전달, 질문 순간의 화면 맥락, 비동기 분석은 별도 경로로 처리한다.
 
 [담당별 아키텍처와 인계 기준](../architecture/parallel-ownership.md) · [개발 분담 ADR-029](../decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../context/HANDOFF.md)

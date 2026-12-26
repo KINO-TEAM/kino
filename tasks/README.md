@@ -1,5 +1,7 @@
 # 두 사람이 같은 작업표로 개발하기
 
+[현석 38건의 검증 기준](../docs/architecture/domain-state.md#현석-38건-대조표) · [ORCA 후속 지시문](../docs/context/HANDOFF.md#현석-잔여-38건). 내부·병행·환경은 검증 성격을 구분한다. 예약은 작업표의 선행과 보류를 따른다.
+
 [현석의 47건 분리와 가상 개발 44건](../docs/virtual-store-plan.md) · [ORCA 실행 지시문](../docs/context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 
 [담당별 아키텍처와 인계 기준](../docs/architecture/parallel-ownership.md) · [개발 분담 ADR-029](../docs/decisions/ADR-029-parallel-ownership.md) · [ORCA 실행 순서](../docs/context/HANDOFF.md)

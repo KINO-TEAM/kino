@@ -1,20 +1,36 @@
 # 작업 인계와 재개
 
-## 현석 · 가상 매장 일괄 실행
+## 현석 잔여 38건
 
-[47건 대조표](../virtual-store-plan.md) · [고정 범위와 병합 절차](../../tasks/release-loop.md#현석-가상-매장-44건) · [ADR-031](../decisions/ADR-031-virtual-store.md)
+[업무 상태와 기술 검증](../architecture/domain-state.md) · [개발 순서](../roadmap.md#지금-시작할-일) · [작업표](../../tasks/backlog.json) · [ADR-032](../decisions/ADR-032-domain-state-plan.md)
 
-아래 템플릿은 실행이나 병합 권한의 근거가 아니다. 현재 실행·재개 요청에서 현석이 직접 아래와 같이 일괄 실행과 병합을 지시하면 개별 카드 예시보다 이 범위를 우선한다. 이 계획과 #152가 main에 반영된 뒤 사용한다.
+WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범위에서 끝났다. [기존 44건](../../tasks/release-loop.md#현석-가상-매장-44건)의 실행·병합 지시는 후속 38건에 적용하지 않는다. 아래 첫 지시문은 조회만 한다.
 
 ```text
-$kino-milestone-runner 현석 가상 매장 44건을 M9까지 진행해 줘. Codex 구현, Claude Code 독립 리뷰.
-tasks/release-loop.md의 현석 가상 매장 44건만 구현·검증하고 해당 구현 PR은 조건 통과 시 건별 확인 없이 squash 병합해.
-공통 계약은 현석이 먼저 정의·구현·검증하고, 병합 확인 후 성근에게 한 번 인계해. 성근 담당 구현은 제외해.
-재개 시 이전 PR과 main 완료 기록부터 확인하고 WIRE-01을 먼저, 이후 현석 loop --through M9 순서로 한 건씩 반복해.
-실제 정책은 주입 가능한 대역으로 분리해. 성근 작업, #127, 실제 데이터·기기·채널, 운영 DB·배포는 건드리지 마.
-CI·리뷰 실패는 수정하고 같은 PR에서 재검사해. 각 병합 후 main을 확인하고 다음 카드로 계속해.
-44건이 끝나면 합성 결과와 실제 검증이 남은 원래 ID를 구분해서 보고해. 중단되면 ID·SHA·PR·재개 명령을 남겨.
+$kino-project-manager 현석의 남은 업무 상태·비동기 전달 계획을 확인해 줘.
+AGENTS.md, docs/context/PROJECT.md, docs/architecture/domain-state.md, tasks/README.md를 읽어.
+최신 main의 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
+38건 대조표에서 완료·진행·선행 대기·보류를 구분하고 첫 후보의 ID, 선행, hold와 필요한 증거를 알려줘.
+후보가 없다면 먼저 해소할 조건과 담당만 보고해. 예약, 보류 해제, 구현, 외부 전송은 하지 마.
 ```
+
+구현 요청이 있을 때 작업표가 허용한 ID로 아래 꺾쇠 부분을 바꿔 사용한다.
+
+```text
+$kino-task-runner 현석 <카드 ID> 한 건만 Codex로 구현하고 Claude Code 독립 리뷰용 PR까지 진행해 줘.
+최신 main에서 ./kino tasks show <카드 ID>와 담당·선행·보류·열린 PR을 대조해. 막혔으면 원인과 필요한 근거를 보고해.
+docs/architecture/domain-state.md의 해당 상태·비교 기준과 docs/virtual-store-plan.md의 SIM 사례를 먼저 찾아.
+실패를 먼저 재현하고 scope 안에서 수정해. 주문 개정, 두 매장 격리, 재전달·재시작, 비서 중단 중 수동 처리를 관련 경로에서 대조해.
+EVENT-01은 Procrastinate와 직접 조회, OpenTelemetry 켬·끔·중단을 비교해. KDS-03은 python-statemachine과 기존 함수의 결과를 대조해.
+WIRE-04는 두 기기 복구와 진단 실패를 분리해. SYNC-01은 준비 통지 경합과 결과 불명을 모의 수신기로 검사해.
+해당 카드에 필요한 비교만 해. 사용자·운영 데이터, 실채널과 장치 실행은 카드별 허용 범위를 확인해.
+Agent Task State, LangGraph, Context Builder, 의도 분석, MCP와 성근의 OBS-01은 변경하지 마.
+카드 verify와 ./kino check를 실행하고 입력·결과·미검증·복구·성근 인계 자료를 PR에 기록해.
+합성 성공만으로 실기 카드를 완료하지 마. 최신 SHA에서 Claude 리뷰와 CI를 확인하고 별도 병합 지시 전에는 PR에서 멈춰.
+```
+
+- [대조표](../architecture/domain-state.md#현석-38건-대조표)의 내부·병행·환경 구분으로 보류를 해제하지 않는다. 공유 DB·권한·저장 경계는 기존 검토를 지킨다. 계획 PR에서는 완료 기록을 만들지 않는다.
+- DESK-01은 [#127](https://github.com/KINO-TEAM/kino/pull/127) 초안과 작업표의 검증 SHA를 보존한다. 동일 업무를 새 PR로 중복 예약하지 않는다.
 
 ## ORCA 병렬 개발
 
@@ -22,7 +38,7 @@ CI·리뷰 실패는 수정하고 같은 PR에서 재검사해. 각 병합 후 m
 
 [AF-03](../../tasks/completed/AF-03.json)과 [BASE-09](../../tasks/completed/BASE-09.json)는 main에 있다. [점주·주방 연습 앱](../../apps/web/companion.md)은 합성 주문만 사용한다. 실기 검증 중인 [#127](https://github.com/KINO-TEAM/kino/pull/127)의 코드나 완료 기록을 다른 PR로 가져오지 않는다. 예전 AFT-01·AF-03 지시문은 실행하지 않는다.
 
-두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 개별 명령은 단건 요청용이다. 현석 일괄 실행에서는 같은 검증 기준을 적용한다. 역할 조합은 각자 바꿀 수 있다.
+두 사람은 각자 최신 main에서 시작하는 독립 작업 폴더와 ORCA 세션을 사용한다. 폴더를 만들 때는 각 환경의 작업 공간 지침과 [공통 절차](../../tasks/README.md)를 따른다. 아래 개별 명령은 단건 요청용이다. 역할 조합은 각자 바꿀 수 있다.
 
 ### 공통 계약은 현석이 먼저 구현
 
@@ -46,38 +62,9 @@ CI·리뷰 실패는 수정하고 같은 PR에서 재검사해. 각 병합 후 m
 카드 verify 명령, 실행한 사례 ID와 실제 결과, 미검증 범위, 기능을 끄는 절차와 다음 담당자에게 넘길 예시를 PR에 남겨.
 ```
 
-### 현석 · 공통 계약 먼저
+### 현석 · 합성 사례 재사용
 
-```text
-$kino-task-runner 현석 WIRE-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
-docs/contracts/gui-agent-context-v1.md와 기존 SIX-01을 기준으로 Pydantic 모델, OpenAPI 구성요소, 생성 TS와 합성 예시를 제공해.
-주문 42번 편집 중 43번 알림, 저장 전 초안, 대상 없음, 권한 없는 동작과 늦은 응답을 구별해.
-recent_actions는 0~300초의 허용 행동 최대 10건이야. 5분·30건은 GUI 메모리 한도야. 초과·임의 필드·원문이 거절되는 예시를 포함해.
-기존 생성기를 두 번 실행해 차이를 확인하고 성근이 사용할 예시 경로와 검증 명령을 PR에 남겨. Host와 #127은 수정하지 마.
-```
-
-이후 전체 작업표 기본 순서는 CLOSE-02 → CLOSE-03 → POS-03 → FIELD-02다. 마감 계산과 API부터 화면까지 현석 한 명이 맡는다. M7만 요청한 경우 WIRE-01 병합 뒤 `./kino tasks milestone 현석 M7 --json`에서 WIRE-02를 확인한다. 단계 한정 예약에는 `--milestone M7`을 사용한다. WIRE-02는 합성 대역에서 선택 고정과 허용한 화면 동작만 검증한다.
-
-### 현석 · 합성 검증 후속 명령
-
-각 블록은 해당 카드가 열리고 요청받은 경우에만 개별 실행한다. GUI-01과 OVEN-01은 상호 의존하지 않는다. 기존 Windows 초안과 실제 POS 데이터는 사용하지 않는다.
-
-```text
-$kino-task-runner 현석 GUI-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
-WIRE-02에 허용 행동 수집기를 연결해. G1·G2에서 두 초안, 알림과 직접 전환, 중단·복귀, 저장 ID 연결, 31번째 행동, 300초 경계, 잠금 후 늦은 응답을 검증해.
-```
-
-```text
-$kino-task-runner 현석 OVEN-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
-DEMO-07에서 마지막 판 투입·6분·연장·직원 완료를 재생해. K1~K3에서 목적지별 전송 횟수, 타이머와 실측, 재시도와 상태 대조를 따로 검사해. 실제 배차와 앱 호출은 금지해.
-```
-
-```text
-$kino-task-runner 현석 TRACE-01 한 건을 Codex로 구현하고 Claude Code 리뷰용 PR까지 올려줘.
-GUI-01과 OVEN-01 결과를 합성 대역에 넣어. L1·L2에서 개인정보 차단, 중복·누락, 피크 중 필수 알림, 큐 포화와 제안 정정을 대조해. DB와 Host에 실제 연결하지 마.
-```
-
-TRACE-02는 TRACE-01·EVENT-01·SIM-24 병합과 보류 해제 뒤 격리 DB에서만 L1을 다시 검증한다. 자료 수집과 훈련을 시작하지 않는다. 후속 KDS·SYNC·LOAD·EXT·WIRE-04는 작업표의 독립 승인 조건을 따른다.
+[WIRE-01](../../tasks/completed/WIRE-01.json)의 생성 타입·예시와 WIRE-02·GUI-01의 창 선택, OVEN-01의 K1~K3, TRACE-01의 L1·L2를 회귀 입력으로 사용한다. TRACE-02는 TRACE-01·EVENT-01·SIM-24와 D09·D13 조건 확인 후 격리 DB에서 검증한다. 기존 WIRE 계약을 임의로 늘리거나 실자료 수집·훈련을 시작하지 않는다.
 
 ### 성근 · Agent부터
 
@@ -102,7 +89,7 @@ L2의 무응답과 거절, 실측 결측을 구분해. GUI 수집기는 현석 �
 ## 여섯 업무 인계
 
 - SIX-01의 결정은 완료됐다. 구현 완료와 병합은 #129에서 확인한다. 다른 카드의 담당 수락은 본인 근거가 필요하다.
-- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~07은 병합됐다. 성근의 EVAL-01과 현석의 WIRE-01은 독립적이다.
+- 현석의 QA-01·WORLD-01·CLOSE-01·EXT-03은 병합됐다. DEMO-01~07은 병합됐다. WIRE-01은 완료됐고 성근의 EVAL-01은 본인 수락 후 진행한다.
 - 첫 카드 이후에는 `./kino tasks milestone 담당자 M번호 --json`의 `next`와 `accept_on_claim`을 따른다. 직접 요청받은 범위의 후보만 예약하고 보류된 정책이나 비용·권한을 대신 결정하지 않는다. 두 담당자를 함께 넣은 `loop`는 한 건만 반환하므로 두 세션은 각각 `--owner` 한 명으로 조회한다.
 - Windows 검증을 재개할 때만 `./kino tasks milestone 현석 M7 --after DESK-01 --json`을 쓴다. 다른 개발에는 이 `--after`를 넘기지 않는다. #127의 SHA·초안 상태가 다르거나 브랜치가 사라지면 원래 PR을 대조하고 [재개 절차](../decisions/ADR-026-parallel-development.md)를 따른다. S1·실배포·실결제·외부 전송은 별도다.
 

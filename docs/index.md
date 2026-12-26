@@ -1,5 +1,7 @@
 # Knowledge map
 
+[현석의 잔여 38건과 여섯 업무 상태](architecture/domain-state.md) · [세 기술의 검증 결정](decisions/ADR-032-domain-state-plan.md) · [ORCA 후속 지시문](context/HANDOFF.md#현석-잔여-38건)
+
 [현석의 47건 분리와 가상 개발 44건](virtual-store-plan.md) · [ORCA 실행 지시문](context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 
 [GUI Observation과 Context 설계](architecture/gui-observation.md) · [40개 결정 ADR-030](decisions/ADR-030-gui-observation.md) · [ORCA 작업 인계](context/HANDOFF.md)
