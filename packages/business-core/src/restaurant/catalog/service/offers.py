@@ -46,7 +46,8 @@ Scope = tuple[UUID, UUID, str, str]
 
 
 class OfferTransaction(Protocol):
-    def receipt(self, scope: Scope) -> tuple[ChangeOffer, Offer] | None: ...
+    def receipt(self, scope: Scope) -> tuple[ChangeOffer, Offer | None] | None: ...
+    def remember(self, scope: Scope, command: ChangeOffer) -> None: ...
     def load(self, store: UUID, item: UUID) -> Offer: ...
     def commit(self, scope: Scope, command: ChangeOffer, result: Offer) -> None:
         """Persist offer, receipt and audit together."""
@@ -73,18 +74,22 @@ def change_offer(
             original, result = prior
             if original != command:
                 raise KeyReused
-            if result != Offer(
+            if result is not None and result != Offer(
                 ctx.store_id, command.item, command.version + 1, command.price, command.status
             ):
                 raise BusinessRejected("INVALID_RECEIPT")
-            return result
+            if result is not None:
+                return result
         current = tx.load(ctx.store_id, command.item)
         if (current.store, current.item) != (ctx.store_id, command.item):
             raise PermissionDeniedError
         if current.version != command.version:
-            raise BusinessRejected("VERSION_CONFLICT")
-        result = Offer(
-            ctx.store_id, command.item, current.version + 1, command.price, command.status
-        )
-        tx.commit(scope, command, result)
-        return result
+            tx.remember(scope, command)
+        else:
+            result = Offer(
+                ctx.store_id, command.item, current.version + 1, command.price, command.status
+            )
+            tx.commit(scope, command, result)
+            return result
+    # Leave the transaction normally so the input binding survives rejection.
+    raise BusinessRejected("VERSION_CONFLICT")

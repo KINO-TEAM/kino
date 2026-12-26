@@ -31,6 +31,9 @@ class Memory:
     def receipt(self, scope):
         return self.receipts.get(scope)
 
+    def remember(self, scope, command):
+        self.receipts.setdefault(scope, (command, None))
+
     def load(self, store, item):
         return self.rows[store, item]
 
@@ -97,3 +100,16 @@ def test_refuses_foreign_read_or_receipt():
     with pytest.raises(BusinessRejected, match="INVALID_RECEIPT"):
         change_offer(ctx(), db, change, key="same")
     assert not db.audit
+
+
+def test_conflict_keeps_request_identity_without_replaying_failure():
+    db = Memory()
+    future = replace(change, version=2, status="sold_out")
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        change_offer(ctx(), db, future, key="future")
+    with pytest.raises(KeyReused):
+        change_offer(ctx(), db, change, key="future")
+    assert not db.audit
+    change_offer(ctx(), db, change, key="first")
+    assert change_offer(ctx(), db, future, key="future").version == 3
+    assert len(db.audit) == 2
