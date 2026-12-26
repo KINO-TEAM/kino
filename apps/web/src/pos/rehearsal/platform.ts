@@ -1,3 +1,4 @@
+import hours from "../../../../../fixtures/mvp/store-hours.json";
 import { amount, type Ticket } from "./shift";
 
 export const channels = ["배민", "쿠팡이츠", "요기요", "땡겨요"] as const;
@@ -10,7 +11,10 @@ export type AppOrder = {
 };
 
 // Each fixture represents a confirmed, prepaid order. No notification or receipt inference.
-export function incoming(channel: Channel): { type: "copy"; order: Ticket } {
+export function incoming(
+  channel: Channel,
+  storeId = hours.shift.storeId,
+): { type: "copy"; order: Ticket } {
   const external = "042";
   return {
     type: "copy",
@@ -20,7 +24,7 @@ export function incoming(channel: Channel): { type: "copy"; order: Ticket } {
       version: 1,
       stage: "대기",
       payment: "선결제",
-      app: { storeId: "00000000-0000-0000-0000-000000000001", channel, external, delivery: "대기" },
+      app: { storeId, channel, external, delivery: "대기" },
       lines: [
         {
           sku: "combo",

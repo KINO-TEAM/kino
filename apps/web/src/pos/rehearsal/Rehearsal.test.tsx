@@ -1,22 +1,17 @@
+import hours from "../../../../../fixtures/mvp/store-hours.json";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { it, expect, vi } from "vitest";
 import { ApiProvider } from "../../shared/api/context";
 import { demoApi } from "../../shared/api/DemoSession";
-import { createMockServer, MOCK_STORE_ID } from "../../shared/api/mock/server";
+import { createMockServer } from "../../shared/api/mock/server";
 import { Rehearsal } from "./Rehearsal";
 it("시연 가정에 따라 수금 후 편집을 잠그고 API에는 조회만 보낸다", async () => {
-  const mock = createMockServer();
+  const mock = createMockServer({ store: hours.shift });
   const writes: string[] = [];
   const api = demoApi("synthetic", async (url, init) => {
     if ((init?.method ?? "GET") !== "GET") writes.push("write");
-    return mock.fetch(
-      url.replace(
-        "http://127.0.0.1:8197/v1/stores/00000000-0000-0000-0000-000000000001",
-        "/v1/stores/" + MOCK_STORE_ID,
-      ),
-      init,
-    );
+    return mock.fetch(url.replace("http://127.0.0.1:8197", ""), init);
   });
   const user = userEvent.setup();
   const proto = HTMLDialogElement.prototype;

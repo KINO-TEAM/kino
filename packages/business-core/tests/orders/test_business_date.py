@@ -3,7 +3,9 @@
 마감 시각 기본값(임시 05:00)은 access 모듈에서 정하므로 여기서는 항상 값을 넘긴다.
 """
 
+import json
 from datetime import UTC, date, datetime, time, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from restaurant.orders.domain.business_date import BusinessDateError, business_date_of
@@ -70,3 +72,15 @@ def test_cutoff_with_seconds_is_rejected():
     # 계약은 HH:MM 이므로 초 단위 마감 시각은 받지 않는다
     with pytest.raises(BusinessDateError):
         business_date_of(kst(2026, 12, 16, 18, 30), time(5, 0, 30))
+
+
+def test_pos_mock_examples_match_core_cutoffs():
+    directory = Path(__file__).resolve().parents[4] / "fixtures" / "mvp"
+    profiles = json.loads((directory / "store-hours.json").read_text())
+    shift = json.loads((directory / "shift.json").read_text())
+    assert profiles["shift"]["storeId"] == shift["store_id"]
+    for name, stamp, expected in profiles["examples"]:
+        profile = profiles[name]
+        assert profile["timeZone"] == "Asia/Seoul"
+        cutoff = time.fromisoformat(profile["cutoff"])
+        assert business_date_of(datetime.fromisoformat(stamp), cutoff).isoformat() == expected

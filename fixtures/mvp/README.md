@@ -29,3 +29,9 @@
 - [Python POS 계약](../../packages/contracts/src/kino_contracts/orders.py), [가격 계산](../../packages/business-core/src/restaurant/orders/public.py), [외부 수신 대역](../../packages/business-core/src/restaurant/integrations/public.py), [주방 보드](../kitchen_rehearsal.py)는 기존 코드로 검사한다. POS 할인은 시드 기준 계산 금액에서 합성 할인 입력을 따로 대조한다.
 - 나머지 테스트는 목데이터의 참조·기대값 일관성을 검사한다. 실서비스 연동, Redis 장애 복구, 실제 알림 전송, DB 격리, 모델 정확도는 별도 검증이 필요하다. 파일 전체를 API 요청이나 모델 입력으로 보내지 않는다.
 - 도우 중량은 R 240g·L 415g·F 480g의 예시다. 할인, 서비스 구성, 레시피, 알림 시각, 만료 시간, 제안 조건은 검토용 가정이다. `expected`, 업무 번호, 정정 관계, 후속 이벤트는 모델에서 분리한다. 학습용 정답이나 운영 정책으로 자동 등록하지 않는다.
+
+## 매장별 영업일 예시
+
+[합성 매장 설정](store-hours.json)은 웹 연습 Mock과 Core 영업일 테스트에서 같은 시각을 비교한다. 한국 시간 04시 30분은 04시 마감 예시에서는 당일, 05시 마감 예시에서는 전날이다. 마감 시각부터 새 영업일이다. 시각은 분 단위이며 다른 시간대는 지원하지 않는다.
+
+Mock은 생성 시 매장 하나의 설정을 고정한다. 배달앱 예행은 현재 합성 세션의 매장과 수신 사본을 대조한다. 시연 매장 UUID는 기존 shift 예시와 같다. 예시 마감 시각은 비교용이며 Core 매장 설정이나 권한을 바꾸지 않는다.
