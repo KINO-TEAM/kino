@@ -1,0 +1,10 @@
+{
+  "synthetic": true,
+  "store": "00000000-0000-4000-8000-00000000d001",
+  "order": "00000000-0000-4000-8000-000000000042",
+  "number": 42,
+  "original": 7000,
+  "replacement": 10000,
+  "expected": 17000,
+  "businessDate": "2026-01-02"
+}
