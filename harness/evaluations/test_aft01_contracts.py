@@ -430,3 +430,22 @@ async def test_unrelated_answer_is_not_a_compound_source():
 async def test_excluded_or_incidental_words_are_not_missing_topics(question, tool):
     r = await Case().ask([tool], "answer", question=question)
     assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["주방 대기는 빼고 이 주문만", "이 주문만, 주방 쪽은 제외", "이 주문이랑 주방 대기 말고"],
+)
+@offline
+async def test_excluded_kitchen_phrase_does_not_need_load(question):
+    r = await Case().ask([ORDER], "answer", question=question)
+    assert r.reason == "answer" and "미확인" not in r.text
+
+
+@pytest.mark.parametrize("selected", ["선택된 주문", "선택한 주문", "선택 주문"])
+@offline
+async def test_explicit_selected_order_phrase_needs_both_sources(selected):
+    r = await Case().ask([LOAD], "answer", question=f"{selected}과 주방의 대기량은?")
+    assert r.reason == "unavailable" and "선택 주문 미확인" in r.text
+    r = await Case().ask([LOAD], "answer", question="선택 가능한 메뉴 말고 주방 대기는?")
+    assert r.reason == "answer" and "미확인" not in r.text

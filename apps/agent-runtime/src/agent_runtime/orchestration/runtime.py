@@ -76,9 +76,12 @@ def _mentioned(question: str, words: tuple[str, ...]) -> bool:
     for word in words:
         for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
             suffix = question[match.end() :]
-            if re.match(r"(?:은|는|을|를)?\s*(?:말고|제외|빼고)", suffix):
+            if re.match(
+                r"(?:의?\s*(?:대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*(?:말고|제외|빼고)",
+                suffix,
+            ):
                 continue
-            if re.match(r"(?:$|\W|은|는|이|가|을|를|만|과|와|랑|도|하고)", suffix):
+            if re.match(r"(?:$|\W|은|는|이|가|을|를|만|과|와|랑|도|하고|의|에서|으로)", suffix):
                 return True
     return False
 
