@@ -3,13 +3,15 @@
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
 
 
-def execute(session, operation, command, key, transition):
+def execute(session, operation, command, key, transition, *, authorize=None):
     """Plan before writes. A rejected input keeps its binding but no success response."""
     if session.store != command.store:
         raise PermissionError
     validate_key(key)
     scope = (session.store, session.actor, operation, key)
     with session.transaction(*scope[:3]) as tx:
+        if authorize is not None and authorize(tx, session.store, session.actor) is not True:
+            raise PermissionError
         prior = tx.prior(scope)
         if prior is not None:
             original, result = prior

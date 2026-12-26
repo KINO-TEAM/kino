@@ -19,6 +19,7 @@ from restaurant.orders.collections import Bill as Bill
 from restaurant.orders.collections import Confirmation as Confirmation
 from restaurant.orders.collections import collection_ledger as collection_ledger
 from restaurant.orders.collections import confirm_collection as confirm_collection
+from restaurant.orders.collections import require_editable
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
     MenuItemSoldOut,
@@ -238,6 +239,9 @@ def _reprice(ctx, tx, cmd):
     if before.version != cmd.version:
         raise BusinessRejected("VERSION_CONFLICT")
     old = before.snapshot
+    if before.paid is not False:
+        raise BusinessRejected("PAID")
+    require_editable(tx, cmd, old.total)
     if len(old.items) != len(cmd.keep):
         raise BusinessRejected("INVALID_QUANTITY")
     lines = []
@@ -283,8 +287,6 @@ def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revisio
         try:
             before, snapshot = _reprice(ctx, tx, cmd)
             if snapshot.total != before.snapshot.total:
-                if before.paid:
-                    raise BusinessRejected("PAID")
                 if ctx.role != Role.OWNER or cmd.confirmed != snapshot.total.amount:
                     raise BusinessRejected("RECONFIRM")
         except BusinessRejected as exc:

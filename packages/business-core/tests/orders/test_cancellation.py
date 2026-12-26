@@ -7,9 +7,11 @@ from uuid import UUID
 import pytest
 from restaurant.access.public import AuthenticatedUser, PermissionDeniedError, Role
 from restaurant.orders.public import (
+    Bill,
     Cancel,
     CancelPolicy,
     CancelState,
+    Confirmation,
     calculate,
     cancel_order,
     cancellation_totals,
@@ -57,6 +59,13 @@ class Memory:
 
     def kitchen(self, store, order):
         return self.stage
+
+    def bill(self, store, order):
+        row = self.load(store, order)
+        total = Money.total(
+            line.unit_price * n for line, n in zip(row.snapshot.items, row.remaining, strict=True)
+        )
+        return Bill(store, order, row.order_day, total, row.version)
 
     def prior(self, scope):
         return self.receipts.get(scope)
@@ -149,3 +158,21 @@ def test_partial_cancel_includes_two_options_and_replays_after_approval_consumpt
     assert cancellation_totals(ctx(A), db.events) == {later: -8000}
     with pytest.raises(BusinessRejected, match="APPROVAL"):
         run(db, replace(cmd, version=2), key="new")
+
+
+@pytest.mark.parametrize("received", [7000, 14000])
+def test_partial_or_full_collection_blocks_cancellation_even_with_approval(received):
+    db = Memory()
+    receipt = Confirmation(A, ORDER, UUID(int=17), 1, day, "cash", Money.won(received), True)
+    db.bill = lambda *_: Bill(A, ORDER, day, Money.won(14000), 2, (receipt,))
+    with pytest.raises(BusinessRejected, match="PAID"):
+        run(db)
+    assert not db.events and db.orders[A, ORDER].remaining == (2,)
+
+
+def test_unknown_collection_status_blocks_cancellation():
+    db = Memory()
+    db.bill = lambda *_: None
+    with pytest.raises(BusinessRejected, match="LEDGER"):
+        run(db)
+    assert not db.events

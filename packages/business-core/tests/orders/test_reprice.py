@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import date
 from threading import Lock
 from types import SimpleNamespace
 from uuid import UUID
@@ -9,6 +10,7 @@ import pytest
 from restaurant.access.public import AuthenticatedUser, PermissionDeniedError, Role
 from restaurant.orders.public import (
     Addition,
+    Bill,
     Edit,
     Revision,
     calculate,
@@ -57,6 +59,13 @@ class Memory:
 
     def load(self, store, order):
         return self.rows[store, order]
+
+    def kitchen(self, store, order):
+        return "waiting"
+
+    def bill(self, store, order):
+        row = self.load(store, order)
+        return Bill(store, order, date(2026, 1, 1), row.snapshot.total, row.version)
 
     def catalog(self, store):
         return {ITEM: menu(9000), OTHER: menu(10000)}
@@ -147,3 +156,32 @@ def test_failed_commit_rolls_back_changes():
     with pytest.raises(RuntimeError, match="simulated"):
         run(db, replace(cmd, confirmed=17000))
     assert not db.events and not db.keys and db.load(A, ORDER).version == 1
+
+
+@pytest.mark.parametrize("phase", ["cooking", "done", None])
+def test_edit_requires_positive_proof_that_kitchen_is_waiting(phase):
+    db = Memory()
+    db.kitchen = lambda *_: phase
+    update = replace(cmd, confirmed=17000)
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        run(db, update)
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        preview_edit(ctx(A), db, update)
+    assert not db.events
+
+
+def test_missing_ledger_blocks_edit_even_if_revision_is_marked_unpaid():
+    db = Memory()
+    db.bill = lambda *_: None
+    with pytest.raises(BusinessRejected, match="LEDGER"):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events
+
+
+@pytest.mark.parametrize("reader", ["bill", "kitchen"])
+def test_legacy_adapter_without_evidence_stays_on_hold(reader):
+    db = Memory()
+    setattr(db, reader, None)
+    with pytest.raises(BusinessRejected):
+        run(db, replace(cmd, confirmed=17000))
+    assert not db.events
