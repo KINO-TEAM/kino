@@ -75,14 +75,14 @@ class OfflineChat(BaseChatModel):
 # An additive suffix or a negated exclusion must keep its evidence requirement.
 _NEGATIVE_AN = r"안(?=\s|$|[하해했할합한시돼되됩됐])"
 _KEEP_AFTER_EXCLUDE = (
-    rf"\s*(?:{_NEGATIVE_AN}|않|없이|말고"
+    rf"\s*(?:{_NEGATIVE_AN}|않|없이|말고|금지(?!\w)"
     r"|(?:하|시키)(?:지[는도]?|진)\s*(?:말|마|않)"
-    rf"|(?:하면|시키면|할\s*경우)\s*{_NEGATIVE_AN}"
+    rf"|(?:하면|해서는|해선|시키면|할\s*경우)\s*{_NEGATIVE_AN}"
     r"|(?:할|시킬)\s*수\s*없)"
 )
 _EXCLUSION = re.compile(
     r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
-    rf"(?:(?:말고|빼고)(?!도)|제외(?!{_KEEP_AFTER_EXCLUDE}))"
+    rf"(?:말고(?!도)|빼고(?!도|\s*답하면\s*{_NEGATIVE_AN})|제외(?!{_KEEP_AFTER_EXCLUDE}))"
 )
 
 

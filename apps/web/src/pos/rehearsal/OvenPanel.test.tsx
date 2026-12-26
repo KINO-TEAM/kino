@@ -56,4 +56,9 @@ it("피자가 없는 주문은 투입과 타이머 없이 직원이 직접 완�
   expect(screen.getByText("직원 실측 18:06:00")).toBeVisible();
   expect(screen.getByRole("button", { name: "직원 완료" })).toBeDisabled();
   expect(screen.getByText(/시도 1회/)).toBeVisible();
+  click("시연 초기화");
+  expect(screen.getByLabelText("합성 주문")).toHaveValue("43");
+  expect(screen.getByRole("button", { name: "마지막 판 투입" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "직원 완료" })).toBeEnabled();
+  expect(screen.getByText(/시도 0회/)).toBeVisible();
 });

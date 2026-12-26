@@ -87,7 +87,7 @@ export function OvenPanel() {
         <ActionButton disabled={disabled} onClick={run(() => o.cancel())}>
           합성 주문 취소
         </ActionButton>
-        <ActionButton onClick={() => set(sample(o.route))}>시연 초기화</ActionButton>
+        <ActionButton onClick={() => set(sample(o.route, number))}>시연 초기화</ActionButton>
       </section>
       <section className="rh-card">
         <h3>주방 부하 · 주문 단위 추정</h3>
