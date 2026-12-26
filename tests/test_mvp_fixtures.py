@@ -11,9 +11,9 @@ from kino_contracts.orders import OrderCreateRequest
 from restaurant.access.public import AuthenticatedUser, Role, StoreContext
 from restaurant.integrations.public import PracticeInbox
 from restaurant.orders.public import calculate, quote
-from restaurant.shared.money import Money
 
 from fixtures.kitchen_rehearsal import Board, Signal
+from fixtures.six_replay import shift_catalog
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -28,16 +28,7 @@ def shift():
 
 
 def test_pos_inputs_match_menu_options_and_quotes(shift):
-    seed = json.loads((ROOT / "seed/pizzanews-menu.json").read_text(encoding="utf-8"))
-    groups = {g["id"]: g for g in seed["option_groups"]}
-    catalog = {
-        UUID(m["id"]): {
-            **m,
-            "price": Money.from_contract(m["price"]),
-            "groups": [groups[key] for key in m["option_group_ids"]],
-        }
-        for m in seed["menu_items"]
-    }
+    catalog = shift_catalog()
     ctx = StoreContext(
         None, UUID(shift["store_id"]), AuthenticatedUser(UUID(int=5)), Role.OWNER, time(0)
     )
@@ -91,20 +82,23 @@ def test_ticket_replay_and_stock(shift):
             (states["queued"], states["cancelled"]),
         },
     )
-    totals = Counter()
+    consumed, reserved = Counter(), Counter()
     for index, (ref, row) in enumerate(orders.items(), 1):
         for seq, name in enumerate(row["kitchen"], 1):
             sig = Signal(store, UUID(row["id"]), UUID(int=index * 100 + seq), seq, states[name])
             assert board.accept(sig)
             assert not board.accept(sig)
-        if "started" in row["kitchen"]:
+        # In this shift "ready" is the staff action. The app acknowledgement is independent.
+        if row["kitchen"][-1] != "cancelled":
+            totals = consumed if row["kitchen"][-1] == "ready" else reserved
             for recipe, count in row["recipe_counts"].items():
                 for ingredient, amount in shift["recipes_g"][recipe].items():
                     totals[ingredient] += count * amount
         if row.get("completion") in {"ack", "unknown"}:
             assert ref in shift["external"] and row["kitchen"][-1] == "ready"
     assert len(board.snapshot()) == len(orders) == 7
-    assert dict(totals) == shift["expected_consumed_g"]
+    assert dict(consumed) == shift["expected_consumed_g"]
+    assert dict(reserved) == shift["expected_reserved_g"]
 
 
 def test_reservation_versions_and_toss_dedup(shift):

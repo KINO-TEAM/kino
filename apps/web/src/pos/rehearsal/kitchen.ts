@@ -13,7 +13,7 @@ export function usage(orders: Ticket[]) {
     used: Quantities = [0, 0, 0];
   let unknown = 0;
   for (const o of orders) {
-    const quantities = o.stage === "대기" ? held : used;
+    const quantities = o.stage === "완료" ? used : held;
     for (const line of o.lines) {
       if (!line.quantity) continue;
       const recipe = recipes.get(line.sku ?? "");

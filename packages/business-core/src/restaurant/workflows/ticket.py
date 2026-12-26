@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from uuid import UUID
 
+from restaurant.kitchen.public import Ticket as Ticket
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
 
 
@@ -13,21 +14,16 @@ class Action:
     version: int
     name: str
     seconds: int = 0
+    revision: int | None = None
 
-
-@dataclass(frozen=True)
-class Ticket:
-    store: UUID
-    order: UUID
-    version: int
-    state: str
-    due: int | None = None
-    actual: int | None = None
-    attempts: int = 0
-    notice: str = "idle"
-    retry_at: int | None = None
-    updated: int = 0
-    requires_oven: bool = True
+    def validate(self):
+        if (
+            type(self.version) is not int
+            or type(self.seconds) is not int
+            or not isinstance(self.order, UUID)
+            or (self.revision is not None and (type(self.revision) is not int or self.revision < 1))
+        ):
+            raise BusinessRejected("INVALID_ACTION")
 
 
 def _requires_oven(tx, action):
@@ -54,22 +50,28 @@ def _attempt(row, outcome, now):
 
 
 def _transition(current, action, tx):
-    now, outcome = tx.now, tx.outcome
-    name = action.name
     if current is None:
-        if name == "accept" and action.version == 0:
+        if action.name == "accept" and action.version == 0:
             return Ticket(
                 action.store,
                 action.order,
                 1,
                 "waiting",
-                updated=now,
+                updated=tx.now,
                 requires_oven=_requires_oven(tx, action),
             )
         raise BusinessRejected("MISSING")
+    return advance(current, action, now=tx.now, outcome=tx.outcome)
+
+
+def advance(current: Ticket, action: Action, *, now: int, outcome: str | None) -> Ticket:
+    """Pure transition shared by standalone and order-linked kitchen transactions."""
+    name = action.name
     if current.version != action.version or now < current.updated:
         raise BusinessRejected("STALE")
     row = replace(current, version=current.version + 1, updated=now)
+    if name == "cancel" and row.revision is not None and row.state in ("cooking", "baking", "done"):
+        return replace(row, state="cancelled")
     if row.state == "waiting" and name in ("cancel", "start"):
         return replace(row, state="cancelled" if name == "cancel" else "cooking")
     if row.state == "cooking" and row.requires_oven and name == "insert":
@@ -101,15 +103,18 @@ class Board:
         validate_key(key)
         if action.store != self.store:
             raise PermissionError
-        if (
-            type(action.version) is not int
-            or type(action.seconds) is not int
-            or not isinstance(action.order, UUID)
-        ):
-            raise BusinessRejected("INVALID_ACTION")
+        action.validate()
+        if action.revision is not None:
+            raise PermissionError
         scope = (self.store, self.actor, "sim.ticket", key)
         with self.repository.transaction() as tx:
             if tx.allowed(self.store, self.actor, action) is not True:
+                raise PermissionError
+            current = tx.load(self.store, action.order)
+            if current and (
+                (current.store, current.order) != (self.store, action.order)
+                or current.revision is not None
+            ):
                 raise PermissionError
             previous = tx.prior(scope)
             if previous is not None:
@@ -120,9 +125,6 @@ class Board:
                     if (result.store, result.order) != (self.store, action.order):
                         raise PermissionError
                     return result
-            current = tx.load(self.store, action.order)
-            if current and (current.store, current.order) != (self.store, action.order):
-                raise PermissionError
             try:
                 result = _transition(current, action, tx)
             except BusinessRejected as exc:

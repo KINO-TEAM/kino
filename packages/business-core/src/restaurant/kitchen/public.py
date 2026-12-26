@@ -1,9 +1,37 @@
-"""One synthetic ready intent per order in the first fulfillment round."""
+"""Synthetic kitchen tickets and one ready intent per order in the first round."""
 
 from dataclasses import dataclass
 from uuid import UUID
 
 from restaurant.shared.idempotency import BusinessRejected
+
+
+@dataclass(frozen=True)
+class Ticket:
+    store: UUID
+    order: UUID
+    version: int
+    state: str
+    due: int | None = None
+    actual: int | None = None
+    attempts: int = 0
+    notice: str = "idle"
+    retry_at: int | None = None
+    updated: int = 0
+    requires_oven: bool = True
+    # Linked order revision stays fixed as the kitchen version advances.
+    revision: int | None = None
+
+
+def current_ticket(tx, store: UUID, order: UUID) -> Ticket | None:
+    row = tx.load(store, "ticket", order)
+    if row is not None and (row.store, row.order) != (store, order):
+        raise PermissionError
+    return row
+
+
+def save_ticket(tx, ticket: Ticket):
+    tx.save(ticket.store, "ticket", ticket.order, ticket)
 
 
 @dataclass(frozen=True)

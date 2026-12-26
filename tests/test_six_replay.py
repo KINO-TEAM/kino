@@ -8,18 +8,20 @@ import pytest
 from restaurant.access.public import Role
 from restaurant.integrations.public import PracticeInbox, toss
 from restaurant.inventory.public import Ingredient, Recipe, Selection, stock
-from restaurant.orders.public import Bill, Confirmation
+from restaurant.orders.public import Bill, Confirmation, Revision, calculate
 from restaurant.shared.idempotency import BusinessRejected
 from restaurant.shared.money import Money
 from restaurant.workflows.booking_push import Push, dispatch
+from restaurant.workflows.order_changes import Sale, progress_kitchen, start_cooking
 from restaurant.workflows.pizza_batch import Approval, Price, apply_prices, preview
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.reservations import Booking, book, release
 from restaurant.workflows.stock_events import consume_event
+from restaurant.workflows.ticket import Action, Ticket
 from restaurant.workflows.toss_collections import Binding, reconcile
 
 from fixtures.atomic import Store
-from fixtures.six_replay import CASES, DAY, NOW, OPS, SHIFT, STORE, FakeHost
+from fixtures.six_replay import CASES, DAY, NOW, OPS, SHIFT, STORE, FakeHost, shift_catalog
 
 ACTOR = UUID(int=5)
 OTHER = UUID(SHIFT["other_store_id"])
@@ -134,21 +136,55 @@ def test_manual_inventory(offline):
     assert offline.check(CASES["inventory"]).status == "unknown"
     target = CASES["inventory"].target
     assert target.business_date == DAY and target.recipe_version == SHIFT["recipe_version"]
-    order = UUID(SHIFT["pos"]["hall"]["id"])
-    db = Store({(STORE, ACTOR)}, NOW, committed={}, opening={(STORE, "도우", "g"): 1000})
+    hall = SHIFT["pos"]["hall"]
+    order = UUID(hall["id"])
+    accepted_at = datetime.fromisoformat(hall["accepted_at"])
+    snapshot = calculate(
+        SimpleNamespace(store_id=STORE, role=Role.OWNER), hall["request"]["items"], shift_catalog()
+    )
+    (item,) = snapshot.items
+    options = tuple(sorted((o.option_id, o.quantity) for o in item.options))
+    db = Store(
+        {(STORE, ACTOR)},
+        accepted_at,
+        committed={},
+        opening={(STORE, "도우", "g"): 1000},
+        origin=accepted_at,
+        cooks={(STORE, ACTOR)},
+        variants={(STORE, item.menu_item_id, options): ("L", 1)},
+    )
     s = db.session(STORE, ACTOR)
     dough = SHIFT["recipes_g"]["combo_l"]["dough"]
     publish(s, Recipe(STORE, "L", 1, (Ingredient("도우", "g", dough),)), "publish")
-    freeze(s, Selection(STORE, order, (("L", 1, 1),)), "freeze")
     accept = stock.Event(STORE, order, UUID(int=30), 1, "accept")
     start = stock.Event(STORE, order, UUID(int=31), 2, "start")
     for event in (accept, start):
         db.settings["committed"][STORE, event.event] = event
-    with pytest.raises(BusinessRejected, match="SEQUENCE"):
-        consume_event(s, start, "early")
+    plan = Selection(STORE, order, (("L", 1, item.quantity),))
+    sale = Sale(
+        Revision(order, hall["order_no"], 1, snapshot),
+        Bill(STORE, order, DAY, snapshot.total),
+        plan,
+    )
+    db.save(STORE, "sale", order, sale)
+    db.save(STORE, "ticket", order, Ticket(STORE, order, 1, "waiting"))
+    freeze(s, plan, "freeze")
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        start_cooking(s, start, "early")
     assert consume_event(s, accept, "accept").state == "reserved"
-    assert consume_event(s, start, "start").state == "consumed"
-    assert db.load(STORE, "balance", ("도우", "g")).consumed == dough
+    assert start_cooking(s, start, "early").state == "reserved"
+    baking = progress_kitchen(s, Action(STORE, order, 2, "insert", revision=1), "insert")
+    assert baking.actual is None
+    assert db.load(STORE, "balance", ("도우", "g")) == stock.Balance(1000, dough, 0)
+    db.now += timedelta(seconds=360)
+    timer = progress_kitchen(s, Action(STORE, order, baking.version, "timer", revision=1), "timer")
+    assert timer.actual is None
+    assert db.load(STORE, "balance", ("도우", "g")) == stock.Balance(1000, dough, 0)
+    db.now += timedelta(seconds=30)
+    done = progress_kitchen(s, Action(STORE, order, timer.version, "staff", revision=1), "staff")
+    assert done.actual == 390 and done.state == "done"
+    assert db.now <= NOW
+    assert db.load(STORE, "balance", ("도우", "g")) == stock.Balance(1000, 0, dough)
 
 
 def test_manual_toss(offline):

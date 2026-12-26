@@ -95,3 +95,7 @@ test "$(rc xpending demo:stream worker |head -1)" = 0
 echo 'PASS Stream pending entry claimed, acknowledged'
 REDIS_CHECK
 ```
+
+### 직원 완료 적용 범위
+
+[가상 매장 거래](../audit-orders.md)와 POS 주방 연습 화면에서 6번 결정을 적용한다. 2026-12-27 현석 승인으로 ADR-017·027의 조리 시작 소비를 대체한다. #227에서 확정한 정책에 따라 조리 시작은 예약 유지, 직원의 직접 완료만 한 번 소비한다. 취소 시 보류분의 실측 보정과 운영 DB 적용은 분리한다.

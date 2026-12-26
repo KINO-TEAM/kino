@@ -1,8 +1,9 @@
 """Memory-only cross-module races. The same order UUID is present in both stores."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from types import SimpleNamespace
 from uuid import UUID
@@ -22,10 +23,17 @@ from restaurant.orders.public import (
 )
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
 from restaurant.shared.money import Money
-from restaurant.workflows.order_changes import Sale, change, preview_change, start_cooking
+from restaurant.workflows.order_changes import (
+    Sale,
+    cancel_reservation,
+    change,
+    preview_change,
+    progress_kitchen,
+    start_cooking,
+)
 from restaurant.workflows.recipe_book import freeze, publish
 from restaurant.workflows.stock_events import consume_event
-from restaurant.workflows.ticket import Ticket
+from restaurant.workflows.ticket import Action, Board, Ticket
 
 from fixtures.atomic import Store
 
@@ -115,6 +123,23 @@ def reserved(db, store=A, kind="도우"):
     return db.load(store, "balance", (kind, "개")).reserved
 
 
+def progress(db, name, *, version=None, revision=None, key=None, store=A, seconds=0):
+    if version is None:
+        version = db.load(store, "ticket", ORDER).version
+    if revision is None:
+        revision = db.load(store, "sale", ORDER).order.version
+    action = Action(store, ORDER, version, name, seconds, revision=revision)
+    return progress_kitchen(db.session(store, U), action, key or name)
+
+
+def finish_pizza(db):
+    assert progress(db, "insert").actual is None
+    db.now += timedelta(seconds=60)
+    ticket = progress(db, "staff")
+    assert ticket.actual == 60 and ticket.state == "done"
+    assert db.load(A, "stock-head", ORDER).state == "consumed"
+
+
 @pytest.mark.parametrize("first", [HALVE, CANCEL])
 def test_edit_and_cancel_advance_bill_and_reservation_once_and_preserve_original(first):
     db = setup_store()
@@ -146,6 +171,8 @@ def test_edit_and_cancel_advance_bill_and_reservation_once_and_preserve_original
     current = mark(db, A, "start", 2, 3)
     assert start_cooking(session, current, "start") == start_cooking(session, current, "retry")
     assert db.load(A, "ticket", ORDER).state == "cooking"
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 3, 0)
+    finish_pizza(db)
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 3)
     assert reserved(db, B) == 2
 
@@ -216,7 +243,8 @@ def test_racing_kitchen_or_cash_and_order_change_has_only_one_winner(operation, 
     assert len(won) == 1
     sale = db.load(A, "sale", ORDER)
     assert sale.bill.total == sale.order.snapshot.total
-    assert reserved(db) == {"start": 0, "collect": 2, "order": 1}[won[0]]
+    assert reserved(db) == {"start": 2, "collect": 2, "order": 1}[won[0]]
+    assert db.load(A, "balance", ("도우", "개")).consumed == 0
 
 
 def test_missing_stale_or_foreign_evidence_never_changes_the_order():
@@ -376,12 +404,18 @@ def test_cooking_failure_rolls_back_ticket_and_stock_and_retries_once():
 
     db.save = reject
     before = db.rows.copy()
+    receipt = (A, U, "sim.ticket", f"stock-{event.event}")
     with pytest.raises(BusinessRejected, match="SIMULATED"):
         start_cooking(session, event, "start")
-    assert db.rows == before
+    assert db.rows == before and db.prior(receipt) is None
     db.save = original
     assert start_cooking(session, event, "start") == start_cooking(session, event, "retry")
-    assert db.load(A, "ticket", ORDER).state == "cooking" and reserved(db) == 0
+    assert db.load(A, "ticket", ORDER).state == "cooking"
+    assert db.prior(receipt) == (
+        Action(A, ORDER, 1, "start", revision=1),
+        db.load(A, "ticket", ORDER),
+    )
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
     with pytest.raises(BusinessRejected, match="KITCHEN"):
         apply(db, HALVE)
 
@@ -411,6 +445,8 @@ def test_kitchen_consumes_the_edited_quantity_and_rejects_delayed_or_unconfirmed
         start_cooking(session, event, "new")
     db.settings["committed"][A, event.event] = event
     assert start_cooking(session, event, "new") == start_cooking(session, event, "again")
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, count, 0)
+    finish_pizza(db)
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, count)
 
 
@@ -432,7 +468,7 @@ def test_increased_reservation_warns_once_without_blocking_or_marking_sold_out()
     assert reserved(db) == 2
 
 
-@pytest.mark.parametrize("kind", ["start", "cancel"])
+@pytest.mark.parametrize("kind", ["start", "cancel", "staff"])
 def test_stock_only_consumer_cannot_bypass_order_workflow(kind):
     db = setup_store()
     session = db.session(A, U)
@@ -447,7 +483,8 @@ def test_stock_only_consumer_cannot_bypass_order_workflow(kind):
         consume_event(session, event, "direct")
     assert db.rows == before
     if kind == "start":
-        assert start_cooking(session, event, "cook").state == "consumed"
+        assert start_cooking(session, event, "cook").state == "reserved"
+        assert reserved(db) == 2
         assert db.load(A, "ticket", ORDER).state == "cooking"
 
 
@@ -456,6 +493,8 @@ def test_renamed_catalog_variant_does_not_change_the_pinned_recipe():
     db.settings["variants"][A, PIZZA, ()] = ("renamed", 2)
     apply(db, HALVE)
     start_cooking(db.session(A, U), mark(db, A, "start", 2, 2), "cook")
+    assert reserved(db) == 1
+    finish_pizza(db)
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 1)
 
 
@@ -491,7 +530,318 @@ def test_only_incremental_deficit_is_attributed_to_revision(increase):
     started = start_cooking(session, event, "cook")
     assert started == start_cooking(session, event, "again")
     consumed = 3 if increase else 1
-    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(2, 5, consumed)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(2, 5 + consumed, 0)
     assert started.shortages == (Ingredient("도우", "개", 3 + consumed),)
     assert db.load(A, "ticket", ORDER).state == "cooking"
+    finish_pizza(db)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(2, 5, consumed)
     assert {k: v for k, v in db.rows.items() if k[0] == B} == other
+
+
+def start(db, revision=1, store=A):
+    return start_cooking(db.session(store, U), mark(db, store, "start", 2, revision), "start")
+
+
+@pytest.mark.parametrize(
+    "outcome,follow", [("ok", None), ("lost", "confirmed"), ("failed", "retry")]
+)
+def test_timer_and_notification_never_spend_stock_and_later_staff_consumes_once(outcome, follow):
+    db = setup_store()
+    db.settings["outcome"] = outcome
+    started = start(db)
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        progress(db, "staff", key="early")
+    assert progress(db, "insert").due == 360
+    assert progress(db, "extend", seconds=60).due == 420
+    db.now += timedelta(seconds=360)
+    with pytest.raises(BusinessRejected, match="STALE"):
+        progress(db, "timer", version=3, key="old")
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        progress(db, "timer")
+    db.now += timedelta(seconds=60)
+    timer = progress(db, "timer")
+    assert timer.actual is None and timer.attempts == 1
+    if follow:
+        db.settings["outcome"] = "ok"
+        db.now += timedelta(seconds=2)
+        timer = progress(db, follow)
+    assert timer.notice == "sent" and timer.actual is None
+    assert db.load(A, "stock-head", ORDER) == started
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
+    db.now = AT + timedelta(seconds=450)
+    done = progress(db, "staff")
+    assert done.actual == 450 and done.attempts == timer.attempts
+    assert done == db.load(A, "ticket", ORDER)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+    head = db.load(A, "stock-head", ORDER)
+    assert (head.command.kind, head.command.sequence, head.actual) == ("staff", 3, done.actual)
+    assert progress(db, "staff", version=timer.version) == done
+    with pytest.raises(KeyReused):
+        progress(db, "staff", revision=2, version=timer.version)
+    with pytest.raises(BusinessRejected, match="STALE"):
+        progress(db, "staff", version=timer.version, key="late")
+    with pytest.raises(BusinessRejected, match="INVALID_TRANSITION"):
+        progress(db, "staff", key="again")
+    assert db.load(A, "stock-head", ORDER) == head
+    assert reserved(db, B) == 2
+
+
+def test_non_pizza_staff_at_zero_is_a_measurement_and_retry_cannot_consume_again():
+    db = setup_store()
+    swap = Edit(A, ORDER, 1, (0,), (Addition(PASTA, 1),), 8000)
+    approve(db, swap)
+    apply(db, swap)
+    start(db, revision=2)
+    assert reserved(db, kind="면") == 1
+    db.settings["outcome"] = "failed"
+    done = progress(db, "staff")
+    assert done.actual == 0 and done.notice == "retry"
+    head = db.load(A, "stock-head", ORDER)
+    assert head.actual == 0 and head.command.revision == 2
+    db.now += timedelta(seconds=2)
+    db.settings["outcome"] = "ok"
+    assert progress(db, "retry").notice == "sent"
+    assert db.load(A, "stock-head", ORDER) == head
+    assert db.load(A, "balance", ("면", "개")) == stock.Balance(5, 0, 1)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 0)
+
+
+def test_second_ingredient_shortfall_rolls_back_first_and_retries_the_whole_order():
+    db = setup_store()
+    mixed = Edit(A, ORDER, 1, (2,), (Addition(PASTA, 1),), 22000)
+    approve(db, mixed)
+    apply(db, mixed)
+    start(db, revision=2)
+    baking = progress(db, "insert")
+    pasta = db.load(A, "balance", ("면", "개"))
+    db.save(A, "balance", ("면", "개"), replace(pasta, reserved=0))
+    with pytest.raises(BusinessRejected, match="RESERVATION"):
+        progress(db, "staff")
+    assert db.load(A, "ticket", ORDER) == baking
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
+    db.save(A, "balance", ("면", "개"), pasta)
+    assert progress(db, "staff").actual == 0
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+    assert db.load(A, "balance", ("면", "개")) == stock.Balance(5, 0, 1)
+
+
+def test_staff_race_serializes_and_authority_is_checked_even_for_replay():
+    db = setup_store()
+    for store in (A, B):
+        start(db, store=store)
+        progress(db, "insert", store=store)
+    before = db.rows.copy()
+    db.settings["cooks"].remove((A, U))
+    with pytest.raises(PermissionError):
+        progress(db, "staff")
+    assert db.rows == before
+    db.settings["cooks"].add((A, U))
+    barrier = Barrier(3, timeout=5)
+
+    def press(key):
+        barrier.wait()
+        try:
+            return progress(db, "staff", version=3, key=key)
+        except BusinessRejected as exc:
+            return exc.code
+
+    with ThreadPoolExecutor(3) as pool:
+        results = list(pool.map(press, ("one", "two", "one")))
+    done = db.load(A, "ticket", ORDER)
+    assert done.state == "done" and done.actual == 0
+    assert set(results) == {"STALE", done}
+    assert results[0] == results[2]
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+    assert db.load(B, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
+    assert db.load(B, "ticket", ORDER).actual is None
+    winner = "one" if results[0] == done else "two"
+    assert progress(db, "staff", version=3, key=winner) == done
+    db.settings["cooks"].remove((A, U))
+    with pytest.raises(PermissionError):
+        progress(db, "staff", version=3, key=winner)
+    assert progress(db, "staff", store=B, key=winner).state == "done"
+
+
+@pytest.mark.parametrize("point", ["ticket", "stock-head", "audit"])
+def test_staff_failure_rolls_back_both_sides_and_can_retry(monkeypatch, point):
+    db = setup_store()
+    start(db)
+    progress(db, "insert")
+    before = db.rows.copy(), db.events.copy(), db.keys.copy(), db.audit.copy()
+    save = db.save
+
+    def fail(store, kind, ref, value):
+        save(store, kind, ref, value)
+        if kind == point:
+            raise BusinessRejected("SIMULATED")
+
+    def fail_audit(*args):
+        assert db.load(A, "ticket", ORDER).state == "done"
+        assert db.load(A, "stock-head", ORDER).state == "consumed"
+        raise OSError("SIMULATED")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "save", fail)
+        if point == "audit":
+            patch.setattr(db, "record", fail_audit)
+        with pytest.raises((OSError, BusinessRejected), match="SIMULATED"):
+            progress(db, "staff")
+    assert (db.rows, db.events) == before[:2]
+    if point == "audit":
+        assert (db.keys, db.audit) == before[2:]
+    else:
+        assert db.audit[-1] == (A, U, "sim.ticket", "SIMULATED", db.now)
+        with pytest.raises(KeyReused):
+            progress(db, "extend", seconds=60, key="staff")
+    assert progress(db, "staff").state == "done"
+    assert db.audit[-1] == (A, U, "sim.ticket", "accepted", db.now)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "foreign",
+        "bill",
+        "sale",
+        "order",
+        "history",
+        "recipe",
+        "amount",
+        "stock-plan",
+        "stock-event",
+    ],
+)
+def test_staff_requires_matching_store_order_revision_and_reserved_recipe(fault):
+    db = setup_store()
+    start(db)
+    ticket = progress(db, "insert")
+    sale = db.load(A, "sale", ORDER)
+    if fault == "foreign":
+        db.save(A, "ticket", ORDER, replace(ticket, store=B))
+    elif fault == "bill":
+        db.save(A, "sale", ORDER, replace(sale, bill=replace(sale.bill, store=B)))
+    elif fault == "sale":
+        db.save(A, "sale", ORDER, replace(sale, order=replace(sale.order, version=2)))
+    elif fault == "order":
+        db.save(A, "ticket", ORDER, replace(ticket, revision=2))
+    elif fault == "history":
+        db.save(A, "requirements-history", (ORDER, 1), None)
+    elif fault == "recipe":
+        db.save(
+            A,
+            "requirements-recipes",
+            (ORDER, 1),
+            (Recipe(A, "L", 1, (Ingredient("도우", "개", 2),)),),
+        )
+    elif fault == "amount":
+        db.save(A, "balance", ("도우", "개"), stock.Balance(5, 1, 0))
+    elif fault == "stock-plan":
+        db.save(A, "stock-plan", ORDER, (sale.selection, (Ingredient("도우", "개", 1),)))
+    else:
+        db.save(A, "stock-event", db.load(A, "stock-head", ORDER).command.event, None)
+    before = db.rows.copy(), db.events.copy()
+    with pytest.raises((BusinessRejected, PermissionError)):
+        progress(db, "staff", revision=1)
+    assert (db.rows, db.events) == before
+
+
+@pytest.mark.parametrize(
+    "stage,expected,balance",
+    [
+        ("waiting", "released", stock.Balance(5, 0, 0)),
+        ("cooking", "waste_review", stock.Balance(5, 2, 0)),
+        ("baking", "waste_review", stock.Balance(5, 2, 0)),
+        ("done", "waste_review", stock.Balance(5, 0, 2)),
+    ],
+)
+def test_confirmed_cancel_changes_only_ticket_and_stock_without_auto_return(
+    stage, expected, balance
+):
+    db = setup_store()
+    session = db.session(A, U)
+    sale = db.load(A, "sale", ORDER)
+    if stage != "waiting":
+        start(db)
+    if stage == "baking":
+        progress(db, "insert")
+    if stage == "done":
+        finish_pizza(db)
+    ticket = db.load(A, "ticket", ORDER)
+    sequence = db.load(A, "stock-head", ORDER).command.sequence + 1
+    event = stock.Event(A, ORDER, UUID(int=500), sequence, "cancel")
+    with pytest.raises(BusinessRejected, match="UNCONFIRMED"):
+        cancel_reservation(session, event, "cancel")
+    assert db.load(A, "ticket", ORDER) == ticket
+    db.settings["committed"][A, event.event] = event
+    movement = cancel_reservation(session, event, "cancel")
+    assert movement.state == expected
+    assert cancel_reservation(session, event, "replay") == movement
+    assert db.load(A, "sale", ORDER) == sale
+    cancelled = db.load(A, "ticket", ORDER)
+    assert cancelled.state == "cancelled" and cancelled.actual == ticket.actual
+    assert cancelled.version == ticket.version + 1
+    with pytest.raises(BusinessRejected):
+        progress(db, "staff", key="late")
+    assert db.load(A, "balance", ("도우", "개")) == balance
+
+
+def test_linked_board_and_raw_events_cannot_skip_the_transaction():
+    db = setup_store()
+    session = db.session(A, U)
+    repository = SimpleNamespace(
+        transaction=lambda: nullcontext(repository),
+        allowed=lambda *_: True,
+        load=lambda store, order: db.load(store, "ticket", order),
+        prior=db.prior,
+        now=0,
+        outcome="ok",
+    )
+    board = Board(A, U, repository)
+    with pytest.raises(PermissionError):
+        board.run(Action(A, ORDER, 1, "start"), key="start")
+    start(db)
+    baking = progress(db, "insert")
+    before = db.rows.copy()
+    with pytest.raises(PermissionError):
+        board.run(Action(A, ORDER, baking.version, "staff"), key="staff")
+    for name in ("cancel", "staff"):
+        event = mark(db, A, name, 3, 1)
+        with pytest.raises(PermissionError):
+            stock.apply(db, event)
+        with pytest.raises(PermissionError):
+            consume_event(session, event, "raw")
+    with pytest.raises(BusinessRejected, match="INVALID_ACTION"):
+        progress(db, "cancel")
+    assert db.rows == before
+
+
+def test_out_of_order_cancel_never_releases_a_started_reservation_even_if_head_rewound():
+    db = setup_store()
+    session = db.session(A, U)
+    acceptance = db.load(A, "stock-head", ORDER)
+    start(db)
+    early = mark(db, A, "cancel", 4, 1)
+    with pytest.raises(BusinessRejected, match="SEQUENCE"):
+        cancel_reservation(session, early, "ahead")
+    db.save(A, "stock-head", ORDER, acceptance)
+    delayed = stock.Event(A, ORDER, UUID(int=501), 2, "cancel")
+    db.settings["committed"][A, delayed.event] = delayed
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        cancel_reservation(session, delayed, "rewound")
+    assert db.rows == before and reserved(db) == 2
+
+
+def test_invalid_measurement_and_wrong_store_cannot_complete_the_linked_ticket():
+    db = setup_store()
+    start(db)
+    baking = progress(db, "insert")
+    session = db.session(A, U)
+    with pytest.raises(PermissionError):
+        progress_kitchen(session, Action(B, ORDER, baking.version, "staff", revision=1), "cross")
+    db.save(A, "ticket", ORDER, replace(baking, actual=50))
+    before = db.rows.copy()
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        progress(db, "staff")
+    assert db.rows == before

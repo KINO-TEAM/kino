@@ -36,7 +36,7 @@ def mark(db, store, event, seq, kind):
     return item
 
 
-def test_reserve_then_consume_once_and_do_not_restock_after_cooking():
+def test_start_keeps_reservations_and_mid_cook_cancel_holds_them_for_waste_review():
     db = prepare()
     for store in (A, B):
         session = db.session(store, ACTOR)
@@ -45,7 +45,7 @@ def test_reserve_then_consume_once_and_do_not_restock_after_cooking():
         cancelled = mark(db, store, CANCEL, 3, "cancel")
         with pytest.raises(PermissionError):
             consume_event(db.session(B if store == A else A, ACTOR), accepted, "first")
-        with pytest.raises(BusinessRejected):
+        with pytest.raises(BusinessRejected, match="SEQUENCE"):
             consume_event(session, started, "early")
         reserved = consume_event(session, accepted, "first")
         assert reserved.shortages == (Ingredient("치즈", "g", 50),)
@@ -58,10 +58,10 @@ def test_reserve_then_consume_once_and_do_not_restock_after_cooking():
                 pool.map(partial(consume_event, session, started), ["early", "early", "other"])
             )
         assert results[0] == results[1] == results[2]
-        assert results[0].state == "consumed"
-        assert db.load(store, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+        assert results[0].state == "reserved"
+        assert db.load(store, "balance", ("도우", "개")) == stock.Balance(5, 2, 0)
         before = db.load(store, "balance", ("치즈", "g"))
-        assert before == stock.Balance(150, 0, 200)
+        assert before == stock.Balance(150, 200, 0)
         assert consume_event(session, cancelled, "cancel").state == "waste_review"
         assert consume_event(session, accepted, "first") == reserved
         assert db.load(store, "balance", ("치즈", "g")) == before
@@ -135,7 +135,7 @@ def test_only_added_deficit_is_queued_once_per_store_despite_event_redelivery():
         for key in ("accept", "redelivered"):
             assert consume_event(s, accepted, key) == first
         assert consume_event(s, started, "redelivered-start") == cooked
-        assert db.load(store, "balance", ("치즈", "g")) == stock.Balance(150, 180, 200)
+        assert db.load(store, "balance", ("치즈", "g")) == stock.Balance(150, 380, 0)
 
     assert [(n.store, n.order, n.revision, n.shortages) for n in db.events] == [
         (store, ORDER, 1, (Ingredient("치즈", "g", 200),)) for store in (A, B)
@@ -180,7 +180,7 @@ def test_new_plan_without_rebalancing_cannot_spend_another_orders_reservation(ki
     assert (db.rows, db.events) == before
 
 
-def test_revision_alert_and_reservation_roll_back_together_and_final_start_consumes_once():
+def test_revision_alert_and_reservation_roll_back_together_and_start_keeps_final_amount():
     db = prepare()
     session = db.session(A, ACTOR)
     consume_event(session, mark(db, A, ACCEPT, 1, "accept"), "accept")
@@ -201,8 +201,11 @@ def test_revision_alert_and_reservation_roll_back_together_and_final_start_consu
     cmd = stock.Event(A, ORDER, START, 2, "start", revision=3)
     db.settings["committed"][A, START] = cmd
     assert consume_event(session, cmd, "cook") == consume_event(session, cmd, "retry")
-    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 1)
-    assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 0, 100)
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 1, 0)
+    assert db.load(A, "balance", ("치즈", "g")) == stock.Balance(150, 100, 0)
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        with session.transaction(A, ACTOR, "edit") as tx:
+            revise_reservation(tx, replace(more, revision=4))
     assert [(n.revision, n.shortages) for n in db.events] == [
         (1, (Ingredient("치즈", "g", 50),)),
         (2, changed.shortages),
