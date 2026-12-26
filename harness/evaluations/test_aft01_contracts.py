@@ -478,3 +478,23 @@ async def test_excluded_evidence_is_never_rendered(batch):
         assert r.reason == "answer" and "A41" in r.text
     else:
         assert r.reason == "unavailable" and "선택 주문 미확인" in r.text
+
+
+@pytest.mark.parametrize("phrase", ["제외하지 말고", "제외하지 않고", "제외 하지 말고"])
+@offline
+async def test_negated_exclusion_keeps_both_requested_sources(phrase):
+    q = f"주방은 {phrase} 이 주문도 알려줘"
+    r = await Case().ask([ORDER, LOAD], "answer", question=q)
+    assert r.reason == "answer" and "9판" in r.text and "A41" in r.text
+    partial = await Case().ask([ORDER], "answer", question=q)
+    assert partial.reason == "unavailable" and "주방 대기 미확인" in partial.text
+
+
+@pytest.mark.parametrize(
+    "phrase", ["방금 들어온 주문 말고", "최근 받은 주문은 빼고", "마지막 접수는 제외하고"]
+)
+@offline
+async def test_excluded_latest_phrase_drops_its_evidence_only(phrase):
+    q = f"{phrase} 이 주문만 알려줘"
+    r = await Case().ask([ORDER, LATEST], "answer", question=q)
+    assert r.reason == "answer" and "A41" in r.text and "A42" not in r.text

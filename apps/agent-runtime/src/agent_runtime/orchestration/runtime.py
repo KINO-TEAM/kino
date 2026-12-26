@@ -71,16 +71,20 @@ class OfflineChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
+# An exclusion is a complete affirmative phrase. "제외하지 말고" retains the subject.
+_EXCLUSION = re.compile(
+    r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
+    r"(?:말고|빼고|제외(?:하고|한|해)?)(?!\w)(?!\s*하지)"
+)
+
+
 def _mention(question: str, words: tuple[str, ...]) -> str | None:
     """Post-check only. An explicit exclusion takes precedence within the same topic."""
     result = None
     for word in words:
         for match in re.finditer(r"(?<!\w)" + re.escape(word), question):
             suffix = question[match.end() :]
-            if re.match(
-                r"(?:의?\s*(?:대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*(?:말고|제외|빼고)",
-                suffix,
-            ):
+            if _EXCLUSION.match(suffix):
                 return "excluded"
             if word == "주방" and re.match(r"에\s+(?:있는|넘어간)", suffix):
                 continue
