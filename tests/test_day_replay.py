@@ -5,6 +5,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from fixtures import day_replay as day
 from fixtures import pizza_replay as pizza
 
@@ -316,3 +318,17 @@ def test_batch_does_not_reinspect_permanent_errors_and_releases_early_delivery()
     with patch.object(pizza, "inspect_demo_order", wraps=pizza.inspect_demo_order) as inspect:
         assert list(day.snapshots(day.deliver([broken]), times)) == [day.Snapshot(None, ())] * 3
     assert inspect.call_count == 2
+
+
+def test_projection_rejects_rewind_and_naive_clock_before_consuming_input():
+    at = day.clock("19:00")
+    projection = pizza.ReplayLedger(day.STORE)
+    projection.observe(day.source(), at)
+    before = projection.summary()
+    with pytest.raises(ValueError, match="역순"):
+        projection.observe([], at - day.MINUTE)
+    with pytest.raises(ValueError, match="시간대"):
+        projection.observe([], at.replace(tzinfo=None))
+    assert projection.summary() == before
+    with pytest.raises(ValueError, match="역순"):
+        list(day.snapshots(day.deliver(day.timeline()), [at, at - day.MINUTE]))

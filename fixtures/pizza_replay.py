@@ -102,6 +102,10 @@ def stages():
 
 
 def sequence(rows, stream):
+    if not rows:
+        return []
+    if len(rows) == 1 and type(rows[0].aggregate_version) is int and rows[0].aggregate_version == 1:
+        return rows
     versions = {}
     for row in rows:
         v = row.aggregate_version
@@ -110,10 +114,11 @@ def sequence(rows, stream):
         if v in versions and row.content() != versions[v].content():
             raise ValueError(f"{stream} v{v} 내용 충돌")
         versions[v] = row
-    for expected, v in enumerate(sorted(versions), 1):
+    ordered = sorted(versions)
+    for expected, v in enumerate(ordered, 1):
         if v != expected:
             raise ValueError(f"{stream} v{expected} 누락")
-    return [versions[v] for v in sorted(versions)]
+    return [versions[v] for v in ordered]
 
 
 class _EarlyOrder(ValueError):
@@ -129,7 +134,7 @@ def inspect_demo_order(key, rows, at):
     notices = sequence([r for r in rows if r.type == "notice"], "통지")
     if not orders or orders[0].type != PLACED:
         raise ValueError("접수 누락")
-    payload = orders[0].outbox()["payload"]
+    payload = orders[0].data
     accepted = datetime.fromisoformat(payload["ordered_at"])
     if payload["order_id"] != key:
         raise ValueError("접수 근거 불일치")

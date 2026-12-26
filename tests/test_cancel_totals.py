@@ -59,3 +59,19 @@ def test_conflicting_delivery_never_silently_changes_net_or_other_store():
             with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
                 cancellation_totals(ctx(A), rows)
             assert cancellation_totals(ctx(B), rows) == {}
+
+
+def test_malformed_cancellation_fails_before_aggregation_only_in_own_store():
+    first = event(A)
+    for malformed in (
+        replace(first, request=replace(first.request, order=ITEM)),
+        replace(first, request=replace(first.request, version=0)),
+        replace(first, request=replace(first.request, counts=[1])),
+        replace(first, after=replace(first.after, remaining=[1])),
+        replace(first, after=replace(first.after, remaining=(True,))),
+        replace(first, after=replace(first.after, version=2.0)),
+        replace(first, delta=-7000.0),
+    ):
+        with pytest.raises(BusinessRejected, match="CANCELLATION_CONFLICT"):
+            cancellation_totals(ctx(A), [malformed])
+        assert cancellation_totals(ctx(B), [malformed]) == {}
