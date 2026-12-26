@@ -71,11 +71,18 @@ class OfflineChat(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
-# Keep inflected exclusion forms. "제외하지 말고" retains the subject.
-_KEEP_AFTER_EXCLUDE = r"\s*(?:(?:하|시키)(?:지[는도]?|진)\s*(?:말|마|않)|않|안\s*(?:하|해|했|시))"
+# Only the supported synthetic forms here can suppress a requested source.
+# An additive suffix or a negated exclusion must keep its evidence requirement.
+_NEGATIVE_AN = r"안(?=\s|$|[하해했할합한시돼되됩됐])"
+_KEEP_AFTER_EXCLUDE = (
+    rf"\s*(?:{_NEGATIVE_AN}|않|없이|말고"
+    r"|(?:하|시키)(?:지[는도]?|진)\s*(?:말|마|않)"
+    rf"|(?:하면|시키면|할\s*경우)\s*{_NEGATIVE_AN}"
+    r"|(?:할|시킬)\s*수\s*없)"
+)
 _EXCLUSION = re.compile(
     r"(?:의?\s*(?:주문|접수|대기량|대기|쪽|현황))?(?:은|는|을|를)?\s*"
-    rf"(?:말고|빼고|제외(?!{_KEEP_AFTER_EXCLUDE}))"
+    rf"(?:(?:말고|빼고)(?!도)|제외(?!{_KEEP_AFTER_EXCLUDE}))"
 )
 
 

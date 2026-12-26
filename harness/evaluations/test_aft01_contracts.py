@@ -493,6 +493,18 @@ async def test_excluded_evidence_is_never_rendered(batch):
         "제외하진 말고",
         "제외 안 해줘",
         "제외 안 했으면",
+        "제외 안 할게요",
+        "제외 안 합니다",
+        "제외 없이",
+        "제외하면 안 돼,",
+        "제외하면 안됩니다",
+        "말고도",
+        "빼고도",
+        "제외 말고",
+        "제외할 수 없어",
+        "제외시키면 안 돼",
+        "제외할 경우 안 돼",
+        "제외하지말고",
     ],
 )
 @offline
@@ -527,3 +539,27 @@ async def test_negation_keeps_order_topics(subject):
     q = f"{subject}은 제외하지 말고 주방 대기도 알려줘"
     r = await Case().ask([LOAD], "answer", question=q)
     assert r.reason == "unavailable" and "주문 미확인" in r.text
+
+
+@pytest.mark.parametrize(
+    "suffix,keep",
+    [
+        ("말고", False),
+        ("빼고", False),
+        ("제외해줘,", False),
+        ("제외, 안쪽의", False),
+        ("제외 안쪽의", False),
+        ("말고도", True),
+        ("빼고도", True),
+        ("제외 안 할게요,", True),
+    ],
+)
+@offline
+async def test_only_explicit_kitchen_exclusions_suppress_the_fact(suffix, keep):
+    q = f"주방 {suffix} 이 주문도 알려줘"
+    full = await Case().ask([ORDER, LOAD], "answer", question=q)
+    assert full.reason == "answer" and "A41" in full.text
+    assert ("9판" in full.text) is keep
+    partial = await Case().ask([ORDER], "answer", question=q)
+    assert partial.reason == ("unavailable" if keep else "answer")
+    assert ("주방 대기 미확인" in partial.text) is keep
