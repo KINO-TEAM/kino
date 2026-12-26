@@ -1,5 +1,7 @@
 # ADR-027 · 포장 주문 데모와 실환경 검증 분리
 
+[ADR-033 · 매장 운영 15개 결정](ADR-033-store-policies.md) 재고 소비 시점과 완료 후 사유 기준은 후속 결정을 적용한다.
+
 Status: accepted, 2026-12-25 KST. 결정자 현석. 현석이 매장 운영 기본값과 합성 시연 우선 개발을 승인했다. [ADR-026](ADR-026-parallel-development.md)의 Windows 대기와 담당자별 작업 규칙은 유지한다.
 
 ## Context
