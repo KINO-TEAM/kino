@@ -1,0 +1,9 @@
+{
+  "id": "OVEN-01",
+  "owner": "현석",
+  "status": "done",
+  "tool": "codex",
+  "result": "두 판의 합성 오븐 단계와 가짜 준비 통지에서 타이머 세대, 연장 중복, 직원 실측과 응답 유실을 구분한다.",
+  "checks": "rehearsal Vitest 26건 통과. Chrome 격리 패널에서 K1 18:07 실측과 시도 1회 확인.",
+  "remaining": "실제 채널·운영 타이머·영속 예약·기기 검증은 제외한다."
+}
