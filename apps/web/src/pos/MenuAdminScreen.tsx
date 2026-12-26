@@ -1,5 +1,5 @@
 import { ActionButton } from "@seed-design/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { MenuGroup, MenuItem, MenuItemDetail, SaleStatus, Uuid } from "../shared/api/types";
 import { formatDelta, formatWon } from "../shared/format";
@@ -17,12 +17,35 @@ type Filter =
 type Draft = { name: string; price: string; groupId: string };
 const NEW = "new";
 
+// Keep the same intent across uncertain responses, including edits reverted in this form.
+function useRegistration() {
+  const keys = useRef(new Map<string, string>());
+  const sending = useRef(false);
+  return {
+    reset: () => keys.current.clear(),
+    async submit(body: unknown, send: (key: string) => Promise<void>) {
+      if (sending.current) return;
+      const input = JSON.stringify(body);
+      const key = keys.current.get(input) ?? crypto.randomUUID();
+      keys.current.set(input, key);
+      sending.current = true;
+      try {
+        await send(key);
+      } finally {
+        sending.current = false;
+      }
+    },
+  };
+}
+
 /**
  * 메뉴 관리(계약 2·2-1절 조회·등록 + 3-4절 제안 고치기·품절). 분류별 메뉴 표, 이름·가격 고치기,
  * 메뉴·옵션 품절 켜고 끄기, 메뉴 추가. 옵션 그룹 만들기·연결 바꾸기는 아직 없다.
  */
 export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   const api = useApi();
+  const newItem = useRegistration();
+  const newGroup = useRegistration();
   const [groups, setGroups] = useState<MenuGroup[]>([]);
   const [items, setItems] = useState<MenuItem[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -112,10 +135,12 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   }
 
   const createGroup = () =>
-    groupAction(async () => {
-      const created = await api.createMenuGroup(groupName.trim(), crypto.randomUUID());
-      return { kind: "group", id: created.id };
-    });
+    newGroup.submit(groupName.trim(), (key) =>
+      groupAction(async () => {
+        const created = await api.createMenuGroup(groupName.trim(), key);
+        return { kind: "group", id: created.id };
+      }),
+    );
   const renameGroup = () =>
     groupAction(async () => {
       await api.updateMenuGroup(group!.id, group!.version, { name: groupName.trim() });
@@ -178,29 +203,32 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
 
   async function save() {
     const amount = Number(draft.price.replace(/\D/g, ""));
+    const body = {
+      name: draft.name.trim(),
+      price: { amount, currency: "KRW" as const },
+      menu_group_id: draft.groupId || null,
+    };
+    if (selected === NEW) {
+      return newItem.submit(body, async (key) => {
+        setBusy(true);
+        setNote(null);
+        try {
+          const created = await api.createMenuItem(body, key);
+          setItems((prev) => [...(prev ?? []).filter((row) => row.id !== created.id), created]);
+          setSelected(created.id);
+          onChanged?.();
+        } catch (e) {
+          setNote({ ok: false, text: errorMessage(e) });
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
     setBusy(true);
     setNote(null);
     try {
-      if (selected === NEW) {
-        const created = await api.createMenuItem(
-          {
-            name: draft.name.trim(),
-            price: { amount, currency: "KRW" },
-            menu_group_id: draft.groupId || null,
-          },
-          crypto.randomUUID(),
-        );
-        setItems((prev) => [...(prev ?? []), created]);
-        setSelected(created.id);
-        onChanged?.();
-      } else if (detail) {
-        replace(
-          await api.updateMenuItem(detail.id, detail.version, {
-            name: draft.name.trim(),
-            price: { amount, currency: "KRW" },
-            menu_group_id: draft.groupId || null,
-          }),
-        );
+      if (detail) {
+        replace(await api.updateMenuItem(detail.id, detail.version, body));
         setNote({ ok: true, text: "저장됨" });
       }
     } catch (e) {
@@ -243,7 +271,13 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
           type="button"
           className="rail__btn rail__btn--add"
           aria-pressed={filter.kind === "new_group"}
-          onClick={() => setFilter({ kind: "new_group" })}
+          disabled={busy}
+          onClick={() => {
+            newGroup.reset();
+            setGroupName("");
+            setGroupNote(null);
+            setFilter({ kind: "new_group" });
+          }}
         >
           + 분류
         </button>
@@ -275,7 +309,17 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <ActionButton variant="brandSolid" size="small" onClick={() => setSelected(NEW)}>
+          <ActionButton
+            variant="brandSolid"
+            size="small"
+            disabled={busy}
+            onClick={() => {
+              newItem.reset();
+              setDraft({ name: "", price: "", groupId: filter.kind === "group" ? filter.id : "" });
+              setNote(null);
+              setSelected(NEW);
+            }}
+          >
             메뉴 추가
           </ActionButton>
         </header>

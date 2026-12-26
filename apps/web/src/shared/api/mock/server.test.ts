@@ -618,9 +618,7 @@ describe("Mock 메뉴 고치기·손님 요약(계약 3-4절 제안)", () => {
     const before = await api.listMenuGroups();
     const made = await api.createMenuGroup("점심 세트", "group-1");
     expect(made.sort_order).toBeGreaterThan(before.at(-1)!.sort_order);
-    expect((await problemOf(api.createMenuGroup("점심 세트", "group-2"))).code).toBe(
-      "VALIDATION_FAILED",
-    );
+    expect((await api.createMenuGroup("점심 세트", "group-2")).id).not.toBe(made.id);
 
     const renamed = await api.updateMenuGroup(made.id, made.version, { name: "점심셋트" });
     expect(renamed).toMatchObject({ name: "점심셋트", version: 2 });
@@ -748,4 +746,34 @@ describe("연습 주문 수정", () => {
       version: 2,
     });
   });
+});
+
+it("카탈로그 생성 키는 업무별로 독립이고 다른 입력을 재생하지 않는다", async () => {
+  const { api } = setup();
+  const item = {
+    name: "합성 메뉴",
+    price: { amount: 9000, currency: "KRW" as const },
+    menu_group_id: null,
+  };
+  const a = await api.createMenuItem(item, "key");
+  expect(await api.createMenuItem(item, "key")).toEqual(a);
+  expect((await problemOf(api.createMenuItem({ ...item, name: "변경" }, "key"))).code).toBe(
+    "IDEMPOTENCY_KEY_REUSED",
+  );
+  const group = await api.createMenuGroup("합성 분류", "key");
+  expect(group.id).not.toBe(a.id);
+  expect((await problemOf(api.createMenuGroup("변경", "key"))).code).toBe("IDEMPOTENCY_KEY_REUSED");
+  expect(await api.createMenuGroup("합성 분류", "key")).toEqual(group);
+});
+
+it("한 연습 서버에서 다른 합성 세션의 생성 결과를 재생하지 않는다", async () => {
+  const { api, server } = setup();
+  const other = createApiClient({
+    storeId: MOCK_STORE_ID,
+    token: "other-demo",
+    baseUrl: "",
+    fetch: server.fetch,
+  });
+  const a = await api.createMenuGroup("세션 A", "same");
+  expect((await other.createMenuGroup("세션 B", "same")).id).not.toBe(a.id);
 });
