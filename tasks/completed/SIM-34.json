@@ -3,7 +3,7 @@
   "owner": "현석",
   "status": "done",
   "tool": "codex",
-  "result": "같은 합성 영업일에 여섯 업무의 참조 일치·거부·Host 중단을 대조했다. 중단 뒤 별도 수동 경로에서 주문·예약·가격·재고·토스·혼잡의 거부와 성공을 재생했다.",
-  "checks": "test_six_replay와 test_six_contract 29건, sixReplay와 peak 웹 4건 및 웹 타입 검사 통과. 웹 수동 접수 재시도 후 동일 ID·26,900원 확인.",
+  "result": "같은 합성 영업일에 여섯 업무의 참조 일치·거부·Host 중단을 대조했다. 중단 뒤 Python과 Host에 의존하지 않는 독립 웹 경로에서 주문·예약·가격·재고·토스·혼잡의 거부와 성공을 재생했다.",
+  "checks": "test_six_replay와 test_six_contract 31건, sixReplay와 peak 웹 4건 및 웹 타입 검사 통과. 웹 수동 접수 재시도 후 동일 ID·26,900원 확인. 다른 매장 접근 거부와 혼잡 임계값·만료 검사, ./kino check 하네스 통과.",
   "remaining": "모의 푸시·수금은 실측 0건. 업무별 독립 메모리와 별도 웹 연습 매장을 사용했으며 실제 Host·도구·외부 채널과 SIX-02는 미검증."
 }

@@ -26,11 +26,16 @@ CASES = {
 
 
 class FakeHost:
-    def __init__(self):
-        self.sources = {
-            row["reference"]["target"]["kind"]: Evidence.model_validate(row["evidence"])
-            for row in _ROWS
-        }
+    def __init__(self, sources=None):
+        if sources is None:
+            sources = [Evidence.model_validate(row["evidence"]) for row in _ROWS]
+        self.sources = {}
+        for source in sources:
+            if source.current is None or source.current.target.kind in self.sources:
+                raise ValueError("missing or repeated evidence")
+            self.sources[source.current.target.kind] = source
+        if self.sources.keys() != CASES.keys():
+            raise ValueError("missing evidence")
 
     def stop(self):
         self.sources.clear()
