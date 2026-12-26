@@ -169,7 +169,12 @@ test("잠금 전에 보낸 견적은 재조회할 수 있고 저장 결과는 �
 test("기기 초안은 주문 조회 권한이 확인된 세션에만 열리고 로그아웃·지연 요청을 차단한다", async () => {
   const dir = mkdtempSync("/tmp/kino-test-");
   const socketPath = dir + "/api";
-  const server = createServer((_req, res) => res.end('{"items":[]}'));
+  let status = 200;
+  let code;
+  const server = createServer((_req, res) => {
+    res.writeHead(status);
+    res.end(JSON.stringify({ items: [], code }));
+  });
   const calls = [];
   const actor = crypto.randomUUID();
   const drafts = (identity, data) => {
@@ -193,6 +198,20 @@ test("기기 초안은 주문 조회 권한이 확인된 세션에만 열리고 
       (await handle(request("/drafts", { op: "list", store, actor: crypto.randomUUID() }))).ok,
       false,
     );
+    status = 503;
+    await handle(request(orders));
+    assert.equal((await handle(read())).status, 200);
+    status = 404;
+    code = "HTTP_404";
+    await handle(request(orders + "/recover", {}));
+    assert.equal((await handle(read())).status, 200);
+    code = "STORE_NOT_FOUND";
+    await handle(request(orders + "/recover", {}));
+    assert.equal((await handle(read())).status, 403);
+    await handle(begin());
+    await handle(finish());
+    status = 200;
+    await handle(request(orders));
     const delayed = read();
     const gate = Promise.withResolvers();
     delayed.json = () => gate.promise;
@@ -201,7 +220,7 @@ test("기기 초안은 주문 조회 권한이 확인된 세션에만 열리고 
     gate.resolve({ op: "list", store, actor });
     assert.equal((await pending).ok, false);
     assert.equal((await handle(read())).ok, false);
-    assert.equal(calls.length, 1);
+    assert.equal(calls.length, 3);
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));

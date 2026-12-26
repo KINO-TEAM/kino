@@ -39,17 +39,37 @@ function createVault(directory, safeStorage, now = Date.now) {
   const file = path.join(directory, "takeout-v1");
   const temp = file + ".new";
   let timer;
+  let corrupt = false;
 
   function read() {
     if (!safeStorage.isEncryptionAvailable()) throw Error("no secure storage");
     if (!fs.existsSync(file)) return { seen: 0, rows: [] };
-    const { wrapped, iv, tag, ciphertext } = JSON.parse(fs.readFileSync(file, "utf8"));
-    const key = Buffer.from(safeStorage.decryptString(Buffer.from(wrapped, "base64")), "base64");
-    const aes = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
-    aes.setAuthTag(Buffer.from(tag, "base64"));
-    return JSON.parse(
-      Buffer.concat([aes.update(Buffer.from(ciphertext, "base64")), aes.final()]).toString(),
-    );
+    const encrypted = fs.readFileSync(file, "utf8");
+    try {
+      const { wrapped, iv, tag, ciphertext } = JSON.parse(encrypted);
+      const key = Buffer.from(safeStorage.decryptString(Buffer.from(wrapped, "base64")), "base64");
+      const aes = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
+      aes.setAuthTag(Buffer.from(tag, "base64"));
+      const data = JSON.parse(
+        Buffer.concat([aes.update(Buffer.from(ciphertext, "base64")), aes.final()]).toString(),
+      );
+      if (
+        !Number.isSafeInteger(data.seen) ||
+        !Array.isArray(data.rows) ||
+        !data.rows.every(
+          (row) => allowed(row) && uuid(row.id) && count(row.created) && count(row.revision),
+        )
+      )
+        throw Error("invalid vault");
+      return data;
+    } catch {
+      const quarantine = fs.existsSync(file + ".corrupt")
+        ? file + "." + crypto.randomUUID() + ".corrupt"
+        : file + ".corrupt";
+      fs.renameSync(file, quarantine);
+      corrupt = true;
+      return { seen: 0, rows: [] };
+    }
   }
   function save(rows, seen) {
     clearTimeout(timer);
@@ -74,13 +94,20 @@ function createVault(directory, safeStorage, now = Date.now) {
       fs.rmSync(temp, { force: true });
     }
     const expiry = Math.min(...rows.map((r) => r.created + day));
-    timer = setTimeout(clean, Math.max(0, expiry - now()));
+    timer = setTimeout(clean, Math.min(day, Math.max(0, expiry - now())));
     timer.unref();
   }
   function active() {
     const { seen, rows } = read();
     const time = now();
-    const live = time < seen ? [] : rows.filter((r) => r.created <= time && time < r.created + day);
+    const live = rows.filter((r) => {
+      if (time >= r.created + day) return false;
+      if (time < seen || time < r.created) {
+        if (!r.key) return false;
+        r.clockSkew = true;
+      }
+      return true;
+    });
     if (live.length !== rows.length) save(live, time);
     return { live, time };
   }
@@ -100,18 +127,20 @@ function createVault(directory, safeStorage, now = Date.now) {
       .digest("hex");
     const { live, time } = active();
     const { op, id, created, revision, body, key } = command;
+    if (corrupt) {
+      corrupt = false;
+      return { corrupt: true };
+    }
     if (op === "list") {
       if (live.length) save(live, time);
-      return live
-        .filter((row) => row.scope === scope)
-        .map(({ id, created, revision, body, key }) => ({ id, created, revision, body, key }));
+      return live.filter((row) => row.scope === scope).map(({ scope: _scope, ...row }) => row);
     }
     const prior = live.find((row) => row.id === id && row.scope === scope);
     if (
       !uuid(id) ||
       !count(revision) ||
       !count(created) ||
-      created > time ||
+      ((created > time || prior?.clockSkew) && !(prior?.key && op === "remove")) ||
       created + day <= time ||
       (prior
         ? prior.revision + 1 !== revision || prior.created !== created

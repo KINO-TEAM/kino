@@ -46,6 +46,20 @@ export class NetworkError extends Error {
   }
 }
 
+// Core uses HTTP_404 for an unmounted recovery route. Unknown denials fail closed.
+export async function lostOrderAccess(url: string, response: Response) {
+  if (response.status === 401) return true;
+  if (![403, 404].includes(response.status)) return false;
+  if (url.includes("/orders?")) return true;
+  if (!url.endsWith("/orders/recover")) return false;
+  if (response.status === 403) return true;
+  try {
+    return (await response.clone().json())?.code !== "HTTP_404";
+  } catch {
+    return true;
+  }
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface ApiClientOptions {

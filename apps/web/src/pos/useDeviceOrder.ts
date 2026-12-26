@@ -91,7 +91,10 @@ export function useDeviceOrder(
   const [pending, setPending] = useState(Boolean(restored?.key));
   const [recovered, setRecovered] = useState<Order | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(device?.failed ?? false);
+  const generation = device?.epoch();
+  const [failedAt, setFailedAt] = useState(device?.failed ? generation : undefined);
+  const failed = !!device && (device.failed || generation == null || generation === failedAt);
+  const [clockSkew, setClockSkew] = useState(!!restored?.clockSkew);
   const [expired, setExpired] = useState(false);
   const [expiry, setExpiry] = useState(sheet?.expires() ?? null);
   const [message, setMessage] = useState("");
@@ -108,16 +111,16 @@ export function useDeviceOrder(
     if (!sheet || pending || recovered || failed || expired) return;
     sheet.edit(request).then(
       () => setExpiry(sheet.expires()),
-      () => setFailed(true),
+      () => setFailedAt(generation),
     );
-  }, [sheet, request, pending, recovered, failed, expired]);
+  }, [sheet, request, pending, recovered, failed, expired, generation]);
 
   useEffect(() => {
     if (!device || !expiry || recovered) return;
     const expire = () => {
       if (Date.now() < expiry) return;
       setExpired(true);
-      void device.book.clean().catch(() => setFailed(true));
+      void device.book.clean().catch(() => setFailedAt(generation));
     };
     const timer = window.setTimeout(expire, Math.max(0, expiry - Date.now()));
     window.addEventListener("focus", expire);
@@ -125,7 +128,48 @@ export function useDeviceOrder(
       clearTimeout(timer);
       window.removeEventListener("focus", expire);
     };
-  }, [device, expiry, recovered]);
+  }, [device, expiry, recovered, generation]);
+
+  async function closeDraft(discard: boolean, done: () => void) {
+    if (
+      !device ||
+      !sheet ||
+      !request ||
+      inFlight.current ||
+      failed ||
+      expired ||
+      recovered ||
+      generation == null ||
+      device.epoch() !== generation ||
+      device.book.store !== api.storeId
+    )
+      return;
+    if (
+      pending &&
+      (!discard ||
+        !window.confirm(
+          "주문 장부에서 접수 여부를 대조했나요? 확인하면 이 기기의 초안과 최초 키만 폐기합니다. 주문은 취소되지 않습니다.",
+        ))
+    )
+      return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      if (pending) {
+        await sheet.pending();
+        if (!mounted.current || device.epoch() !== generation) return;
+        await sheet.confirm();
+      } else {
+        await sheet.edit(discard ? null : request);
+      }
+      if (mounted.current && device.epoch() === generation) done();
+    } catch {
+      setFailedAt(generation);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
 
   async function run(done: (order: OrderCreated) => void) {
     if (!device || !sheet || !request || inFlight.current || failed || expired || recovered) return;
@@ -142,6 +186,7 @@ export function useDeviceOrder(
     try {
       if (pending) {
         const first = await sheet.pending();
+        setClockSkew(sheet.clockSkew());
         if (!live()) return;
         let order: Order;
         try {
@@ -176,7 +221,7 @@ export function useDeviceOrder(
       await sheet.confirm();
       if (live()) done(created);
     } catch {
-      setFailed(true);
+      setFailedAt(generation);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -186,9 +231,22 @@ export function useDeviceOrder(
   const warning = expired
     ? "초안 보관 기한이 지났어요. 장부에서 접수 여부를 확인하세요."
     : failed
-      ? "기기에 초안을 저장하거나 확인할 수 없어요. 다른 창과 주문 장부를 확인한 뒤 다시 로그인하세요."
+      ? device?.book.corrupt()
+        ? "초안을 읽지 못해 파일을 격리했어요. 장부에서 접수 여부를 대조하세요."
+        : "기기에 초안을 저장하거나 확인할 수 없어요. 다른 창과 주문 장부를 확인한 뒤 다시 로그인하세요."
       : pending && !busy
-        ? "접수 결과 미확인 · 결과를 조회하거나 주문 장부에서 대조하세요."
+        ? clockSkew
+          ? "기기 시간 이상 · 접수 결과를 조회하고 장부와 대조하세요."
+          : "접수 결과 미확인 · 결과를 조회하거나 주문 장부에서 대조하세요."
         : message;
-  return { pending, busy, recovered, warning, expired, blocked: failed || expired, run };
+  return {
+    pending,
+    busy,
+    recovered,
+    warning,
+    expired,
+    blocked: failed || expired,
+    run,
+    closeDraft,
+  };
 }

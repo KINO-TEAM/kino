@@ -1,5 +1,5 @@
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePractice } from "../shared/practice";
 import { useApi } from "../shared/api/context";
 import { LineTarget, useOrderFocus, type OrderFocus, type PublishFocus } from "./assistantFocus";
@@ -33,7 +33,13 @@ import type { DraftDevice, SavedDraft } from "./deviceDraft";
 import { lineKey, addLine, type CartLine, changeQuantity, toRequest } from "./cart";
 import { CustomerDialog, type GuestContact } from "./CustomerDialog";
 import { OptionSheet } from "./OptionSheet";
-import { type Extras, ExtrasDialog, type Requests, RequestDialog } from "./TicketDialogs";
+import {
+  SmallDialog,
+  type Extras,
+  ExtrasDialog,
+  type Requests,
+  RequestDialog,
+} from "./TicketDialogs";
 import { useQuote } from "./useQuote";
 
 type Menu = { groups: MenuGroup[]; items: MenuItem[] };
@@ -83,6 +89,8 @@ export function OrderScreen({
   onLabel,
   onClose,
   onPending,
+  onDraftClose,
+  onDraftClosed,
 }: {
   device?: DraftDevice;
   restored?: SavedDraft;
@@ -101,6 +109,8 @@ export function OrderScreen({
   /** 창 탭 이름(손님 이름). */
   onLabel?: (label: string | null) => void;
   onClose?: () => void;
+  onDraftClose?: (prompt: (() => void) | null) => void;
+  onDraftClosed?: () => void;
   onPending?: (pending: boolean) => void;
 }) {
   const api = useApi();
@@ -136,7 +146,7 @@ export function OrderScreen({
     },
   );
   const [custInfo, setCustInfo] = useState<CustomerDetail | null>(null);
-  const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | null>(null);
+  const [dialog, setDialog] = useState<"customer" | "requests" | "extras" | "close" | null>(null);
   const [submit, setSubmit] = useState<Submit>({ status: "idle" });
   // 같은 주문서를 다시 보내면(연결 끊김 뒤 재시도) 같은 멱등 키를 쓴다.
   const idempotency = useRef<{ body: string; key: string } | null>(null);
@@ -212,6 +222,11 @@ export function OrderScreen({
     journal.pending ||
     !!journal.recovered ||
     journal.blocked;
+  useLayoutEffect(() => {
+    if (!device || !request || locked) return;
+    onDraftClose?.(() => setDialog("close"));
+    return () => onDraftClose?.(null);
+  }, [device, request, locked, onDraftClose]);
   const posting = useRef(false);
   useEffect(() => {
     if ((!api.local && !converting) || !locked || journal.recovered || journal.blocked) return;
@@ -477,7 +492,9 @@ export function OrderScreen({
   // 전용 단말기처럼 F1~F8로도 누른다. 창이 떠 있거나 입력 중이면 쓰지 않는다.
   const fkeysRef = useRef(fkeys);
   fkeysRef.current = api.local ? fkeys.filter((k) => k.key === "F8") : fkeys;
+  const retryConversion = converting && unresolved && submit.status === "error";
   const keyBlocked = Boolean(dialog || optionFor || locked || !active);
+  const retryKey = retryConversion && !dialog && !optionFor && active;
   const [selectedLine, selectLine] = useState<string | null>(null);
   const selectedIndex = cart.findIndex((line) => line.key === selectedLine);
   useEffect(() => {
@@ -496,8 +513,9 @@ export function OrderScreen({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
-    if (keyBlocked) return;
+    if (keyBlocked && !retryKey) return;
     function onKey(event: KeyboardEvent) {
+      if (keyBlocked && event.key !== "F11") return;
       // 상단 팝업 뒤에서 주문 단축키가 실행되지 않게 한다.
       if (event.defaultPrevented || document.querySelector('.topmenu[aria-expanded="true"]'))
         return;
@@ -518,7 +536,7 @@ export function OrderScreen({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keyBlocked]);
+  }, [keyBlocked, retryKey]);
 
   if (journal.expired)
     return (
@@ -858,7 +876,26 @@ export function OrderScreen({
         </div>
 
         <footer className="ticket__foot">
-          {journal.warning && <Notice tone="warn">{journal.warning}</Notice>}
+          {journal.warning && (
+            <Notice
+              tone="warn"
+              action={
+                journal.pending &&
+                !journal.blocked &&
+                !journal.busy &&
+                onDraftClosed && (
+                  <ActionButton
+                    variant="neutralWeak"
+                    onClick={() => void journal.closeDraft(true, onDraftClosed)}
+                  >
+                    장부 대조 후 폐기
+                  </ActionButton>
+                )
+              }
+            >
+              {journal.warning}
+            </Notice>
+          )}
           {journal.recovered && (
             <Notice tone="done">접수 완료 · {journal.recovered.order_no}번 포장</Notice>
           )}
@@ -943,9 +980,34 @@ export function OrderScreen({
         }}
       >
         {submitLabel}
-        {!locked && <span className="go__key">F11</span>}
+        {(!locked || retryConversion) && <span className="go__key">F11</span>}
       </button>
 
+      {dialog === "close" && onDraftClosed && !locked && (
+        <SmallDialog
+          title="주문서 닫기"
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            void journal.closeDraft(false, onDraftClosed);
+          }}
+          doneLabel="초안 보관"
+          secondary={
+            <ActionButton
+              variant="criticalSolid"
+              size="large"
+              onClick={() => {
+                setDialog(null);
+                void journal.closeDraft(true, onDraftClosed);
+              }}
+            >
+              초안 폐기
+            </ActionButton>
+          }
+        >
+          이 기기에 초안을 보관하면 다음 로그인 때 다시 열립니다.
+        </SmallDialog>
+      )}
       {dialog === "customer" && (
         <CustomerDialog
           onGuest={(guest) => {

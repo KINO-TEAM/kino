@@ -141,7 +141,7 @@ it("다른 창에서 접수를 확정한 뒤 늦게 복호화한 결과를 반�
   }
 });
 
-it("최초 저장 뒤 관측한 시간보다 시계가 뒤로 가면 재시작 후에도 조회·재사용하지 않는다", async () => {
+it("시계가 역행하면 일반 초안만 지우고 최초 키는 조회와 명시적 삭제만 허용한다", async () => {
   const { open, advance, rows } = setup();
   const sheet = open().sheet();
   await sheet.edit(body);
@@ -149,10 +149,16 @@ it("최초 저장 뒤 관측한 시간보다 시계가 뒤로 가면 재시작 �
   await sheet.begin(body, key);
   advance(100);
   expect(await open().list()).toHaveLength(1);
+  await open().sheet().edit(body);
   advance(-1);
-  expect(await open().list()).toEqual([]);
-  await expect(sheet.pending()).rejects.toThrow();
-  advance(2);
+  expect(await open().list()).toMatchObject([{ body, key, clockSkew: true }]);
+  advance(-300);
+  const [saved] = await open().list();
+  const restored = open().sheet(saved);
+  expect(await restored.pending()).toEqual({ body, key });
+  await expect(restored.reject()).rejects.toThrow();
+  await expect(restored.edit(null)).rejects.toThrow();
+  await restored.confirm();
   expect(rows.size).toBe(0);
 });
 

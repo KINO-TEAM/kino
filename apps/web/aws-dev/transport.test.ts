@@ -60,3 +60,18 @@ test("세션이 바뀐 뒤 도착한 복구 성공 응답은 버리고 자동 �
   await expect(pending).rejects.toThrow();
   expect(send).toHaveBeenCalledOnce();
 });
+
+test.each([
+  [404, "HTTP_404", false],
+  [409, "IDEMPOTENCY_RESULT_UNAVAILABLE", false],
+  [404, "STORE_NOT_FOUND", true],
+  [403, "FORBIDDEN", true],
+  [404, "UNKNOWN", true],
+] as const)("복구 응답 %s %s에서 매장 권한 잠금 여부", async (status, code, locked) => {
+  const lock = vi.fn();
+  const workspace = createWorkspace("demo", lock);
+  vi.stubGlobal("fetch", async () => Response.json({ status, code }, { status }));
+  await expect(workspace.api.recoverOrder({ items: [] }, "first")).rejects.toThrow();
+  expect(workspace.epoch() === null).toBe(locked);
+  expect(lock).toHaveBeenCalledTimes(locked ? 1 : 0);
+});

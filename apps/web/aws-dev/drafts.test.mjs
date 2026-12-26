@@ -100,3 +100,46 @@ test("임시 브라우저를 다시 만들어도 기기에 남은 첫 키만 조
   await expect(first.pending()).rejects.toThrow();
   expect(readdirSync(dir)).toEqual([]);
 });
+
+test("시간이 최초 저장보다 앞서도 미확인 키는 조회와 명시적 삭제에만 쓴다", () => {
+  const { open, data, advance } = setup();
+  const vault = open();
+  vault({ ...data, op: "put" });
+  const pending = { ...data, revision: 2, key: crypto.randomUUID() };
+  vault({ ...pending, op: "put" });
+  advance(-1);
+  expect(open()({ op: "list" })).toEqual([{ ...pending, clockSkew: true }]);
+  expect(() => vault({ ...data, revision: 3, op: "put" })).toThrow();
+  vault({ ...data, revision: 3, op: "remove" });
+  expect(open()({ op: "list" })).toEqual([]);
+});
+
+test("복호화 실패는 암호문을 격리하고 장부 대조 안내 뒤 새 초안을 허용한다", () => {
+  const { open, data, dir, safe } = setup();
+  open()({ ...data, op: "put" });
+  const encrypted = readFileSync(join(dir, "takeout-v1"));
+  const decrypt = safe.decryptString;
+  safe.decryptString = () => {
+    throw Error("keychain");
+  };
+  const vault = open();
+  expect(readFileSync(join(dir, "takeout-v1.corrupt"))).toEqual(encrypted);
+  expect(vault({ op: "list" })).toEqual({ corrupt: true });
+  safe.decryptString = decrypt;
+  vault({ ...data, op: "put" });
+  expect(vault({ op: "list" })).toEqual([data]);
+});
+
+test("열린 창에서 파일이 손상되면 그 쓰기는 막고 다음 초안은 저장한다", () => {
+  const { open, data, safe } = setup();
+  const vault = open();
+  vault({ ...data, op: "put" });
+  const decrypt = safe.decryptString;
+  safe.decryptString = () => {
+    throw Error("keychain");
+  };
+  expect(vault({ ...data, revision: 2, op: "put" })).toEqual({ corrupt: true });
+  safe.decryptString = decrypt;
+  vault({ ...data, op: "put" });
+  expect(vault({ op: "list" })).toEqual([data]);
+});

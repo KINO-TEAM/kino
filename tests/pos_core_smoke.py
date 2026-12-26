@@ -44,7 +44,7 @@ def run(browser):
         return route.abort()
 
     def login(store):
-        page = browser.new_page(viewport={"width": 1280, "height": 800}, service_workers="block")
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, service_workers="block")
         page.set_default_timeout(9000)
         page.route("**/*", local)
         page.goto(ORIGIN + "/?core")

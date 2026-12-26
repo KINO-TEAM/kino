@@ -4,7 +4,7 @@ import { VerifiedPos } from "./VerifiedPos";
 import { uuid } from "../../pos/deviceDraft";
 import { ApiProvider } from "./context";
 import { localApi, type StoreName } from "./local";
-import type { ApiClient } from "./client";
+import { lostOrderAccess, type ApiClient } from "./client";
 import "./local.css";
 
 export function LocalSession() {
@@ -43,10 +43,7 @@ export function LocalSession() {
       let valid = true;
       const api = localApi(store, token, async (url, init) => {
         const response = await window.fetch(url, init);
-        if (
-          response.status === 401 ||
-          ([403, 404].includes(response.status) && /\/orders(?:\?|\/recover)/.test(url))
-        ) {
+        if (await lostOrderAccess(url, response)) {
           valid = false;
           setConnected((current) => (current?.api === api ? null : current));
         }

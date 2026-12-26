@@ -1,4 +1,4 @@
-import { createApiClient, type FetchLike } from "../src/shared/api/client";
+import { createApiClient, lostOrderAccess, type FetchLike } from "../src/shared/api/client";
 
 // The renderer never receives a Cognito token.
 const send: FetchLike = (url, init) => {
@@ -54,16 +54,13 @@ export function createWorkspace(
       }
       const attempt = generation;
       const response = await send(url, init);
+      const denied = await lostOrderAccess(url, response);
       if (closed) throw Error("Logged out");
       if (attempt !== generation || waiting) {
         if (!read) break;
         continue;
       }
-      if (
-        response.status !== 401 &&
-        !([403, 404].includes(response.status) && /\/orders(?:\?|\/recover)/.test(url))
-      )
-        return response;
+      if (!denied) return response;
       if (attempt === generation) lock();
       if (!read) break;
     }

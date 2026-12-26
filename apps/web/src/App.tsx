@@ -394,6 +394,13 @@ export function App({
   const [toast, setToast] = useState<string | null>(null);
   const nextId = useRef(sheets.length + 1);
   const pendingOrders = useRef(new Set<number>());
+  const draftClosers = useRef(new Map<number, () => void>());
+  function requestClose(id: number) {
+    const prompt = draftClosers.current.get(id);
+    if (!prompt) return closeSheet(id);
+    setActive(id);
+    prompt();
+  }
 
   const [book, setBook] = useState<Reservation[]>([]);
   const [showBook, setShowBook] = useState(false);
@@ -683,7 +690,7 @@ export function App({
                       type="button"
                       className="owin__x"
                       aria-label={`${sh.label} 닫기`}
-                      onClick={() => closeSheet(sh.id)}
+                      onClick={() => requestClose(sh.id)}
                     >
                       <Icon name="close" size={14} />
                     </button>
@@ -731,7 +738,7 @@ export function App({
                 <button
                   type="button"
                   className="owin__btn"
-                  onClick={() => active !== null && closeSheet(active)}
+                  onClick={() => active !== null && requestClose(active)}
                 >
                   <Icon name="close" size={16} />
                   닫기 F12
@@ -789,7 +796,15 @@ export function App({
                       if (pending) pendingOrders.current.add(sh.id);
                       else pendingOrders.current.delete(sh.id);
                     }}
-                    onClose={() => closeSheet(sh.id)}
+                    onClose={() => requestClose(sh.id)}
+                    onDraftClose={(prompt) => {
+                      if (prompt) draftClosers.current.set(sh.id, prompt);
+                      else draftClosers.current.delete(sh.id);
+                    }}
+                    onDraftClosed={() => {
+                      pendingOrders.current.delete(sh.id);
+                      closeSheet(sh.id);
+                    }}
                     onOrderPlaced={(order) => {
                       pendingOrders.current.delete(sh.id);
                       if (sh.reservation) removeReservation(sh.reservation.id);

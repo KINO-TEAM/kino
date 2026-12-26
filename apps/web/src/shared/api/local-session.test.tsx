@@ -62,3 +62,51 @@ it("Core가 인증한 계정이어도 암호화 저장소가 없으면 평문 �
     vi.unstubAllGlobals();
   }
 });
+
+it("복구 라우트가 꺼져도 최초 키를 유지하고 매장 접근이 거부되면 연결을 끊는다", async () => {
+  const drafts = await import("../../pos/deviceDraft");
+  const actor = crypto.randomUUID();
+  const payload = btoa(
+    JSON.stringify({
+      iss: "kino-dev",
+      aud: "kino-core-api",
+      exp: Math.floor(Date.now() / 1000) + 60,
+      sub: actor,
+    }),
+  );
+  const rows = new Map<string, import("../../pos/deviceDraft").DraftRow>();
+  const book = drafts.createDraftBook(localStores.A, actor, async (change) => change(rows));
+  const sheet = book.sheet();
+  const body = { items: [{ menu_item_id: crypto.randomUUID(), quantity: 1 }] };
+  const key = crypto.randomUUID();
+  await sheet.edit(body);
+  await sheet.begin(body, key);
+  const create = vi.spyOn(drafts, "createDraftBook").mockReturnValue(book);
+  const mock = createMockServer();
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url.endsWith("/orders/recover")) {
+      calls.push(new Headers(init?.headers).get("Idempotency-Key")!);
+      return Response.json(
+        { status: 404, code: calls.length === 1 ? "HTTP_404" : "STORE_NOT_FOUND" },
+        { status: 404 },
+      );
+    }
+    return mock.fetch(url.replace("/__kino_core", ""), init);
+  });
+  try {
+    render(<LocalSession />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("개발용 토큰"), "x." + payload + ".x{Enter}");
+    const lookup = () => screen.findByRole("button", { name: /접수 결과 조회/ });
+    await user.click(await lookup());
+    await waitFor(() => expect(calls).toEqual([key]));
+    await user.click(await lookup());
+    expect(await screen.findByLabelText("개발용 토큰")).toBeVisible();
+    expect(calls).toEqual([key, key]);
+    expect(await sheet.pending()).toEqual({ key, body });
+  } finally {
+    create.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});

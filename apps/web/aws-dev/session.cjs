@@ -141,13 +141,21 @@ function createSession({
           r.on("end", () => {
             if (attempt !== epoch)
               return resolve(write && op !== "orders/quote" ? Response.error() : json(401));
+            const bytes = Buffer.concat(chunks);
+            const listing = op === "orders" && req.method === "GET";
+            let denied = [403, 404].includes(r.statusCode);
+            if (op === "orders/recover" && r.statusCode === 404) {
+              try {
+                denied = JSON.parse(bytes.toString())?.code !== "HTTP_404";
+              } catch {
+                // Unrecognized denials stay locked.
+              }
+            }
             if (r.statusCode === 401) invalidate();
-            else if (op === "orders" && req.method === "GET" && auth)
-              auth.canRead = r.statusCode === 200;
-            else if (op === "orders/recover" && [403, 404].includes(r.statusCode) && auth)
-              auth.canRead = false;
+            else if ((listing || op === "orders/recover") && denied) auth.canRead = false;
+            else if (listing && r.statusCode === 200 && auth.canRead !== false) auth.canRead = true;
             resolve(
-              new Response([204, 205, 304].includes(r.statusCode) ? null : Buffer.concat(chunks), {
+              new Response([204, 205, 304].includes(r.statusCode) ? null : bytes, {
                 status: r.statusCode,
                 headers: {
                   "content-type": "application/json",

@@ -23,15 +23,19 @@ export interface Extras {
   discount: number;
 }
 
-function SmallDialog({
+export function SmallDialog({
   title,
   onClose,
   onDone,
+  doneLabel = "적용",
+  secondary,
   children,
 }: {
   title: string;
   onClose: () => void;
   onDone: () => void;
+  doneLabel?: string;
+  secondary?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -49,9 +53,9 @@ function SmallDialog({
           </DialogHeader>
           <DialogBody className="sheet__body">{children}</DialogBody>
           <DialogFooter className="sheet__footer">
-            <span className="sheet__status" />
+            {secondary ?? <span className="sheet__status" />}
             <ActionButton variant="brandSolid" size="large" className="sheet__add" onClick={onDone}>
-              적용
+              {doneLabel}
             </ActionButton>
           </DialogFooter>
         </DialogContent>

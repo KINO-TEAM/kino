@@ -6,9 +6,10 @@ export const uuid = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 type Stamp = { id: string; scope: string; created: number; revision: number };
 type Contents = { body: OrderCreateRequest; key: string | null };
-export type SavedDraft = Stamp & Contents;
+export type SavedDraft = Stamp & Contents & { clockSkew?: boolean };
 export type DraftRow = Stamp & {
   seen?: number;
+  clockSkew?: boolean;
   key: CryptoKey;
   iv: Uint8Array<ArrayBuffer>;
   cipher: ArrayBuffer;
@@ -51,7 +52,7 @@ const indexed: Transaction = <T>(change: (rows: Map<string, DraftRow>) => T) =>
                   /* Retry on next access. */
                 });
               },
-              Math.max(0, nextExpiry - Date.now()),
+              Math.min(lifetime, Math.max(0, nextExpiry - Date.now())),
             );
           }
           resolve(value);
@@ -153,10 +154,12 @@ export function createDraftBook(
       body: JSON.stringify({ store, actor, ...command }),
     });
     if (!response.ok) throw Error("draft storage");
-    return response.json();
+    const result = await response.json();
+    if (result?.corrupt === true) corrupt = true;
+    return result;
   }
-  const live = (r: Stamp) =>
-    Number.isSafeInteger(r.created) && r.created <= now() && now() < r.created + lifetime;
+  const unexpired = (r: Stamp) => Number.isSafeInteger(r.created) && now() < r.created + lifetime;
+  let corrupt = false;
   async function scopeId() {
     if (!uuid(store) || !uuid(actor)) throw Error("identity");
     const hash = await crypto.subtle.digest(
@@ -168,7 +171,9 @@ export function createDraftBook(
   function prune(rows: Map<string, DraftRow>) {
     const time = now();
     for (const [id, row] of rows) {
-      if (!live(row) || time < (row.seen ?? row.created)) rows.delete(id);
+      if (!unexpired(row)) rows.delete(id);
+      // The submission key is encrypted. Only the scoped list can tell if it is safe to drop.
+      else if (time < (row.seen ?? row.created)) rows.set(id, { ...row, clockSkew: true });
       else if (time !== row.seen) rows.set(id, { ...row, seen: time });
     }
   }
@@ -180,10 +185,17 @@ export function createDraftBook(
   async function list() {
     const scope = await scopeId();
     if (desktop) {
-      const saved: Omit<SavedDraft, "scope">[] = await native({ op: "list" });
+      const result = await native({ op: "list" });
+      if (result?.corrupt === true) return [];
+      const saved: Omit<SavedDraft, "scope">[] = result;
       return saved.map((row) => {
         validate(row);
-        if (!uuid(row.id) || !live({ ...row, scope }) || !quantity(row.revision))
+        if (
+          !uuid(row.id) ||
+          !unexpired({ ...row, scope }) ||
+          (row.created > now() && !(row.clockSkew && row.key)) ||
+          !quantity(row.revision)
+        )
           throw Error("invalid draft");
         return { ...row, scope };
       });
@@ -196,7 +208,18 @@ export function createDraftBook(
     if (!drafts.length) return [];
     return transaction((rows) => {
       prune(rows);
-      return drafts.filter((d) => matches(rows.get(d.id), d));
+      return drafts.filter((d) => {
+        const row = rows.get(d.id);
+        if (!matches(row, d)) return false;
+        if (row?.clockSkew) {
+          if (!d.key) {
+            rows.delete(d.id);
+            return false;
+          }
+          d.clockSkew = true;
+        }
+        return true;
+      });
     });
   }
   function sheet(initial?: SavedDraft) {
@@ -232,7 +255,12 @@ export function createDraftBook(
           revision,
           ...data,
         });
-        if (ok !== true || !live(stamp)) throw Error("stale draft");
+        if (
+          ok !== true ||
+          !unexpired(stamp) ||
+          (stamp.created > now() && !(previous?.key && !data))
+        )
+          throw Error("stale draft");
         if (!checkOnly) current = data ? { ...stamp, ...data } : undefined;
         return;
       }
@@ -241,7 +269,8 @@ export function createDraftBook(
         prune(rows);
         const stored = rows.get(stamp.id);
         if (
-          !live(stamp) ||
+          !unexpired(stamp) ||
+          ((stored?.clockSkew || stamp.created > now()) && !(previous?.key && !data)) ||
           (previous ? previous.scope !== scope || !matches(stored, previous) : !!stored)
         )
           return false;
@@ -259,6 +288,7 @@ export function createDraftBook(
       return { body: current.body, key: current.key };
     }
     return {
+      clockSkew: () => !!current?.clockSkew,
       expires: () => (current ? current.created + lifetime : null),
       edit: (body: OrderCreateRequest | null) =>
         queue(async () => {
@@ -284,6 +314,7 @@ export function createDraftBook(
             JSON.stringify(saved.body) !== JSON.stringify(expected.body)
           )
             throw Error("stale submission");
+          current = saved;
           return { body: saved.body, key: saved.key };
         }),
       reject: () => queue(() => change({ body: requirePending().body, key: null })),
@@ -300,6 +331,7 @@ export function createDraftBook(
     actor,
     list,
     sheet,
+    corrupt: () => corrupt,
     clean: () => (desktop ? native({ op: "list" }) : transaction(prune)),
   };
 }
