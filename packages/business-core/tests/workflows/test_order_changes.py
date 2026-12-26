@@ -1212,3 +1212,35 @@ def test_done_edit_allows_pending_notice_recovery_on_the_manufactured_revision()
     approve_pin(db, cancel)
     assert apply(db, cancel).completed_at == 60
     assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 2)
+
+
+def test_completed_cancellation_requires_owner_even_with_positive_verifier():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = replace(CANCEL, counts=(2,), reason=None, waste=False)
+    db.settings["owner_pin_verified"] = lambda target: True
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        change(
+            staff,
+            db.session(A, U),
+            full,
+            key="staff-cancel",
+            policy=CancelPolicy(frozenset({"mistake"}), "order_day"),
+            today=DAY,
+        )
+    assert not db.load(A, "sale", ORDER).order.cancelled
+
+
+def test_completed_cancellation_rejects_same_order_id_from_another_store():
+    db = setup_store()
+    start(db)
+    finish_pizza(db)
+    full = replace(CANCEL, counts=(2,), reason=None, waste=True)
+    approve_pin(db, full)
+    with pytest.raises(PermissionError):
+        apply(db, full, store=B)
+    assert not db.load(A, "sale", ORDER).order.cancelled
+    assert reserved(db, B) == 2

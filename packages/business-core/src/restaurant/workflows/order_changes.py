@@ -320,6 +320,10 @@ class _LockedOrder:
         actor = ctx.store_id, ctx.user.id
         if command is None:
             return actor in self.tx.settings.get("collectors", ())
+        if ctx.role != Role.OWNER:
+            ticket = current_ticket(self.tx, command.store, command.order)
+            if ticket is not None and (ticket.state == "done" or ticket.actual is not None):
+                return False
         return self._approve(ctx.user.id, command)
 
     def _revise(self, sale, command, result):
