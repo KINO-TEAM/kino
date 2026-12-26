@@ -1,0 +1,59 @@
+{
+  "CLOSE-02": ["packages/business-core/tests/operations/test_compare_closing.py"],
+  "CLOSE-03": ["apps/core-api/tests/test_closing_preview.py"],
+  "POS-03": ["apps/web/src/pos/ClosingPreview.test.tsx"],
+  "FIELD-02": ["tests/test_closing_rehearsal.py", "tests/closing_smoke.py"],
+  "WIRE-01": ["packages/api-client/wire.test.ts", "packages/contracts/tests/test_wire.py"],
+  "WIRE-02": ["apps/web/src/pos/KinoDock.test.tsx", "apps/web/src/pos/questionWire.test.ts"],
+  "GUI-01": ["apps/web/src/pos/questionWire.test.ts", "apps/web/src/pos/workflowHistory.test.ts"],
+  "OVEN-01": [
+    "apps/web/src/pos/rehearsal/OvenPanel.test.tsx",
+    "apps/web/src/pos/rehearsal/oven.test.ts"
+  ],
+  "TRACE-01": ["apps/web/src/pos/rehearsal/trace.test.ts"],
+  "SIM-01": ["apps/web/src/test/terminal.test.tsx"],
+  "SIM-02": ["apps/web/src/test/closingAccess.test.tsx"],
+  "SIM-03": ["tests/test_virtual_ledgers.py"],
+  "SIM-04": ["tests/test_parallel_closing.py"],
+  "SIM-05": ["apps/web/src/test/orderWindows.test.ts"],
+  "SIM-06": ["apps/web/src/test/orderWindows.test.ts", "apps/web/src/test/restart.test.ts"],
+  "SIM-07": ["packages/business-core/tests/orders/test_recovery.py"],
+  "SIM-08": ["apps/web/src/test/takeoutRecovery.test.tsx"],
+  "SIM-09": ["packages/business-core/tests/catalog/test_offer_change.py"],
+  "SIM-10": ["packages/business-core/tests/orders/test_reprice.py"],
+  "SIM-11": ["packages/business-core/tests/orders/test_cancellation.py"],
+  "SIM-12": ["packages/business-core/tests/orders/test_collections.py"],
+  "SIM-13": ["packages/business-core/tests/shared/test_delivery.py"],
+  "SIM-14": ["packages/business-core/tests/workflows/test_subscription.py"],
+  "SIM-15": ["packages/business-core/tests/workflows/test_ticket.py"],
+  "SIM-16": ["apps/web/src/test/kitchenRecovery.test.tsx"],
+  "SIM-17": ["packages/business-core/tests/workflows/test_slips.py"],
+  "SIM-18": ["packages/business-core/tests/workflows/test_virtual_device.py"],
+  "SIM-19": ["packages/business-core/tests/workflows/test_virtual_device.py"],
+  "SIM-20": ["apps/web/src/test/takeoutChain.test.tsx", "tests/test_takeout_chain.py"],
+  "SIM-21": ["packages/business-core/tests/workflows/test_reservations.py"],
+  "SIM-22": [
+    "packages/business-core/tests/workflows/test_pizza_batch.py",
+    "packages/business-core/tests/workflows/test_rehearsal.py"
+  ],
+  "SIM-23": [
+    "apps/web/src/pos/rehearsal/Rehearsal.test.tsx",
+    "apps/web/src/pos/rehearsal/peak.test.ts"
+  ],
+  "SIM-24": ["packages/business-core/tests/workflows/test_trace_lifetime.py"],
+  "SIM-25": ["packages/business-core/tests/workflows/test_booking_push.py"],
+  "SIM-26": ["packages/business-core/tests/integrations/test_channel_links.py"],
+  "SIM-27": ["packages/business-core/tests/kitchen/test_ready.py"],
+  "SIM-28": ["packages/business-core/tests/integrations/test_channel_contracts.py"],
+  "SIM-29": ["packages/business-core/tests/workflows/test_toss_collections.py"],
+  "SIM-30": ["packages/business-core/tests/inventory/test_recipe_versions.py"],
+  "SIM-31": ["packages/business-core/tests/inventory/test_stock_events.py"],
+  "SIM-32": ["tests/test_closing_patterns.py"],
+  "SIM-33": ["tests/test_parallel_observation.py"],
+  "SIM-34": [
+    "apps/web/src/test/sixReplay.test.ts",
+    "tests/test_six_replay.py",
+    "tests/test_six_contract.py"
+  ],
+  "SIM-35": ["tests/test_release_evidence.py"]
+}
