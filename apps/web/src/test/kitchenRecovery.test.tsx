@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { apply, seed } from "../companions/model";
+import { apply, follows, seed } from "../companions/model";
 import { KitchenRecovery, type Snapshot } from "../companions/KitchenRecovery";
 const epoch = "00000000-0000-4000-8000-000000000042";
 function device() {
@@ -102,4 +102,74 @@ it("matches by ID across reorder and rejects missing history or a ready reversal
   d.hint(4);
   await d.reply({ ...snapshot, state: { ...original, rev: 4 } });
   expect(screen.getByText(/미확인/)).toBeVisible();
+});
+
+it("keeps the last revision floor and rejects conflicting snapshots after reconnect", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  const queued = original.orders.find((row) => row.status === "queued")!;
+  const state = apply(original, { type: "start", id: queued.id }, Date.now());
+  await d.reply({ ...snapshot, state });
+  d.hint(null);
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...original, rev: 2 } });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...state, rev: 2 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("fails closed on a malformed timer and does not downgrade staff confirmation", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  await d.reply({ ...snapshot, timer: "unknown" as Snapshot["timer"] });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 }, timer: "staff" });
+  expect(screen.getByText("직원 완료")).toBeVisible();
+  d.hint(2);
+  await d.reply({ ...snapshot, state: { ...original, rev: 2 }, timer: "elapsed" });
+  expect(screen.getByText(/미확인/)).toBeVisible();
+});
+
+it("retains only the confirmed revision floor across replacement connections for the same kitchen", async () => {
+  const a = device(),
+    b = device();
+  const view = render(<KitchenRecovery store="A" epoch={epoch} source={a.source} />);
+  await a.reply({ ...snapshot, state: { ...original, rev: 3 } });
+  a.hint(5);
+  view.rerender(<KitchenRecovery store="A" epoch={epoch} source={b.source} />);
+  await b.reply({ ...snapshot, state: { ...original, rev: 4 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+  b.hint(5);
+  await b.reply({ ...snapshot, state: { ...original, rev: 5 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+  await a.reply({ ...snapshot, state: { ...original, rev: 6 }, timer: "staff" });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("can retry a verified revision after a bogus future notification", async () => {
+  const d = device();
+  render(<KitchenRecovery store="A" epoch={epoch} source={d.source} />);
+  await d.reply(snapshot);
+  d.hint(Number.MAX_SAFE_INTEGER);
+  await d.reply(snapshot);
+  expect(screen.getByText(/미확인/)).toBeVisible();
+  d.hint(1);
+  await d.reply({ ...snapshot, state: { ...original, rev: 1 } });
+  expect(screen.getByText("타이머 진행 중")).toBeVisible();
+});
+
+it("keeps cancelled bookings terminal and rejects changes within one revision", () => {
+  const booking = original.bookings[0]!;
+  const cancelled = apply(original, { type: "cancelBooking", id: booking.id }, Date.now());
+  expect(follows(original, cancelled)).toBe(true);
+  expect(follows(cancelled, { ...original, rev: 2 })).toBe(false);
+  expect(follows(original, { ...cancelled, rev: 0 })).toBe(false);
+  expect(follows(original, { ...original, bookings: [...original.bookings].reverse() })).toBe(
+    false,
+  );
 });

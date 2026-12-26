@@ -192,6 +192,16 @@ export class WorkflowHistory {
       this.identity.store === store && this.identity.device === device && this.tasks.has(workflow)
     );
   }
+  bindView(store: string, device: string) {
+    const epoch = this.sessionEpoch;
+    const valid = () =>
+      !this.locked &&
+      !this.closed &&
+      epoch === this.sessionEpoch &&
+      this.identity.store === store &&
+      this.identity.device === device;
+    return valid() ? valid : null;
+  }
   beginHighlight() {
     const valid = this.gate.begin();
     return () => {

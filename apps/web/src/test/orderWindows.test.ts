@@ -121,3 +121,80 @@ it("replays a missed notice after reconnect without saving again or taking focus
   expect(history.current()?.order).toBeNull();
   close();
 });
+
+it("revokes view reads on lock and requires a new subscription after authentication", () => {
+  const { windows, history, port } = setup();
+  const read = vi.fn(() => ticket),
+    render = vi.fn();
+  windows.observe("ledger", read, render);
+  history.lock();
+  port.publish(ticket);
+  expect(read).not.toHaveBeenCalled();
+  history.unlock({ ...session, session: "s2" });
+  const current = { ...ticket, version: 2 };
+  port.publish(current);
+  expect(read).not.toHaveBeenCalled();
+  windows.observe("ledger", () => current, render);
+  expect(render).toHaveBeenCalledExactlyOnceWith(current);
+});
+
+it("checks the session again after a read and never renders a revoked result", () => {
+  const { windows, history, port } = setup();
+  const render = vi.fn();
+  windows.observe(
+    "queue",
+    () => {
+      history.logout();
+      return ticket;
+    },
+    render,
+  );
+  port.publish(ticket);
+  expect(render).not.toHaveBeenCalled();
+});
+
+it("does not regress when the ledger already passed a notification", () => {
+  const { windows, port } = setup();
+  const current = { ...ticket, version: 3 };
+  const render = vi.fn();
+  windows.observe("ledger", () => current, render);
+  port.publish(ticket);
+  expect(render).toHaveBeenCalledExactlyOnceWith(current);
+  port.publish(current);
+  expect(render).toHaveBeenCalledTimes(1);
+});
+
+it("a superseded save cannot bind a fresh draft to the wrong order", () => {
+  const { windows, history } = setup();
+  const editor = windows.editor();
+  editor.focus();
+  const earlier = editor.save()!,
+    later = editor.save()!;
+  expect(earlier(session.store, ticket)).toBe(false);
+  expect(history.current()?.order).toBeNull();
+  expect(later(session.store, { id: id(43), version: 1 })).toBe(true);
+});
+
+it("does not bind a view while its session is locked", () => {
+  const { windows, history, port } = setup();
+  history.lock();
+  const read = vi.fn(() => ticket);
+  const off = windows.observe("ledger", read, vi.fn());
+  history.unlock({ ...session, session: "s2" });
+  port.publish(ticket);
+  expect(read).not.toHaveBeenCalled();
+  off();
+});
+
+it("refreshes the ledger on earlier success even if a later save never returns", () => {
+  const { windows, history } = setup();
+  const render = vi.fn();
+  windows.observe("ledger", () => ticket, render);
+  const editor = windows.editor();
+  editor.focus();
+  const earlier = editor.save()!;
+  editor.save();
+  expect(earlier(session.store, ticket)).toBe(false);
+  expect(history.current()?.order).toBeNull();
+  expect(render).toHaveBeenCalledExactlyOnceWith(ticket);
+});
