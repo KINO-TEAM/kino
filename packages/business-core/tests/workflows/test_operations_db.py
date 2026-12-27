@@ -568,3 +568,38 @@ def test_new_consumer_cannot_replay_earlier_notifications_or_prints(ops):
     route = Route("booking.due", "new", fail, fail, since)
     assert Relay(session, route).poll() == []
     assert Relay(session, route).status(ref, 1) is None
+
+
+@pytest.mark.parametrize(
+    ("topic", "consumer"),
+    [
+        ("kitchen.changed", "local_board"),
+        ("order.ready", "external_ready"),
+        ("receipt.print", "receipt_bridge"),
+    ],
+)
+def test_aged_signal_never_auto_delivers_on_initial_start_or_restart(ops, topic, consumer):
+    from restaurant.workflows.relay import Relay, Route
+
+    session, order = ops
+    with session._open() as (_, tx):
+        tx.db.execute(
+            text("""INSERT INTO kino_ops.signals
+          (store_id,signal_id,topic,entity,version,created_at)
+          VALUES(:s,:id,:topic,:entity,:version,clock_timestamp()-interval '1 day')"""),
+            dict(s=session.store, id=uuid4(), topic=topic, entity=order, version=1),
+        )
+    if topic == "order.ready":
+        seed(session)
+        session.prepare(order)
+        session.start(order, 1, "begin")
+        session.kitchen(Action(session.store, order, 2, "insert", revision=1), "oven")
+        session.kitchen(Action(session.store, order, 3, "staff", revision=1), "staff")
+
+    def forbidden(signal):
+        pytest.fail("stale signal reached sender")
+
+    route = Route(topic, consumer, forbidden, forbidden)
+    assert Relay(session, route).poll() == ["manual"]
+    assert Relay(replace(session), route).poll() == []
+    assert Relay(session, route).manual()[0].entity == order

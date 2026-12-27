@@ -70,9 +70,10 @@ class Relay:
     operations: Operations
     route: Route
     lease: timedelta = timedelta(seconds=30)
+    max_age: timedelta = timedelta(minutes=2)
 
     def __post_init__(self):
-        if self.lease <= timedelta():
+        if min(self.lease, self.max_age) <= timedelta():
             raise ValueError("invalid send timeout")
 
     def _scope(self):
@@ -112,8 +113,17 @@ class Relay:
                 JOIN kino_ops.signals s USING (store_id,signal_id)
                 WHERE a.store_id=:store AND a.signal_id=:signal AND a.consumer=:consumer
                 AND a.token=:token AND a.state='sending' AND a.due_at>:now
-                AND s.topic=:topic AND NOT s.retired"""),
-                dict(self._scope(), signal=signal.id, token=claim.token, now=tx.now),
+                AND s.topic=:topic AND NOT s.retired
+                AND (:lookup OR s.created_at BETWEEN clock_timestamp() - CAST(:age AS interval)
+                                                 AND clock_timestamp())"""),
+                dict(
+                    self._scope(),
+                    signal=signal.id,
+                    token=claim.token,
+                    now=tx.now,
+                    lookup=claim.lookup,
+                    age=self.max_age,
+                ),
             )
             if not active:
                 return False
@@ -182,6 +192,21 @@ class Relay:
                     outcome = "unknown"
             results.append(self._finish(claim, outcome))
         return results
+
+    def manual(self, limit=50):
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("batch limit")
+        with self.operations._open(read_only=True) as (_, tx):
+            return [
+                Signal(tx.store, r.signal_id, r.topic, r.entity, r.version)
+                for r in tx.db.execute(
+                    text("""SELECT s.signal_id,s.topic,s.entity,s.version
+                  FROM kino_ops.signals s JOIN kino_ops.attempts a USING (store_id,signal_id)
+                  WHERE s.store_id=:store AND s.topic=:topic AND a.consumer=:consumer
+                  AND a.state='manual' ORDER BY s.created_at,s.signal_id LIMIT :n"""),
+                    dict(self._scope(), n=limit),
+                )
+            ]
 
     def status(self, entity: UUID, version: int):
         with self.operations._open() as (_, tx):
