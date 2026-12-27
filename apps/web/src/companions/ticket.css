@@ -58,3 +58,28 @@
   color: var(--seed-color-fg-brand);
   margin-top: 0.25rem;
 }
+
+.kitchen-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+.kitchen-controls button {
+  min-height: 3rem;
+  padding: 0.625rem 1rem;
+  background: var(--kino-ink);
+  color: var(--seed-color-bg-layer-default);
+  font: inherit;
+  font-weight: 700;
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.kitchen-controls button:active {
+  background: var(--kino-ink-pressed);
+}
+.kitchen-controls:empty,
+.kitchen-controls span:empty {
+  display: none;
+}

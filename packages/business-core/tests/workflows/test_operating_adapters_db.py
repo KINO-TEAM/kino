@@ -223,3 +223,44 @@ def test_rejected_actor_and_missing_membership_do_not_call_the_provider(prepared
     with pytest.raises(StoreNotFoundError):
         replace(adapter, ops=other, allow=lambda *args: True).receive(b"sample", "blocked")
     assert not calls
+
+
+def test_worker_dispatch_and_reconciliation_survive_api_restart(prepared):
+    from datetime import timedelta
+
+    from restaurant.shared.clock import utc_now
+    from restaurant.workflows.relay import Relay, Route, Worker
+
+    session, row = prepared
+    order = row.link.order
+    log = []
+
+    def send(job):
+        log.append(job)
+        raise TimeoutError
+
+    def check(job):
+        assert log == [job]
+        return Acknowledgement(job.store, DEVICE, job.key, job.entity, "confirmed")
+
+    def routes(ops):
+        return StoreAdapters(
+            ops,
+            allow=lambda *args: True,
+            verify=lambda *args: row,
+            current=lambda *args: row,
+            bind=lambda *args: Endpoint(ops.store, row.destination, DEVICE, send, check),
+        )
+
+    adapter = routes(session)
+    adapter.receive(b"synthetic", "one")
+    session.start(order, 1, "start")
+    session.kitchen(Action(session.store, order, 2, "insert", revision=1), "insert")
+    session.kitchen(Action(session.store, order, 3, "staff", revision=1), "staff")
+    assert Worker(session, adapter.routes(Route)).tick().outcomes == ("unknown",)
+    later = replace(session, clock=lambda: utc_now() + timedelta(seconds=40))
+    targets = routes(later).routes(Route)
+    assert Worker(later, targets).tick().outcomes == ("confirmed",)
+    assert Relay(later, targets[0]).status(order, 1) == "confirmed"
+    assert Worker(later, targets).tick().outcomes == ()
+    assert len(log) == 1
