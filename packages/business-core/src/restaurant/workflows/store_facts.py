@@ -54,6 +54,8 @@ def _read(ctx, tx, current, domain):
         )
     if domain == "collection":
         bill = order_changes.read_collection(ctx, tx, order)
+        if bill.status not in {"app_prepaid", "unpaid", "partial", "confirmed"}:
+            return None
         return dict(
             version=_typed(bill.version), status=bill.status, outstanding=_typed(bill.outstanding)
         )

@@ -245,3 +245,21 @@ def test_forgotten_question_id_cannot_be_bound_to_a_new_order(desk):
     place()
     forgotten = dict(request_id=str(uuid4()), window=str(uuid4()), sheet=0, include=["order"])
     assert client.post(url + "/anchor", json=forgotten).status_code == 403
+
+
+def test_never_expose_unrecognized_ledger_status(desk, monkeypatch):
+    from types import SimpleNamespace
+
+    from restaurant.workflows import order_changes
+
+    client, url, _, place, _ = desk
+    order = place()
+    monkeypatch.setattr(
+        order_changes,
+        "read_collection",
+        lambda *args: SimpleNamespace(version=1, status="PRIVATE", outstanding=0),
+    )
+    response = client.post(
+        url, json=dict(question(client, url, "collection"), target=selected(order))
+    )
+    assert "PRIVATE" not in response.text
