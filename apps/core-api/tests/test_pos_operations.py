@@ -70,6 +70,12 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         url = path + "/reservation"
         headers = {"Idempotency-Key": "book"}
         data = {"at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "version": 0}
+        foreign = path.replace(str(store), str(members["other"]))
+        assert client.post(foreign + "/reservation", json=data, headers=headers).status_code == 403
+        live[0] = False
+        assert client.post(url, json=data, headers=headers).status_code == 403
+        live[0] = True
+        assert client.get(path).json()["reservation"] is None
         assert client.post(url, json=data, headers=headers).status_code == 200
         assert client.post(url, json=data, headers=headers).json()["version"] == 1
         assert client.get(path).json()["reservation"]["version"] == 1
@@ -100,7 +106,18 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
             )
 
         assert apply().status_code == 403
+        approved[reference] = replace(command, store=members["other"])
+        assert apply().status_code == 403
         approved[reference] = command
+        assert (
+            client.post(
+                foreign + "/apply",
+                json={"reference": str(reference)},
+                headers={"Idempotency-Key": str(reference)},
+            ).status_code
+            == 403
+        )
+        assert client.get(path).json()["total"] == 40000
         assert apply().status_code == 204
         assert apply().status_code == 204
         assert client.get(path).json()["total"] == 20000
@@ -108,6 +125,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         closing = root + "/desk/closing/" + str(current.sale.bill.order_day)
         assert client.get(closing).status_code == 403
         pin[0] = True
+        assert client.get(closing.replace(str(store), str(members["other"]))).status_code == 403
         assert client.get(closing).json()["total"] == 20000
         from restaurant.orders.public import Confirmation
         from restaurant.shared.money import Money

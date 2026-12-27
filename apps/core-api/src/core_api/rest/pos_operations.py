@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
-from restaurant.access.public import Permission, Role
+from restaurant.access.public import Role
 from restaurant.orders.public import Cancel, CancelPolicy, Confirmation, Edit
 from restaurant.shared.clock import utc_now
 from restaurant.shared.idempotency import (
@@ -20,7 +20,7 @@ from restaurant.shared.idempotency import (
 )
 from restaurant.workflows.operating import Operations, ProductionMap
 from restaurant.workflows.operation_closing import ClosingDesk
-from restaurant.workflows.order_changes import OwnerPinTarget, read_collection
+from restaurant.workflows.order_changes import OwnerPinTarget
 from restaurant.workflows.reservations import Booking, Schedule
 
 from core_api.dependencies import CurrentUserDep, StoreAccessDep
@@ -47,6 +47,32 @@ class Desk:
     lookup: Callable[[UUID], Decision | None] | None = None
     pin: Callable | None = None
     cancellation: CancelPolicy | None = None
+
+
+class Line(BaseModel):
+    item: UUID
+    quantity: int
+    unit_price: int
+
+
+class DeskOrder(BaseModel):
+    order: UUID
+    version: int
+    cancelled: bool
+    total: int
+    ticket: str
+    ticket_version: int
+    outstanding: int
+    collection: str
+    collection_version: int
+    reservation: Schedule | None
+    lines: list[Line]
+
+
+class Closing(BaseModel):
+    store: UUID
+    day: date
+    total: int
 
 
 class Reservation(BaseModel):
@@ -87,7 +113,8 @@ def create_pos_router(desk: Desk):
 
             clock()
             yield Operations(access, user, store, desk.rules, clock=clock), session
-            clock()
+            if request.method == "GET":
+                clock()
         except PermissionError:
             raise HTTPException(403) from None
         except (BusinessRejected, ResultUnavailable, KeyReused):
@@ -95,7 +122,7 @@ def create_pos_router(desk: Desk):
         except (InvalidKey, OverflowError):
             raise HTTPException(422) from None
 
-    @router.get("/orders/{order}")
+    @router.get("/orders/{order}", response_model=DeskOrder)
     def current(
         store_id: UUID,
         order: UUID,
@@ -104,40 +131,8 @@ def create_pos_router(desk: Desk):
         request: Request,
         response: Response,
     ):
-        with (
-            opened(store_id, user, access, request, response) as (ops, _),
-            ops._open(Permission.ORDER_READ, read_only=True) as (ctx, tx),
-        ):
-            row = ops._current(tx, order)
-            if row is None:
-                raise ResultUnavailable
-            sale = row.sale.order
-            bill = read_collection(ctx, tx, order)
-            schedule = tx.load(store_id, "booking", order)
-            if schedule is not None and (schedule.store, schedule.ref) != (store_id, order):
-                raise PermissionError
-            return dict(
-                order=order,
-                version=sale.version,
-                cancelled=sale.cancelled,
-                total=sale.total.amount,
-                ticket=row.ticket.state,
-                ticket_version=row.ticket.version,
-                outstanding=bill.outstanding,
-                collection=bill.status,
-                collection_version=bill.version,
-                reservation=schedule,
-                lines=[
-                    dict(
-                        item=line.menu_item_id,
-                        quantity=line.quantity,
-                        unit_price=line.unit_price.amount,
-                    )
-                    for line in sale.snapshot.items
-                ]
-                if not sale.cancelled
-                else [],
-            )
+        with opened(store_id, user, access, request, response) as (ops, _):
+            return ops.read_order(order)
 
     @router.post("/orders/{order}/reservation")
     def book(
@@ -204,7 +199,7 @@ def create_pos_router(desk: Desk):
                 ).modify(cmd, key, target.preview)
             return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
-    @router.get("/closing/{day}")
+    @router.get("/closing/{day}", response_model=Closing)
     def closing(
         store_id: UUID,
         day: date,
@@ -215,7 +210,12 @@ def create_pos_router(desk: Desk):
     ):
         with opened(store_id, user, access, request, response) as (ops, session):
             totals = ClosingDesk(
-                ops, session, lambda ctx, _: ctx.role == Role.OWNER, desk.pin
+                ops,
+                session,
+                lambda ctx, _: (
+                    ctx.role == Role.OWNER and desk.active(store_id, user.id, session) is True
+                ),
+                desk.pin,
             ).read(store_id, day)
             return dict(store=store_id, day=day, total=totals.total.amount)
 
