@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import text
@@ -27,10 +27,22 @@ class Route:
     consumer: str
     send: Callable[[Signal], str]
     check: Callable[[Signal], str | None]
+    since: datetime | None = None
 
     def __post_init__(self):
         if not self.topic or not self.consumer or len(self.consumer) > 100:
             raise ValueError("route")
+        # These logical sinks are provisioned with the schema, not per device.
+        fixed = {
+            "receipt.print": "receipt_bridge",
+            "order.ready": "external_ready",
+            "kitchen.changed": "local_board",
+        }.get(self.topic)
+        if fixed is not None:
+            if self.consumer != fixed or self.since is not None:
+                raise ValueError("fixed consumer")
+        elif type(self.since) is not datetime or self.since.utcoffset() is None:
+            raise ValueError("registration watermark required")
 
 
 @dataclass(frozen=True)
@@ -47,6 +59,7 @@ FROM kino_ops.signals s
 LEFT JOIN kino_ops.attempts a ON (a.store_id,a.signal_id,a.consumer)=
     (s.store_id,s.signal_id,:consumer)
 WHERE s.store_id=:store AND s.topic=:topic AND NOT s.retired
+AND s.created_at > COALESCE(CAST(:since AS timestamptz),'-infinity'::timestamptz)
 AND (a.state IS NULL OR (a.state IN ('retry','sending','unknown') AND a.due_at<=:now))
 ORDER BY s.created_at,s.signal_id LIMIT 1
 """)
@@ -70,7 +83,9 @@ class Relay:
     def _claim(self):
         with self.operations._open() as (_, tx):
             scope = self._scope()
-            row = tx.db.execute(_NEXT, dict(scope, now=tx.now)).one_or_none()
+            row = tx.db.execute(
+                _NEXT, dict(scope, now=tx.now, since=self.route.since)
+            ).one_or_none()
             if row is None:
                 return None
             signal = Signal(tx.store, row.signal_id, self.route.topic, row.entity, row.version)

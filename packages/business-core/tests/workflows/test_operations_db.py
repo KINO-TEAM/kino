@@ -318,7 +318,7 @@ def test_rls_for_each_operation_table(ops, migrator_engine):
         seen = []
         route = Route(
             "kitchen.changed",
-            "board",
+            "local_board",
             lambda signal: seen.append(signal.store) or "confirmed",
             lambda _: None,
         )
@@ -408,7 +408,7 @@ def test_relay_unknown_checks_first_and_delivers_once_outside_transaction(ops):
         log.append(("checked", signal.id))
         return "confirmed"
 
-    route = Route("kitchen.changed", "board", deliver, check)
+    route = Route("kitchen.changed", "local_board", deliver, check)
     worker = Relay(session, route)
     with ThreadPoolExecutor(2) as pool:
         outcomes = list(pool.map(lambda _: worker.poll(), range(2)))
@@ -425,6 +425,8 @@ def test_relay_only_retries_confirmed_transient_failures(ops):
     from restaurant.workflows.relay import Relay, Route
 
     session, order = ops
+    with session._open() as (_, tx):
+        since = tx.db.scalar(text("select clock_timestamp()"))
     ref = Booking(session.store, order, 0, datetime.now(UTC))
     session.book(ref, "reserve")
     session.release_due()
@@ -434,7 +436,7 @@ def test_relay_only_retries_confirmed_transient_failures(ops):
         sent.append(signal.id)
         return "retry"
 
-    route = Route("booking.due", "device-1", send, lambda signal: None)
+    route = Route("booking.due", "device-1", send, lambda signal: None, since)
     results = []
     for i in range(6):
         now = datetime.now(UTC) + timedelta(minutes=i)
@@ -448,11 +450,13 @@ def test_relay_revoked_or_cancelled_notifications_never_sent(ops):
     from restaurant.workflows.relay import Relay, Route
 
     session, order = ops
+    with session._open() as (_, tx):
+        since = tx.db.scalar(text("select clock_timestamp()"))
     ref = Booking(session.store, order, 0, datetime.now(UTC))
     session.book(ref, "reserve")
     session.release_due()
     route = Route(
-        "booking.due", "device-1", lambda signal: pytest.fail("sent"), lambda signal: None
+        "booking.due", "device-1", lambda signal: pytest.fail("sent"), lambda signal: None, since
     )
     with pytest.raises(StoreNotFoundError):
         Relay(replace(session, user=AuthenticatedUser(uuid4())), route).poll()
@@ -474,7 +478,7 @@ def test_crash_during_print_checks_the_original_copy_and_never_reprints(ops):
         assert signal.entity == first.id
         raise RuntimeError("power")
 
-    route = Route("receipt.print", "counter", interrupted, lambda signal: "retry")
+    route = Route("receipt.print", "receipt_bridge", interrupted, lambda signal: "retry")
     with pytest.raises(RuntimeError, match="power"):
         Relay(session, route).poll()
     assert Relay(session, route).poll() == []
@@ -545,3 +549,22 @@ def test_cancel_day_follows_store_cutoff(ops, migrator_engine, minute, expected)
     event = ops.modify(Cancel(session.store, order, 1, (2,), reason="mistake"), "void")
     assert event.day.isoformat() == expected
     assert ops.board() == []
+
+
+def test_new_consumer_cannot_replay_earlier_notifications_or_prints(ops):
+    from restaurant.workflows.relay import Relay, Route
+
+    session, ref = ops
+
+    def fail(signal):
+        pytest.fail("historical dispatch")
+
+    with session._open() as (_, tx):
+        tx.signal("booking.due", ref, 1)
+        since = tx.db.scalar(text("select clock_timestamp()"))
+    for topic in ("receipt.print", "order.ready", "booking.due"):
+        with pytest.raises(ValueError):
+            Route(topic, "new", fail, fail)
+    route = Route("booking.due", "new", fail, fail, since)
+    assert Relay(session, route).poll() == []
+    assert Relay(session, route).status(ref, 1) is None
