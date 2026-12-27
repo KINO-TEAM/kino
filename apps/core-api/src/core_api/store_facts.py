@@ -25,8 +25,7 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Question(Input):
-    request_id: UUID
+class Intent(Input):
     window: UUID
     sheet: int = Field(strict=True, ge=0, le=MAX)
     include: list[Domain] = Field(min_length=1, max_length=6)
@@ -37,6 +36,10 @@ class Question(Input):
         if len(set(items)) != len(items):
             raise ValueError("duplicate domain")
         return items
+
+
+class Question(Intent):
+    request_id: UUID
 
 
 class Selected(Input):
@@ -66,6 +69,8 @@ def mount_facts(app: FastAPI, spec, directory, service):
     if spec.facts_scope is None:
         return
     anchors: dict[UUID, Anchor] = {}
+    issued = {}
+    reads = set()
     origin = spec.settings.origin
 
     async def authorize(request, store, epoch, domains):
@@ -94,6 +99,39 @@ def mount_facts(app: FastAPI, spec, directory, service):
         scope.check(domains)
         return grant, scope
 
+    def release(key):
+        issued.pop(key, None)
+        anchors.pop(key, None)
+
+    @app.post(PATH + "/questions")
+    async def issue(request: Request, store_id: UUID, epoch: int, body: Intent):
+        def response(status, **result):
+            return JSONResponse(result, status_code=status, headers={"Cache-Control": "no-store"})
+
+        domains = frozenset(body.include)
+        try:
+            async with asyncio.timeout(spec.settings.timeout_seconds):
+                auth = await authorize(request, store_id, epoch, domains)
+        except (AccessError, PermissionError):
+            return response(403, outcome="denied")
+        except Exception:
+            return response(503, outcome="unavailable")
+        grant, scope = auth
+        if len(issued) >= 512 or sum(v[0][0] == grant for v in issued.values()) >= 64:
+            return response(429, outcome="unavailable")
+        key = uuid4()
+        issued[key] = (
+            (grant, scope.session, key, body.window, body.sheet, domains),
+            monotonic() + 30,
+        )
+        asyncio.get_running_loop().call_later(60, release, key)
+        return response(200, request_id=str(key))
+
+    def finished(task):
+        reads.discard(task)
+        if not task.cancelled():
+            task.exception()
+
     async def handle(request, store, epoch, body: Question):
         def respond(outcome, status=200, **values):
             return JSONResponse(
@@ -109,6 +147,11 @@ def mount_facts(app: FastAPI, spec, directory, service):
                 grant, scope = auth
                 binding = (grant, scope.session, body.request_id, body.window, body.sheet, domains)
                 start = monotonic()
+                ticket = issued.get(body.request_id)
+                if not ticket or ticket[0] != binding:
+                    raise PermissionError
+                if start >= ticket[1]:
+                    return respond("stale")
                 original = anchors.get(body.request_id)
                 is_anchor = not isinstance(body, Lookup)
                 if is_anchor:
@@ -134,9 +177,17 @@ def mount_facts(app: FastAPI, spec, directory, service):
                         return respond("stale")
                     target = original.target
 
-                result = await asyncio.to_thread(
-                    read_facts, service(grant.user), scope, domains, target
+                if len(reads) >= 4:
+                    return respond("unavailable", 503)
+                if not original:
+                    # Consume before awaiting. Ambiguous first reads must not resolve a later order.
+                    issued[body.request_id] = (binding, start)
+                read = asyncio.create_task(
+                    asyncio.to_thread(read_facts, service(grant.user), scope, domains, target)
                 )
+                reads.add(read)
+                read.add_done_callback(finished)
+                result = await asyncio.shield(read)
                 if await authorize(request, store, epoch, domains) != auth:
                     raise PermissionError
                 # Preserve the first binding even if two copies finished the DB read together.
@@ -144,7 +195,7 @@ def mount_facts(app: FastAPI, spec, directory, service):
                 if saved is not original:
                     raise PermissionError
                 now = monotonic()
-                if now >= (saved.expires if saved else start + 30):
+                if now >= ticket[1] or body.request_id not in issued:
                     return respond("stale")
                 if result["outcome"] not in {"ok", "partial"}:
                     return respond(**result)
@@ -155,11 +206,10 @@ def mount_facts(app: FastAPI, spec, directory, service):
                         binding,
                         uuid4() if is_anchor else None,
                         (result["order_id"], result["order_revision"]),
-                        start + 30,
+                        ticket[1],
                     )
                     anchors[body.request_id] = saved
-                    # Purge even when this store goes idle. Keep a short stale response window.
-                    asyncio.get_running_loop().call_later(60, anchors.pop, body.request_id, None)
+                    issued[body.request_id] = ticket
                 if is_anchor:
                     return respond("ok", acceptance_ref=saved.ref)
                 return respond(**result)

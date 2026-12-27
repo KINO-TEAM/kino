@@ -76,8 +76,11 @@ def desk(catalog, members, migrated_database, migrator_engine):
             db.exec_driver_sql("DROP SCHEMA kino_ops CASCADE")
 
 
-def question(*domains):
-    return dict(request_id=str(uuid4()), window=str(uuid4()), sheet=2, include=list(domains))
+def question(client, url, *domains):
+    body = dict(window=str(uuid4()), sheet=2, include=list(domains))
+    response = client.post(url + "/questions", json=body)
+    assert response.status_code == 200
+    return dict(body, request_id=response.json()["request_id"])
 
 
 def selected(order, revision=1):
@@ -88,7 +91,7 @@ def test_question_freezes_the_latest_committed_number_and_separates_selection(de
     client, url, state, place, ops = desk
     one = place()
     two = place()
-    q = question("order", "kitchen", "inventory", "collection")
+    q = question(client, url, "order", "kitchen", "inventory", "collection")
     anchor = client.post(url + "/anchor", json=q).json()
     place()
     assert client.post(url + "/anchor", json=q).json() == anchor
@@ -111,16 +114,16 @@ def test_question_freezes_the_latest_committed_number_and_separates_selection(de
         assert client.post(url, json=dict(body, **changed)).status_code == 403
     state["scope"] = replace(state["scope"], session=uuid4())
     assert client.post(url, json=body).status_code == 403
-    choice = dict(question("order"), target=selected(one))
+    choice = dict(question(client, url, "order"), target=selected(one))
     assert client.post(url, json=choice).json()["order_id"] == one
-    stale = dict(question("order"), target=selected(one, 2))
+    stale = dict(question(client, url, "order"), target=selected(one, 2))
     assert client.post(url, json=stale).json()["outcome"] == "stale"
 
 
 def test_denies_whole_request_before_returning_any_data(desk, members):
     client, url, state, place, _ = desk
     order = place()
-    body = dict(question("order"), target=selected(order))
+    body = dict(question(client, url, "order"), target=selected(order))
     unknown = client.post(url, json=dict(body, target=selected(str(uuid4()))))
     other = client.post(url.replace(str(members["store"]), str(members["other"])), json=body)
     assert unknown.status_code == other.status_code == 403
@@ -141,7 +144,7 @@ def test_denies_whole_request_before_returning_any_data(desk, members):
 def test_request_cannot_be_reused_for_another_order_or_another_sheet(desk):
     client, url, _, place, _ = desk
     one, two = place(), place()
-    q = question("kitchen")
+    q = question(client, url, "kitchen")
     body = dict(q, target=selected(one))
     assert client.post(url, json=body).json()["order_id"] == one
     for changed in (dict(target=selected(two)), dict(sheet=3)):
@@ -153,21 +156,31 @@ def test_anchors_expire_and_db_role_limits_privileged_domains(desk, members, mon
     from core_api import store_facts
 
     client, url, state, place, _ = desk
-    q = question("order")
+    q = question(client, url, "order")
     assert client.post(url + "/anchor", json=q).json()["outcome"] == "clarify"
     one = place()
-    q = question("kitchen", "reservation")
+    q = question(client, url, "kitchen", "reservation")
     anchor = client.post(url + "/anchor", json=q).json()
     body = dict(q, target={"kind": "latest_accepted", "acceptance_ref": anchor["acceptance_ref"]})
     assert client.post(url, json=body).json()["outcome"] == "partial"
     later = store_facts.monotonic() + 32
     monkeypatch.setattr(store_facts, "monotonic", lambda: later)
     assert client.post(url, json=body).json() == dict(request_id=q["request_id"], outcome="stale")
+    later += 40
+    place()
+    assert client.post(url + "/anchor", json=q).json()["outcome"] == "stale"
     state["grant"] = replace(state["grant"], user=members["staff"])
     for domain in ("collection", "inventory"):
-        denied = client.post(url, json=dict(question("kitchen", domain), target=selected(one)))
+        denied = client.post(
+            url, json=dict(question(client, url, "kitchen", domain), target=selected(one))
+        )
         assert denied.status_code == 403 and "facts" not in denied.json()
-    assert client.post(url, json=dict(question("kitchen"), target=selected(one))).status_code == 200
+    assert (
+        client.post(
+            url, json=dict(question(client, url, "kitchen"), target=selected(one))
+        ).status_code
+        == 200
+    )
 
 
 def test_revocation_during_read_drops_result(desk, monkeypatch):
@@ -183,7 +196,7 @@ def test_revocation_during_read_drops_result(desk, monkeypatch):
         return result
 
     monkeypatch.setattr(store_facts, "read_facts", revoke)
-    denied = client.post(url, json=dict(question("order"), target=selected(order)))
+    denied = client.post(url, json=dict(question(client, url, "order"), target=selected(order)))
     assert denied.status_code == 403 and order not in denied.text
 
 
@@ -198,7 +211,9 @@ def test_staff_confirmation_and_inventory_movement_share_one_snapshot(desk):
         ops.kitchen(Action(ops.store, UUID(order), version, name, revision=1), name)
 
     def facts():
-        payload = dict(question("inventory", "kitchen", "notice"), target=selected(order))
+        payload = dict(
+            question(client, url, "inventory", "kitchen", "notice"), target=selected(order)
+        )
         return client.post(url, json=payload).json()["facts"]
 
     move("insert", 2)
@@ -220,6 +235,13 @@ def test_corrupt_ticket_does_not_echo_arbitrary_values(desk):
     with ops._open() as (_, tx):
         ticket = tx.load(ops.store, "ticket", UUID(order))
         tx.save(ops.store, "ticket", UUID(order), replace(ticket, due="private text"))
-    response = client.post(url, json=dict(question("kitchen"), target=selected(order)))
+    response = client.post(url, json=dict(question(client, url, "kitchen"), target=selected(order)))
     assert "private text" not in response.text
     assert response.json()["outcome"] in ("partial", "unavailable")
+
+
+def test_forgotten_question_id_cannot_be_bound_to_a_new_order(desk):
+    client, url, _, place, _ = desk
+    place()
+    forgotten = dict(request_id=str(uuid4()), window=str(uuid4()), sheet=0, include=["order"])
+    assert client.post(url + "/anchor", json=forgotten).status_code == 403
