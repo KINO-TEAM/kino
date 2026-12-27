@@ -222,8 +222,102 @@ export interface components {
        */
       response_type: "answer" | "clarification" | "proposal";
     };
+    /** AppliedCatalogLine */
+    AppliedCatalogLine: {
+      /** Channel */
+      channel: string | null;
+      /**
+       * External Status
+       * @constant
+       */
+      external_status: "unconfirmed";
+      /**
+       * Kino Status
+       * @constant
+       */
+      kino_status: "applied";
+      /**
+       * Menu Item Id
+       * Format: uuid
+       */
+      menu_item_id: string;
+      new_price: components["schemas"]["Money"];
+      /**
+       * New Sale Status
+       * @enum {string}
+       */
+      new_sale_status: "on_sale" | "sold_out";
+      /** New Version */
+      new_version: number;
+      price: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+      /** Size */
+      size: string | null;
+      /** Version */
+      version: number;
+    };
     /** Cancel */
     Cancel: Record<string, never>;
+    /** CatalogChangeLine */
+    CatalogChangeLine: {
+      /** Channel */
+      channel: string | null;
+      /**
+       * Menu Item Id
+       * Format: uuid
+       */
+      menu_item_id: string;
+      new_price: components["schemas"]["Money"];
+      /**
+       * New Sale Status
+       * @enum {string}
+       */
+      new_sale_status: "on_sale" | "sold_out";
+      price: components["schemas"]["Money"];
+      /**
+       * Sale Status
+       * @enum {string}
+       */
+      sale_status: "on_sale" | "sold_out";
+      /** Size */
+      size: string | null;
+      /** Version */
+      version: number;
+    };
+    /** CatalogChangeRequest */
+    CatalogChangeRequest: {
+      /**
+       * Approval Id
+       * @default null
+       */
+      approval_id?: string | null;
+      plan: components["schemas"]["CatalogPlan"];
+    };
+    /** CatalogChangeResult */
+    CatalogChangeResult: {
+      /** Items */
+      items: components["schemas"]["AppliedCatalogLine"][];
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /** CatalogPlan */
+    CatalogPlan: {
+      increase: components["schemas"]["Money"] | null;
+      /** Items */
+      items: components["schemas"]["CatalogChangeLine"][];
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
     /** ChangeHint */
     ChangeHint: {
       /** Entity Id */
@@ -650,6 +744,16 @@ export interface components {
       customer_name: string | null;
       /** Phone Last4 */
       phone_last4: string | null;
+    };
+    /** MenuChangeQuoteRequest */
+    MenuChangeQuoteRequest: {
+      /** @default null */
+      new_price?: components["schemas"]["Money"] | null;
+      /**
+       * New Sale Status
+       * @default null
+       */
+      new_sale_status?: ("on_sale" | "sold_out") | null;
     };
     /** MenuGroup */
     MenuGroup: {
@@ -1519,6 +1623,12 @@ export interface components {
       items: components["schemas"]["OptionGroup"][];
       /** Next Cursor */
       next_cursor: string | null;
+    };
+    /** PizzaPriceQuoteRequest */
+    PizzaPriceQuoteRequest: {
+      increase: components["schemas"]["Money"];
+      /** Menu Item Ids */
+      menu_item_ids: string[];
     };
     /**
      * Problem

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from restaurant.access.public import DevTokens, TokenVerifier
+from restaurant.catalog.public import CatalogPolicy
 from restaurant.shared.db import (
     DatabaseSettings,
     UnitOfWork,
@@ -23,6 +24,7 @@ def create_app(
     *,
     input_hasher: InputHasher | None = None,
     order_recovery: bool = False,
+    catalog_policy: CatalogPolicy | None = None,
 ) -> FastAPI:
     """설정이 없거나 잘못되면 서버가 뜨기 전에 실패한다.
 
@@ -31,6 +33,10 @@ def create_app(
     """
     app = _base_app(settings or DatabaseSettings(), token_verifier, input_hasher)
     app.include_router(catalog.router)
+    if catalog_policy is not None:
+        from core_api.rest.catalog_changes import create_catalog_changes_router
+
+        app.include_router(create_catalog_changes_router(catalog_policy))
     if order_recovery is True:
         app.include_router(orders.recovery_router)
     app.include_router(orders.router)

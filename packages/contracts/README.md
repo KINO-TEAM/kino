@@ -16,6 +16,8 @@
 
 ## Core에서 지원하는 경로
 
+[CAT-03·PRICE-01 가격·품절 변경](../../docs/contracts/catalog-changes.md)은 서버 검증기를 주입해야 등록되는 별도 POST 경로다. 견적의 매장과 개정은 서버 현재값 대조에만 사용한다. 기존 제한 역할에는 수정 권한이 없어 반영이 차단된다.
+
 CAT-02는 메뉴 분류·옵션 그룹·메뉴의 POST와 목록 GET, 옵션 그룹·메뉴의 상세 GET을 제공한다. 수정과 삭제는 후속 범위다. [공개 서비스](../business-core/src/restaurant/catalog/public.py)를 통해 확인된 매장 문맥으로 접근한다. 직원은 조회만 할 수 있다.
 
 - POST에는 Idempotency-Key 하나가 필요하다. 같은 사용자가 같은 매장과 업무에서 같은 키·입력으로 재시도하면 최초 성공 응답과 `Idempotent-Replayed: true`를 반환한다. 다른 입력은 422다. 서버에 입력 해시 설정이 없으면 503 WRITE_UNAVAILABLE로 거부한다.

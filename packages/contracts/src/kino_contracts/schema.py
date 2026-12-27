@@ -3,7 +3,7 @@
 from pydantic.json_schema import models_json_schema
 
 from . import catalog as menu
-from . import closing, orders, wire
+from . import catalog_changes, closing, orders, wire
 from .common import Money, Page, PageQuery, Problem
 
 REQUESTS = (
@@ -17,6 +17,9 @@ REQUESTS = (
     menu.MenuGroupPatch,
     menu.MenuItemPatch,
     menu.OptionSaleStatusPatch,
+    catalog_changes.PizzaPriceQuoteRequest,
+    catalog_changes.MenuChangeQuoteRequest,
+    catalog_changes.CatalogChangeRequest,
     orders.OrderCreateRequest,
     orders.OrderListQuery,
     orders.OrderEditQuoteRequest,
@@ -30,6 +33,8 @@ RESPONSES = (
     Page[menu.MenuItem],
     Page[menu.OptionGroup],
     menu.MenuItemDetail,
+    catalog_changes.CatalogPlan,
+    catalog_changes.CatalogChangeResult,
     orders.OrderCreated,
     orders.OrderQuote,
     orders.Order,
