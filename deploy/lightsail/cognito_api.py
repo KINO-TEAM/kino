@@ -48,6 +48,10 @@ def build():
     secret = bytes.fromhex(os.environ["KINO_INPUT_KEY"])
     if len(secret) != 32:
         raise RuntimeError("Missing input key")
-    return create_app(
-        token_verifier=Cognito(), input_hasher=InputHasher(active=1, keys={1: secret})
-    )
+    app = create_app(token_verifier=Cognito(), input_hasher=InputHasher(active=1, keys={1: secret}))
+    if "KINO_STORE_PROFILE" in os.environ:
+        from core_api.store_install import install_store
+        from core_api.store_profile import load_profile
+
+        install_store(app, load_profile(os.environ["KINO_STORE_PROFILE"]))
+    return app

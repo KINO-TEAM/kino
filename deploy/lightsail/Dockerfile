@@ -11,6 +11,7 @@ COPY packages/business-core/ packages/business-core/
 COPY packages/contracts/ packages/contracts/
 RUN uv sync --locked --no-dev --group lightsail --python /usr/local/bin/python --no-editable --no-cache
 COPY migrations/ migrations/
+COPY deploy/optional/ deploy/optional/
 COPY deploy/lightsail/cognito_api.py ./
 RUN chmod -R a+rX /srv/kino
 USER 10001:10001

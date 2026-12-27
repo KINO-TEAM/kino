@@ -1,0 +1,33 @@
+# 한 매장 Core 실행과 연결 경계
+
+[DB 이관](../architecture/domain-storage.md) · [등록 파일 준비](store-enrollment.md) · [주방 화면](kitchen-screen.md) · [근거 조회](store-facts.md) · [성근과 협의할 사항](../architecture/store-handoff.md)
+
+## 서버 설정
+
+기본 Lightsail 서비스에서는 추가 라우터가 꺼져 있다. [선택 구성](../../deploy/lightsail/compose.store.yaml)을 기본 compose.yaml 위에 겹쳐 쓸 때만 API가 `/run/kino/store.json`을 읽는다. 파일을 받지 못하거나 내용이 틀리면 서버를 시작하지 않는다. API는 kino_app만 사용한다. 서버 한 대에 매장 하나와 ASGI 프로세스 하나를 둔다. 사전 합의 없이 운영 서버에 적용하지 않는다.
+
+1. 격리한 DB 복제본에서 Core 버전과 매장 계정, 소속, 복구 자료를 확인한다. 기본 migrate 뒤 별도 maintenance 서비스인 migrate-store가 같은 PostgreSQL 컨테이너의 루프백에 접속한다. 이미 데이터가 있는 무버전 스키마를 덮어쓰지 않는다.
+2. [발급한](store-enrollment.md) profile.json만 서버의 secrets/store.json에 읽기 전용으로 둔다. 컨테이너 UID 10001만 읽도록 소유권과 권한을 설정한다. 준비 파일이나 기기 코드를 이미지에 넣지 않는다. 실제 토큰·PIN·쿠키·기기 코드와 요청 본문을 로그로 남기지 않는다.
+3. 워커가 시작되기 전에 스키마 개정, 권한과 매장 격리를 확인한다. worker는 설정된 매장의 레시피 게시 권한을 가진 사용자다. 메뉴 UUID와 옵션 UUID·수량 조합마다 피자 여부와 레시피 개정을 지정한다. 중복 매핑, 기초 재고 누락, 단위 불일치, 같은 개정의 배합 변경은 거부한다. 기존 잔액을 덮어쓰지 않는다. 기초 재고는 첫 이동에서 고정되며 가용량은 기초량에서 예약량과 소진량을 뺀 값이다.
+4. [주방 빌드](kitchen-screen.md)를 같은 HTTPS 출처에 제공한다. 신뢰한 프록시만 Host·프로토콜을 전달하고 WebSocket 업그레이드를 지원해야 한다. 외부 공급자 routes가 없으므로 주문 완료를 배달앱에 전송했다고 표시하지 않는다.
+5. 중지할 때 신규 등록과 쓰기를 막고 대기 내역을 확인한 뒤 추가 서비스를 내린다. 기본 API로 복귀하더라도 주문·기기 이력은 남는다. 재활성화 전 기존 기기 철회와 이전 영업일 누락을 검토한다. 버전표 삭제나 강제 다운그레이드를 하지 않는다.
+
+## 인증과 API
+
+모든 경로는 같은 HTTPS 출처다. 변경 요청은 Origin 필수이며 URL에 인증 자료를 받지 않는다. 일반 POS의 주문 생성은 기존 Cognito 액세스 토큰과 멱등 키를 쓴다. 기기 쿠키로 일반 POS 로그인을 대체하지 않는다.
+
+아래 표에서 매장 경로는 `/v1/stores/{store_id}`다.
+
+| 경로                                   | 조건과 동작                                                                                                                                                             |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST 매장 경로/devices/session         | 등록된 사용자 Bearer와 JSON의 device UUID, 일회용 code가 모두 일치해야 한다. MFA를 마친 계정의 기기 등록 클라이언트가 호출한다. 등록 코드는 기기별로 안전하게 제공한다. |
+| GET /v1/store/session                  | HttpOnly·Secure·SameSite Strict 쿠키로 device, store, session, epoch, use, expires_at을 읽는다.                                                                         |
+| DELETE 매장 경로/devices/session       | 해당 세션을 철회하고 쿠키를 만료시킨다. 재등록에는 새 코드와 더 높은 세대가 필요하다.                                                                                   |
+| POST 매장 경로/devices/{device}/revoke | POS 세션, 같은 점주 Bearer와 이 요청의 PIN으로 대상 기기를 철회한다.                                                                                                    |
+| GET 매장 경로/devices/stock            | 점주 POS만 name, unit, opening, reserved, consumed, available 목록을 본다.                                                                                              |
+| POST 매장 경로/devices/closing/{day}   | POS 세션, 같은 점주 Bearer와 JSON의 pin으로 지정 영업일의 합계만 확인한다.                                                                                              |
+| 매장 경로/desk                         | 로그인과 POS 세션을 모두 재확인한다. 주문 최신 개정과 예약 조회·변경을 연결한다. 금액 변경과 취소용 승인 발급기는 연결하지 않았다.                                      |
+| 매장 경로/kitchen/{epoch}              | 주방은 pos와 kitchen만 조작한다. display는 읽기 전용이다.                                                                                                               |
+| 매장 경로/facts/{epoch}                | POS 세션의 조회만 제공한다. 수금 영역은 제외한다. Agent Host에는 기기 쿠키나 DB 자격 증명을 전달하지 않는다.                                                            |
+
+등록 만료 10분, 기기 세션 기본 8시간, PIN 6~12자리와 5분간 실패 5회 제한은 시험 설정이다. 점주 인증은 매장·사용자·세션·영업일이 같은 단일 마감 요청에 한해 사용한다. 별도의 금액 변경·수금·취소 승인으로 재사용할 수 없다. [통합 시험](../../apps/core-api/tests/test_store_install.py)은 로컬 합성 계정으로 수행한다. 실제 MFA 발급, 운영 DB 적용, 실기, 결제, 푸시, 배달 플랫폼 전송은 별도다.
