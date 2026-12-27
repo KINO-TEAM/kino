@@ -16,6 +16,7 @@ from restaurant.orders.public import (
     Confirmation,
     Edit,
     Revision,
+    business_date_of,
     committed_order_ids,
     placed_snapshot,
 )
@@ -283,3 +284,25 @@ class Operations:
             else:
                 prepared.append(order)
         return CatchUp(tuple(prepared), tuple(blocked), batch[-1] if len(batch) == limit else None)
+
+    def business_day(self):
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            return business_date_of(tx.now, ctx.business_day_cutoff)
+
+    def board(self):
+        from restaurant.workflows.subscription import Ticket as Row
+
+        with self._open(Permission.ORDER_READ, read_only=True) as (_, tx):
+            current = []
+            for order, ticket, sale in tx.board():
+                sale.check_scope(self.store, order)
+                if (
+                    ticket.order != order
+                    or ticket.revision != sale.order.version
+                    or sale.order.cancelled
+                ):
+                    raise BusinessRejected("STALE")
+                current.append(
+                    Row(self.store, order, sale.order.number, "pos", ticket.version, ticket.state)
+                )
+            return sorted(current, key=lambda row: (row.number, row.order))

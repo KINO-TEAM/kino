@@ -364,3 +364,111 @@ def test_late_rejection_rolls_back_ticket_signal_stock_and_projection(ops, monke
         assert not tx.db.scalar(
             text("SELECT count(*) FROM kino_ops.signals WHERE topic='order.ready'")
         )
+
+
+def test_relay_unknown_checks_first_and_delivers_once_outside_transaction(ops):
+    from restaurant.workflows.relay import Relay, Route
+
+    session, order = ops
+    seed(session)
+    session.prepare(order)
+    log = []
+
+    def deliver(signal):
+        # Another transaction on the same store must run without waiting for this sender.
+        assert session.read(order).ticket.version == 1
+        log.append(("sent", signal.id))
+        raise TimeoutError
+
+    def check(signal):
+        log.append(("checked", signal.id))
+        return "confirmed"
+
+    route = Route("kitchen.changed", "board", deliver, check)
+    worker = Relay(session, route)
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = list(pool.map(lambda _: worker.poll(), range(2)))
+    assert sorted(map(len, outcomes)) == [0, 1]
+    assert worker.poll() == []
+    later = replace(session, clock=lambda: datetime.now(UTC) + timedelta(minutes=1))
+    assert Relay(later, route).poll() == ["confirmed"]
+    assert [k for k, _ in log] == ["sent", "checked"]
+    assert log[0][1] == log[1][1]
+    assert Relay(later, route).poll() == []
+
+
+def test_relay_only_retries_confirmed_transient_failures(ops):
+    from restaurant.workflows.relay import Relay, Route
+
+    session, order = ops
+    ref = Booking(session.store, order, 0, datetime.now(UTC))
+    session.book(ref, "reserve")
+    session.release_due()
+    sent = []
+
+    def send(signal):
+        sent.append(signal.id)
+        return "retry"
+
+    route = Route("booking.due", "device-1", send, lambda signal: None)
+    results = []
+    for i in range(6):
+        now = datetime.now(UTC) + timedelta(minutes=i)
+        later = replace(session, clock=lambda instant=now: instant)
+        results.extend(Relay(later, route).poll())
+    assert results == ["retry", "retry", "retry", "manual"]
+    assert len(set(sent)) == 1 and len(sent) == 4
+
+
+def test_relay_revoked_or_cancelled_notifications_never_sent(ops):
+    from restaurant.workflows.relay import Relay, Route
+
+    session, order = ops
+    ref = Booking(session.store, order, 0, datetime.now(UTC))
+    session.book(ref, "reserve")
+    session.release_due()
+    route = Route(
+        "booking.due", "device-1", lambda signal: pytest.fail("sent"), lambda signal: None
+    )
+    with pytest.raises(StoreNotFoundError):
+        Relay(replace(session, user=AuthenticatedUser(uuid4())), route).poll()
+    session.book(replace(ref, version=1, cancel=True), "cancel")
+    assert Relay(session, route).poll() == []
+
+
+def test_crash_during_print_checks_the_original_copy_and_never_reprints(ops):
+    from restaurant.workflows.relay import Relay, Route
+    from restaurant.workflows.slips import Issue
+
+    session, order = ops
+    seed(session)
+    session.prepare(order)
+    session = replace(session, can_issue=lambda ctx: True)
+    first = session.issue(Issue(session.store, order, "customer"), "original")
+
+    def interrupted(signal):
+        assert signal.entity == first.id
+        raise RuntimeError("power")
+
+    route = Route("receipt.print", "counter", interrupted, lambda signal: "retry")
+    with pytest.raises(RuntimeError, match="power"):
+        Relay(session, route).poll()
+    assert Relay(session, route).poll() == []
+    later = replace(session, clock=lambda: datetime.now(UTC) + timedelta(minutes=2))
+    assert Relay(later, route).poll() == ["manual"]
+    assert Relay(later, route).status(first.id, first.content.version) == "manual"
+
+
+def test_worker_can_restart_after_missing_recipe_and_refresh_the_kitchen_board(ops):
+    from restaurant.workflows.relay import Worker
+
+    session, order = ops
+    assert Worker(session, ()).tick().blocked == (order,)
+    seed(session)
+    assert Worker(session, ()).tick().blocked == ()
+    rows = session.board()
+    assert [(row.order, row.number, row.channel, row.status) for row in rows] == [
+        (order, 1, "pos", "waiting")
+    ]
+    assert Worker(session, ()).tick().blocked == ()
+    assert replace(session).board() == rows

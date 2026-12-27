@@ -78,11 +78,19 @@ class StoreTransaction:
                 due = datetime.fromtimestamp(value.due, UTC)
             self.signal("kitchen.changed", value.order, value.version)
         self.db.execute(
-            text("""INSERT INTO kino_ops.entries(store_id,kind,ref,value,due_at)
-            VALUES(:s,:k,CAST(:r AS jsonb),CAST(:v AS jsonb),:due)
+            text("""INSERT INTO kino_ops.entries(store_id,kind,ref,value,due_at,on_board)
+            VALUES(:s,:k,CAST(:r AS jsonb),CAST(:v AS jsonb),:due,:visible)
             ON CONFLICT (store_id,kind,ref) DO UPDATE
-            SET value=excluded.value,due_at=excluded.due_at"""),
-            dict(s=store, k=kind, r=dumps(ref), v=dumps(value), due=due),
+            SET value=excluded.value,due_at=excluded.due_at,on_board=excluded.on_board"""),
+            dict(
+                s=store,
+                k=kind,
+                r=dumps(ref),
+                v=dumps(value),
+                due=due,
+                visible=isinstance(value, Ticket)
+                and value.state in ("waiting", "cooking", "baking"),
+            ),
         )
 
     def due(self, kind, limit):
@@ -191,3 +199,13 @@ class StoreTransaction:
             WHERE store_id=:s AND topic='booking.due' AND entity=:ref AND version=:v"""),
             dict(s=self.store, ref=event.ref, v=event.version),
         )
+
+    def board(self):
+        rows = self.db.execute(
+            text("""SELECT t.ref,t.value,s.value FROM kino_ops.entries t
+           LEFT JOIN kino_ops.entries s ON s.store_id=t.store_id AND s.ref=t.ref AND s.kind='sale'
+           WHERE t.store_id=:s AND t.kind='ticket' AND t.on_board ORDER BY t.ref"""),
+            dict(s=self.store),
+        )
+        for ref, ticket, sale in rows:
+            yield loads(ref, self.store), loads(ticket, self.store), loads(sale, self.store)
