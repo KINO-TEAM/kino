@@ -83,6 +83,8 @@ def test_oven_timeout_never_consumes_staff_replay_consumes_once(ops):
         session.kitchen(Action(s, order, 3, "timer", revision=1), "too-soon")
     later = replace(session, clock=lambda: datetime.now(UTC) + timedelta(minutes=7))
     timer = later.kitchen(Action(s, order, 3, "timer", revision=1), "due")
+    assert later.board()[0].status == "packing"
+    assert later.board()[0].version == timer.version
     assert timer.actual is None and later.balance("도우", "g").consumed == 0
     done = Action(s, order, timer.version, "staff", revision=1)
     with ThreadPoolExecutor(2) as pool:

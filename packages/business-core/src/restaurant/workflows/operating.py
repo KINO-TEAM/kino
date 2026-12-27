@@ -302,7 +302,12 @@ class Operations:
                     or sale.order.cancelled
                 ):
                     raise BusinessRejected("STALE")
+                status = ticket.state
+                if status == "cooking" and ticket.requires_oven is False:
+                    status = "cooking_side"
+                if status == "baking" and ticket.notice == "queued":
+                    status = "packing"
                 current.append(
-                    Row(self.store, order, sale.order.number, "pos", ticket.version, ticket.state)
+                    Row(self.store, order, sale.order.number, "pos", ticket.version, status)
                 )
             return sorted(current, key=lambda row: (row.number, row.order))
