@@ -1,0 +1,28 @@
+# Explicit overlay only. Install the operations revision after Core migration.
+services:
+  migrate-store:
+    extends:
+      file: compose.yaml
+      service: migrate
+    command: ["alembic", "-c", "deploy/optional/operations.ini", "upgrade", "head"]
+  api:
+    environment:
+      KINO_STORE_PROFILE: /run/kino/store.json
+    volumes:
+      - type: bind
+        source: ./secrets/store.json
+        target: /run/kino/store.json
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - uvicorn
+      - cognito_api:build
+      - --factory
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+      - --no-access-log

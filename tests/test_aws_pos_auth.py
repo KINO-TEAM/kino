@@ -78,3 +78,19 @@ def test_reject_missing_key_id_before_any_network(auth, monkeypatch, kid):
     with pytest.raises(UnauthenticatedError):
         verifier.verify("example")
     verifier.jwks.get_signing_key.assert_not_called()
+
+
+def test_optional_store_never_silently_downgrades(auth, monkeypatch, tmp_path):
+    from deploy.lightsail.cognito_api import build
+
+    monkeypatch.setenv("KINO_INPUT_KEY", "23" * 32)
+    monkeypatch.setenv("KINO_DB_APP_PASSWORD", "local")
+    monkeypatch.delenv("KINO_STORE_PROFILE", raising=False)
+    assert not getattr(build().state, "runtime_installed", False)
+    file = tmp_path / "device.json"
+    file.write_text('{"pin_hash": "not-for-logs"}')
+    monkeypatch.setenv("KINO_STORE_PROFILE", str(file))
+    with pytest.raises(RuntimeError) as error:
+        build()
+    assert "not-for-logs" not in str(error.value)
+    assert error.value.__context__ is None

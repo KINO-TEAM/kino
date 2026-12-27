@@ -203,3 +203,29 @@ def revise_reservation(tx, updated: Selection) -> Requirements:
     result, recipes = _requirements(tx, updated, previous)
     warnings = stock.rebalance(tx, previous, result)
     return _save(tx, replace(result, shortages=warnings), recipes)
+
+
+def opening_balance(tx, key: tuple[str, str], opening: int) -> stock.Balance:
+    """Reading the configured opening must never replace a recorded balance."""
+    balance = tx.load(tx.store, "balance", key)
+    if balance is None:
+        return stock.Balance(opening, 0, 0)
+    if not isinstance(balance, stock.Balance) or balance.opening != opening:
+        raise RuntimeError("opening stock changed")
+    return balance
+
+
+def activate_recipe(tx, recipe: Recipe) -> bool:
+    """Publish the next revision or verify an exact replay of the current recipe."""
+    if recipe.store != tx.store:
+        raise PermissionError
+    version = tx.load(tx.store, "recipe-version", recipe.variant) or 0
+    if version + 1 == recipe.version:
+        save_recipe(tx, recipe)
+        return True
+    if (
+        version != recipe.version
+        or tx.load(tx.store, "recipe", (recipe.variant, recipe.version)) != recipe
+    ):
+        raise RuntimeError("recipe mismatch")
+    return False

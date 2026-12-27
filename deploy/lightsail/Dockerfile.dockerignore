@@ -11,3 +11,6 @@
 !packages/contracts/src/**/*.py
 !migrations/**/*.py
 !deploy/lightsail/cognito_api.py
+!deploy/optional/store_operations.sql
+!deploy/optional/operations.ini
+!deploy/optional/operations/**/*.py
