@@ -783,7 +783,8 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
     path.write_text(json.dumps(rows))
     before = path.read_bytes()
     board = cli(repo, "board", "--mvp", "--preview")
-    assert "필수 구현 1" in board and "미분류 2" in board
+    unclassified = sum("mvp" not in row for row in rows)
+    assert "필수 구현 1" in board and f"미분류 {unclassified}" in board
     assert "보류" in board and "실장치 확인" in cli(repo, "show", "TEST-01")
     assert path.read_bytes() == before
     assert "TEST-01" in cli(repo, "next", "현석", "--preview")
