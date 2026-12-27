@@ -20,8 +20,10 @@ CREATE TABLE kino_ops.entries (
     ref jsonb NOT NULL,
     value jsonb NOT NULL,
     due_at timestamptz,
+    on_board boolean NOT NULL DEFAULT false,
     PRIMARY KEY (store_id, kind, ref)
 );
+CREATE INDEX open_tickets ON kino_ops.entries(store_id,kind) WHERE on_board;
 CREATE INDEX entries_due ON kino_ops.entries (store_id, kind, due_at)
     WHERE due_at IS NOT NULL;
 
@@ -80,7 +82,7 @@ BEGIN
 END
 $policy$;
 GRANT USAGE ON SCHEMA kino_ops TO kino_app;
-GRANT SELECT,INSERT,UPDATE(value,due_at) ON kino_ops.entries TO kino_app;
+GRANT SELECT,INSERT,UPDATE(value,due_at,on_board) ON kino_ops.entries TO kino_app;
 GRANT SELECT,INSERT,UPDATE(result) ON kino_ops.commands TO kino_app;
 GRANT INSERT ON kino_ops.history TO kino_app;
 GRANT SELECT,INSERT,UPDATE(retired) ON kino_ops.signals TO kino_app;
