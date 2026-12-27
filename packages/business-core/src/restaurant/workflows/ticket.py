@@ -38,6 +38,8 @@ def _requires_oven(tx, action):
 
 
 def _attempt(row, outcome, now):
+    if outcome == "queued":
+        return replace(row, notice="queued", retry_at=None)
     n = row.attempts + 1
     if n > 4:
         raise BusinessRejected("LIMIT")
