@@ -213,6 +213,13 @@ class Operations:
         with self._open() as (_, tx):
             return reservations.book(tx, command, key)
 
+    def reserve_order(self, command: reservations.Booking, key: str):
+        with self._open() as (_, tx):
+            current = self._current(tx, command.ref)
+            if current is None or (current.sale.order.cancelled and not command.cancel):
+                raise BusinessRejected("MISSING")
+            return reservations.book(tx, command, key)
+
     def release_due(self, limit=20):
         return self._due(
             "booking", limit, lambda tx, r: reservations.release(tx, r, f"due-{r.ref}-{r.version}")

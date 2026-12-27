@@ -32,3 +32,14 @@
 ## 검증 범위
 
 [단위 시험](../../packages/business-core/tests/workflows/test_operation_observation.py)은 증빙, 최소 입력, 복구 기록과 제안 기준을 검사한다. [PostgreSQL 시험](../../packages/business-core/tests/workflows/test_operation_observation_db.py)은 관리자가 `./kino db test`로 격리된 kino_test에서 실행한다. 두 매장과 연결 재사용, 재처리·철회·백업 혼선, 주방 타이머와 직원 완료, PIN 및 승인 자료를 대조한다. 테스트 수집과 정적 검사는 실제 DB 실행 결과를 대신하지 않는다.
+
+## 등록된 POS용 선택 라우터
+
+[create_pos_router](../../apps/core-api/src/core_api/rest/pos_operations.py)는 서버가 신뢰하는 Desk가 있을 때만 등록한다. 기본 앱은 계속 비활성이다. 기존 사용자 인증과 기기 세션을 함께 확인하고, 매장·세션이 바뀌면 기존 화면 자료를 버린다. resolve는 등록 POS를 확인하고 active는 만료·철회된 세션을 차단한다. active, lookup, pin은 서버가 검증해 둔 로컬 증빙을 대조하는 함수이며 외부 I/O를 수행하지 않는다.
+
+- GET /v1/stores/{store_id}/desk/orders/{order}는 주문 개정, 티켓 버전, 예약, 미수금, 수금 개정을 함께 읽는다. 투영이 없으면 409를 반환한다. 최초 주문 영수증과 혼합해 합산하지 않는다.
+- 같은 경로의 /reservation에 예약 개정과 시간대가 포함된 시각, 알림 분과 취소 여부를 보낸다. 같은 요청은 같은 Idempotency-Key를 재사용한다.
+- /apply는 점주 승인 또는 수금 확인 서비스가 발급한 참조만 받는다. 참조는 요청 키와 같아야 한다. 검증자는 참조를 다른 명령에 재사용할 수 없고, 매장·사용자·등록 세션·만료와 승인 당시 티켓, 견적 및 개정을 고정한다. 정정·취소도 같은 절차를 따른다. HTTP에 PIN이나 수금 확인 플래그를 보내지 않는다. 응답 유실 시 해당 주문의 최신 개정을 확인한다.
+- GET /v1/stores/{store_id}/desk/closing/{day}는 동일 점주·기기 세션과 영업일에 대한 유효 PIN 증빙이 있어야 합계를 반환한다. 외부 정산이나 결제 기능을 실행하지 않는다.
+
+[격리 DB를 이용한 POS 검증](../../apps/core-api/tests/test_pos_operations.py)은 서버가 주입한 합성 승인만 사용한다. 실제 등록 디렉터리와 증빙 발급, 운영 세션 및 자료 연동은 별도 확인한다.
