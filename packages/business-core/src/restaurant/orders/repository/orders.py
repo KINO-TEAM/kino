@@ -165,6 +165,16 @@ class OrderRepository:
             tuple(adjustments),
         )
 
+    def latest_accepted_id(self, day: date) -> UUID | None:
+        """The immutable per-day number is serialized under _next_no's transaction lock."""
+        require_permission(self._ctx.role, Permission.ORDER_READ)
+        return self._session.scalar(
+            select(Order.id)
+            .where(Order.store_id == self._store, Order.business_date == day)
+            .order_by(Order.order_no.desc())
+            .limit(1)
+        )
+
     def day_stats(self, day: date):
         """Orders are immutable. Bound the page to the last number in this summary."""
         require_permission(self._ctx.role, Permission.ORDER_READ)

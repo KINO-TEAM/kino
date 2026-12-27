@@ -347,3 +347,39 @@ def test_db_rejects_out_of_contract_pos_option(stores, unit_of_work, field, inva
                 data,
             )
         assert err.value.orig.sqlstate == "23514"
+
+
+def test_latest_accepted_follows_store_and_kst_cutoff(stores, unit_of_work):
+    from restaurant.orders.public import business_date_of, latest_accepted_id
+
+    a, b, user, menu = stores
+    access = StoreAccess(unit_of_work)
+    with access.open(user, a, Permission.ORDER_READ) as ctx:
+        cutoff = ctx.business_day_cutoff
+    # Shift KST midnight + cutoff to UTC. The precise boundary starts the next day.
+    at = datetime.combine(date(2026, 12, 19), cutoff, tzinfo=UTC) - timedelta(hours=9)
+    before = at - timedelta(microseconds=1)
+    first = save(access, user, snapshot(a, menu), before)
+    other = uuid4()
+    save(access, user, snapshot(b, other), before)
+    second = save(access, user, snapshot(b, other), before)
+    assert second.order_no > first.order_no
+    with access.open(user, a, Permission.ORDER_READ) as ctx:
+        old = business_date_of(before, ctx.business_day_cutoff)
+        new = business_date_of(at, ctx.business_day_cutoff)
+        assert new == old + timedelta(days=1)
+        assert latest_accepted_id(ctx, old) == first.id
+        assert latest_accepted_id(ctx, new) is None
+        assert (
+            ctx.session.scalar(
+                text("SELECT count(*) FROM orders.orders WHERE id=:id"), dict(id=second.id)
+            )
+            == 0
+        )
+    after = save(access, user, snapshot(a, menu), at)
+    with access.open(user, b, Permission.ORDER_READ) as ctx:
+        assert latest_accepted_id(ctx, old) == second.id
+        assert latest_accepted_id(ctx, new) is None
+    with access.open(user, a, Permission.ORDER_READ) as ctx:
+        assert latest_accepted_id(ctx, old) == first.id
+        assert latest_accepted_id(ctx, new) == after.id

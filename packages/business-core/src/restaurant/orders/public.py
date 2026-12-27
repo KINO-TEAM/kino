@@ -357,3 +357,8 @@ def committed_order_ids(
     if batch is None:
         raise BusinessRejected("STALE")
     return tuple(row.order.id for row in batch)
+
+
+def latest_accepted_id(ctx: StoreContext, day) -> UUID | None:
+    """Read the newest committed number, never the latest screen event or UUID."""
+    return OrderRepository(ctx).latest_accepted_id(day)
