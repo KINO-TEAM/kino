@@ -16,7 +16,7 @@
 
 ## 서버와 독립 장치 연결
 
-[BridgeService](../../apps/core-api/src/core_api/bridge.py)는 승인된 [운영 저널](../architecture/domain-storage.md)의 매장 잠금과 감사 기록을 사용한다. 기존 선택 스키마와 역할 검토가 선행돼야 한다. 추가 DDL, 자격 증명이나 권한 부여는 없다.
+[BridgeService](../../packages/business-core/src/restaurant/workflows/operation_bridge.py)는 승인된 [운영 저널](../architecture/domain-storage.md)의 매장 잠금과 감사 기록을 사용한다. 기존 선택 스키마와 역할 검토가 선행돼야 한다. 추가 DDL, 자격 증명이나 권한 부여는 없다.
 
 ```python
 from core_api.bridge import BridgeChannel, BridgeService

@@ -391,6 +391,7 @@ name = "kino-business-core"
 version = "0.1.0"
 source = { editable = "packages/business-core" }
 dependencies = [
+    { name = "kino-contracts" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
@@ -399,6 +400,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "kino-contracts", editable = "packages/contracts" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
     { name = "pyjwt", specifier = "==2.15.1" },
