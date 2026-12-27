@@ -243,7 +243,7 @@ def test_reregister_does_not_get_old_signals_even_when_application_clock_is_froz
     service.register(next_grant, "again")
     service.revoke(grant, "off")  # Replay of the old withdrawal must not revoke the new grant.
     assert Relay(service.ops, old).poll() == ["manual"]
-    assert service.poll() == ["manual"]
+    assert service.poll() == []  # The new generation never claims pre-registration notifications.
     assert not calls
     book_due(service, 1)
     assert replace(service).poll() == ["confirmed"]

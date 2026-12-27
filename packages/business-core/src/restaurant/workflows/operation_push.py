@@ -311,6 +311,7 @@ class ReservationPush:
                         grant.consumer,
                         partial(self._deliver, grant, False),
                         partial(self._deliver, grant, True),
+                        since=row.watermark,
                     )
                 )
         return tuple(routes)
