@@ -47,7 +47,7 @@ async function open(order: Order) {
   await screen.findByText(`#${no}`);
 }
 
-/** 수금 버튼을 누르고 그 요청이 끝날 때까지 기다린다. */
+/** 수금 요청이 시작될 때까지 기다린다. 완료는 각 시험의 성공·실패 화면으로 확인한다. */
 async function pay(method: "카드" | "현금", spy: { mock: { calls: unknown[] } }) {
   const before = spy.mock.calls.length;
   await user.click(await screen.findByRole("button", { name: `${method} 받음` }));
@@ -136,6 +136,7 @@ it.each(["응답으로 성공 확인", "다시 조회해 성공 확인"])(
     await open(a);
     await pay("카드", spy);
     expect(spy.mock.calls[1]![2]).not.toBe(spy.mock.calls[0]![2]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((await api.getOrder(a.id)).payment_status).toBe("paid");
   },
 );
