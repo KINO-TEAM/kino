@@ -237,7 +237,7 @@ def test_corrupt_ticket_does_not_echo_arbitrary_values(desk):
         tx.save(ops.store, "ticket", UUID(order), replace(ticket, due="private text"))
     response = client.post(url, json=dict(question(client, url, "kitchen"), target=selected(order)))
     assert "private text" not in response.text
-    assert response.json()["outcome"] in ("partial", "unavailable")
+    assert response.status_code == 503 and response.json()["outcome"] == "unavailable"
 
 
 def test_forgotten_question_id_cannot_be_bound_to_a_new_order(desk):
@@ -263,3 +263,97 @@ def test_never_expose_unrecognized_ledger_status(desk, monkeypatch):
         url, json=dict(question(client, url, "collection"), target=selected(order))
     )
     assert "PRIVATE" not in response.text
+    assert response.status_code == 200 and response.json()["outcome"] == "partial"
+    assert response.json()["facts"] == {"collection": None}
+
+
+def test_real_foreign_order_and_anchor_cannot_cross_stores(
+    desk, catalog, members, migrated_database, migrator_engine
+):
+    from core_api.store_facts import FactScope
+    from core_api.store_runtime import StoreRuntime, mount_store_runtime
+    from pydantic import SecretStr
+    from restaurant.access.public import DevTokens
+    from restaurant.workflows.reservations import Booking
+
+    a, url, _, place, ops = desk
+    api, _ = catalog
+    store, owner = members["other"], members["both"]
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("UPDATE access.memberships SET role='owner' WHERE store_id=:s AND user_id=:u"),
+            {"s": store, "u": owner},
+        )
+    root = f"/v1/stores/{store}"
+    token = DevTokens(SecretStr("t" * 40)).issue(owner)
+
+    def add(path, body):
+        res = api.post(
+            root + path,
+            headers={"Authorization": "Bearer " + token, "Idempotency-Key": str(uuid4())},
+            json=body,
+        )
+        assert res.status_code == 201
+        return res.json()["id"]
+
+    item = add("/menu-items", {"name": "B", "price": {"currency": "KRW", "amount": 23000}})
+    order = add("/orders", {"items": [{"menu_item_id": item, "quantity": 1}]})
+    grant = Grant(store, owner, uuid4(), 7)
+    domains = ["order", "kitchen", "inventory", "collection", "reservation", "notice"]
+    scope = FactScope(uuid4(), frozenset(domains))
+
+    async def authenticate(conn):
+        return KitchenAccess(grant, datetime.now(UTC) + timedelta(minutes=3))
+
+    app = create_app(migrated_database)
+    rules = ProductionMap(
+        store, {(UUID(item), ()): ("L", 1)}, {UUID(item): True}, {("dough", "g"): 900}
+    )
+    mount_store_runtime(
+        app,
+        StoreRuntime(
+            rules,
+            owner,
+            ChannelSettings(ORIGIN, 4, 3, 8, 1, 3),
+            authenticate,
+            facts_scope=lambda g: scope,
+            interval=60,
+        ),
+    )
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as b:
+        foreign = app.state.store_worker.operations
+        foreign.publish(Recipe(store, "L", 1, (Ingredient("dough", "g", 415),)), "recipe")
+        foreign.prepare(UUID(order))
+        foreign.book(
+            Booking(store, UUID(order), 0, datetime.now(UTC) + timedelta(hours=2)), "booking"
+        )
+        path = root + "/facts/7"
+        qb = question(b, path, *domains)
+        ref = b.post(path + "/anchor", json=qb).json()["acceptance_ref"]
+        latest = dict(kind="latest_accepted", acceptance_ref=ref)
+        row = b.post(path, json=dict(qb, target=latest)).json()
+        assert row["order_id"] == order and row["outcome"] == "ok"
+        assert row["facts"]["reservation"]["version"] == 1
+        assert row["facts"]["inventory"]["state"] == "reserved"
+        assert row["facts"]["collection"]["outstanding"] == 23000
+
+        # Keep the real A path, grant and fresh A question for each attack.
+        for target in (selected(str(uuid4())), selected(order), latest):
+            qa = question(a, url, *domains)
+            result = a.post(url, json=dict(qa, target=target))
+            assert result.status_code == 403
+            assert result.json() == dict(request_id=qa["request_id"], outcome="denied")
+        assert a.post(url + "/anchor", json=qb).status_code == 403
+        assert (
+            a.post(url + "/anchor", json=question(a, url, *domains)).json()["outcome"] == "clarify"
+        )
+        with ops._open(read_only=True) as (_, tx):
+            for key in ("booking", "stock-head", "ticket"):
+                assert tx.load(ops.store, key, UUID(order)) is None
+        own = place()
+        qa = question(a, url, *domains)
+        own_ref = a.post(url + "/anchor", json=qa).json()["acceptance_ref"]
+        result = a.post(
+            url, json=dict(qa, target=dict(kind="latest_accepted", acceptance_ref=own_ref))
+        )
+        assert result.json()["order_id"] == own and order not in result.text
