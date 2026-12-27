@@ -5,10 +5,10 @@ from dataclasses import fields
 from datetime import date, datetime
 from uuid import UUID
 
+import restaurant.inventory.public as inv
+import restaurant.orders.public as orders
 from restaurant.integrations.public import links, ready
-from restaurant.inventory import public as inv
 from restaurant.kitchen.public import ReadyIntent, Ticket
-from restaurant.orders import public as orders
 from restaurant.shared.money import Money
 from restaurant.workflows import (
     booking_push,
