@@ -40,6 +40,10 @@ export function KitchenControls({ channel, row }: Props) {
     return null;
   async function submit(action: Move) {
     if (busy.current || channel.logout.aborted || !options(row.status).includes(action)) return;
+    if (channel.expiresAt !== undefined && Date.now() >= channel.expiresAt) {
+      channel.onDenied?.();
+      return;
+    }
     busy.current = true;
     setStatus("busy");
     const current = (pending.current ??= { action, key: crypto.randomUUID() });
@@ -61,6 +65,7 @@ export function KitchenControls({ channel, row }: Props) {
           signal: AbortSignal.any([channel.logout, AbortSignal.timeout(channel.timeoutMs)]),
         },
       );
+      if (result.status === 401 || result.status === 403) channel.onDenied?.();
       setStatus(
         result.status === 204
           ? "done"

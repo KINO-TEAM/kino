@@ -1,0 +1,221 @@
+import { useEffect, useState } from "react";
+import { ConnectedKitchen } from "./ConnectedKitchen";
+import { type KitchenChannel, uuid } from "./kitchenChannel";
+import "./kitchen-device.css";
+
+type Identity = {
+  store: string;
+  session: string;
+  device: string;
+  epoch: number;
+  use: "pos" | "kitchen" | "display";
+  expires_at: string;
+};
+
+function identity(input: unknown): Identity {
+  const value = input as Identity;
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Object.keys(value).length !== 6 ||
+    !uuid(value.device) ||
+    !uuid(value.store) ||
+    !uuid(value.session) ||
+    !Number.isSafeInteger(value.epoch) ||
+    value.epoch < 0 ||
+    !["pos", "kitchen", "display"].includes(value.use) ||
+    typeof value.expires_at !== "string" ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(value.expires_at) ||
+    !(Date.parse(value.expires_at) > Date.now())
+  )
+    throw new Error("invalid session");
+  return value;
+}
+
+type Stock = {
+  name: string;
+  unit: string;
+  opening: number;
+  reserved: number;
+  consumed: number;
+  available: number;
+};
+function sameIdentity(a: Identity, b: Identity) {
+  return (
+    a.store === b.store &&
+    a.device === b.device &&
+    a.epoch === b.epoch &&
+    a.session === b.session &&
+    a.use === b.use &&
+    a.expires_at === b.expires_at
+  );
+}
+
+function inventory(rows: unknown): Stock[] | null {
+  if (
+    !Array.isArray(rows) ||
+    rows.some(
+      (row) =>
+        !row ||
+        typeof row.name !== "string" ||
+        !row.name ||
+        typeof row.unit !== "string" ||
+        !["g", "ml", "개"].includes(row.unit) ||
+        ![row.opening, row.reserved, row.consumed, row.available].every(Number.isSafeInteger),
+    )
+  )
+    return null;
+  return rows;
+}
+
+function StockTable({ rows }: { rows: Stock[] | null }) {
+  return (
+    <section className="device-stock" aria-label="재고 현황">
+      <h2>재고 현황</h2>
+      {!rows ? (
+        <p>재고를 확인할 수 없어요.</p>
+      ) : !rows.length ? (
+        <p>등록된 재료가 없어요.</p>
+      ) : (
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>재료</th>
+                <th>기초</th>
+                <th>예약</th>
+                <th>사용</th>
+                <th>사용 가능</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  <th scope="row">
+                    {row.name} ({row.unit})
+                  </th>
+                  <td>{row.opening}</td>
+                  <td>{row.reserved}</td>
+                  <td>{row.consumed}</td>
+                  <td>
+                    <strong>{row.available}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function KitchenDevice() {
+  const [channel, setChannel] = useState<KitchenChannel | null>();
+  const [stock, setStock] = useState<Stock[] | null>(null);
+  const [pos, setPos] = useState(false);
+  useEffect(() => {
+    if (
+      location.protocol !== "https:" ||
+      location.pathname !== "/kitchen.html" ||
+      location.search ||
+      location.hash
+    ) {
+      setChannel(null);
+      return;
+    }
+    const life = new AbortController();
+    let next: number, expiry: number;
+    let active: Identity | undefined;
+    const stop = () => {
+      clearTimeout(next);
+      clearTimeout(expiry);
+      life.abort();
+      window.removeEventListener("pagehide", lock);
+    };
+    const lock = () => {
+      if (life.signal.aborted) return;
+      stop();
+      setStock(null);
+      setChannel(null);
+    };
+    const get = (path: string) =>
+      fetch(path, {
+        credentials: "same-origin",
+        mode: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.any([life.signal, AbortSignal.timeout(4000)]),
+      });
+    async function currentSession() {
+      const reply = await get("/v1/store/session");
+      if (reply.status !== 200) throw new Error("session denied");
+      return identity(await reply.json());
+    }
+    async function refresh() {
+      try {
+        const verified = await currentSession();
+        if (life.signal.aborted) return;
+        if (active) {
+          if (!sameIdentity(active, verified)) return lock();
+        } else {
+          active = verified;
+          const expiresAt = Date.parse(verified.expires_at);
+          expiry = window.setTimeout(lock, Math.min(2147483647, expiresAt - Date.now()));
+          setPos(verified.use === "pos");
+          setChannel({
+            enabled: true,
+            origin: location.origin,
+            store: verified.store,
+            epoch: verified.epoch,
+            controls: verified.use !== "display",
+            logout: life.signal,
+            onDenied: lock,
+            expiresAt,
+            pollMs: 5000,
+            reconnectMs: 3000,
+            timeoutMs: 4000,
+          });
+        }
+        if (verified.use === "pos") {
+          const result = await get(
+            location.origin + "/v1/stores/" + verified.store + "/devices/stock",
+          ).catch(() => null);
+          if (life.signal.aborted) return;
+          if (result?.status === 401) return lock();
+          if (result?.status === 403) {
+            // Stock requires owner access. A live POS may still use the kitchen.
+            setStock(null);
+            if (!sameIdentity(verified, await currentSession())) return lock();
+          } else {
+            const rows =
+              result?.status === 200 ? inventory(await result.json().catch(() => null)) : null;
+            if (!life.signal.aborted) setStock(rows);
+          }
+        }
+        if (!life.signal.aborted) next = window.setTimeout(refresh, 5000);
+      } catch {
+        lock();
+      }
+    }
+    window.addEventListener("pagehide", lock);
+    void refresh();
+    return stop;
+  }, []);
+  if (!channel)
+    return (
+      <main>
+        <h1>KINO 주방</h1>
+        <p role="status">
+          {channel === null ? "기기 인증을 다시 확인해 주세요." : "기기 확인 중…"}
+        </p>
+        {channel === null && <a href="/kitchen.html">다시 연결</a>}
+      </main>
+    );
+  return (
+    <>
+      <ConnectedKitchen channel={channel} />
+      {pos && <StockTable rows={stock} />}
+    </>
+  );
+}

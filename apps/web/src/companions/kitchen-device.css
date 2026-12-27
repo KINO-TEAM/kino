@@ -1,0 +1,32 @@
+.device-stock {
+  max-width: 90rem;
+  margin: auto;
+  padding: var(--space-4);
+}
+.device-stock > div {
+  margin-top: var(--space-2);
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--seed-color-bg-layer-default);
+}
+.device-stock table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.device-stock td,
+.device-stock th {
+  padding: var(--space-3) var(--space-4);
+  text-align: right;
+  border-bottom: 1px solid var(--seed-color-stroke-neutral-weak);
+}
+.device-stock thead {
+  background: var(--kino-ink);
+  color: var(--kino-on-ink);
+}
+.device-stock th:first-child {
+  text-align: left;
+}
+.device-stock strong {
+  color: var(--seed-color-fg-brand);
+}

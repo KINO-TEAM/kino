@@ -4,6 +4,8 @@ type Change = components["schemas"]["KitchenChangedFrame"];
 export type KitchenChannel = Readonly<{
   enabled: boolean;
   controls?: boolean;
+  onDenied?: () => void;
+  expiresAt?: number;
   origin: string;
   store: string;
   epoch: number;
@@ -13,7 +15,7 @@ export type KitchenChannel = Readonly<{
   timeoutMs: number;
 }>;
 
-const uuid = (v: unknown): v is string =>
+export const uuid = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const positive = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0;
@@ -138,6 +140,7 @@ export function connectKitchen(
     stop();
     confirmed.clear();
     show(null);
+    if (!logout.aborted) config.onDenied?.();
   }
 
   async function refresh() {
