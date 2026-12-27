@@ -13,6 +13,7 @@ from kino_contracts.bridge import (
     BridgeResult,
 )
 from restaurant.access.public import Permission, StoreContext
+from restaurant.workflows import slips
 from restaurant.workflows.operating import Operations
 from restaurant.workflows.operating_adapters import (
     Acknowledgement,
@@ -20,6 +21,7 @@ from restaurant.workflows.operating_adapters import (
     Endpoint,
     StoreAdapters,
 )
+from restaurant.workflows.operation_slips import SlipRepository
 from restaurant.workflows.relay import Route
 from restaurant.workflows.slips import Slip
 
@@ -100,30 +102,44 @@ class BridgeService:
             raise PermissionError
         return slip
 
+    def issue(self, request: slips.Issue, key: str, device: UUID) -> Slip:
+        """Publish the copy, assignment and print signal in the same transaction."""
+        with self.ops._open() as (ctx, tx):
+            slip = slips.issue(ctx, SlipRepository(tx, self.ops.can_issue), request, key=key)
+            ref = BridgeCopy(store_id=tx.store, device_id=device, copy_id=slip.id)
+            prior = tx.load(tx.store, "bridge-copy", slip.id)
+            if prior is not None and prior != device:
+                raise PermissionError
+            self._assign(ctx, tx, ref)
+            return slip
+
     def enqueue(self, ref: BridgeCopy) -> None:
         ref = BridgeCopy.model_validate(ref)
+        with self.ops._open() as (ctx, tx):
+            self._assign(ctx, tx, ref)
+
+    def _assign(self, ctx, tx, ref):
         store, device, copy = ref.store_id, ref.device_id, ref.copy_id
         if store != self.ops.store:
             raise PermissionError
-        with self.ops._open() as (ctx, tx):
-            self._authorize(ctx, "bridge.queue", ref)
-            self._slip(ctx, tx, copy)
-            if tx.load(store, "bridge-device", device) is not True:
+        self._authorize(ctx, "bridge.queue", ref)
+        self._slip(ctx, tx, copy)
+        if tx.load(store, "bridge-device", device) is not True:
+            raise PermissionError
+        prior = tx.load(store, "bridge-copy", copy)
+        if prior is not None:
+            if prior == device:
+                return
+            # Only explicit reassignment of a held, never reserved copy is possible.
+            if tx.load(store, "bridge-device", prior) is not False:
                 raise PermissionError
-            prior = tx.load(store, "bridge-copy", copy)
-            if prior is not None:
-                if prior == device:
-                    return
-                # Only explicit reassignment of a held, never reserved copy is possible.
-                if tx.load(store, "bridge-device", prior) is not False:
-                    raise PermissionError
-                self._authorize(ctx, "bridge.transfer", ref)
-            if tx.load(store, "dispatch-target", ("receipt.print", copy)) is not None or (
-                tx.load(store, "bridge-result", copy) is not None
-            ):
-                raise PermissionError
-            tx.save(store, "bridge-copy", copy, device)
-            tx.audit("bridge.queue", str(device), str(copy))
+            self._authorize(ctx, "bridge.transfer", ref)
+        if tx.load(store, "dispatch-target", ("receipt.print", copy)) is not None or (
+            tx.load(store, "bridge-result", copy) is not None
+        ):
+            raise PermissionError
+        tx.save(store, "bridge-copy", copy, device)
+        tx.audit("bridge.queue", str(device), str(copy))
 
     def _current(self, ctx, tx, copy, *, active=True):
         slip = self._slip(ctx, tx, copy)
