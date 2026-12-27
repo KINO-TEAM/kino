@@ -29,6 +29,14 @@ def render_item(kind: str, item: object, autogen_context: object) -> str | bool:
     return False
 
 
+def include_core(name, kind, parents):
+    # The optional journal has a separate Alembic history. Never autogenerate a
+    # destructive Core diff for tables owned by the journal.
+    if kind == "schema":
+        return name != "kino_ops"
+    return not (kind == "table" and parents["schema_name"] is None and name == "kino_ops_revision")
+
+
 def run_migrations() -> None:
     settings = MigrationSettings()
     require_local_target(settings)
@@ -45,6 +53,7 @@ def run_migrations() -> None:
             target_metadata=Base.metadata,
             include_schemas=True,  # 모듈별 스키마를 쓰기로 해도 그대로 동작한다.
             render_item=render_item,
+            include_name=include_core,
         )
         with context.begin_transaction():
             context.run_migrations()
