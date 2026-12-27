@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { connectKitchen, type Board, type KitchenChannel } from "./kitchenChannel";
 import { formatTime } from "../shared/format";
+import { KitchenControls } from "./KitchenControls";
 
 export function mountKitchen(element: HTMLElement, channel: KitchenChannel) {
   const root = createRoot(element);
@@ -16,6 +17,10 @@ export function mountKitchen(element: HTMLElement, channel: KitchenChannel) {
 
 const progress = new Map([
   ["accepted", "○ 접수"],
+  ["waiting", "○ 제조 대기"],
+  ["baking", "◐ 오븐 투입"],
+  ["cooking_side", "◐ 사이드 조리 중"],
+  ["packing", "◷ 포장 대기"],
   ["cooking", "◐ 조리 중"],
   ["cancelled", "× 취소"],
   ["ready", "✓ 조리 완료"],
@@ -68,6 +73,9 @@ function BoardSession({ channel }: Props) {
             <span>
               {row.channel} · 개정 {row.version}
             </span>
+            {channel && (
+              <KitchenControls key={row.id + ":" + row.version} channel={channel} row={row} />
+            )}
           </article>
         ))}
       </section>

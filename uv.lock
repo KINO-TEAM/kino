@@ -425,6 +425,7 @@ dependencies = [
     { name = "kino-business-core" },
     { name = "kino-contracts" },
     { name = "uvicorn" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -433,6 +434,7 @@ requires-dist = [
     { name = "kino-business-core", editable = "packages/business-core" },
     { name = "kino-contracts", editable = "packages/contracts" },
     { name = "uvicorn", specifier = "==0.58.0" },
+    { name = "websockets", specifier = "==17.4" },
 ]
 
 [[package]]

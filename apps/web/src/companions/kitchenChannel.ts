@@ -3,6 +3,7 @@ import type { components } from "../../../../packages/api-client/schema";
 type Change = components["schemas"]["KitchenChangedFrame"];
 export type KitchenChannel = Readonly<{
   enabled: boolean;
+  controls?: boolean;
   origin: string;
   store: string;
   epoch: number;

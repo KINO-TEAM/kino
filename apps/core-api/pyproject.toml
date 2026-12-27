@@ -8,6 +8,7 @@ dependencies = [
   "kino-business-core",
   "kino-contracts",
   "uvicorn==0.58.0",
+  "websockets==17.4",
 ]
 
 [build-system]
