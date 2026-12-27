@@ -83,6 +83,14 @@ class StoreTransaction:
         )
         return [loads(row, self.store) for row in rows]
 
+    def defer(self, kind, ref):
+        self.db.execute(
+            text("""UPDATE kino_ops.entries SET due_at= :now + interval '1 minute'
+            WHERE store_id=:s AND kind=:kind AND ref=CAST(:ref AS jsonb)"""),
+            dict(s=self.store, kind=kind, ref=dumps(ref), now=self.now),
+        )
+        self.audit("due." + kind, "blocked", str(ref))
+
     def _identity(self, scope):
         store, actor, operation, key = scope
         self.check(store, actor)

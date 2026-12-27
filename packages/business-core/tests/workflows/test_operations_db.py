@@ -40,7 +40,7 @@ def ops(synthetic_order, migrator_engine):
         yield session, order
     finally:
         with migrator_engine.begin() as conn:
-            conn.exec_driver_sql("DROP SCHEMA kino_ops CASCADE")
+            conn.exec_driver_sql("DROP SCHEMA IF EXISTS kino_ops CASCADE")
 
 
 def seed(session):
@@ -223,3 +223,115 @@ def test_committed_order_catchup_and_automatic_due_loop(ops):
             tx.db.scalar(text("SELECT count(*) FROM kino_ops.signals WHERE topic='order.ready'"))
             == 1
         )
+
+
+def test_catch_up_walks_past_unavailable_source(ops, monkeypatch):
+    from restaurant.shared.idempotency import ResultUnavailable
+    from restaurant.workflows import operating
+
+    session, order = ops
+    seed(session)
+    stale = uuid4()
+    original = operating.placed_snapshot
+
+    def load(ctx, ref):
+        if ref == stale:
+            raise ResultUnavailable
+        return original(ctx, ref)
+
+    monkeypatch.setattr(operating, "placed_snapshot", load)
+    monkeypatch.setattr(operating, "committed_order_ids", lambda *_: (stale, order))
+    result = session.catch_up(datetime.now(UTC).date(), limit=2)
+    assert result.blocked == (stale,)
+    assert result.prepared == (order,)
+    assert result.next_anchor == order
+    assert session.read(stale) is None
+
+
+def test_rls_for_each_operation_table(ops, migrator_engine):
+    from sqlalchemy.exc import DBAPIError
+
+    session, order = ops
+    other = uuid4()
+    ids = dict(s=other, a=session.user.id, i=uuid4(), ref=order)
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("INSERT INTO access.stores(id,name,created_at) VALUES (:s,'other',now())"), ids
+        )
+        db.execute(
+            text(
+                "INSERT INTO access.memberships(store_id,user_id,role,created_at)"
+                " VALUES (:s,:a,'owner',now())"
+            ),
+            ids,
+        )
+    try:
+        second = replace(session, store=other, rules=replace(session.rules, store=other))
+        statements = {
+            "entries": "(store_id,kind,ref,value) VALUES (:s,'a','1','1')",
+            "commands": "(store_id,actor_id,operation,key_id,request) VALUES (:s,:a,'a','b','1')",
+            "history": "(store_id,actor_id,operation,outcome) VALUES (:s,:a,'a','b')",
+            "signals": "(store_id,signal_id,topic,entity,version) VALUES (:s,:i,'test',:ref,1)",
+            "attempts": "(store_id,signal_id,consumer,token,state,attempts,due_at)"
+            " VALUES (:s,:i,'a',:ref,'sending',1,now())",
+        }
+        columns = dict(entries="value", commands="result", signals="retired", attempts="attempts")
+        with second._open() as (_, tx):
+            for table, suffix in statements.items():
+                tx.db.execute(text(f"INSERT INTO kino_ops.{table} {suffix}"), ids)
+        with session._open() as (_, tx):
+            for table, suffix in statements.items():
+                with pytest.raises(DBAPIError) as error, tx.savepoint():
+                    tx.db.execute(text(f"INSERT INTO kino_ops.{table} {suffix}"), ids)
+                assert error.value.orig.sqlstate == "42501"
+                if table in columns:
+                    column = columns[table]
+                    assert tx.db.scalar(text(f"SELECT count(*) FROM kino_ops.{table}")) == 0
+                    assert (
+                        tx.db.execute(
+                            text(f"UPDATE kino_ops.{table} SET {column}={column}")
+                        ).rowcount
+                        == 0
+                    )
+                else:
+                    for sql in (
+                        "SELECT * FROM kino_ops.history",
+                        "UPDATE kino_ops.history SET outcome='x'",
+                    ):
+                        with pytest.raises(DBAPIError) as error, tx.savepoint():
+                            tx.db.execute(text(sql))
+                        assert error.value.orig.sqlstate == "42501"
+        with second._open() as (_, tx):
+            for table in columns:
+                assert tx.db.scalar(text(f"SELECT count(*) FROM kino_ops.{table}")) == 1
+    finally:
+        with migrator_engine.begin() as db:
+            db.exec_driver_sql("DROP SCHEMA IF EXISTS kino_ops CASCADE")
+            db.execute(text("DELETE FROM access.memberships WHERE store_id=:s"), ids)
+            db.execute(text("DELETE FROM access.stores WHERE id=:s"), ids)
+
+
+def test_one_blocked_reminder_does_not_block_batch(ops, monkeypatch):
+    from restaurant.workflows import reservations
+
+    session, first = ops
+    second = uuid4()
+    now = datetime.now(UTC)
+    for i, ref in enumerate((first, second)):
+        session.book(Booking(session.store, ref, 0, now + timedelta(minutes=20 + i)), str(ref))
+    original = reservations.release
+
+    def release(tx, row, key):
+        if row.ref == first:
+            tx.signal("probe", row.ref, 1)
+            raise BusinessRejected("STALE")
+        return original(tx, row, key)
+
+    monkeypatch.setattr(reservations, "release", release)
+    later = replace(session, clock=lambda: now + timedelta(hours=1))
+    assert [r.ref for r in later.release_due()] == [second]
+    with later._open() as (_, tx):
+        assert not tx.due("booking", 10)
+        assert not tx.db.scalar(text("SELECT count(*) FROM kino_ops.signals WHERE topic='probe'"))
+    monkeypatch.setattr(reservations, "release", original)
+    assert replace(session, clock=lambda: now + timedelta(hours=2)).release_due()[0].ref == first

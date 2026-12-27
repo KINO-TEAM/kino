@@ -20,7 +20,7 @@ from restaurant.orders.public import (
     placed_snapshot,
 )
 from restaurant.shared.clock import Clock, to_kst, utc_now
-from restaurant.shared.idempotency import BusinessRejected
+from restaurant.shared.idempotency import BusinessRejected, ResultUnavailable
 from restaurant.workflows import order_changes as changes
 from restaurant.workflows import recipe_book, reservations, slips
 from restaurant.workflows.operation_slips import SlipRepository
@@ -63,6 +63,7 @@ class Operations:
     can_collect: Callable | None = None
     can_issue: Callable | None = None
     policy: CancelPolicy | None = None
+    kitchen_users: frozenset[UUID] = frozenset()
 
     @contextmanager
     def _open(self, permission=Permission.ORDER_CREATE):
@@ -77,7 +78,9 @@ class Operations:
                 opening={(self.store, *k): v for k, v in self.rules.opening.items()},
                 pizza={(self.store, k): v for k, v in self.rules.pizza.items()},
                 outcome="queued",
-                cooks={(self.store, self.user.id)},
+                cooks={(self.store, self.user.id)}
+                if ctx.role == Role.OWNER or self.user.id in self.kitchen_users
+                else set(),
                 committed={},
             )
             try:
@@ -174,26 +177,36 @@ class Operations:
             return self._kitchen(tx, action, key)
 
     def expire_due(self, limit=20):
-        with self._open() as (_, tx), tx.savepoint():
-            return [
-                self._kitchen(
-                    tx,
-                    Action(self.store, t.order, t.version, "timer", revision=t.revision),
-                    f"timer-{t.order}-{t.version}",
-                )
-                for t in tx.due("ticket", limit)
-            ]
+        def expire(tx, t):
+            return self._kitchen(
+                tx,
+                Action(self.store, t.order, t.version, "timer", revision=t.revision),
+                f"timer-{t.order}-{t.version}",
+            )
+
+        return self._due("ticket", limit, expire)
+
+    def _due(self, kind, limit, apply):
+        results = []
+        with self._open() as (_, tx):
+            for item in tx.due(kind, limit):
+                try:
+                    with tx.savepoint():
+                        result = apply(tx, item)
+                except BusinessRejected:
+                    tx.defer(kind, item.order if kind == "ticket" else item.ref)
+                else:
+                    results.append(result)
+        return results
 
     def book(self, command: reservations.Booking, key):
         with self._open() as (_, tx):
             return reservations.book(tx, command, key)
 
     def release_due(self, limit=20):
-        with self._open() as (_, tx), tx.savepoint():
-            return [
-                reservations.release(tx, r, f"due-{r.ref}-{r.version}")
-                for r in tx.due("booking", limit)
-            ]
+        return self._due(
+            "booking", limit, lambda tx, r: reservations.release(tx, r, f"due-{r.ref}-{r.version}")
+        )
 
     def _catalog(self, ctx, tx, command):
         if isinstance(command, Edit):
@@ -255,7 +268,7 @@ class Operations:
         for order in batch:
             try:
                 self.prepare(order)
-            except BusinessRejected:
+            except (BusinessRejected, ResultUnavailable):
                 blocked.append(order)
             else:
                 prepared.append(order)
