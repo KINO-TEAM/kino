@@ -448,3 +448,28 @@ def test_permission_is_rechecked_after_resolving_the_provider_binding(connected,
     with pytest.raises(PermissionError):
         changed.acknowledge(calls[0][1], "ack")
     assert service.status(grant, REF, 1).received_at is None
+
+
+@pytest.mark.integration
+def test_bad_device_record_cannot_block_valid_device_or_receive_its_notice(connected):
+    service, other, grant, registry, clock, calls = connected
+    service.register(grant, "active")
+    with service.ops._open() as (_, tx):
+        for n, row in enumerate(
+            [
+                ("invalid",),
+                (grant.identity, None, None, True),
+                ((other.store, UUID(int=1002), 1, grant.endpoint), NOW, NOW, True),
+                (
+                    (grant.store, UUID(int=1003), 1, grant.endpoint),
+                    NOW,
+                    NOW.replace(tzinfo=None),
+                    True,
+                ),
+            ]
+        ):
+            tx.save(tx.store, "push-device", UUID(int=1000 + n), row)
+    book_due(service)
+    assert service.poll() == ["confirmed"]
+    assert [job.registration for _, job in calls] == [grant]
+    assert service.poll() == []

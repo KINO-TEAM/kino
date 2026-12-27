@@ -178,6 +178,8 @@ class Enrolment:
         grant = Registration(*identity)
         if (grant.store, grant.device) != (store, device) or type(active) is not bool:
             raise PermissionError
+        if any(type(at) is not datetime or at.utcoffset() is None for at in (since, watermark)):
+            raise ValueError("invalid registration time")
         return cls(grant, since, watermark, active)
 
     @classmethod
@@ -297,7 +299,12 @@ class ReservationPush:
                 dict(s=tx.store),
             )
             for ref, value in devices:
-                row = Enrolment.decode(tx.store, loads(ref, tx.store), loads(value, tx.store))
+                try:
+                    row = Enrolment.decode(tx.store, loads(ref, tx.store), loads(value, tx.store))
+                except (ValueError, TypeError, KeyError, OverflowError, PermissionError):
+                    # Never route corrupted, unscoped or ambiguous consent. A different
+                    # device's valid enrolment is independent of this record.
+                    continue
                 if not row.active:
                     continue
                 grant = row.registration
@@ -321,7 +328,16 @@ class ReservationPush:
         if not routes:
             return []
         self.ops.release_due(limit)
-        return [state for route in routes for state in Relay(self.ops, route).poll(limit)]
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("batch limit")
+        outcomes = []
+        for route in routes:
+            try:
+                outcomes.extend(Relay(self.ops, route).poll(limit))
+            except (BusinessRejected, ValueError, TypeError, KeyError, OverflowError):
+                # The previous claim remains fenced. Never convert an unknown send to retry.
+                outcomes.append("unknown")
+        return outcomes
 
     def _current(self, ctx, tx, notice, action):
         grant, signal = notice.registration, notice.signal
