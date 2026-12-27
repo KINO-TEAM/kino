@@ -152,9 +152,14 @@ def test_order_lifecycle_and_revocation(installation, members):
         assert c.post(closing, json={"pin": "000000"}).status_code == 403
         assert c.post(closing, json={"pin": pin}).json()["total"] == 21000
         saved = dict(c.cookies)
+    profile["stock"][0]["quantity"] = 901
+    with pytest.raises(RuntimeError, match="opening stock changed"), build():
+        pytest.fail("must reject changing opening stock after consumption")
+    profile["stock"][0]["quantity"] = 900
     with build() as c:
         c.cookies.update(saved)
-        assert c.get(stock).json()[0]["consumed"] == 415
+        row = c.get(stock).json()[0]
+        assert (row["opening"], row["consumed"], row["available"]) == (900, 415, 485)
         assert (
             c.post(root + "/devices/" + enroll["device"] + "/revoke", json={"pin": pin}).status_code
             == 204
