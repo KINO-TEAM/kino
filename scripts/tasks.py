@@ -13,6 +13,8 @@ TASKS = ROOT / "tasks"
 PEOPLE = ("현석", "성근")
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 PREFIX = "feat/kino-"
+MVP_GROUPS = ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선")
+MVP_AREAS = ("공통", "주문", "예약", "가격", "재고", "토스", "혼잡")
 
 
 def git(*args):
@@ -81,6 +83,21 @@ def load(ref=None):
         require(
             row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
         )
+        if "mvp" in row:
+            info = row["mvp"]
+            require(
+                isinstance(info, dict)
+                and info.get("group") in MVP_GROUPS
+                and info.get("area") in MVP_AREAS
+                and present(info.get("remaining"))
+                and set(info) <= {"group", "area", "remaining", "field"}
+                and (
+                    "field" not in info
+                    or (info["group"] == MVP_GROUPS[0] and present(info["field"]))
+                )
+                and all(value.isprintable() for value in info.values()),
+                f"{key} MVP 분류 오류",
+            )
         if "verification_head" in row:
             require(
                 key in ("DESK-01", "SIX-01")
@@ -191,8 +208,37 @@ def select(tasks, records, refs, owner, milestone=None):
     ), []
 
 
+def mvp_board(tasks, records, refs, *, summary=False):
+    """Classify unfinished cards once. Never use the category to authorize a claim."""
+    groups = {name: [] for name in MVP_GROUPS}
+    for key, task in tasks.items():
+        if key not in records:
+            group = task.get("mvp", {}).get("group", "미분류")
+            groups.setdefault(group, []).append(task)
+    for group, rows in groups.items():
+        counts = [f"{name} {sum(t['owner'] == name for t in rows)}" for name in (*PEOPLE, "미정")]
+        print(f"- {group} {len(rows)} · " + " · ".join(counts))
+        if summary:
+            continue
+        for t in rows:
+            info = t.get("mvp", {})
+            status = reason(t, records, refs).split()[0]
+            print(
+                t["id"],
+                t["owner"],
+                status,
+                info.get("area", "미분류"),
+                "·",
+                info.get("remaining", t["title"]),
+            )
+
+
 def show(t):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
+    if info := t.get("mvp"):
+        print("MVP", info["group"], info["area"], "·", info["remaining"])
+        if "field" in info:
+            print("추가 실측", info["field"])
     if t.get("accept_on_claim"):
         print(f"본인 수락 후 예약 시 --accept-assignment {t['owner']} 필요")
     if "issue" in t:
@@ -376,6 +422,10 @@ def context(preview):
         if git("rev-parse", "HEAD") != refs["main"]:
             print("현재 HEAD와 다름 · 로컬 카드 내용과 구분하세요.")
     print("작업표 기준", f"{len(records)}/{len(tasks)}", "· 실매장 검증은 별도 확인")
+    if any("mvp" in t for t in tasks.values()):
+        print("## 미완료 카드의 주된 잔여 작업 · 착수 조건과 별도")
+        mvp_board(tasks, records, refs, summary=True)
+        print("## 단계별 완료 기록")
     for stage in sorted({t["milestone"] for t in tasks.values()}):
         counts = progress([t for t in tasks.values() if t["milestone"] == stage], records)
         print(f"- {stage} {counts['done']}/{counts['total']}")
@@ -635,6 +685,10 @@ def main():
     check.add_argument("--base", default="origin/main")
     for cmd in ["board", "next", "claim", "show", "record", "handoff"]:
         sub = commands.add_parser(cmd)
+        if cmd == "board":
+            sub.add_argument(
+                "--mvp", action="store_true", help="미완료 카드의 주된 잔여 작업별 조회"
+            )
         if cmd in ["board", "next"]:
             sub.add_argument(
                 "--preview", action="store_true", help="현재 파일 기준 예측. 원격 점유 제외"
@@ -685,6 +739,9 @@ def main():
     else:
         refs = remote()
     if args.cmd == "board":
+        if args.mvp:
+            mvp_board(tasks, records, refs)
+            return
         for k, t in tasks.items():
             print(
                 k,

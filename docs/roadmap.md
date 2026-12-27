@@ -1,5 +1,7 @@
 # 개발 순서
 
+**현재 계획** · [여섯 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [분류 결정](decisions/ADR-034-mvp-acceptance.md). 남은 일은 `./kino tasks board --mvp`로 조회한다. 이전 검증 묶음과 중복해서 세지 않는다.
+
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) 주문 복구·인증·이벤트 → 수정·수금·가격 → 주방·예약·동기화 → 재고·배달 → 전표·장치·마감 → 관찰·제안 순으로 묶되 개별 작업표 선행 조건을 따른다.
 
 [현석의 원래 47건과 가상 구현 대조표](virtual-store-plan.md) · [가상 매장 실행 규칙](../tasks/release-loop.md#현석-가상-매장-44건)
@@ -19,7 +21,13 @@
 
 [담당별 아키텍처](architecture/parallel-ownership.md) · [분담 결정](decisions/ADR-029-parallel-ownership.md) · [ORCA 지시문](context/HANDOFF.md) · [작업표](../tasks/backlog.json)
 
-완료 수는 [기준 커밋과 작업표](project-status.md)에서 확인한다. 먼저 `./kino tasks context`와 `./kino tasks next 현석`으로 최신 후보를 확인한다. [ADR-032](decisions/ADR-032-domain-state-plan.md)의 [내부 19건·병행 5건·환경 14건](architecture/domain-state.md#현석-38건-대조표)은 검증 성격에 따른 구분이다. 내부 개발도 선행·검토가 필요하다. 성근은 본인 수락 후 EVAL-01에서 독립 진행할 수 있다.
+[최신 완료 기록](project-status.md)과 `./kino tasks context`, 양 담당자의 `next`를 대조한다. 아래는 합류 순서다. 실제 착수는 카드마다 담당·선행·보류를 확인한다.
+
+1. 현석은 #216의 여섯 예시를 #250의 비공개 응답과 대조한다. 성근은 수락 후 EVAL-01부터 합성 평가를 진행하고 FACT-01 소비자 호환성을 확인한다. #127은 Windows 조건이 충족될 때까지 유지한다.
+2. 인증·DB 검토가 풀리는 대로 AUTH-01과 POS-04에서 먼저 Electron 기기 등록과 개별 재인증·마감 PIN을 잇는다. ORD-05·POS-05와 CAT-03을 거쳐 변경·취소·수금 승인 경로를 완성한다. 같은 서비스의 재사용과 결과 재조회를 확인한다.
+3. 각 선행이 풀린 업무부터 예약·가격·재고·주방·혼잡·토스 대조를 POS에서 끝까지 확인한다. 성근은 조회와 변경 승인을 분리하고, 두 담당자는 FACT-01 예시로 창 전환·기기 철회·늦은 응답을 대조한다.
+4. 실자료가 필요한 작업은 SOURCE-01·STAGE-01 등 해당 카드의 조건을 따로 확인한다. BETA-01은 읽기, FIELD-03은 한 건의 복귀, FIELD-04는 비식별 재생이다. SIX-02와 RELEASE-01에서 활성 경로별 증거와 미검증 항목을 남긴다.
+5. 이번 출시에서 장기 선호·반복 업무 제안·학습용 행동 저장은 꺼 둔다. 기존 업무에 해당하지 않는 개선을 필수 목록에 자동 추가하지 않는다.
 
 ### 성근의 기존 작업과 합류 지점
 
@@ -32,7 +40,7 @@
 
 ### 현석의 잔여 작업과 검증
 
-[저장과 복구](architecture/domain-storage.md) → [이벤트와 효과](architecture/domain-events.md) → [비서가 읽는 근거](contracts/domain-context.md). 운영 정책을 정하지 않고도 검증할 수 있는 부분을 기존 38건에서 네 카드로 분리했다. 새 기능을 네 개 더하는 계획은 아니다. [작업표](../tasks/backlog.json)의 완료 기록은 분리해 센다. 남은 범위는 원래 38건과 사전 검증 4건이다.
+[저장과 복구](architecture/domain-storage.md), [이벤트와 효과](architecture/domain-events.md), [비서가 읽는 근거](contracts/domain-context.md)에서 분리한 사전 검증 네 건 중 DATA-01·RELAY-01·TICKET-01은 완료했다. FACT-01 한 건과 원래 38건을 합쳐 기준 시점에 현석 미완료는 39건이다. 아래 표는 설계 당시 검증 경로다.
 
 | 합성 검증 | 착수 조건                             | 구현 결과와 다음 소비자                                                                   |
 | --------- | ------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -41,7 +49,7 @@
 | TICKET-01 | DATA-01과 OVEN-01, SIM-15·27          | 가짜 시계·DB 재연결 전후의 전이 비교 → KDS-03                                             |
 | FACT-01   | WIRE-01·02, SIX-01, SIM-05·16·27 완료 | 창 선택과 조회 근거의 Python·생성 타입 대조 → WIRE-04, KDS-04, LOAD-01, DESK-03, TRACE-02 |
 
-DATA-01과 FACT-01은 각각 첫 후보가 될 수 있다. 같은 담당자는 한 번에 한 건만 예약한다. 공유 픽스처 충돌을 막기 위해 DATA-01 병합 후 RELAY-01, TICKET-01 순서를 권장한다. 과거 합성 시연을 다시 구현하지 않는다. DB·워커·기기별 검증 없이 제품 완료로 집계하지 않는다.
+[ADR-032](decisions/ADR-032-domain-state-plan.md)의 내부 19건·병행 5건·환경 14건은 당시 검증 방식이다. 현재 분류와 기준이 다르다. [검증 대조표](architecture/domain-state.md#현석-38건-대조표)는 기존 시험을 찾는 데 쓴다.
 
 ### 선행 관계를 옮긴 이유
 

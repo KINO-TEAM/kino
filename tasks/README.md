@@ -1,5 +1,11 @@
 # 두 사람이 같은 작업표로 개발하기
 
+[MVP 완료 판정](../docs/mvp-acceptance.md) · [ADR-034](../docs/decisions/ADR-034-mvp-acceptance.md)
+
+- `./kino tasks board --mvp`는 최신 main의 미완료 ID를 주된 잔여 작업별로 한 번씩 보여 준다. 로컬 검토는 `--preview`를 붙인다. `context`는 담당별 건수를 계산한다. 기존 `board`와 `next`의 예약 판정은 그대로다.
+- 카드의 `mvp.group`은 필수 구현, 실환경 연동 및 검증, 출시 이후 개선 중 하나다. `area`는 주문·예약·가격·재고·토스·혼잡·공통, `remaining`은 다음에 확인할 결과다. 필수 구현 카드의 `field`는 이후 남는 실측이다. 예를 들어 `./kino tasks show POS-04`로 두 조건을 함께 읽는다.
+- `accept`와 `failure`는 전체 통과 기준으로 유지한다. 실측이 남은 카드는 계획 PR에서 같은 ID의 분류와 근거를 갱신한다. 검증 결과를 확인하지 않고 `hold`를 지우거나 완료 기록을 만들지 않는다. 완료 기록이 있는 카드는 잔여 수에서 빠진다. 이전 형식의 미분류 항목은 자동으로 필수에 넣지 않는다.
+
 [사전 검증](../docs/roadmap.md#현석의-잔여-작업과-검증)은 DATA-01, RELAY-01, TICKET-01, FACT-01이다. 기존 44건의 일괄 병합 범위에 속하지 않는다. 이 네 건을 완료해도 원래 38건의 승인·실기 증거를 대체하지 않는다.
 
 [현석 38건의 검증 기준](../docs/architecture/domain-state.md#현석-38건-대조표) · [ORCA 후속 지시문](../docs/context/HANDOFF.md#현석-잔여-38건). 내부·병행·환경은 검증 성격을 구분한다. 예약은 작업표의 선행과 보류를 따른다.

@@ -754,3 +754,63 @@ def test_contract_and_windows_wait_keep_dependencies_closed(repo):
     run(repo, "git", "push", "origin", "HEAD:feat/kino-six-01")
     assert stage(repo)["active"] == ["SIX-01"]
     cli(repo, "claim", "현석", "QA-01", success=False)
+
+
+def test_mvp_board_lists_each_remaining_card_once():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    done = {file.stem for file in (ROOT / "tasks/completed").glob("*.json")}
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    ids = [
+        line.split()[0]
+        for line in board.splitlines()
+        if line.startswith(tuple(r["id"] + " " for r in rows))
+    ]
+    assert sorted(ids) == sorted(r["id"] for r in rows if r["id"] not in done)
+    assert "미분류" not in board
+    assert "필수 구현" in board and "실환경 연동 및 검증" in board and "출시 이후 개선" in board
+
+
+def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(
+        group="필수 구현", area="주문", remaining="내부 연결", field="실장치 확인"
+    )
+    rows[3]["mvp"] = dict(group="출시 이후 개선", area="공통", remaining="선택 기능")
+    path.write_text(json.dumps(rows))
+    before = path.read_bytes()
+    board = cli(repo, "board", "--mvp", "--preview")
+    assert "필수 구현 1" in board and "미분류 2" in board
+    assert "보류" in board and "실장치 확인" in cli(repo, "show", "TEST-01")
+    assert path.read_bytes() == before
+    assert "TEST-01" in cli(repo, "next", "현석", "--preview")
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    (folder / "TEST-01.json").write_text(
+        json.dumps(
+            dict(
+                id="TEST-01",
+                status="done",
+                owner="현석",
+                tool="codex",
+                result="ok",
+                checks="ok",
+                remaining="없음",
+            )
+        )
+    )
+    board = cli(repo, "board", "--mvp", "--preview")
+    assert "TEST-01" not in board and "필수 구현 0" in board
+    assert "출시 이후 개선 1" in cli(repo, "context", "--preview")
+
+
+@pytest.mark.parametrize(
+    "bad", [None, {}, {"group": "완료"}, {"remaining": " "}, {"area": "새 기능"}, {"field": 3}]
+)
+def test_mvp_rejects_invalid_classification(repo, bad):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    info = dict(group="필수 구현", area="주문", remaining="기존 주문 대조")
+    rows[0]["mvp"] = bad if not bad else info | bad
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)

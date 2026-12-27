@@ -1,5 +1,7 @@
 # Knowledge map
 
+[MVP 6개 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [ADR-034](decisions/ADR-034-mvp-acceptance.md) · [담당별 잔여 작업 조회](../tasks/README.md)
+
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) — 현석 담당 24건의 현재 기준.
 
 [합성 주문의 수정 승인·수금·복구 계약](contracts/order-reconciliation.md)
