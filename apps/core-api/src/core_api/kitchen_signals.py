@@ -3,20 +3,12 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from kino_contracts.wire import ChangeHint, KitchenChangedFrame
-
-
-@dataclass(frozen=True)
-class Grant:
-    store: UUID
-    user: UUID
-    device: UUID
-    epoch: int
+from restaurant.workflows.device_sessions import Grant as Grant
 
 
 class Feed:

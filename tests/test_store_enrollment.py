@@ -8,8 +8,8 @@ from secrets import randbelow
 from uuid import uuid4
 
 import pytest
-from core_api.device_sessions import digest
 from core_api.store_profile import load_profile
+from restaurant.workflows.device_sessions import digest
 
 from scripts import store_enrollment as cli
 

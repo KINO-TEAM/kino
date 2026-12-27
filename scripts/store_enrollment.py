@@ -8,14 +8,13 @@ import sys
 import warnings
 from datetime import UTC, datetime, timedelta
 from getpass import GetPassWarning, getpass
-from hashlib import scrypt
 from pathlib import Path
 from secrets import token_bytes, token_hex
 from time import time_ns
 
-from core_api.device_sessions import digest
 from core_api.kitchen_channel import ChannelSettings
 from core_api.store_profile import StoreProfile, load_profile
+from restaurant.workflows.device_sessions import digest, pin_digest
 
 
 def _unique(pairs):
@@ -60,7 +59,7 @@ def _issue(source, output, previous=None):
             raise ValueError
     salt = token_bytes(16)
     data["pin_salt"] = salt.hex()
-    data["pin_hash"] = scrypt(pin.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024**2).hex()
+    data["pin_hash"] = pin_digest(pin, salt).hex()
     codes = []
     deadline = datetime.now(UTC) + timedelta(minutes=10)
     for i, item in enumerate(devices):

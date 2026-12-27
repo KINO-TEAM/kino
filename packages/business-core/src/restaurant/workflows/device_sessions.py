@@ -1,21 +1,60 @@
 """Single-process session directory. No plaintext device credentials in the journal."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import scrypt, sha256
 from hmac import compare_digest
 from secrets import token_hex
 from threading import Lock
+from typing import Protocol
 from uuid import UUID, uuid4
 
 from restaurant.access.public import Permission
+from restaurant.inventory.public import activate_recipe, opening_balance
 from restaurant.shared.clock import utc_now
+from restaurant.workflows.operating import Operations
 from restaurant.workflows.operation_closing import ClosingTarget, PinEvidence
+from restaurant.workflows.operation_schema import require_store_schema
 
-from core_api.kitchen_signals import Grant
-from core_api.store_profile import Device, StoreProfile
 
-COOKIE = "__Host-kino-device"
+@dataclass(frozen=True)
+class Grant:
+    store: UUID
+    user: UUID
+    device: UUID
+    epoch: int
+
+
+class Device(Protocol):
+    device: UUID
+    user: UUID
+    use: str
+    epoch: int
+    code_hash: str
+    enroll_until: datetime
+
+
+class StoreProfile(Protocol):
+    store: UUID
+    devices: tuple[Device, ...]
+    lifetime: int
+    pin_salt: str
+    pin_hash: str
+
+
+def pin_digest(pin: str, salt: bytes):
+    return scrypt(pin.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 1024**2)
+
+
+def prepare_store(ops: Operations, uow, recipes):
+    with uow() as db:
+        require_store_schema(db.connection())
+    with ops._open(Permission.MENU_WRITE) as (_, tx):
+        for key, opening in ops.rules.opening.items():
+            opening_balance(tx, key, opening)
+        for recipe in recipes:
+            if activate_recipe(tx, recipe):
+                tx.audit("recipe.activate", "accepted")
 
 
 def digest(value):
@@ -28,7 +67,7 @@ class Lease:
     session: UUID
     use: str
     expires: datetime
-    fingerprint: str
+    fingerprint: str = field(repr=False)
 
     def public(self):
         return dict(
@@ -64,6 +103,8 @@ class Directory:
         return Lease(grant, session, use, expires, fingerprint)
 
     def restore(self, ops):
+        if ops.store != self.profile.store:
+            raise PermissionError
         current = {}
         with ops._open(Permission.ORDER_READ, read_only=True) as (_, tx):
             for key, d in self.devices.items():
@@ -73,6 +114,8 @@ class Directory:
 
     def require_live(self, tx, lease):
         grant = lease.grant
+        if grant.store != self.profile.store:
+            raise PermissionError
         tx.check(grant.store, grant.user)
         row = tx.load(tx.store, "device-lease", grant.device)
         if self._lease(self.devices[grant.device], row) != lease or self.find(grant) != lease:
@@ -91,16 +134,33 @@ class Directory:
             for lease in self._leases.values()
         )
 
-    def read(self, conn):
-        values = [
-            part.strip().partition("=")[2]
-            for header in conn.headers.getlist("cookie")
-            for part in header.split(";")
-            if part.strip().partition("=")[0] == COOKIE
-        ]
-        if len(values) != 1 or len(values[0]) != 64:
-            return None
-        fingerprint = digest(values[0])
+    def validate(self, ops, lease):
+        with ops._open(Permission.ORDER_READ, read_only=True) as (_, tx):
+            self.require_live(tx, lease)
+
+    def stock(self, ops, lease):
+        if lease.use != "pos":
+            raise PermissionError
+        with ops._open(Permission.MENU_WRITE, read_only=True) as (_, tx):
+            self.require_live(tx, lease)
+            rows = []
+            for key, opening in ops.rules.opening.items():
+                balance = opening_balance(tx, key, opening)
+                rows.append(
+                    dict(
+                        name=key[0],
+                        unit=key[1],
+                        opening=opening,
+                        reserved=balance.reserved,
+                        consumed=balance.consumed,
+                        available=balance.available,
+                    )
+                )
+            self.require_live(tx, lease)
+            return rows
+
+    def read(self, raw):
+        fingerprint = digest(raw)
         for lease in self._leases.values():
             if compare_digest(lease.fingerprint, fingerprint) and self.find(lease.grant) == lease:
                 return lease
@@ -108,7 +168,12 @@ class Directory:
 
     def issue(self, ops, device, code):
         d = self.devices.get(device)
-        if not d or d.user != ops.user.id or not compare_digest(digest(code), d.code_hash):
+        if (
+            ops.store != self.profile.store
+            or not d
+            or d.user != ops.user.id
+            or not compare_digest(digest(code), d.code_hash)
+        ):
             raise PermissionError
         raw = token_hex(32)
         with self._mutation:
@@ -157,6 +222,7 @@ class Directory:
     def verify(self, ops, lease, pin, day=None):
         if lease.use != "pos" or ops.user.id != lease.grant.user:
             raise PermissionError
+        # StoreTransaction locks writes by store, including the first absent key.
         # Reserve a try before doing the expensive hash outside the transaction.
         with ops._open(Permission.STORE_SETTINGS) as (ctx, tx):
             self.require_live(tx, lease)
@@ -167,14 +233,7 @@ class Directory:
             tx.save(tx.store, "pin-attempts", tx.store, (*recent, tx.now))
             cutoff = ctx.business_day_cutoff
             started = tx.now
-        actual = scrypt(
-            pin.encode(),
-            salt=bytes.fromhex(self.profile.pin_salt),
-            n=2**15,
-            r=8,
-            p=1,
-            maxmem=64 * 1024**2,
-        )
+        actual = pin_digest(pin, bytes.fromhex(self.profile.pin_salt))
         valid = compare_digest(actual, bytes.fromhex(self.profile.pin_hash))
         with ops._open(Permission.STORE_SETTINGS) as (_, tx):
             self.require_live(tx, lease)

@@ -11,10 +11,13 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from core_api.main import create_app
+from core_api.store_install import COOKIE
+from core_api.store_profile import StoreProfile
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from restaurant.access.public import DevTokens
 from restaurant.shared.idempotency import InputHasher
+from restaurant.workflows.device_sessions import Directory
 
 pytestmark = pytest.mark.integration
 ORIGIN = "https://test.invalid"
@@ -24,7 +27,6 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.fixture
 def installation(catalog, members, migrated_database, migrator_engine):
     from core_api.store_install import install_store
-    from core_api.store_profile import StoreProfile
 
     client, root = catalog
     owner = members["owner"]
@@ -236,7 +238,7 @@ def test_display_cannot_write_or_obtain_order_context(installation):
 
 
 def test_recheck_durable_revoke_and_reject_duplicate_credentials(installation):
-    build, root, _, enroll, _, _ = installation
+    build, root, profile, enroll, _, _ = installation
     with build() as c:
         endpoint = root + "/devices/session"
         code = enroll["code"]
@@ -244,12 +246,13 @@ def test_recheck_durable_revoke_and_reject_duplicate_credentials(installation):
         result = c.post(endpoint, content=raw, headers={"content-type": "application/json"})
         assert result.status_code == 403 and code not in result.text
         assert c.post(endpoint, json=enroll).status_code == 200
-        with c.app.state.store_worker.operations._open() as (_, tx):
-            from uuid import UUID
-
-            device = UUID(enroll["device"])
-            active = tx.load(tx.store, "device-lease", device)
-            tx.save(tx.store, "device-lease", device, (*active[:-1], ""))
+        # A second directory commits a revocation without touching the HTTP process cache.
+        ops = c.app.state.store_worker.operations
+        second = Directory(StoreProfile.model_validate(profile))
+        second.restore(ops)
+        lease = second.read(c.cookies[COOKIE])
+        assert lease is not None
+        second.revoke(ops, lease, lease.grant.device)
         assert c.get(root + "/kitchen/7").status_code == 403
         assert c.get(root + "/desk/orders/" + str(uuid4())).status_code == 403
 
@@ -276,9 +279,11 @@ def test_other_store_cannot_replay_registration_or_read_stock(installation, memb
         b = Operations(
             ops.access, AuthenticatedUser(members["both"]), other, replace(ops.rules, store=other)
         )
-        with b._open(read_only=True) as (_, tx):
-            assert tx.load(other, "device-lease", profile["devices"][0]["device"]) is None
-            assert tx.load(other, "recipe", ("L", 1)) is None
+        second = Directory(StoreProfile.model_validate(dict(profile, store=other)))
+        second.restore(b)
+        assert second.read(c.cookies[COOKIE]) is None
+        with pytest.raises(PermissionError):
+            Directory(StoreProfile.model_validate(profile)).restore(b)
         # Even a prior successful login must not avoid a later roster check.
         saved = dict(c.cookies)
     profile["devices"][0]["epoch"] += 1
@@ -286,3 +291,59 @@ def test_other_store_cannot_replay_registration_or_read_stock(installation, memb
         c.cookies.update(saved)
         assert c.get("/v1/store/session").status_code == 403
         assert c.post(root + "/devices/session", json=enroll).status_code == 403
+
+
+def test_two_device_revocation_and_concurrent_pin_limit(installation, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+
+    from restaurant.workflows import device_sessions
+
+    build, root, profile, enroll, pin, _ = installation
+    device, code = uuid4(), token_hex(32)
+    profile["devices"].append(
+        dict(
+            profile["devices"][0],
+            device=device,
+            code_hash=sha256(code.encode()).hexdigest(),
+            epoch=8,
+            use="kitchen",
+        )
+    )
+    with build() as c:
+        endpoint = root + "/devices/session"
+        assert c.post(endpoint, json=dict(device=str(device), code=code)).status_code == 200
+        kitchen = dict(c.cookies)
+        c.cookies.clear()
+        assert c.post(endpoint, json=enroll).status_code == 200
+        pos = dict(c.cookies)
+        target = root + "/devices/" + str(device) + "/revoke"
+        assert c.post(target, json=dict(pin=pin)).status_code == 204
+        c.cookies.clear()
+        c.cookies.update(kitchen)
+        assert c.get(root + "/kitchen/8").status_code == 403
+        c.cookies.clear()
+        c.cookies.update(pos)
+        assert c.get(root + "/kitchen/7").status_code == 200
+        closing = root + "/devices/closing/2026-12-01"
+        lock = Lock()
+        calls = []
+        original = device_sessions.scrypt
+
+        def tracked(*args, **kwargs):
+            with lock:
+                calls.append(True)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(device_sessions, "scrypt", tracked)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            assert (
+                list(
+                    pool.map(
+                        lambda _: c.post(closing, json=dict(pin="000000")).status_code, range(7)
+                    )
+                )
+                == [403] * 7
+            )
+        assert len(calls) == 5
+        assert c.post(closing, json=dict(pin=pin)).status_code == 403

@@ -6,10 +6,8 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from restaurant.access.public import Permission
-from restaurant.inventory.public import Ingredient, Recipe, save_recipe
+from restaurant.inventory.public import Ingredient, Recipe
 from restaurant.workflows.operating import ProductionMap
-from restaurant.workflows.operation_schema import require_store_schema
 
 
 class Entry(BaseModel):
@@ -100,27 +98,6 @@ class StoreProfile(Entry):
             {f.item: f.pizza for f in self.recipes},
             {(i.name, i.unit): i.quantity for i in self.stock},
         )
-
-    def prepare(self, ops, uow):
-        # A replay can verify a published version but never overwrite counts or old recipes.
-        with uow() as db:
-            require_store_schema(db.connection())
-        with ops._open(Permission.MENU_WRITE) as (_, tx):
-            for i in self.stock:
-                balance = tx.load(tx.store, "balance", (i.name, i.unit))
-                if balance is not None and balance.opening != i.quantity:
-                    raise RuntimeError("opening stock changed")
-            for f in self.recipes:
-                recipe = f.recipe(self.store)
-                version = tx.load(tx.store, "recipe-version", f.variant) or 0
-                if version + 1 == f.version:
-                    save_recipe(tx, recipe)
-                    tx.audit("recipe.activate", "accepted")
-                elif (
-                    version != f.version
-                    or tx.load(tx.store, "recipe", (f.variant, f.version)) != recipe
-                ):
-                    raise RuntimeError("recipe mismatch")
 
 
 def load_profile(path: str) -> StoreProfile:

@@ -9,19 +9,20 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from restaurant.access.public import AccessError, AuthenticatedUser, Permission, StoreAccess
+from restaurant.access.public import AccessError, AuthenticatedUser, StoreAccess
 from restaurant.shared.idempotency import ResultUnavailable
+from restaurant.workflows.device_sessions import Directory, prepare_store
 from restaurant.workflows.operating import Operations
 from restaurant.workflows.operation_closing import ClosingDesk
 from restaurant.workflows.store_facts import FactScope
 
 from core_api.dependencies import CurrentUserDep
-from core_api.device_sessions import COOKIE, Directory
 from core_api.kitchen_channel import ChannelSettings, KitchenAccess
 from core_api.rest.pos_operations import Desk, create_pos_router
 from core_api.store_profile import StoreProfile
 from core_api.store_runtime import StoreRuntime, mount_store_runtime
 
+COOKIE = "__Host-kino-device"
 PREFIX = "/v1/stores/{store_id}/devices"
 
 
@@ -71,7 +72,7 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
 
     def start():
         worker = ops(profile.worker)
-        profile.prepare(worker, app.state.unit_of_work)
+        prepare_store(worker, app.state.unit_of_work, (f.recipe(store) for f in profile.recipes))
         directory.restore(worker)
 
     parent = app.router.lifespan_context
@@ -85,11 +86,18 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
     app.router.lifespan_context = lifespan
 
     def session(conn):
-        lease = directory.read(conn)
+        values = [
+            part.strip().partition("=")[2]
+            for header in conn.headers.getlist("cookie")
+            for part in header.split(";")
+            if part.strip().partition("=")[0] == COOKIE
+        ]
+        if len(values) != 1 or not re.fullmatch("[0-9a-f]{64}", values[0]):
+            raise PermissionError
+        lease = directory.read(values[0])
         if not lease:
             raise PermissionError
-        with ops(lease.grant.user)._open(Permission.ORDER_READ, read_only=True) as (_, tx):
-            directory.require_live(tx, lease)
+        directory.validate(ops(lease.grant.user), lease)
         return lease
 
     async def authenticate(conn):
@@ -233,7 +241,7 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
         try:
             result = await asyncio.to_thread(desk.read, store, day)
         except ResultUnavailable:
-            raise HTTPException(409) from None
+            raise HTTPException(409, headers={"Cache-Control": "no-store"}) from None
         except (AccessError, PermissionError):
             raise _deny() from None
         return dict(day=day, total=result.total.amount)
@@ -244,26 +252,6 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
         response.headers["Cache-Control"] = "no-store"
         try:
             lease = session(request)
-            if lease.use != "pos":
-                raise PermissionError
-            with ops(lease.grant.user)._open(Permission.MENU_WRITE, read_only=True) as (_, tx):
-                rows = []
-                for key, opening in rules.opening.items():
-                    balance = tx.load(store, "balance", key)
-                    reserved = balance.reserved if balance else 0
-                    consumed = balance.consumed if balance else 0
-                    rows.append(
-                        dict(
-                            name=key[0],
-                            unit=key[1],
-                            opening=opening,
-                            reserved=reserved,
-                            consumed=consumed,
-                            available=opening - reserved - consumed,
-                        )
-                    )
-                if directory.find(lease.grant) != lease:
-                    raise PermissionError
-                return rows
+            return directory.stock(ops(lease.grant.user), lease)
         except (AccessError, PermissionError):
             raise _deny() from None
