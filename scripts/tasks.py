@@ -95,7 +95,7 @@ def load(ref=None):
                     "field" not in info
                     or (info["group"] == MVP_GROUPS[0] and present(info["field"]))
                 )
-                and all(value.isprintable() for value in info.values()),
+                and all(isinstance(v, str) and v.isprintable() for v in info.values()),
                 f"{key} MVP 분류 오류",
             )
         if "verification_head" in row:

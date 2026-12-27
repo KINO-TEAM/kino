@@ -767,7 +767,10 @@ def test_mvp_board_lists_each_remaining_card_once():
     ]
     assert sorted(ids) == sorted(r["id"] for r in rows if r["id"] not in done)
     assert "미분류" not in board
-    assert "필수 구현" in board and "실환경 연동 및 검증" in board and "출시 이후 개선" in board
+    for group in ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선"):
+        owners = [r["owner"] for r in rows if r["id"] not in done and r["mvp"]["group"] == group]
+        counts = " · ".join(f"{name} {owners.count(name)}" for name in ("현석", "성근", "미정"))
+        assert f"- {group} {len(owners)} · {counts}" in board
 
 
 def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
@@ -805,7 +808,18 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
 
 
 @pytest.mark.parametrize(
-    "bad", [None, {}, {"group": "완료"}, {"remaining": " "}, {"area": "새 기능"}, {"field": 3}]
+    "bad",
+    [
+        None,
+        {},
+        {"group": "완료"},
+        {"remaining": " "},
+        {"area": "새 기능"},
+        {"field": 3},
+        {"remaining": 7},
+        {"group": "실환경 연동 및 검증", "field": "중복"},
+        {"unknown": "값"},
+    ],
 )
 def test_mvp_rejects_invalid_classification(repo, bad):
     path = repo / "tasks/backlog.json"
