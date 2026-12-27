@@ -100,9 +100,12 @@ def mount_kitchen_channel(
                 and access.expires_at > now()
             ):
                 return access
-        except Exception:
-            # A missing directory or malformed grant never authorizes a fallback.
+        except PermissionError:
             return None
+        except Exception:
+            if ws:
+                raise ConnectionError("directory unavailable") from None
+            raise HTTPException(503) from None
         return None
 
     @app.get(_PATH)
@@ -121,7 +124,8 @@ def mount_kitchen_channel(
             raise HTTPException(503) from None
         if any(type(row) is not Ticket or row.store != access.grant.store for row in rows):
             raise HTTPException(403)
-        if access != await authorize(request, store_id, epoch):
+        refreshed = await authorize(request, store_id, epoch)
+        if refreshed is None or refreshed.grant != access.grant:
             raise HTTPException(403)
         response.headers["Cache-Control"] = "no-store"
         return rows
@@ -135,7 +139,11 @@ def mount_kitchen_channel(
             return
         pending += 1
         try:
-            access = await authorize(socket, store_id, epoch)
+            try:
+                access = await authorize(socket, store_id, epoch)
+            except ConnectionError:
+                await socket.close(code=1013)
+                return
             if access is None:
                 await socket.close(code=1008)
                 return
@@ -148,7 +156,12 @@ def mount_kitchen_channel(
                 return max(0, min(settings.recheck_seconds, remaining))
 
             async def still_allowed():
-                return next_check() > 0 and access == await authorize(socket, store_id, epoch)
+                nonlocal access
+                refreshed = await authorize(socket, store_id, epoch)
+                if refreshed is None or refreshed.grant != access.grant:
+                    return False
+                access = refreshed
+                return True
 
             active[store_id] += 1
             try:

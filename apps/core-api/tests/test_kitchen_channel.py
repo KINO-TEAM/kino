@@ -201,3 +201,38 @@ def test_authorization_failure_during_idle_recheck_closes_without_waiting_for_ev
                 socket.receive_json()
             assert exc.value.code == 1008
         assert not feed.clients
+
+
+def test_directory_outage_is_retryable_and_renewed_grant_keeps_access():
+    app = FastAPI()
+    healthy = False
+    count = 0
+
+    async def verify(_):
+        nonlocal count
+        count += 1
+        if not healthy:
+            raise TimeoutError
+        return replace(ACCESS, expires_at=ACCESS.expires_at + timedelta(seconds=count))
+
+    feed = mount_kitchen_channel(
+        app,
+        enabled=True,
+        settings=replace(SETTINGS, recheck_seconds=0.03),
+        authenticate=verify,
+        read=Directory().read,
+        now=lambda: START,
+    )
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        assert client.get(PATH).status_code == 503
+        with pytest.raises(WebSocketDisconnect) as exc, client.websocket_connect(WS):
+            pass
+        assert exc.value.code == 1013
+        healthy = True
+        assert client.get(PATH).status_code == 200
+        with client.websocket_connect(WS) as socket:
+            healthy = False
+            with pytest.raises(WebSocketDisconnect) as exc:
+                socket.receive_json()
+            assert exc.value.code == 1013
+        assert not feed.clients
