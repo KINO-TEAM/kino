@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Screen } from "./Screen";
+import { ConnectedKitchen } from "./ConnectedKitchen";
+import type { KitchenChannel } from "./kitchenChannel";
 import { decode, follows, seed, type State } from "./model";
 import { practice } from "./store";
 
@@ -12,7 +14,8 @@ type Props = {
     read: () => Promise<Snapshot>;
   };
 };
-export function KitchenRecovery(props: Props) {
+export function KitchenRecovery(props: Props | { channel: KitchenChannel | undefined }) {
+  if ("channel" in props) return <ConnectedKitchen channel={props.channel} />;
   return <RecoverySession key={JSON.stringify([props.store, props.epoch])} {...props} />;
 }
 
