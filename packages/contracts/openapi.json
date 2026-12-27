@@ -362,10 +362,131 @@
         "title": "Answer",
         "type": "object"
       },
+      "AppliedCatalogLine": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Channel" },
+          "external_status": {
+            "const": "unconfirmed",
+            "title": "External Status",
+            "type": "string"
+          },
+          "kino_status": { "const": "applied", "title": "Kino Status", "type": "string" },
+          "menu_item_id": { "format": "uuid", "title": "Menu Item Id", "type": "string" },
+          "new_price": { "$ref": "#/components/schemas/Money" },
+          "new_sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "New Sale Status",
+            "type": "string"
+          },
+          "new_version": { "minimum": 1, "title": "New Version", "type": "integer" },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "size": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Size" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "menu_item_id",
+          "version",
+          "price",
+          "sale_status",
+          "new_price",
+          "new_sale_status",
+          "channel",
+          "size",
+          "new_version",
+          "kino_status",
+          "external_status"
+        ],
+        "title": "AppliedCatalogLine",
+        "type": "object"
+      },
       "Cancel": {
         "additionalProperties": false,
         "properties": {},
         "title": "Cancel",
+        "type": "object"
+      },
+      "CatalogChangeLine": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Channel" },
+          "menu_item_id": { "format": "uuid", "title": "Menu Item Id", "type": "string" },
+          "new_price": { "$ref": "#/components/schemas/Money" },
+          "new_sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "New Sale Status",
+            "type": "string"
+          },
+          "price": { "$ref": "#/components/schemas/Money" },
+          "sale_status": {
+            "enum": ["on_sale", "sold_out"],
+            "title": "Sale Status",
+            "type": "string"
+          },
+          "size": { "anyOf": [{ "type": "string" }, { "type": "null" }], "title": "Size" },
+          "version": { "minimum": 1, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "menu_item_id",
+          "version",
+          "price",
+          "sale_status",
+          "new_price",
+          "new_sale_status",
+          "channel",
+          "size"
+        ],
+        "title": "CatalogChangeLine",
+        "type": "object"
+      },
+      "CatalogChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "Approval Id"
+          },
+          "plan": { "$ref": "#/components/schemas/CatalogPlan" }
+        },
+        "required": ["plan"],
+        "title": "CatalogChangeRequest",
+        "type": "object"
+      },
+      "CatalogChangeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/AppliedCatalogLine" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "items"],
+        "title": "CatalogChangeResult",
+        "type": "object"
+      },
+      "CatalogPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "increase": { "anyOf": [{ "$ref": "#/components/schemas/Money" }, { "type": "null" }] },
+          "items": {
+            "items": { "$ref": "#/components/schemas/CatalogChangeLine" },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "increase", "items"],
+        "title": "CatalogPlan",
         "type": "object"
       },
       "ChangeHint": {
@@ -1046,6 +1167,22 @@
         "title": "MaskedContact",
         "type": "object",
         "x-kino-proposal": true
+      },
+      "MenuChangeQuoteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "new_price": {
+            "anyOf": [{ "$ref": "#/components/schemas/Money" }, { "type": "null" }],
+            "default": null
+          },
+          "new_sale_status": {
+            "anyOf": [{ "enum": ["on_sale", "sold_out"], "type": "string" }, { "type": "null" }],
+            "default": null,
+            "title": "New Sale Status"
+          }
+        },
+        "title": "MenuChangeQuoteRequest",
+        "type": "object"
       },
       "MenuGroup": {
         "additionalProperties": false,
@@ -2215,6 +2352,21 @@
         },
         "required": ["items", "next_cursor"],
         "title": "Page[OptionGroup]",
+        "type": "object"
+      },
+      "PizzaPriceQuoteRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "increase": { "$ref": "#/components/schemas/Money" },
+          "menu_item_ids": {
+            "items": { "format": "uuid", "type": "string" },
+            "minItems": 1,
+            "title": "Menu Item Ids",
+            "type": "array"
+          }
+        },
+        "required": ["menu_item_ids", "increase"],
+        "title": "PizzaPriceQuoteRequest",
         "type": "object"
       },
       "Problem": {
