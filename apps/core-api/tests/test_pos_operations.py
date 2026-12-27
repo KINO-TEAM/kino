@@ -1,0 +1,161 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID, uuid4
+
+import pytest
+from restaurant.access.public import AuthenticatedUser, StoreAccess
+from restaurant.inventory.public import Ingredient, Recipe
+from restaurant.orders.public import Edit
+from restaurant.workflows.operating import Operations, ProductionMap
+from restaurant.workflows.operation_closing import PinEvidence
+from sqlalchemy import text
+
+pytestmark = pytest.mark.integration
+
+
+def test_registered_pos_current_order_reservation_approved_change_and_closing(
+    catalog, members, unit_of_work, migrator_engine
+):
+    from core_api.rest.pos_operations import Decision, Desk, create_pos_router
+
+    client, root = catalog
+
+    def create(url, body):
+        response = client.post(root + url, headers={"Idempotency-Key": str(uuid4())}, json=body)
+        assert response.status_code == 201
+        return UUID(response.json()["id"])
+
+    store, actor = members["store"], members["owner"]
+    item = create("/menu-items", {"name": "피자", "price": {"amount": 20000, "currency": "KRW"}})
+    order = create("/orders", {"items": [{"menu_item_id": str(item), "quantity": 2}]})
+    rules = ProductionMap(store, {(item, ()): ("L", 1)}, {item: True}, {("도우", "g"): 1800})
+    ops = Operations(StoreAccess(unit_of_work), AuthenticatedUser(actor), store, rules)
+    session = uuid4()
+    live = [True]
+    pin = [False]
+    approved = {}
+
+    def evidence(target):
+        now = datetime.now(UTC)
+        return (
+            PinEvidence(target, now - timedelta(seconds=2), now + timedelta(seconds=10))
+            if pin[0]
+            else None
+        )
+
+    desk = Desk(
+        rules,
+        resolve=lambda request, user: session if user == actor else None,
+        active=lambda s, u, token: live[0] and (s, u, token) == (store, actor, session),
+        lookup=approved.get,
+        pin=evidence,
+    )
+    client.app.include_router(create_pos_router(desk))
+    path = f"{root}/desk/orders/{order}"
+    with migrator_engine.begin() as db:
+        assert db.scalar(text("select current_database()")) == "kino_test"
+        db.execute(
+            text(
+                (
+                    Path(__file__).resolve().parents[3] / "deploy/optional/store_operations.sql"
+                ).read_text()
+            )
+        )
+    try:
+        assert client.get(path).status_code == 409
+        ops.publish(Recipe(store, "L", 1, (Ingredient("도우", "g", 415),)), "recipe")
+        current = ops.prepare(order)
+        assert client.get(path).json()["total"] == 40000
+        url = path + "/reservation"
+        headers = {"Idempotency-Key": "book"}
+        data = {"at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "version": 0}
+        foreign = path.replace(str(store), str(members["other"]))
+        assert client.post(foreign + "/reservation", json=data, headers=headers).status_code == 403
+        live[0] = False
+        assert client.post(url, json=data, headers=headers).status_code == 403
+        live[0] = True
+        assert client.get(path).json()["reservation"] is None
+        assert client.post(url, json=data, headers=headers).status_code == 200
+        assert client.post(url, json=data, headers=headers).json()["version"] == 1
+        assert client.get(path).json()["reservation"]["version"] == 1
+        assert (
+            client.post(
+                url, json=dict(data, version=1, cancel=True), headers={"Idempotency-Key": "cancel"}
+            ).json()["due"]
+            is None
+        )
+        edit = Edit(store, order, 1, (1,), (), 20000)
+        reference = uuid4()
+        from restaurant.workflows.order_changes import OwnerPinTarget
+
+        command = Decision(
+            store,
+            actor,
+            session,
+            edit,
+            datetime.now(UTC) + timedelta(minutes=1),
+            OwnerPinTarget(actor, edit, current.sale.order, current.ticket, ops.quote(edit)),
+        )
+        approved[reference] = replace(command, session=uuid4())
+        url = path + "/apply"
+
+        def apply():
+            return client.post(
+                url, json={"reference": str(reference)}, headers={"Idempotency-Key": str(reference)}
+            )
+
+        assert apply().status_code == 403
+        approved[reference] = replace(command, store=members["other"])
+        assert apply().status_code == 403
+        approved[reference] = command
+        assert (
+            client.post(
+                foreign + "/apply",
+                json={"reference": str(reference)},
+                headers={"Idempotency-Key": str(reference)},
+            ).status_code
+            == 403
+        )
+        assert client.get(path).json()["total"] == 40000
+        assert apply().status_code == 204
+        assert apply().status_code == 204
+        assert client.get(path).json()["total"] == 20000
+        assert client.get(path.replace(str(store), str(members["other"]))).status_code == 403
+        closing = root + "/desk/closing/" + str(current.sale.bill.order_day)
+        assert client.get(closing).status_code == 403
+        pin[0] = True
+        assert client.get(closing.replace(str(store), str(members["other"]))).status_code == 403
+        assert client.get(closing).json()["total"] == 20000
+        from restaurant.orders.public import Confirmation
+        from restaurant.shared.money import Money
+
+        reference = uuid4()
+        payment = Confirmation(
+            store,
+            order,
+            uuid4(),
+            2,
+            current.sale.bill.order_day,
+            "cash",
+            Money.won(10000),
+            True,
+            displayed_total=Money.won(20000),
+        )
+        expired = replace(
+            command, command=payment, target=None, expires=datetime.now(UTC) - timedelta(minutes=1)
+        )
+        approved[reference] = expired
+        assert apply().status_code == 403
+        approved[reference] = replace(expired, expires=datetime.now(UTC) + timedelta(minutes=1))
+        assert apply().status_code == 204
+        assert apply().status_code == 204
+        assert client.get(path).json()["outstanding"] == 10000
+        assert client.get(path).json()["collection"] == "partial"
+        live[0] = False
+        assert client.get(closing).status_code == 403
+        assert apply().status_code == 403
+        assert client.get(path).status_code == 403
+    finally:
+        with migrator_engine.begin() as db:
+            db.exec_driver_sql("DROP SCHEMA kino_ops CASCADE")

@@ -213,6 +213,55 @@ class Operations:
         with self._open() as (_, tx):
             return reservations.book(tx, command, key)
 
+    def read_order(self, order: UUID):
+        """Read one registered POS snapshot with its own collection and booking versions."""
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            row = self._current(tx, order)
+            if row is None:
+                raise ResultUnavailable
+            sale = row.sale.order
+            bill = changes.read_collection(ctx, tx, order)
+            schedule = tx.load(self.store, "booking", order)
+            if schedule is not None and (
+                not isinstance(schedule, reservations.Schedule)
+                or (schedule.store, schedule.ref) != (self.store, order)
+            ):
+                raise PermissionError
+            return dict(
+                order=order,
+                version=sale.version,
+                cancelled=sale.cancelled,
+                total=sale.total.amount,
+                ticket=row.ticket.state,
+                ticket_version=row.ticket.version,
+                outstanding=bill.outstanding,
+                collection=bill.status,
+                collection_version=bill.version,
+                reservation=schedule,
+                lines=[
+                    dict(
+                        item=line.menu_item_id,
+                        quantity=line.quantity,
+                        unit_price=line.unit_price.amount,
+                    )
+                    for line in sale.snapshot.items
+                ]
+                if not sale.cancelled
+                else [],
+            )
+
+    def reserve_order(self, command: reservations.Booking, key: str):
+        with self._open() as (_, tx):
+            if command.store != self.store:
+                raise PermissionError
+            prior = tx.prior((self.store, self.user.id, "sim.booking", key))
+            if prior and prior[1] is not None:
+                return reservations.book(tx, command, key)
+            current = self._current(tx, command.ref)
+            if current is None or (current.sale.order.cancelled and not command.cancel):
+                raise BusinessRejected("MISSING")
+            return reservations.book(tx, command, key)
+
     def release_due(self, limit=20):
         return self._due(
             "booking", limit, lambda tx, r: reservations.release(tx, r, f"due-{r.ref}-{r.version}")
