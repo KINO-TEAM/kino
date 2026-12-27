@@ -4,6 +4,7 @@ import ast
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -34,18 +35,43 @@ def imports(tree: ast.AST, module: str, is_package: bool = False) -> list[str]:
     return result
 
 
+def bridge_dependency_errors(root: Path, bridge: Path, forbidden: list[str]) -> list[str]:
+    errors = []
+    for path in files(bridge, "pyproject.toml"):
+        try:
+            project = tomllib.loads(path.read_text()).get("project", {})
+        except tomllib.TOMLDecodeError:
+            errors.append(f"{path.relative_to(root)}: invalid bridge manifest")
+            continue
+        groups = [
+            project.get("dependencies", []),
+            *project.get("optional-dependencies", {}).values(),
+        ]
+        for group in groups:
+            for requirement in group:
+                match = re.match(r"[\w.-]+", requirement.strip())
+                if match and re.sub(r"[-_.]+", "_", match[0].lower()) in forbidden:
+                    errors.append(
+                        f"{path.relative_to(root)}: bridge forbidden dependency {match[0]}"
+                    )
+    return errors
+
+
 def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
     errors = []
     graph = {name: set() for name in rules["modules"]}
     core = root / rules["core_root"]
     agent = root / rules["agent_root"]
+    bridge = root / rules["bridge_root"]
+    errors.extend(bridge_dependency_errors(root, bridge, rules["bridge_forbidden"]))
     entries = [root / entry for entry in rules.get("entry_roots", [])]
     checked = 0
     for path in files(root, ".py"):
         in_core = path.is_relative_to(core)
         in_agent = path.is_relative_to(agent)
+        in_bridge = path.is_relative_to(bridge)
         in_entry = any(path.is_relative_to(entry) for entry in entries)
-        if not (in_core or in_agent or in_entry):
+        if not (in_core or in_agent or in_entry or in_bridge):
             continue
         checked += 1
         relative = path.relative_to(root)
@@ -65,8 +91,16 @@ def architecture_errors(root: Path, rules: dict) -> tuple[list[str], int]:
             errors.append(f"{relative}: syntax error: {exc.msg}")
             continue
         targets = imports(tree, module.removesuffix(".__init__"), path.name == "__init__.py")
+        if in_bridge and any(
+            (isinstance(node, ast.Name) and node.id == "__import__")
+            or (isinstance(node, ast.Attribute) and node.attr == "__import__")
+            for node in ast.walk(tree)
+        ):
+            errors.append(f"{relative}: bridge forbidden dynamic import")
         for target in targets:
             name = target.split(".")[0]
+            if in_bridge and any(part in rules["bridge_forbidden"] for part in target.split(".")):
+                errors.append(f"{relative}: bridge forbidden import {target}")
             if in_agent and name in rules["agent_forbidden"]:
                 errors.append(f"{relative}: agent forbidden import {target}")
             if "domain" in parts and name in rules["domain_forbidden"]:
