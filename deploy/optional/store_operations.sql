@@ -2,6 +2,18 @@
 -- Omit transaction statements so the installer can roll the whole unit back.
 CREATE SCHEMA kino_ops;
 REVOKE ALL ON SCHEMA kino_ops FROM PUBLIC;
+COMMENT ON SCHEMA kino_ops IS 'KINO optional store journal revision 1';
+CREATE TABLE kino_ops.changes (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    store_id uuid NOT NULL REFERENCES access.stores(id),
+    actor_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('ticket','balance','stock-event','sale')),
+    ref jsonb NOT NULL,
+    snapshot jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX changes_lookup ON kino_ops.changes(store_id, kind, id);
+GRANT INSERT ON kino_ops.changes TO kino_app;
 CREATE TABLE kino_ops.entries (
     store_id uuid NOT NULL REFERENCES access.stores(id),
     kind text NOT NULL,
@@ -58,7 +70,7 @@ CREATE TABLE kino_ops.attempts (
 DO $policy$
 DECLARE rel text;
 BEGIN
-    FOREACH rel IN ARRAY ARRAY['entries','commands','history','signals','attempts'] LOOP
+    FOREACH rel IN ARRAY ARRAY['entries','commands','history','changes','signals','attempts'] LOOP
         EXECUTE format('ALTER TABLE kino_ops.%I ENABLE ROW LEVEL SECURITY',rel);
         EXECUTE format('ALTER TABLE kino_ops.%I FORCE ROW LEVEL SECURITY',rel);
         EXECUTE format('CREATE POLICY store_boundary ON kino_ops.%I TO kino_app

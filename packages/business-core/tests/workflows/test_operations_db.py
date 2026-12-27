@@ -270,6 +270,7 @@ def test_rls_for_each_operation_table(ops, migrator_engine):
         statements = {
             "entries": "(store_id,kind,ref,value) VALUES (:s,'a','1','1')",
             "commands": "(store_id,actor_id,operation,key_id,request) VALUES (:s,:a,'a','b','1')",
+            "changes": "(store_id,actor_id,kind,ref,snapshot) VALUES (:s,:a,'ticket','1','1')",
             "history": "(store_id,actor_id,operation,outcome) VALUES (:s,:a,'a','b')",
             "signals": "(store_id,signal_id,topic,entity,version) VALUES (:s,:i,'test',:ref,1)",
             "attempts": "(store_id,signal_id,consumer,token,state,attempts,due_at)"
@@ -295,8 +296,8 @@ def test_rls_for_each_operation_table(ops, migrator_engine):
                     )
                 else:
                     for sql in (
-                        "SELECT * FROM kino_ops.history",
-                        "UPDATE kino_ops.history SET outcome='x'",
+                        f"SELECT * FROM kino_ops.{table}",
+                        f"UPDATE kino_ops.{table} SET actor_id=actor_id",
                     ):
                         with pytest.raises(DBAPIError) as error, tx.savepoint():
                             tx.db.execute(text(sql))
@@ -335,3 +336,31 @@ def test_one_blocked_reminder_does_not_block_batch(ops, monkeypatch):
         assert not tx.db.scalar(text("SELECT count(*) FROM kino_ops.signals WHERE topic='probe'"))
     monkeypatch.setattr(reservations, "release", original)
     assert replace(session, clock=lambda: now + timedelta(hours=2)).release_due()[0].ref == first
+
+
+def test_late_rejection_rolls_back_ticket_signal_stock_and_projection(ops, monkeypatch):
+    from restaurant.workflows.operation_store import StoreTransaction
+
+    session, order = ops
+    seed(session)
+    session.prepare(order)
+    session.start(order, 1, "start")
+    session.kitchen(Action(session.store, order, 2, "insert", revision=1), "oven")
+    earlier = session.read(order)
+    balance = session.balance("도우", "g")
+    signal = StoreTransaction.signal
+
+    def fail_after_signal(tx, topic, entity, version):
+        signal(tx, topic, entity, version)
+        if topic == "order.ready":
+            raise BusinessRejected("LATE")
+
+    monkeypatch.setattr(StoreTransaction, "signal", fail_after_signal)
+    with pytest.raises(BusinessRejected, match="LATE"):
+        session.kitchen(Action(session.store, order, 3, "staff", revision=1), "staff")
+    assert session.read(order) == earlier
+    assert session.balance("도우", "g") == balance
+    with session._open() as (_, tx):
+        assert not tx.db.scalar(
+            text("SELECT count(*) FROM kino_ops.signals WHERE topic='order.ready'")
+        )

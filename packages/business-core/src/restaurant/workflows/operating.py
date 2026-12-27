@@ -20,7 +20,7 @@ from restaurant.orders.public import (
     placed_snapshot,
 )
 from restaurant.shared.clock import Clock, to_kst, utc_now
-from restaurant.shared.idempotency import BusinessRejected, ResultUnavailable
+from restaurant.shared.idempotency import BusinessRejected, KeyReused, ResultUnavailable
 from restaurant.workflows import order_changes as changes
 from restaurant.workflows import recipe_book, reservations, slips
 from restaurant.workflows.operation_slips import SlipRepository
@@ -66,7 +66,7 @@ class Operations:
     kitchen_users: frozenset[UUID] = frozenset()
 
     @contextmanager
-    def _open(self, permission=Permission.ORDER_CREATE):
+    def _open(self, permission=Permission.ORDER_CREATE, *, read_only=False):
         if self.store != self.rules.store:
             raise PermissionError
         failure = None
@@ -74,6 +74,7 @@ class Operations:
             tx = StoreTransaction(
                 ctx,
                 self.clock,
+                read_only=read_only,
                 variants={(self.store, *k): v for k, v in self.rules.variants.items()},
                 opening={(self.store, *k): v for k, v in self.rules.opening.items()},
                 pizza={(self.store, k): v for k, v in self.rules.pizza.items()},
@@ -84,9 +85,14 @@ class Operations:
                 committed={},
             )
             try:
-                yield ctx, tx
+                with tx.savepoint():
+                    yield ctx, tx
             except BusinessRejected as exc:
-                # Domain commands record rejections after rolling back their nested savepoint.
+                # Keep only the rejected key binding. A late failure must undo all prior writes.
+                if tx.rejected is not None:
+                    tx.record(*tx.rejected)
+                else:
+                    tx.audit("operation", "rejected")
                 failure = exc
         if failure is not None:
             raise failure
@@ -110,11 +116,11 @@ class Operations:
         return CurrentOrder(sale, ticket)
 
     def read(self, order):
-        with self._open(Permission.ORDER_READ) as (_, tx):
+        with self._open(Permission.ORDER_READ, read_only=True) as (_, tx):
             return self._current(tx, order)
 
     def balance(self, name, unit):
-        with self._open(Permission.MENU_WRITE) as (_, tx):
+        with self._open(Permission.MENU_WRITE, read_only=True) as (_, tx):
             return tx.load(self.store, "balance", (name, unit))
 
     def prepare(self, order: UUID):
@@ -150,8 +156,6 @@ class Operations:
             prior = tx.prior(scope)
             if prior:
                 if (prior[0].order, prior[0].revision) != (order, revision):
-                    from restaurant.shared.idempotency import KeyReused
-
                     raise KeyReused
                 event = prior[0]
             else:
@@ -193,7 +197,13 @@ class Operations:
                 try:
                     with tx.savepoint():
                         result = apply(tx, item)
-                except BusinessRejected:
+                except (
+                    BusinessRejected,
+                    KeyReused,
+                    ResultUnavailable,
+                    ValueError,
+                    PermissionError,
+                ):
                     tx.defer(kind, item.order if kind == "ticket" else item.ref)
                 else:
                     results.append(result)
@@ -250,7 +260,7 @@ class Operations:
             return changes.change(ctx, tx, command, key=key)
 
     def ledger(self, order):
-        with self._open(Permission.ORDER_READ) as (ctx, tx):
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
             return changes.read_collection(ctx, tx, order)
 
     def issue(self, request: slips.Issue, key):
@@ -258,11 +268,11 @@ class Operations:
             return slips.issue(ctx, SlipRepository(tx, self.can_issue), request, key=key)
 
     def slips(self, order):
-        with self._open(Permission.ORDER_READ) as (ctx, tx):
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
             return slips.history(ctx, SlipRepository(tx, self.can_issue), order)
 
     def catch_up(self, day, *, anchor: UUID | None = None, limit=30):
-        with self._open(Permission.ORDER_READ) as (ctx, _):
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, _):
             batch = committed_order_ids(ctx, day, anchor, limit)
         prepared, blocked = [], []
         for order in batch:

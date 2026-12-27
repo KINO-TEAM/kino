@@ -18,14 +18,19 @@ ORIGIN = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class StoreTransaction:
-    def __init__(self, ctx, clock, **settings):
+    def __init__(self, ctx, clock, *, read_only=False, **settings):
         self.db = ctx.session
         self.store = ctx.store_id
         self.actor = ctx.user.id
+        self.rejected = None
         # Serialize short read/modify/write groups, including absent keys. Never hold during I/O.
         self.db.execute(text("SET LOCAL lock_timeout = '5s'"))
         self.db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"),
+            text(
+                "SELECT pg_advisory_xact_lock_shared(hashtextextended(:k,0))"
+                if read_only
+                else "SELECT pg_advisory_xact_lock(hashtextextended(:k,0))"
+            ),
             dict(k="kino_ops:" + str(self.store)),
         )
         self.now = clock()
@@ -59,6 +64,13 @@ class StoreTransaction:
         if getattr(value, "store", store) != store:
             raise PermissionError
         due = None
+        if kind in ("ticket", "balance", "stock-event", "sale"):
+            self.db.execute(
+                text("""INSERT INTO kino_ops.changes
+              (store_id,actor_id,kind,ref,snapshot)
+              VALUES(:s,:a,:k,CAST(:r AS jsonb),CAST(:v AS jsonb))"""),
+                dict(s=store, a=self.actor, k=kind, r=dumps(ref), v=dumps(value)),
+            )
         if isinstance(value, Schedule) and not value.released:
             due = value.due
         if isinstance(value, Ticket):
@@ -76,12 +88,28 @@ class StoreTransaction:
     def due(self, kind, limit):
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("batch limit")
-        rows = self.db.scalars(
-            text("""SELECT value FROM kino_ops.entries
+        rows = self.db.execute(
+            text("""SELECT ref,value FROM kino_ops.entries
             WHERE store_id=:s AND kind=:k AND due_at<=:now ORDER BY due_at,ref LIMIT :n"""),
             dict(s=self.store, k=kind, now=self.now, n=limit),
         )
-        return [loads(row, self.store) for row in rows]
+        items = []
+        for ref, value in rows:
+            try:
+                item = loads(value, self.store)
+                if not isinstance(item, Ticket if kind == "ticket" else Schedule):
+                    raise ValueError
+                items.append(item)
+            except (ValueError, TypeError, KeyError, PermissionError):
+                import json
+
+                self.db.execute(
+                    text("""UPDATE kino_ops.entries SET due_at=NULL
+                    WHERE store_id=:s AND kind=:k AND ref=CAST(:r AS jsonb)"""),
+                    dict(s=self.store, k=kind, r=json.dumps(ref)),
+                )
+                self.audit("due." + kind, "quarantined")
+        return items
 
     def defer(self, kind, ref):
         self.db.execute(
@@ -123,6 +151,8 @@ class StoreTransaction:
         if row.rowcount != 1:
             raise KeyReused
         self.audit(params["op"], reason, params["key"])
+        if result is None:
+            self.rejected = (scope, command, None, reason)
 
     def audit(self, operation, outcome, key=None):
         self.db.execute(
