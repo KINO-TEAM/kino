@@ -21,6 +21,7 @@ from starlette.requests import HTTPConnection
 
 from core_api.kitchen_channel import ChannelSettings, KitchenAccess, mount_kitchen_channel
 from core_api.kitchen_signals import Grant
+from core_api.store_facts import FactScope, mount_facts
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class StoreRuntime:
     routes: Callable[[Operations], tuple[Route, ...]] | None = None
     interval: float = 2
     batch: int = 20
+    facts_scope: Callable[[Grant], FactScope | None] | None = None
 
     def __post_init__(self):
         if (
@@ -162,6 +164,8 @@ def mount_store_runtime(app: FastAPI, spec: StoreRuntime):
                 application.state.worker_status = "stopped"
 
     app.router.lifespan_context = lifespan
+
+    mount_facts(app, spec, directory, service)
 
     if spec.can_write is None:
         return
