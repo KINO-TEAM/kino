@@ -1,0 +1,262 @@
+"""Opt-in operating services for a verified store. No HTTP or device I/O here."""
+
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import dataclass
+from uuid import UUID, uuid4
+
+from restaurant.access.public import AuthenticatedUser, Permission, Role, StoreAccess
+from restaurant.catalog.public import get_orderable_items
+from restaurant.inventory.public import Recipe, Selection, stock
+from restaurant.kitchen.public import Ticket, save_ticket
+from restaurant.orders.public import (
+    Bill,
+    Cancel,
+    CancelPolicy,
+    Confirmation,
+    Edit,
+    Revision,
+    committed_order_ids,
+    placed_snapshot,
+)
+from restaurant.shared.clock import Clock, to_kst, utc_now
+from restaurant.shared.idempotency import BusinessRejected
+from restaurant.workflows import order_changes as changes
+from restaurant.workflows import recipe_book, reservations, slips
+from restaurant.workflows.operation_slips import SlipRepository
+from restaurant.workflows.operation_store import StoreTransaction
+from restaurant.workflows.stock_events import consume_event
+from restaurant.workflows.ticket import Action
+
+
+@dataclass(frozen=True)
+class CatchUp:
+    prepared: tuple[UUID, ...]
+    blocked: tuple[UUID, ...]
+    next_anchor: UUID | None
+
+
+@dataclass(frozen=True)
+class ProductionMap:
+    """Trusted store configuration. Missing mappings must never become zero cost."""
+
+    store: UUID
+    variants: dict
+    pizza: dict
+    opening: dict
+
+
+@dataclass(frozen=True)
+class CurrentOrder:
+    sale: changes.Sale
+    ticket: Ticket
+
+
+@dataclass(frozen=True)
+class Operations:
+    access: StoreAccess
+    user: AuthenticatedUser
+    store: UUID
+    rules: ProductionMap
+    clock: Clock = utc_now
+    approve: Callable | None = None
+    can_collect: Callable | None = None
+    can_issue: Callable | None = None
+    policy: CancelPolicy | None = None
+
+    @contextmanager
+    def _open(self, permission=Permission.ORDER_CREATE):
+        if self.store != self.rules.store:
+            raise PermissionError
+        failure = None
+        with self.access.open(self.user, self.store, permission) as ctx:
+            tx = StoreTransaction(
+                ctx,
+                self.clock,
+                variants={(self.store, *k): v for k, v in self.rules.variants.items()},
+                opening={(self.store, *k): v for k, v in self.rules.opening.items()},
+                pizza={(self.store, k): v for k, v in self.rules.pizza.items()},
+                outcome="queued",
+                cooks={(self.store, self.user.id)},
+                committed={},
+            )
+            try:
+                yield ctx, tx
+            except BusinessRejected as exc:
+                # Domain commands record rejections after rolling back their nested savepoint.
+                failure = exc
+        if failure is not None:
+            raise failure
+
+    def publish(self, recipe: Recipe, key: str):
+        with self._open(Permission.MENU_WRITE) as (_, tx):
+            return recipe_book.publish(tx, recipe, key)
+
+    def _current(self, tx, order):
+        sale = tx.load(self.store, "sale", order)
+        ticket = tx.load(self.store, "ticket", order)
+        if sale is None and ticket is None:
+            return None
+        if (
+            not isinstance(sale, changes.Sale)
+            or not isinstance(ticket, Ticket)
+            or (ticket.store, ticket.order) != (self.store, order)
+        ):
+            raise BusinessRejected("REVISION")
+        sale.check_scope(self.store, order)
+        return CurrentOrder(sale, ticket)
+
+    def read(self, order):
+        with self._open(Permission.ORDER_READ) as (_, tx):
+            return self._current(tx, order)
+
+    def balance(self, name, unit):
+        with self._open(Permission.MENU_WRITE) as (_, tx):
+            return tx.load(self.store, "balance", (name, unit))
+
+    def prepare(self, order: UUID):
+        """Idempotent catch-up for committed POS orders, even after a worker crash."""
+        with self._open() as (ctx, tx), tx.savepoint():
+            if current := self._current(tx, order):
+                return current
+            number, day, snapshot = placed_snapshot(ctx, order)
+            flags = [self.rules.pizza.get(item.menu_item_id) for item in snapshot.items]
+            if not all(type(f) is bool for f in flags):
+                raise BusinessRejected("UNKNOWN_MENU_TYPE")
+            lines = tuple(
+                (*changes._variant(tx, self.store, i), i.quantity) for i in snapshot.items
+            )
+            plan = Selection(self.store, order, lines)
+            sale = changes.Sale(
+                Revision(order, number, 1, snapshot),
+                Bill(self.store, order, day, snapshot.total),
+                plan,
+            )
+            tx.save(self.store, "sale", order, sale)
+            save_ticket(tx, Ticket(self.store, order, 1, "waiting", requires_oven=any(flags)))
+            recipe_book.freeze(tx, plan, f"pin-{order}")
+            event = stock.Event(self.store, order, uuid4(), 1, "accept")
+            tx.settings["committed"][self.store, event.event] = event
+            consume_event(tx, event, f"accept-{order}")
+            return self._current(tx, order)
+
+    def start(self, order, revision, key):
+        with self._open() as (_, tx):
+            # Always replay the original event, including after other ticket changes.
+            scope = (self.store, self.user.id, "sim.order.start", key)
+            prior = tx.prior(scope)
+            if prior:
+                if (prior[0].order, prior[0].revision) != (order, revision):
+                    from restaurant.shared.idempotency import KeyReused
+
+                    raise KeyReused
+                event = prior[0]
+            else:
+                latest = tx.load(self.store, "stock-head", order)
+                if latest is None:
+                    raise BusinessRejected("MISSING")
+                event = stock.Event(
+                    self.store, order, uuid4(), latest.command.sequence + 1, "start", revision
+                )
+            tx.settings["committed"][self.store, event.event] = event
+            return changes.start_cooking(tx, event, key)
+
+    def _kitchen(self, tx, action, key):
+        ticket = changes.progress_kitchen(tx, action, key)
+        if ticket.notice == "queued":
+            tx.signal("order.ready", ticket.order, ticket.revision)
+        return ticket
+
+    def kitchen(self, action: Action, key: str):
+        if action.name not in ("insert", "extend", "timer", "staff"):
+            raise BusinessRejected("INVALID_ACTION")
+        with self._open() as (_, tx):
+            return self._kitchen(tx, action, key)
+
+    def expire_due(self, limit=20):
+        with self._open() as (_, tx), tx.savepoint():
+            return [
+                self._kitchen(
+                    tx,
+                    Action(self.store, t.order, t.version, "timer", revision=t.revision),
+                    f"timer-{t.order}-{t.version}",
+                )
+                for t in tx.due("ticket", limit)
+            ]
+
+    def book(self, command: reservations.Booking, key):
+        with self._open() as (_, tx):
+            return reservations.book(tx, command, key)
+
+    def release_due(self, limit=20):
+        with self._open() as (_, tx), tx.savepoint():
+            return [
+                reservations.release(tx, r, f"due-{r.ref}-{r.version}")
+                for r in tx.due("booking", limit)
+            ]
+
+    def _catalog(self, ctx, tx, command):
+        if isinstance(command, Edit):
+            ids = list(dict.fromkeys(a.item for a in command.add))
+            tx.settings["catalog"] = {self.store: get_orderable_items(ctx, ids) if ids else {}}
+
+    def quote(self, command: Edit):
+        with self._open() as (ctx, tx):
+            self._catalog(ctx, tx, command)
+            return changes.preview_change(ctx, tx, command)
+
+    def modify(self, command: Edit | Cancel, key, preview=None):
+        if self.approve is None or not isinstance(command, (Edit, Cancel)):
+            raise PermissionError
+        with self._open() as (ctx, tx):
+            if ctx.role != Role.OWNER:
+                raise PermissionError
+            self._catalog(ctx, tx, command)
+            tx.settings["owner_pin_verified"] = self.approve
+            if isinstance(command, Edit):
+                if preview is None:
+                    raise PermissionError
+                tx.settings["edit_approvals"] = {(self.store, self.user.id, command): preview}
+            result = changes.change(
+                ctx, tx, command, key=key, policy=self.policy, today=to_kst(tx.now).date()
+            )
+            tx.signal("order.revised", command.order, command.version + 1)
+            return result
+
+    def collect(self, command: Confirmation, key):
+        with self._open() as (ctx, tx):
+            if (
+                not isinstance(command, Confirmation)
+                or command.store != self.store
+                or ctx.role != Role.OWNER
+                or self.can_collect is None
+                or self.can_collect(ctx, command) is not True
+            ):
+                raise PermissionError
+            tx.settings["collectors"] = {(self.store, self.user.id)}
+            return changes.change(ctx, tx, command, key=key)
+
+    def ledger(self, order):
+        with self._open(Permission.ORDER_READ) as (ctx, tx):
+            return changes.read_collection(ctx, tx, order)
+
+    def issue(self, request: slips.Issue, key):
+        with self._open() as (ctx, tx):
+            return slips.issue(ctx, SlipRepository(tx, self.can_issue), request, key=key)
+
+    def slips(self, order):
+        with self._open(Permission.ORDER_READ) as (ctx, tx):
+            return slips.history(ctx, SlipRepository(tx, self.can_issue), order)
+
+    def catch_up(self, day, *, anchor: UUID | None = None, limit=30):
+        with self._open(Permission.ORDER_READ) as (ctx, _):
+            batch = committed_order_ids(ctx, day, anchor, limit)
+        prepared, blocked = [], []
+        for order in batch:
+            try:
+                self.prepare(order)
+            except BusinessRejected:
+                blocked.append(order)
+            else:
+                prepared.append(order)
+        return CatchUp(tuple(prepared), tuple(blocked), batch[-1] if len(batch) == limit else None)

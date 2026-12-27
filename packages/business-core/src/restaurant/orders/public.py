@@ -18,6 +18,7 @@ from restaurant.orders.cancellation import cancel_order as cancel_order
 from restaurant.orders.cancellation import cancellation_counts as cancellation_counts
 from restaurant.orders.cancellation import cancellation_totals as cancellation_totals
 from restaurant.orders.collections import Bill as Bill
+from restaurant.orders.collections import CollectionAudit as CollectionAudit
 from restaurant.orders.collections import Confirmation as Confirmation
 from restaurant.orders.collections import KitchenEvidence as KitchenEvidence
 from restaurant.orders.collections import canonical_change, require_editable
@@ -36,6 +37,7 @@ from restaurant.orders.ledger import InvalidOrderCursor as InvalidOrderCursor
 from restaurant.orders.ledger import OrderReader as OrderReader
 from restaurant.orders.ledger import accepted_detail as accepted_detail
 from restaurant.orders.ledger import creation_fields
+from restaurant.orders.ledger import placed_snapshot as placed_snapshot
 from restaurant.orders.repository.orders import OrderRepository
 from restaurant.shared.idempotency import (
     BusinessRejected,
@@ -342,3 +344,15 @@ def edit_order(ctx: StoreContext, repository, cmd: Edit, *, key: str) -> Revisio
             tx.record(scope, cmd, after)
             return after
     raise rejection
+
+
+def committed_order_ids(
+    ctx: StoreContext, day, anchor: UUID | None, limit: int
+) -> tuple[UUID, ...]:
+    """Read an immutable POS page for one business day. Rescan from the head each pass."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("batch limit")
+    batch = OrderRepository(ctx).page(day, 2**31 - 1, anchor, limit)
+    if batch is None:
+        raise BusinessRejected("STALE")
+    return tuple(row.order.id for row in batch)

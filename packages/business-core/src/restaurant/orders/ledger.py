@@ -8,7 +8,7 @@ from uuid import UUID
 
 from restaurant.access.public import AuthenticatedUser, Permission, StoreAccess, StoreContext
 from restaurant.orders.domain.business_date import business_date_of
-from restaurant.orders.domain.snapshots import ItemSnapshot, OptionSnapshot
+from restaurant.orders.domain.snapshots import ItemSnapshot, OptionSnapshot, OrderSnapshot
 from restaurant.orders.repository.orders import OrderRepository, StoredLine, StoredOrder
 from restaurant.shared.clock import utc_now
 from restaurant.shared.idempotency import ResultUnavailable, canonical
@@ -31,7 +31,7 @@ def creation_fields(row) -> dict:
     )
 
 
-def _verify_line(line: StoredLine, order, position: int, requested: dict) -> None:
+def _verify_line(line: StoredLine, order, position: int, requested: dict) -> ItemSnapshot:
     item = line.item
     if (
         item.store_id != order.store_id
@@ -75,6 +75,36 @@ def _verify_line(line: StoredLine, order, position: int, requested: dict) -> Non
         or snapshot.line_total != item.line_total_amount
     ):
         raise ResultUnavailable
+
+    return snapshot
+
+
+def placed_snapshot(ctx: StoreContext, order_id: UUID):
+    """Project the accepted version only, never current catalog prices."""
+    stored = OrderRepository(ctx).get(order_id)
+    if not stored or stored.adjustments or not stored.lines:
+        raise ResultUnavailable
+    row = stored.order
+    if (row.store_id, row.id, row.channel, row.status, row.version) != (
+        ctx.store_id,
+        order_id,
+        "pos",
+        "accepted",
+        1,
+    ):
+        raise ResultUnavailable
+    items = []
+    for pos, line in enumerate(stored.lines, 1):
+        selected = dict(
+            menu_item_id=str(line.item.menu_item_id),
+            quantity=line.item.quantity,
+            options=[dict(option_id=str(o.option_id), quantity=o.quantity) for o in line.options],
+        )
+        items.append(_verify_line(line, row, pos, selected))
+    snap = OrderSnapshot(ctx.store_id, tuple(items))
+    if snap.total != row.total_amount or snap.total != row.items_total_amount:
+        raise ResultUnavailable
+    return row.order_no, row.business_date, snap
 
 
 def verified_acceptance(
