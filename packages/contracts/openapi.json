@@ -405,6 +405,70 @@
         "title": "AppliedCatalogLine",
         "type": "object"
       },
+      "BridgeAttempt": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": { "format": "uuid", "title": "Attempt Id", "type": "string" },
+          "copy_id": { "format": "uuid", "title": "Copy Id", "type": "string" },
+          "device_id": { "format": "uuid", "title": "Device Id", "type": "string" },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "device_id", "copy_id", "attempt_id"],
+        "title": "BridgeAttempt",
+        "type": "object"
+      },
+      "BridgeCopy": {
+        "additionalProperties": false,
+        "properties": {
+          "copy_id": { "format": "uuid", "title": "Copy Id", "type": "string" },
+          "device_id": { "format": "uuid", "title": "Device Id", "type": "string" },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "device_id", "copy_id"],
+        "title": "BridgeCopy",
+        "type": "object"
+      },
+      "BridgeQueueItem": {
+        "additionalProperties": false,
+        "description": "Not started. There is no attempt to report against.",
+        "properties": {
+          "copy_id": { "format": "uuid", "title": "Copy Id", "type": "string" },
+          "device_id": { "format": "uuid", "title": "Device Id", "type": "string" },
+          "status": { "enum": ["queued", "held"], "title": "Status", "type": "string" },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "device_id", "copy_id", "status"],
+        "title": "BridgeQueueItem",
+        "type": "object"
+      },
+      "BridgeRegistration": {
+        "additionalProperties": false,
+        "properties": {
+          "action": { "enum": ["register", "revoke"], "title": "Action", "type": "string" },
+          "device_id": { "format": "uuid", "title": "Device Id", "type": "string" },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "device_id", "action"],
+        "title": "BridgeRegistration",
+        "type": "object"
+      },
+      "BridgeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": { "format": "uuid", "title": "Attempt Id", "type": "string" },
+          "copy_id": { "format": "uuid", "title": "Copy Id", "type": "string" },
+          "device_id": { "format": "uuid", "title": "Device Id", "type": "string" },
+          "status": {
+            "enum": ["unknown", "waiting", "printed", "failed"],
+            "title": "Status",
+            "type": "string"
+          },
+          "store_id": { "format": "uuid", "title": "Store Id", "type": "string" }
+        },
+        "required": ["store_id", "device_id", "copy_id", "attempt_id", "status"],
+        "title": "BridgeResult",
+        "type": "object"
+      },
       "Cancel": {
         "additionalProperties": false,
         "properties": {},

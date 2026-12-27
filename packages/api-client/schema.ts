@@ -260,6 +260,119 @@ export interface components {
       /** Version */
       version: number;
     };
+    /** BridgeAttempt */
+    BridgeAttempt: {
+      /**
+       * Attempt Id
+       * Format: uuid
+       */
+      attempt_id: string;
+      /**
+       * Copy Id
+       * Format: uuid
+       */
+      copy_id: string;
+      /**
+       * Device Id
+       * Format: uuid
+       */
+      device_id: string;
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /** BridgeCopy */
+    BridgeCopy: {
+      /**
+       * Copy Id
+       * Format: uuid
+       */
+      copy_id: string;
+      /**
+       * Device Id
+       * Format: uuid
+       */
+      device_id: string;
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /**
+     * BridgeQueueItem
+     * @description Not started. There is no attempt to report against.
+     */
+    BridgeQueueItem: {
+      /**
+       * Copy Id
+       * Format: uuid
+       */
+      copy_id: string;
+      /**
+       * Device Id
+       * Format: uuid
+       */
+      device_id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "queued" | "held";
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /** BridgeRegistration */
+    BridgeRegistration: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "register" | "revoke";
+      /**
+       * Device Id
+       * Format: uuid
+       */
+      device_id: string;
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
+    /** BridgeResult */
+    BridgeResult: {
+      /**
+       * Attempt Id
+       * Format: uuid
+       */
+      attempt_id: string;
+      /**
+       * Copy Id
+       * Format: uuid
+       */
+      copy_id: string;
+      /**
+       * Device Id
+       * Format: uuid
+       */
+      device_id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "unknown" | "waiting" | "printed" | "failed";
+      /**
+       * Store Id
+       * Format: uuid
+       */
+      store_id: string;
+    };
     /** Cancel */
     Cancel: Record<string, never>;
     /** CatalogChangeLine */
