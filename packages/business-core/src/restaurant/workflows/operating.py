@@ -20,7 +20,7 @@ from restaurant.orders.public import (
     committed_order_ids,
     placed_snapshot,
 )
-from restaurant.shared.clock import Clock, to_kst, utc_now
+from restaurant.shared.clock import Clock, utc_now
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, ResultUnavailable
 from restaurant.workflows import order_changes as changes
 from restaurant.workflows import recipe_book, reservations, slips
@@ -205,7 +205,7 @@ class Operations:
                     ValueError,
                     PermissionError,
                 ):
-                    tx.defer(kind, item.order if kind == "ticket" else item.ref)
+                    tx.defer(kind, item.order if kind == "ticket" else item.ref, item.version)
                 else:
                     results.append(result)
         return results
@@ -242,7 +242,12 @@ class Operations:
                     raise PermissionError
                 tx.settings["edit_approvals"] = {(self.store, self.user.id, command): preview}
             result = changes.change(
-                ctx, tx, command, key=key, policy=self.policy, today=to_kst(tx.now).date()
+                ctx,
+                tx,
+                command,
+                key=key,
+                policy=self.policy,
+                today=business_date_of(tx.now, ctx.business_day_cutoff),
             )
             tx.signal("order.revised", command.order, command.version + 1)
             return result
@@ -279,7 +284,7 @@ class Operations:
         for order in batch:
             try:
                 self.prepare(order)
-            except (BusinessRejected, ResultUnavailable):
+            except (BusinessRejected, ResultUnavailable, KeyReused, ValueError):
                 blocked.append(order)
             else:
                 prepared.append(order)

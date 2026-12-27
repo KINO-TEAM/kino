@@ -474,3 +474,27 @@ def test_worker_can_restart_after_missing_recipe_and_refresh_the_kitchen_board(o
     ]
     assert Worker(session, ()).tick().blocked == ()
     assert replace(session).board() == rows
+
+
+def test_due_permanent_failure_stops_and_new_schedule_can_run(ops, monkeypatch):
+    from restaurant.workflows import reservations
+
+    session, order = ops
+    now = datetime.now(UTC)
+    booking = Booking(session.store, order, 0, now + timedelta(minutes=30))
+    session.book(booking, "one")
+    original = reservations.release
+    calls = []
+
+    def reject(*args):
+        calls.append(1)
+        raise BusinessRejected("STALE")
+
+    monkeypatch.setattr(reservations, "release", reject)
+    for i in range(6):
+        later = replace(session, clock=lambda n=i: now + timedelta(minutes=2 * n))
+        assert later.release_due() == []
+    assert len(calls) == 4
+    monkeypatch.setattr(reservations, "release", original)
+    later.book(replace(booking, version=1), "new")
+    assert later.release_due()[0].version == 2

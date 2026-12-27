@@ -119,7 +119,18 @@ class StoreTransaction:
                 self.audit("due." + kind, "quarantined")
         return items
 
-    def defer(self, kind, ref):
+    def defer(self, kind, ref, version):
+        key = (kind, ref, version)
+        attempts = (self.load(self.store, "deferred", key) or 0) + 1
+        self.save(self.store, "deferred", key, attempts)
+        if attempts >= 4:
+            self.db.execute(
+                text("""UPDATE kino_ops.entries SET due_at=NULL
+                WHERE store_id=:s AND kind=:k AND ref=CAST(:r AS jsonb)"""),
+                dict(s=self.store, k=kind, r=dumps(ref)),
+            )
+            self.audit("due." + kind, "manual", str(ref))
+            return
         self.db.execute(
             text("""UPDATE kino_ops.entries SET due_at= :now + interval '1 minute'
             WHERE store_id=:s AND kind=:kind AND ref=CAST(:ref AS jsonb)"""),
