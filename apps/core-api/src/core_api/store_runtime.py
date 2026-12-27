@@ -15,7 +15,7 @@ from restaurant.access.public import AccessError, AuthenticatedUser, StoreAccess
 from restaurant.shared.clock import utc_now
 from restaurant.shared.idempotency import BusinessRejected, InvalidKey, KeyReused, validate_key
 from restaurant.workflows.operating import Operations, ProductionMap
-from restaurant.workflows.relay import Route, Worker
+from restaurant.workflows.relay import Relay, Route, Worker
 from restaurant.workflows.ticket import Action
 from starlette.requests import HTTPConnection
 
@@ -111,33 +111,53 @@ def mount_store_runtime(app: FastAPI, spec: StoreRuntime):
             # A replayed hint is harmless. No other destination may assume non-delivery.
             local = Route("kitchen.changed", "local_board", notify, lambda _signal: "retry")
             ops = service(spec.worker_user)
-            routes = spec.routes(ops) if spec.routes else ()
-            if any(r.topic == "kitchen.changed" for r in routes):
-                raise ValueError("reserved route")
-            worker = Worker(ops, (local, *routes), spec.batch)
+            worker = Worker(ops, (local,), spec.batch)
+
+            def dispatch():
+                # Re-read active enrolments off the event loop, separately from the kitchen.
+                routes = spec.routes(ops)
+                keys = {(r.topic, r.consumer) for r in routes}
+                if len(keys) != len(routes) or any(r.topic == "kitchen.changed" for r in routes):
+                    raise ValueError("duplicate or reserved route")
+                pending = False
+                for route in routes:
+                    if stop.is_set():
+                        break
+                    statuses = Relay(ops, route).poll(spec.batch)
+                    pending |= any(state != "confirmed" for state in statuses)
+                return "attention" if pending else "running"
+
+            def kitchen():
+                result = worker.tick()
+                return "blocked" if result.blocked else "running"
+
             application.state.store_worker = worker
             application.state.worker_status = "starting"
 
-            async def run():
+            async def run(step, field):
                 while not stop.is_set():
                     try:
-                        result = await asyncio.to_thread(worker.tick)
+                        status = await asyncio.to_thread(step)
                     except Exception:
                         # Credentials and source payloads can occur in adapter exception messages.
-                        application.state.worker_status = "unavailable"
-                    else:
-                        application.state.worker_status = "blocked" if result.blocked else "running"
+                        status = "unavailable"
+                    setattr(application.state, field, status)
                     try:
                         await asyncio.wait_for(stop.wait(), spec.interval)
                     except TimeoutError:
                         pass
 
-            task = asyncio.create_task(run())
+            tasks = [asyncio.create_task(run(kitchen, "worker_status"))]
+            application.state.dispatch_status = "disabled"
+            if spec.routes is not None:
+                application.state.dispatch_status = "starting"
+                tasks.append(asyncio.create_task(run(dispatch, "dispatch_status")))
             try:
                 yield state
             finally:
                 stop.set()
-                await task
+                await asyncio.gather(*tasks)
+                application.state.dispatch_status = "stopped"
                 application.state.store_worker = None
                 application.state.worker_status = "stopped"
 

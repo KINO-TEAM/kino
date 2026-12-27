@@ -42,6 +42,21 @@ def test_pos_through_worker_board_and_authorized_action(
     app = create_app(migrated_database)
     path = root + "/kitchen/9"
     rules = ProductionMap(store, {(item, ()): ("L", 1)}, {item: True}, {("도우", "g"): 900})
+    from threading import Event
+
+    from restaurant.workflows.relay import Route
+
+    delivered = Event()
+
+    def send(signal):
+        delivered.set()
+        return "confirmed"
+
+    def routes(ops):
+        if not writable[0]:
+            raise ConnectionError
+        return (Route("order.ready", "external_ready", send, lambda _: None),)
+
     spec = StoreRuntime(
         rules,
         members["owner"],
@@ -49,6 +64,7 @@ def test_pos_through_worker_board_and_authorized_action(
         authenticate,
         can_write=lambda g: writable[0] and g == grant,
         interval=0.1,
+        routes=routes,
     )
     with migrator_engine.begin() as db:
         assert db.scalar(text("select current_database()")) == "kino_test"
@@ -83,12 +99,31 @@ def test_pos_through_worker_board_and_authorized_action(
 
                 assert move("start", 1, "start") == 403
                 writable[0] = True
+                other = path.replace(str(store), str(members["other"]))
+                assert browser.get(other).status_code == 403
+                assert (
+                    browser.post(
+                        other + "/" + str(order),
+                        json={"action": "start", "version": 1},
+                        headers={"Idempotency-Key": "start"},
+                    ).status_code
+                    == 403
+                )
+                assert (
+                    browser.post(
+                        url,
+                        json={"action": "start", "version": 1},
+                        headers={"Idempotency-Key": "start", "Origin": "https://other.invalid"},
+                    ).status_code
+                    == 403
+                )
                 assert move("start", 1, "start") == 204
                 assert move("start", 1, "start") == 204
                 assert move("insert", 1, "stale") == 409
                 assert move("insert", 2, "oven") == 204
                 assert move("staff", 3, "done") == 204
                 assert move("staff", 3, "done") == 204
+                assert delivered.wait(timeout=4)
                 assert service.balance("도우", "g").consumed == 415
                 assert browser.get(path).json() == []
                 active[0] = False
