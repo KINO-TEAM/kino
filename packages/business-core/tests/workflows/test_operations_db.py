@@ -307,6 +307,28 @@ def test_rls_for_each_operation_table(ops, migrator_engine):
         with second._open() as (_, tx):
             for table in columns:
                 assert tx.db.scalar(text(f"SELECT count(*) FROM kino_ops.{table}")) == 1
+        from restaurant.workflows.relay import Relay, Route, Worker
+
+        seed(session)
+        session.prepare(order)
+        assert session.board()[0].order == order
+        assert second.board() == []
+        with second._open() as (_, tx):
+            tx.signal("kitchen.changed", order, 1)
+        seen = []
+        route = Route(
+            "kitchen.changed",
+            "board",
+            lambda signal: seen.append(signal.store) or "confirmed",
+            lambda _: None,
+        )
+        assert Worker(second, (route,)).tick().outcomes == ("confirmed",)
+        assert seen == [other]
+        assert Relay(session, route).status(order, 1) is None
+        assert Relay(second, route).status(order, 1) == "confirmed"
+        assert Relay(session, route).poll() == ["confirmed"]
+        assert seen == [other, session.store]
+        assert second.board() == []
     finally:
         with migrator_engine.begin() as db:
             db.exec_driver_sql("DROP SCHEMA IF EXISTS kino_ops CASCADE")
@@ -498,3 +520,28 @@ def test_due_permanent_failure_stops_and_new_schedule_can_run(ops, monkeypatch):
     monkeypatch.setattr(reservations, "release", original)
     later.book(replace(booking, version=1), "new")
     assert later.release_due()[0].version == 2
+
+
+@pytest.mark.parametrize(("minute", "expected"), [(59, "2030-01-01"), (60, "2030-01-02")])
+def test_cancel_day_follows_store_cutoff(ops, migrator_engine, minute, expected):
+    from restaurant.orders.public import Cancel, CancelPolicy
+
+    session, order = ops
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("UPDATE access.stores SET business_day_cutoff='02:00' WHERE id=:s"),
+            dict(s=session.store),
+        )
+    seed(session)
+    session.prepare(order)
+    at = datetime(2030, 1, 1, 16, 0, tzinfo=UTC) + timedelta(minutes=minute)
+    ops = replace(
+        session,
+        clock=lambda: at,
+        approve=lambda _: True,
+        policy=CancelPolicy(frozenset({"mistake"}), "cancel_day"),
+    )
+    assert ops.business_day().isoformat() == expected
+    event = ops.modify(Cancel(session.store, order, 1, (2,), reason="mistake"), "void")
+    assert event.day.isoformat() == expected
+    assert ops.board() == []
