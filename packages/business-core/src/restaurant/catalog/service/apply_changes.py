@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from restaurant.access.public import Permission, PermissionDeniedError, StoreContext, run_write
@@ -17,6 +18,12 @@ from restaurant.catalog.service.changes import (
     require_approval,
 )
 from restaurant.catalog.service.offers import Offer
+from restaurant.catalog.service.sale_windows import (
+    ChannelResult,
+    SoldOutWindow,
+    delivery_action,
+    sold_out_window,
+)
 from restaurant.shared.clock import Clock, utc_now
 from restaurant.shared.idempotency import (
     BusinessRejected,
@@ -84,6 +91,47 @@ class CatalogChanges:
     def quote_item(self, item_id: UUID, price: Money | None, status: str | None) -> dict:
         (row,) = self._read([item_id])
         return item_quote(self.catalog.store_id, row, price, status, self.policy.variant)
+
+    def plan_reopening(
+        self, item_id: UUID, version: int, *, mode: str = "manual", until: datetime | None = None
+    ) -> SoldOutWindow:
+        """Bind the reminder to a confirmed sold-out revision and this store's business day."""
+        self._require_manager()
+        svc = self.catalog
+        with svc.access.open(svc.user, svc.store_id, Permission.MENU_WRITE) as ctx:
+            (row,) = _offers(CatalogChangeRepository(ctx).targets([item_id], lock=False))
+            if row.store != svc.store_id or row.item != item_id:
+                raise PermissionError
+            if type(version) is not int or row.version != version:
+                raise BusinessRejected("VERSION_CONFLICT")
+            return sold_out_window(row, self.clock(), ctx.business_day_cutoff, mode, until)
+
+    def reopening_quote(self, window: SoldOutWindow) -> dict | None:
+        """Only prepare the manager's normal status change. Apply rechecks the version."""
+        if window.offer.store != self.catalog.store_id:
+            raise PermissionError
+        (current,) = self._read([window.offer.item])
+        if not window.due_for(current, self.clock()):
+            return None
+        return item_quote(self.catalog.store_id, current, None, "on_sale", self.policy.variant)
+
+    def channel_actions(self, results: dict[UUID, ChannelResult | None]) -> dict[UUID, str]:
+        """Reconcile independently. No assumption that a local price reached a channel."""
+        actions = {}
+        for row in self._read(list(results)):
+            if row.store != self.catalog.store_id:
+                raise PermissionError
+            variant = self.policy.variant(row.store, row.item)
+            if (
+                not variant
+                or variant.kind != "pizza"
+                or (variant.store_id, variant.item_id) != (row.store, row.item)
+            ):
+                raise BusinessRejected("INVALID_TARGET")
+            actions[row.item] = delivery_action(
+                row, variant.channel, variant.size, results[row.item]
+            )
+        return actions
 
     def apply(
         self,

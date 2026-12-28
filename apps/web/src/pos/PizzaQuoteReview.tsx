@@ -85,7 +85,65 @@ function priceChange(row: Row, old: Row | undefined) {
   return "동일";
 }
 
-export function PizzaQuoteReview({ rows, previous }: { rows: QuoteRows; previous?: QuoteRows }) {
+function Scope({ rows, narrow }: { rows: QuoteRows; narrow: (targets: QuoteRows) => void }) {
+  const choices = (field: "channel" | "size") => [
+    ...new Set([...rows.values()].map((row) => row[field]!)),
+  ];
+  const [channels, setChannels] = useState<string[]>([]);
+  const [sizes, setSizes] = useState(() => choices("size"));
+  function group(
+    field: "channel" | "size",
+    title: string,
+    values: string[],
+    update: (next: string[]) => void,
+  ) {
+    return (
+      <fieldset>
+        <legend>{title}</legend>
+        {choices(field).map((value) => (
+          <label key={value}>
+            <input
+              type="checkbox"
+              aria-label={value + " " + title}
+              checked={values.includes(value)}
+              onChange={(e) =>
+                update(
+                  e.target.checked ? [...values, value] : values.filter((item) => item !== value),
+                )
+              }
+            />
+            {value}
+          </label>
+        ))}
+      </fieldset>
+    );
+  }
+  const subset = new Map(
+    [...rows].filter(([, line]) => channels.includes(line.channel!) && sizes.includes(line.size!)),
+  );
+  return (
+    <div className="pq-scope">
+      {group("channel", "판매처", channels, setChannels)}
+      {group("size", "크기", sizes, setSizes)}
+      <span>
+        견적 {rows.size}개 중 {subset.size}개 선택
+      </span>
+      <button type="button" disabled={!subset.size} onClick={() => narrow(subset)}>
+        선택 범위 재견적
+      </button>
+    </div>
+  );
+}
+
+export function PizzaQuoteReview({
+  rows,
+  previous,
+  narrow,
+}: {
+  rows: QuoteRows;
+  previous?: QuoteRows;
+  narrow: (targets: QuoteRows) => void;
+}) {
   const [checked, mark] = useState<string[]>([]);
   const [pending, filter] = useState(false);
   const remaining = [...rows.values()].filter(
@@ -93,6 +151,7 @@ export function PizzaQuoteReview({ rows, previous }: { rows: QuoteRows; previous
   );
   return (
     <>
+      <Scope rows={rows} narrow={narrow} />
       <div className="pq-count">
         <strong role="status">
           검토 {checked.length}/{rows.size}개

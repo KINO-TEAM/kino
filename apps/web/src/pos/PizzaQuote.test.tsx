@@ -253,3 +253,61 @@ it("같은 조건으로 다시 조회하면 검토를 초기화하고 가격 불
   expect(alert).toHaveTextContent(second.name + " · 변경 가격");
   expect(dialog.queryByRole("table")).toBeNull();
 });
+
+it("판매처는 직접 지정하고 크기는 전체 후보로 두며 견적을 선택 범위로만 다시 요청한다", async () => {
+  const { api, first, second, pick, quote, dialog } = await setup();
+  pick(second);
+  const fetch = api.quotePizzaPrices.bind(api);
+  const spy = vi.spyOn(api, "quotePizzaPrices").mockImplementation(async (request) => {
+    const data = await fetch(request);
+    for (const row of data.items)
+      if (row.menu_item_id === second.id) {
+        row.channel = "배달";
+        row.size = "라지";
+      }
+    return data;
+  });
+  await quote();
+  const subset = dialog.getByRole("button", { name: "선택 범위 재견적" });
+  expect(subset).toBeDisabled();
+  expect(dialog.getByLabelText("레귤러 크기")).toBeChecked();
+  expect(dialog.getByLabelText("라지 크기")).toBeChecked();
+  fireEvent.click(dialog.getByLabelText("연습 매장 판매처"));
+  fireEvent.click(subset);
+  await dialog.findByText("제외 · " + second.name);
+  expect(spy.mock.calls.at(-1)?.[0].menu_item_ids).toEqual([first.id]);
+  expect(dialog.getByLabelText(first.name + " 검토")).not.toBeChecked();
+});
+
+it("재견적 중 판매처 매핑이 바뀌면 검토 대상으로 사용하지 않는다", async () => {
+  const { api, first, quote, dialog } = await setup();
+  await quote();
+  const data = await api.quotePizzaPrices({
+    menu_item_ids: [first.id],
+    increase: { amount: 1000, currency: "KRW" },
+  });
+  data.items[0]!.channel = "다른 판매처";
+  vi.spyOn(api, "quotePizzaPrices").mockResolvedValueOnce(data);
+  fireEvent.click(dialog.getByLabelText("연습 매장 판매처"));
+  fireEvent.click(dialog.getByRole("button", { name: "선택 범위 재견적" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("판매처");
+  expect(dialog.queryByText("변경 후")).toBeNull();
+});
+
+it("영업일 품절 계획은 자동 판매나 매출 변경 없이 다음 확인 시각을 표시한다", async () => {
+  const api = apiFor();
+  render(
+    <ApiProvider value={api}>
+      <MenuAdminScreen />
+    </ApiProvider>,
+  );
+  const field = await screen.findByLabelText("메뉴 품절 기간");
+  expect(field).toHaveValue("manual");
+  fireEvent.change(field, { target: { value: "today" } });
+  const item = (await api.listMenuItems()).find((m) => m.sale_status === "on_sale")!;
+  const write = vi.spyOn(api, "updateMenuItem");
+  fireEvent.click(screen.getAllByRole("button", { name: item.name + " 품절로 바꾸기" })[0]!);
+  expect(await screen.findByText(/05:00 판매 재개 확인/)).toBeVisible();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(field).toHaveValue("manual");
+});

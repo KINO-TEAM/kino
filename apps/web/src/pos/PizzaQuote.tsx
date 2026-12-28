@@ -69,7 +69,9 @@ export function PizzaQuote({
     };
   }, [api, api.storeId, amount, scope]);
 
-  async function quote() {
+  async function quote(restrict?: QuoteRows) {
+    const targets = restrict ? selected.filter((item) => restrict.has(item.id)) : selected;
+    if (!targets.length || (restrict && restrict.size !== targets.length)) return;
     if (busy || !valid) return;
     const request = ++generation.current;
     wait(true);
@@ -77,12 +79,20 @@ export function PizzaQuote({
     fail([]);
     try {
       const data = await api.quotePizzaPrices({
-        menu_item_ids: selected.map((m) => m.id),
+        menu_item_ids: targets.map((m) => m.id),
         increase: { currency: "KRW", amount: increase },
       });
       if (request !== generation.current) return;
-      const rows = checkQuote(data, api.storeId, increase, selected);
+      const rows = checkQuote(data, api.storeId, increase, targets);
       if (Array.isArray(rows)) return fail(rows);
+      if (
+        restrict &&
+        [...rows].some(([id, line]) => {
+          const prior = restrict.get(id);
+          return !prior || line.channel !== prior.channel || line.size !== prior.size;
+        })
+      )
+        return fail(["판매처 또는 크기가 달라요. 전체 견적을 다시 확인하세요."]);
       set({ rows, previous: baseline.current, request });
       baseline.current = rows;
     } catch {
@@ -109,7 +119,10 @@ export function PizzaQuote({
             </ActionButton>
           </DialogHeader>
           <DialogBody className="sheet__body">
-            <p>피자 본품을 선택하세요. 견적을 조회해도 판매 가격은 바뀌지 않아요.</p>
+            <p>
+              피자 본품을 선택하세요. 전체 선택 견적 후 판매처와 크기를 좁힐 수 있어요. 판매 가격은
+              바뀌지 않아요.
+            </p>
             <div className="pq-controls">
               <select
                 disabled={busy}
@@ -165,6 +178,7 @@ export function PizzaQuote({
                 key={result.request}
                 rows={result.rows}
                 previous={result.previous}
+                narrow={quote}
               />
             )}
             <div className="pq-options">

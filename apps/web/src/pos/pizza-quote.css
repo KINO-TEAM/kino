@@ -131,3 +131,57 @@
 .pq-result :is(th, td) {
   border-bottom: 1px solid var(--seed-color-stroke-neutral-subtle);
 }
+.pq-scope,
+.pq-scope fieldset,
+.pq-scope label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pq-scope fieldset {
+  min-width: 0;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--seed-color-stroke-neutral-muted);
+  border-radius: var(--radius);
+}
+.pq-scope input {
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: var(--seed-color-bg-brand-solid);
+}
+.pq-scope label,
+.pq-scope button {
+  min-height: var(--touch-min);
+  cursor: pointer;
+}
+.pq-scope button {
+  margin-left: auto;
+  color: var(--seed-color-fg-brand);
+}
+.pq-scope button:disabled {
+  color: var(--seed-color-fg-neutral-muted);
+  cursor: default;
+}
+.sale-window,
+.sale-window label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.sale-window {
+  padding-inline: var(--space-3);
+}
+.sale-window span,
+.sale-window-note {
+  display: block;
+  color: var(--seed-color-fg-neutral-muted);
+  font-size: var(--text-sm);
+}
+.sale-window :is(input, select) {
+  font: inherit;
+  min-height: var(--touch-min);
+  padding-inline: var(--space-2);
+  max-width: 100%;
+}
