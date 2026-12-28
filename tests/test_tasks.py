@@ -1115,3 +1115,30 @@ def test_split_current_plan_lists_open_implementation_once_without_dropping_join
             if split := info.get("split"):
                 assert split["joint"] in board and info["remaining"] in board
                 assert (split.get("work") or info["progress"]["summary"]) in board
+
+
+def test_split_rejects_other_groups_and_conflicting_board_modes(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(
+        group="실환경 연동 및 검증",
+        area="공통",
+        remaining="실기 확인",
+        split=dict(state="공동 선행", work="기기 연결", joint="기기 승인"),
+    )
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
+    cli(repo, "board", "--split", "현석", "--mvp", success=False)
+
+
+def test_load_approval_keeps_pending_prerequisites():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    load = next(row for row in rows if row["id"] == "LOAD-01")
+    done = {file.stem for file in (ROOT / "tasks/completed").glob("*.json")}
+    if "LOAD-01" in done or load["hold"]:
+        return
+    assert "ADR-036" in load["accept"] and "5초" in load["accept"] and "10초" in load["accept"]
+    if pending := [key for key in load["depends_on"] if key not in done]:
+        view = run(ROOT, "./kino", "tasks", "board", "--split", load["owner"], "--preview")
+        assert "LOAD-01 대기" in view
+        assert "미완료 선행 " + ", ".join(pending) in view
