@@ -4,6 +4,26 @@
 
 현재 집계는 최신 main의 `./kino tasks context`와 `./kino tasks board --mvp`에서 확인한다. 아래 숫자는 각 기준 시점의 기록이다.
 
+## 2026-12-28 · 현석의 필수 구현 19건
+
+[다섯 운영 기준](decisions/ADR-036-store-followup.md)을 반영한 시점의 기록이다. [작업표](../tasks/README.md)에서 `./kino tasks board --split 현석`으로 각 카드의 독립 개발 결과, 공동 개발 조건, 미완료 선행과 실측을 확인한다.
+
+| 독립 개발 상태 | 건수 | 해당 작업                                                                                                                    |
+| -------------- | ---: | ---------------------------------------------------------------------------------------------------------------------------- |
+| 반영           |   15 | RES-01, LOAD-01, CAT-03, INV-04, ORD-07, PRICE-01, PUSH-01, SYNC-01, POS-05, ORD-06, PAY-01, KDS-03, RCP-02, EXT-02, DESK-03 |
+| 검토 중        |    1 | [FACT-01](https://github.com/KINO-TEAM/kino/pull/216) 공용 모델 검토                                                         |
+| 공동 선행      |    3 | POS-04 매장 인증, ORD-05 복구 권한, WIRE-04 위임·구독                                                                        |
+| 추가 개발      |    0 | 현재 합의된 범위에서 독립적으로 시작할 신규 구현                                                                             |
+
+독립 개발 상태는 현재 범위를 기준으로 분류한다. 전체 완료에는 각 카드의 공동 개발 조건과 기존 완료 기준을 적용한다. LOAD-01은 기존 [ADR-035 Q13~15](decisions/ADR-035-store-actions.md)의 승인된 혼잡 제안·거절 억제 기준을 유지한다. 남아 있던 만료 기준은 오현석이 2026-12-28 [ADR-036 1번](https://github.com/KINO-TEAM/kino/blob/b0de795e4718969c0c91c179df0ecf2fdd87d5cc/docs/decisions/ADR-036-store-followup.md#decision)으로 승인했다. [결정 PR](https://github.com/KINO-TEAM/kino/pull/273)과 [구현 PR](https://github.com/KINO-TEAM/kino/pull/276)을 대조해 5초 갱신과 10초 만료를 완료 기준에 적고 정책 보류를 해제했다. KDS-03과 FACT-01이 남아 선행 대기로 바뀐다. 다른 보류와 담당자, 선행 관계, 완료 기록은 유지했다.
+
+- [ORD-07](https://github.com/KINO-TEAM/kino/pull/274) · 할인 조건이 사라지거나 불명확하면 자동 계산을 보류한다. 실제 취소 저장과 환불은 별도로 확인한다.
+- [INV-04](https://github.com/KINO-TEAM/kino/pull/275) · 마감 때 예상량·실측량·차이·누적 폐기량을 대조한다. 화면 입력은 실측 원장에 저장되지 않는다.
+- [LOAD-01·RES-01](https://github.com/KINO-TEAM/kino/pull/276) · 혼잡 자료를 5초마다 확인하고 10초가 지나면 제안을 거둔다. 함께 조리하는 메뉴 중 가장 긴 시간에 혼잡 가산을 한 번 더해 제조 시점을 안내한다.
+- [CAT-03](https://github.com/KINO-TEAM/kino/pull/277) · 영업 시작 품절 목록에서 선택한 항목을 다시 확인한다. 연습 매장은 판매 상태를 바꾸고 운영용 서비스는 승인 전 견적까지 제공한다.
+
+## 이전 기준선
+
 **2026-12-28 · 매장 운영 결정에 따른 독립 개발** · [26개 결정](decisions/ADR-035-store-actions.md)을 [#265](https://github.com/KINO-TEAM/kino/pull/265)로 병합한 뒤 아래 기능을 반영했다. 현석 필수 구현 19건 중 15건에 병합 근거가 있다. 기존 12건에 CAT-03·POS-05·DESK-03이 추가됐다. 진행 1건과 보류 18건의 상태는 유지했다. 운영 권한과 기기 연결을 포함한 [완료 기준](mvp-acceptance.md)은 별도로 확인한다.
 
 - [외부 주문과 준비 통지](https://github.com/KINO-TEAM/kino/pull/266) · EXT-02·SYNC-01에서 먼저 온 취소를 대조하고 조리 단계별로 확인할 일을 나눈다. 승인된 채널의 실제 수신과 발송 결과 대조가 남았다.
