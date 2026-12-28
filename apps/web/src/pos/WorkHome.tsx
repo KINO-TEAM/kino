@@ -18,11 +18,13 @@ export function Tile({ icon, title, hint }: { icon: IconName; title: string; hin
 }
 export function WorkHome({
   today,
+  opening,
   open,
   ask,
   settings,
   sales,
 }: {
+  opening?: ReactNode;
   today: OrderPage | null | undefined;
   open: (screen: "list" | "kitchen" | "menus" | "customers") => void;
   ask?: () => void;
@@ -39,6 +41,7 @@ export function WorkHome({
           <h1>업무 선택</h1>
           <span>{today && formatBusinessDate(today.business_date) + " 영업일"}</span>
         </header>
+        {opening}
         <div className="work-tiles">
           <button type="button" onClick={() => open("list")}>
             <Tile icon="receipt" title="주문·판매" hint="주문 장부 · 포장 · 홀" />

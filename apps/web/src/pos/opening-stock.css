@@ -1,0 +1,44 @@
+.opening-line,
+.opening-items label {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--touch-min);
+}
+.opening-line {
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--seed-color-stroke-neutral-muted);
+  border-radius: var(--radius);
+}
+.sheet.opening-sheet {
+  width: min(94vw, 35rem);
+  max-height: 90vh;
+}
+.opening-sheet .sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+.opening-sheet p {
+  margin: 0;
+}
+.opening-items {
+  overflow: auto;
+  max-height: 46vh;
+}
+.opening-items label {
+  border-bottom: 1px solid var(--seed-color-stroke-neutral-muted);
+  padding: var(--space-2);
+  cursor: pointer;
+}
+.opening-items input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.opening-items small {
+  margin-left: auto;
+  color: var(--seed-color-fg-neutral-muted);
+}

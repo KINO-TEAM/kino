@@ -26,6 +26,17 @@ class CatalogChangeRepository(CatalogRepository):
         require_permission(self._role, Permission.MENU_WRITE)
         return self._session.scalar(_CAN_UPDATE) is True
 
+    def sold_out(self) -> list[MenuItem]:
+        require_permission(self._role, Permission.MENU_WRITE)
+        return list(
+            self._session.scalars(
+                select(MenuItem)
+                .where(MenuItem.store_id == self._store, MenuItem.sale_status == "sold_out")
+                .order_by(MenuItem.sort_order, MenuItem.id)
+                .execution_options(populate_existing=True)
+            )
+        )
+
     def targets(self, ids: Sequence[UUID], *, lock: bool) -> list[MenuItem]:
         require_permission(self._role, Permission.MENU_WRITE)
         if not ids or len(set(ids)) != len(ids):

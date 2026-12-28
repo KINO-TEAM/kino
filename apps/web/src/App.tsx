@@ -26,6 +26,7 @@ import { useNow } from "./shared/useNow";
 import { PhoneWindow, useCalls } from "./pos/phone/PhoneWindow";
 import { CustomerDialog } from "./pos/CustomerDialog";
 import { CustomerScreen } from "./pos/CustomerScreen";
+import { OpeningStock } from "./pos/OpeningStock";
 import { MenuAdminScreen } from "./pos/MenuAdminScreen";
 import type { OrderFocus } from "./pos/assistantFocus";
 import { KinoDock } from "./pos/KinoDock";
@@ -628,6 +629,14 @@ function PosApp({
       <main className="screen">
         {screen === "home" && (
           <WorkHome
+            opening={
+              practiceTools && !blocked && !windowOpen && today ? (
+                <OpeningStock
+                  key={JSON.stringify([scope, today.business_date])}
+                  changed={() => setMenuVersion((n) => n + 1)}
+                />
+              ) : null
+            }
             today={today}
             open={setScreen}
             ask={!practiceTools ? undefined : () => setAsk((n) => n + 1)}

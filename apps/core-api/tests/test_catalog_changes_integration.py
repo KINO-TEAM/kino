@@ -337,7 +337,35 @@ def test_sale_window_and_channel_results_use_the_authenticated_store(
             desk.plan_reopening(missing, 1)
         with pytest.raises(BusinessRejected, match="MENU_ITEM_NOT_FOUND"):
             desk.channel_actions({own: None, missing: None})
+    from restaurant.access.public import PermissionDeniedError
+
+    assert desk.opening_stock() == (window.offer,)
+    (plan,) = desk.opening_quotes((window.offer,))
+    assert plan["items"][0]["new_sale_status"] == "on_sale"
+    assert desk.opening_stock() == (window.offer,)
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        desk.opening_quotes((replace(window.offer, version=2),))
+    for invalid in ((), (window.offer, window.offer)):
+        with pytest.raises(BusinessRejected, match="INVALID_TARGET"):
+            desk.opening_quotes(invalid)
+    denied = replace(desk, policy=replace(policy, is_manager=lambda *_: False))
+    with pytest.raises(PermissionDeniedError):
+        denied.opening_stock()
+    with pytest.raises(PermissionDeniedError):
+        denied.opening_quotes((window.offer,))
+    # Repository.targets acquires locks by ID, then returns [found[i] for i in ids].
+    second = post(c, root + "/menu-items", dict(name="A2", price=KRW, sale_status="sold_out"))
+    assert second.status_code == 201
+    reverse_ids = tuple(sorted(desk.opening_stock(), key=lambda row: row.item, reverse=True))
+    assert len(reverse_ids) == 2 and reverse_ids[0].item > reverse_ids[1].item
+    plans = desk.opening_quotes(reverse_ids)
+    assert [p["items"][0]["menu_item_id"] for p in plans] == [str(o.item) for o in reverse_ids]
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        desk.opening_quotes((reverse_ids[0], replace(reverse_ids[1], version=2)))
+
     foreign_offer = replace(window.offer, store=other, item=foreign)
+    with pytest.raises(PermissionError):
+        desk.opening_quotes((window.offer, foreign_offer))
     with pytest.raises(PermissionError):
         desk.reopening_quote(replace(window, offer=foreign_offer))
     with pytest.raises(PermissionError):
