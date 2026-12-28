@@ -35,6 +35,7 @@ function launch(
   push = 204,
   owner = true,
   shift?: () => Response | Promise<Response>,
+  inventory: () => unknown[] = () => [stock],
 ) {
   const socket = new EventTarget();
   vi.stubGlobal(
@@ -53,7 +54,7 @@ function launch(
     if (path === url + "/devices/shift" && shift) return shift();
     if (path === board) return Response.json([ticket]);
     if (path === url + "/devices/stock")
-      return owner ? Response.json([stock]) : new Response(null, { status: 403 });
+      return owner ? Response.json(inventory()) : new Response(null, { status: 403 });
     if (path === board + "/" + ticket.order && opts.method === "POST")
       return new Response(null, { status: push });
     throw new Error("Unexpected endpoint");
@@ -440,4 +441,46 @@ it("거절 뒤 판수가 10판 경계를 오가도 다시 한 번만 제안한�
   pies = 10;
   await tick(5000);
   expect(screen.queryByText(/연장/)).toBeNull();
+});
+
+const report = {
+  store: grant.store,
+  session: grant.session,
+  day: "2026-12-28",
+  expected: 1200,
+  wasted: 40,
+  generation: 1,
+};
+
+it("점주가 마감 실사에서 예약 포함 예상과 실측을 대조한다. 실측은 전송하지 않는다", async () => {
+  const { get } = launch(grant, 204, true, undefined, () => [{ ...stock, count: report }]);
+  fireEvent.click(await screen.findByRole("button", { name: "마감 실사" }));
+  expect(screen.getByText("1,200 g")).toBeVisible();
+  expect(screen.getByText("40 g")).toBeVisible();
+  const input = screen.getByLabelText("도우 실측량 (g)");
+  fireEvent.change(input, { target: { value: "1195" } });
+  expect(screen.getByText("−5 g")).toBeVisible();
+  fireEvent.change(input, { target: { value: "0" } });
+  expect(screen.getByText("−1,200 g")).toBeVisible();
+  fireEvent.change(input, { target: { value: "1.2" } });
+  expect(screen.queryByText("−1,200 g")).toBeNull();
+  expect(screen.getByText("0 이상 정수")).toBeVisible();
+  expect(get.mock.calls.every(([, init]) => !init.body)).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "실사 닫기" }));
+  fireEvent.click(screen.getByRole("button", { name: "마감 실사" }));
+  expect(screen.getByLabelText("도우 실측량 (g)")).toHaveValue("");
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  expect(screen.queryByLabelText("도우 실측량 (g)")).toBeNull();
+});
+
+it.each([
+  { ...report, store: crypto.randomUUID() },
+  { ...report, session: crypto.randomUUID() },
+  { ...report, expected: 785 },
+  { ...report, wasted: -1 },
+  { ...report, day: "2026-02-31" },
+])("다른 매장·세션 또는 잘못된 마감 근거를 표시하지 않는다", async (count) => {
+  launch(grant, 204, true, undefined, () => [{ ...stock, count }]);
+  await screen.findByText("재고를 확인할 수 없어요.");
+  expect(screen.queryByRole("button", { name: "마감 실사" })).toBeNull();
 });
