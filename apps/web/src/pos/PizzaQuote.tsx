@@ -8,39 +8,13 @@ import {
   DialogTitle,
   DialogBody,
 } from "@seed-design/react";
-import { useState, useRef } from "react";
+import { useLayoutEffect, useState, useRef } from "react";
 import { useApi } from "../shared/api/context";
-import type { CatalogPlan, MenuItem, MenuGroup } from "../shared/api/types";
+import type { MenuItem, MenuGroup } from "../shared/api/types";
 import { formatWon } from "../shared/format";
+import { checkQuote, PizzaQuoteReview, type QuoteRows } from "./PizzaQuoteReview";
 import "./pizza-quote.css";
 
-function current(plan: CatalogPlan, store: string, amount: number, selected: MenuItem[]) {
-  const pending = new Map(selected.map((item) => [item.id, item]));
-  return (
-    plan.store_id === store &&
-    plan.increase?.currency === "KRW" &&
-    plan.increase.amount === amount &&
-    Array.isArray(plan.items) &&
-    plan.items.length === selected.length &&
-    plan.items.every((line) => {
-      const item = pending.get(line.menu_item_id);
-      return (
-        item &&
-        pending.delete(item.id) &&
-        item.version === line.version &&
-        item.price.amount === line.price.amount &&
-        line.price.currency === "KRW" &&
-        line.new_price.currency === "KRW" &&
-        Number.isSafeInteger(line.new_price.amount) &&
-        line.new_price.amount - line.price.amount === amount &&
-        line.sale_status === item.sale_status &&
-        line.new_sale_status === item.sale_status &&
-        line.channel?.trim() &&
-        line.size?.trim()
-      );
-    })
-  );
-}
 export function PizzaQuote({
   items,
   groups,
@@ -54,38 +28,68 @@ export function PizzaQuote({
   const [selection, select] = useState<string[]>([]);
   const [amount, edit] = useState("");
   const [group, filter] = useState("");
-  const [result, set] = useState<{ api: typeof api; plan: CatalogPlan }>();
-  const [error, fail] = useState(false);
+  const baseline = useRef<QuoteRows | undefined>(undefined);
+  const [result, set] = useState<{ rows: QuoteRows; previous?: QuoteRows; request: number }>();
+  const [errors, fail] = useState<string[]>([]);
   const [busy, wait] = useState(false);
-  const loading = useRef(false);
+  const generation = useRef(0);
   const selected = items.filter((item) => selection.includes(item.id));
   const increase = Number(amount);
-  const plan =
-    result?.api === api && current(result.plan, api.storeId, increase, selected)
-      ? result.plan
-      : undefined;
-  const valid = /^[1-9]\d*$/.test(amount) && Number.isSafeInteger(increase) && selected.length > 0;
-  function reset() {
+  const complete =
+    selected.length === selection.length &&
+    new Set(selected.map((item) => item.id)).size === selection.length;
+  const valid =
+    /^[1-9]\d*$/.test(amount) && Number.isSafeInteger(increase) && selected.length > 0 && complete;
+  const scope = JSON.stringify(
+    selected.map((item) => [
+      item.id,
+      item.version,
+      item.price.amount,
+      item.price.currency,
+      item.sale_status,
+      item.menu_group_id,
+      item.name,
+    ]),
+  );
+
+  useLayoutEffect(() => {
+    baseline.current = undefined;
+    select([]);
+    edit("");
+    filter("");
+  }, [api, api.storeId]);
+
+  // Invalidate in-flight requests even if the same menu revision later returns.
+  useLayoutEffect(() => {
     set(undefined);
-    fail(false);
-  }
+    fail([]);
+    wait(false);
+    return () => {
+      generation.current++;
+    };
+  }, [api, api.storeId, amount, scope]);
+
   async function quote() {
-    if (loading.current || !valid) return;
-    loading.current = true;
+    if (busy || !valid) return;
+    const request = ++generation.current;
     wait(true);
-    reset();
+    set(undefined);
+    fail([]);
     try {
       const data = await api.quotePizzaPrices({
         menu_item_ids: selected.map((m) => m.id),
         increase: { currency: "KRW", amount: increase },
       });
-      if (!current(data, api.storeId, increase, selected)) throw Error();
-      set({ api, plan: data });
+      if (request !== generation.current) return;
+      const rows = checkQuote(data, api.storeId, increase, selected);
+      if (Array.isArray(rows)) return fail(rows);
+      set({ rows, previous: baseline.current, request });
+      baseline.current = rows;
     } catch {
-      fail(true);
+      if (request === generation.current)
+        fail(["견적을 확인하지 못했어요. 피자 본품, 메뉴 변경 여부와 매장 권한을 확인하세요."]);
     } finally {
-      loading.current = false;
-      wait(false);
+      if (request === generation.current) wait(false);
     }
   }
   return (
@@ -128,10 +132,7 @@ export function PizzaQuote({
                   inputMode="numeric"
                   value={amount}
                   disabled={busy}
-                  onChange={(e) => {
-                    reset();
-                    edit(e.target.value);
-                  }}
+                  onChange={(e) => edit(e.target.value)}
                 />{" "}
                 원
               </label>
@@ -140,54 +141,31 @@ export function PizzaQuote({
                 onClick={() => void quote()}
                 variant="brandSolid"
               >
-                {busy ? "조회 중" : plan ? "다시 견적" : "견적 보기"}
+                {busy ? "조회 중" : result ? "다시 견적" : "견적 보기"}
               </ActionButton>
             </div>
             <div className="pq-count">
               <strong>선택 {selected.length}개</strong>
-              <button
-                type="button"
-                disabled={busy || !selection.length}
-                onClick={() => {
-                  select([]);
-                  reset();
-                }}
-              >
+              <button type="button" disabled={busy || !selection.length} onClick={() => select([])}>
                 선택 해제
               </button>
             </div>
-            {error && (
-              <p role="alert">
-                견적을 확인하지 못했어요. 피자 본품, 메뉴 변경 여부와 매장 권한을 확인하세요.
-              </p>
+            {!complete && (
+              <p role="alert">메뉴 목록과 선택이 달라요. 선택을 해제하고 다시 골라 주세요.</p>
             )}
-            {plan && (
-              <div className="pq-result">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>메뉴</th>
-                      <th>판매처 · 크기</th>
-                      <th>현재</th>
-                      <th>변경 후</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {plan.items.map((line) => (
-                      <tr key={line.menu_item_id}>
-                        <th>{items.find((m) => m.id === line.menu_item_id)?.name}</th>
-                        <td>
-                          {line.channel} · {line.size}
-                        </td>
-                        <td>{formatWon(line.price)}</td>
-                        <td>
-                          <strong>{formatWon(line.new_price)}</strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {errors.length > 0 && (
+              <div role="alert">
+                {errors.map((error, index) => (
+                  <p key={index}>{error}</p>
+                ))}
               </div>
+            )}
+            {result && (
+              <PizzaQuoteReview
+                key={result.request}
+                rows={result.rows}
+                previous={result.previous}
+              />
             )}
             <div className="pq-options">
               {items
@@ -200,7 +178,6 @@ export function PizzaQuote({
                       checked={selection.includes(m.id)}
                       aria-label={m.name}
                       onChange={(e) => {
-                        reset();
                         select(
                           e.target.checked
                             ? [...selection, m.id]
