@@ -20,6 +20,8 @@ AGENTS.md, docs/context/PROJECT.md, docs/architecture/domain-state.md, tasks/REA
 
 ### 사전 검증 중 남은 FACT-01
 
+재개 요청 시 기존 #216에서 FACT-01 한 건만 이어간다. 여섯 합성 예시를 #250의 내부 응답과 대조하고 차이를 같은 PR에 기록한다. 성근 확인 전에는 공유 모델·타입 변경과 카드 종결을 보류한다.
+
 [저장](../architecture/domain-storage.md) DATA-01, [전달](../architecture/domain-events.md) RELAY-01과 TICKET-01은 완료됐다. FACT-01의 기존 [#216](https://github.com/KINO-TEAM/kino/pull/216)과 [내부 조회](../contracts/store-facts.md)를 대조한다. 공유 모델·생성 타입을 바꾸기 전에 성근의 소비자 검토 근거를 확인한다. [협의 목록](../architecture/store-handoff.md)에 따라 Host 위임 및 만료 처리를 구분한다. 검토 전에는 내부 조회를 공용 계약으로 간주하지 않는다.
 
 ### 원래 38건
