@@ -35,6 +35,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
     live = [True]
     pin = [False]
     approved = {}
+    slips_allowed = [False]
 
     def evidence(target):
         now = datetime.now(UTC)
@@ -50,6 +51,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         active=lambda s, u, token: live[0] and (s, u, token) == (store, actor, session),
         lookup=approved.get,
         pin=evidence,
+        can_read_slips=lambda ctx: slips_allowed[0] and ctx.user.id == actor,
     )
     client.app.include_router(create_pos_router(desk))
     path = f"{root}/desk/orders/{order}"
@@ -76,12 +78,68 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.post(url, json=data, headers=headers).status_code == 403
         live[0] = True
         assert client.get(path).json()["reservation"] is None
+        from restaurant.workflows.slips import Issue
+
+        scope = {"X-Kino-Session": str(session)}
+        stale = {"X-Kino-Session": str(uuid4())}
+        history = path + "/slips"
+        assert client.get(url, headers=stale).status_code == 403
+        assert client.post(url, json=data, headers=headers | stale).status_code == 403
+        assert client.get(url, headers=scope).json() == {
+            "store": str(store),
+            "order": str(order),
+            "cancelled": False,
+            "reservation": None,
+        }
+        assert client.get(history, headers=scope).status_code == 403
+        slips_allowed[0] = True
+        assert client.get(history, headers=scope).json()["entries"] == []
+        issuer = replace(ops, can_issue=lambda ctx: ctx.user.id == actor)
+        original = issuer.issue(Issue(store, order, "kitchen"), "slip-first")
+        copy = issuer.issue(Issue(store, order, "kitchen", original.id), "slip-again")
+        from restaurant.shared.idempotency import BusinessRejected
+
+        with pytest.raises(BusinessRejected):
+            issuer.issue(Issue(store, order, "kitchen", copy.id), "chain")
+        assert client.get(foreign + "/slips", headers=scope).status_code == 403
+        assert client.get(history, headers=stale).status_code == 403
+        response = client.get(history, headers=scope)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {
+            "store": str(store),
+            "order": str(order),
+            "entries": [
+                dict(
+                    id=str(row.id),
+                    original_id=str(original.id),
+                    kind="kitchen",
+                    action=action,
+                    attempt=index,
+                    version=1,
+                    status="unknown",
+                )
+                for index, (row, action) in enumerate(
+                    ((original, "original"), (copy, "reprint")), 1
+                )
+            ],
+        }
+        live[0] = False
+        assert client.get(history, headers=scope).status_code == 403
+        live[0] = True
         assert client.post(url, json=data, headers=headers).status_code == 200
         assert client.post(url, json=data, headers=headers).json()["version"] == 1
         assert client.get(path).json()["reservation"]["version"] == 1
+        assert client.get(url, headers=scope).json()["reservation"]["version"] == 1
+        change = dict(data, version=1, minutes=15)
+        update = client.post(url, json=change, headers=scope | {"Idempotency-Key": "change"})
+        assert update.json()["version"] == 2
+        assert (
+            client.post(url, json=change, headers={"Idempotency-Key": "stale"}).status_code == 409
+        )
+        assert client.get(url, headers=scope).json()["reservation"] == update.json()
         assert (
             client.post(
-                url, json=dict(data, version=1, cancel=True), headers={"Idempotency-Key": "cancel"}
+                url, json=dict(data, version=2, cancel=True), headers={"Idempotency-Key": "cancel"}
             ).json()["due"]
             is None
         )

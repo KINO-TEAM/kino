@@ -1,3 +1,4 @@
+import { RegisteredOrder } from "./RegisteredOrder";
 import { readDemoPages } from "./readDemoPages";
 import { CancelWindow } from "./cancellation/CancelWindow";
 import { usePractice } from "../shared/practice";
@@ -1328,6 +1329,14 @@ export function OrderListScreen({
                 </div>
 
                 <div className="inspector-actions">
+                  {api.desk && detail.id === selected && (
+                    <RegisteredOrder
+                      key={api.desk.session + detail.id}
+                      order={detail.id}
+                      number={detail.order_no}
+                      desk={api.desk}
+                    />
+                  )}
                   {cancellation && (
                     <ActionButton
                       size="medium"

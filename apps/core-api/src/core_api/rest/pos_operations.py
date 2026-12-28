@@ -7,7 +7,8 @@ from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
+from kino_contracts.desk import DeskHistory, DeskReservation, ReservationRequest
+from pydantic import BaseModel, ConfigDict
 from restaurant.access.public import Role
 from restaurant.orders.public import Cancel, CancelPolicy, Confirmation, Edit
 from restaurant.shared.clock import utc_now
@@ -47,6 +48,7 @@ class Desk:
     lookup: Callable[[UUID], Decision | None] | None = None
     pin: Callable | None = None
     cancellation: CancelPolicy | None = None
+    can_read_slips: Callable | None = None
 
 
 class Line(BaseModel):
@@ -75,14 +77,6 @@ class Closing(BaseModel):
     total: int
 
 
-class Reservation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    version: int = Field(strict=True, ge=0)
-    at: AwareDatetime
-    minutes: int = Field(default=30, strict=True, ge=0, le=10080)
-    cancel: StrictBool = False
-
-
 class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reference: UUID
@@ -105,6 +99,10 @@ def create_pos_router(desk: Desk):
             raise HTTPException(403)
         try:
             session = desk.resolve(request, user.id)
+
+            expected = request.headers.getlist("x-kino-session")
+            if expected and expected != [str(session)]:
+                raise PermissionError
 
             def clock():
                 if type(session) is not UUID or desk.active(store, user.id, session) is not True:
@@ -134,11 +132,59 @@ def create_pos_router(desk: Desk):
         with opened(store_id, user, access, request, response) as (ops, _):
             return ops.read_order(order)
 
+    @router.get("/orders/{order}/reservation", response_model=DeskReservation)
+    def reservation(
+        store_id: UUID,
+        order: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response) as (ops, _):
+            row = ops.read_order(order)
+            return dict(
+                store=store_id,
+                order=order,
+                cancelled=row["cancelled"],
+                reservation=row["reservation"],
+            )
+
+    @router.get("/orders/{order}/slips", response_model=DeskHistory)
+    def history(
+        store_id: UUID,
+        order: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response) as (ops, _):
+            if desk.can_read_slips is None:
+                raise PermissionError
+            rows = replace(ops, can_issue=desk.can_read_slips).slip_history(order)
+            return dict(
+                store=store_id,
+                order=order,
+                entries=[
+                    dict(
+                        id=row.slip.id,
+                        original_id=row.original_id,
+                        kind=row.slip.content.kind,
+                        action=row.action,
+                        attempt=row.attempt,
+                        version=row.slip.content.version,
+                        status=row.slip.status,
+                    )
+                    for row in rows
+                ],
+            )
+
     @router.post("/orders/{order}/reservation")
     def book(
         store_id: UUID,
         order: UUID,
-        data: Reservation,
+        data: ReservationRequest,
         user: CurrentUserDep,
         access: StoreAccessDep,
         request: Request,

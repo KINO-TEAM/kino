@@ -1,0 +1,41 @@
+.sheet.registered-order {
+  width: min(620px, 94vw);
+  max-height: 88dvh;
+}
+.registered-order .sheet__body {
+  display: block;
+  overflow: auto;
+  padding: 20px;
+}
+.registered-order p {
+  margin: 0 0 14px;
+}
+.registered-order label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.registered-order input {
+  border: 1px solid currentColor;
+  padding: 10px;
+  border-radius: 6px;
+  font: inherit;
+  max-width: 100%;
+}
+.registered-order .sheet__body button {
+  margin: 6px 8px 6px 0;
+}
+.registered-order table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+.registered-order th,
+.registered-order td {
+  padding: 10px 4px;
+  text-align: left;
+  border-bottom: 1px solid currentColor;
+}

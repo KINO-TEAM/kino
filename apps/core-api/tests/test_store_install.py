@@ -130,6 +130,10 @@ def test_order_lifecycle_and_revocation(installation, members):
         assert c.get(board).json()[0]["order"] == order
         desk = root + "/desk/orders/" + order
         assert c.get(desk).status_code == 200 and c.get(desk, headers=wrong).status_code == 403
+        scope = {"X-Kino-Session": enrolled.json()["session"]}
+        assert c.get(desk + "/reservation", headers=scope).json()["reservation"] is None
+        assert c.get(desk + "/reservation", headers=scope | wrong).status_code == 403
+        assert c.get(desk + "/slips", headers=scope).status_code == 403
         stock = root + "/devices/stock"
         assert c.get(stock).json()[0]["reserved"] == 415
         assert c.get(shift + "?day=2026-12-01").status_code == 403
