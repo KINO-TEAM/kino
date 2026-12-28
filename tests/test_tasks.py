@@ -1042,3 +1042,76 @@ def test_mvp_implementation_distinguishes_owner_block_and_recorded_progress(repo
         rows[3]["mvp"]["progress"]["prs"] = bad
         path.write_text(json.dumps(rows))
         assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_split_preserves_real_status_and_keeps_unspecified_cards_visible(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    for row in rows:
+        row["mvp"] = dict(group="필수 구현", area="주문", remaining="인증 연결")
+    rows[0]["mvp"]["split"] = dict(state="추가 개발", work="주문 확인", joint="권한 계약")
+    rows[3]["mvp"].update(
+        progress=dict(summary="금액 비교", prs=[274]),
+        split=dict(state="반영", joint="점주 승인"),
+    )
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "add", ".")
+    run(repo, "git", "commit", "-m", "split")
+    run(repo, "git", "push", "origin", "main")
+    text = cli(repo, "board", "--split", "현석")
+    assert "현석 필수 3건" in text and "성근" not in text
+    assert "독립 개발 · 반영 1 · 추가 개발 1 · 검토 중 0 · 공동 선행 0 · 미분류 1" in text
+    assert "TEST-04 보류" in text and "금액 비교 (#274)" in text
+    assert "공동 개발 · 점주 승인" in text and "인증 연결" in text
+    assert "TEST-03 대기" in text and "미완료 선행 TEST-01" in text
+    assert "공동 개발 · 점주 승인" in cli(repo, "show", "TEST-04")
+    assert "신규 착수 후보" not in cli(repo, "board", "--split", "현석", "--preview")
+    assert "최우선 작업" in cli(repo, "claim", "현석", "TEST-04", success=False)
+    cli(repo, "claim", "현석", "TEST-01")
+    run(repo, "git", "switch", "main")
+    assert "TEST-01 진행" in cli(repo, "board", "--split", "현석")
+    assert "신규 착수 후보 0건" in cli(repo, "context")
+    assert "TEST-01 진행" not in cli(repo, "board", "--split", "현석", "--preview")
+
+
+def test_split_requires_evidence_and_never_accepts_blank_reasons(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    for invalid in (
+        dict(state="반영", joint="공용 권한"),
+        dict(state="추가 개발", joint="공용 권한"),
+        dict(state="완료", work="화면", joint="공용 권한"),
+        dict(state="공동 선행", work="공용 계약", joint=" "),
+        dict(state="검토 중", work="줄\n바꿈", joint="공용 계약"),
+        dict(state="추가 개발", work="화면", joint="권한", done=True),
+    ):
+        rows[0]["mvp"] = dict(group="필수 구현", area="주문", remaining="인증 연결", split=invalid)
+        path.write_text(json.dumps(rows))
+        assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_split_current_plan_lists_open_implementation_once_without_dropping_joint_conditions():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    done = {file.stem for file in (ROOT / "tasks/completed").glob("*.json")}
+    for owner in ("현석", "성근"):
+        board = run(ROOT, "./kino", "tasks", "board", "--split", owner, "--preview")
+        expected = [
+            t
+            for t in rows
+            if t["id"] not in done
+            and t["owner"] == owner
+            and t.get("mvp", {}).get("group") == "필수 구현"
+        ]
+        ids = [
+            line.split()[0]
+            for line in board.splitlines()
+            if line.startswith(tuple(t["id"] + " " for t in rows))
+        ]
+        assert sorted(ids) == sorted(t["id"] for t in expected)
+        for t in expected:
+            info = t["mvp"]
+            if owner == "현석" and info.get("decision") == "ADR-034":
+                assert "split" in info, t["id"]
+            if split := info.get("split"):
+                assert split["joint"] in board and info["remaining"] in board
+                assert (split.get("work") or info["progress"]["summary"]) in board

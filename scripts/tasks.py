@@ -14,6 +14,7 @@ PEOPLE = ("현석", "성근")
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 PREFIX = "feat/kino-"
 MVP_GROUPS = ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선")
+SPLIT_STATES = ("반영", "추가 개발", "검토 중", "공동 선행")
 INTERNAL_BASE = "8cbb3f0"
 INTERNAL_STATES = ("코드·시험 정적 대조", "부분 구현", "미구현")
 # An owner decision concerns planning only, never assignment or edit permission.
@@ -98,6 +99,18 @@ def validate_mvp(row):
             and len(prs) == len(set(prs)),
             error,
         )
+    if "split" in info:
+        split = info["split"]
+        require(isinstance(split, dict) and info.get("group") == MVP_GROUPS[0], error)
+        state = split.get("state")
+        fields = {"state", "joint"} if state == "반영" else {"state", "joint", "work"}
+        require(
+            set(split) == fields
+            and state in SPLIT_STATES
+            and (state != "반영" or "progress" in info)
+            and all(present(value) and value.isprintable() for value in split.values()),
+            error,
+        )
     paths = info.get("review_paths", [])
     require(
         isinstance(paths, list)
@@ -122,11 +135,12 @@ def validate_mvp(row):
             "decision",
             "review_paths",
             "progress",
+            "split",
         }
         and all(
             present(v) and v.isprintable()
             for k, v in info.items()
-            if k not in ("review_paths", "progress")
+            if k not in ("review_paths", "progress", "split")
         )
         and info.get("group") in MVP_GROUPS
         and info.get("area") in MVP_AREAS
@@ -297,6 +311,9 @@ def mvp_detail(task):
     parts = [basis]
     if paths := scope_gaps(task):
         parts.append("범위 합의 선행 (" + ", ".join(paths) + ")")
+    if split := info.get("split"):
+        parts.append(("독립 개발 · " + split["state"] + " " + split.get("work", "")).rstrip())
+        parts.append("공동 개발 · " + split["joint"])
     if proof := info.get("progress"):
         links = ", ".join(f"#{pr}" for pr in proof["prs"])
         parts.append(f"부분 반영 {proof['summary']} ({links})")
@@ -324,6 +341,54 @@ def implementation_counts(rows, tasks, records, refs):
             eligible = 0 if active else states.count("가능")
             text += f" · 신규 착수 후보 {eligible}건"
         print(text + f" · 부분 반영 근거 {proofs}건(중복 집계 안 함)")
+        independent = [t["mvp"].get("split", {}).get("state", "미분류") for t in mine]
+        if any(state != "미분류" for state in independent):
+            counts = " · ".join(
+                f"{state} {independent.count(state)}" for state in (*SPLIT_STATES, "미분류")
+            )
+            print(f"  {owner} 독립 개발 · {counts}")
+
+
+def split_board(owner, tasks, records, refs):
+    """View the same open cards without changing assignment, dependencies or claims."""
+    rows = [
+        t
+        for key, t in tasks.items()
+        if key not in records
+        and t["owner"] == owner
+        and t.get("mvp", {}).get("group") == MVP_GROUPS[0]
+    ]
+    if not rows:
+        print(f"{owner} 미완료 필수 구현 없음")
+        return
+    implementation_counts(rows, tasks, records, refs)
+    print("독립 개발 범위와 공동 개발 조건 · 기존 보류와 예약 기준 적용")
+    for row in rows:
+        info = row["mvp"]
+        split = info.get("split")
+        print(row["id"], reason(row, records, refs).split()[0], row["title"])
+        if not split:
+            print("  독립 개발 · 미분류")
+            print("  " + mvp_detail(row))
+        else:
+            work = split["state"]
+            if "work" in split:
+                work += " · " + split["work"]
+            if proof := info.get("progress"):
+                links = ", ".join(f"#{pr}" for pr in proof["prs"])
+                work += f" · {proof['summary']} ({links})"
+            print("  독립 개발 · " + work)
+            print("  공동 개발 · " + split["joint"])
+            print("  남은 일 " + info["remaining"])
+            if paths := scope_gaps(row):
+                print("  범위 합의 선행 " + ", ".join(paths))
+            if "field" in info:
+                print("  추가 실측 " + info["field"])
+        pending = [key for key in row["depends_on"] if key not in records]
+        if pending:
+            print("  미완료 선행 " + ", ".join(pending))
+        if row["hold"]:
+            print("  보류 근거 " + row["hold"])
 
 
 def mvp_board(tasks, records, refs, *, summary=False):
@@ -842,7 +907,11 @@ def main():
     for cmd in ["board", "next", "claim", "show", "record", "handoff"]:
         sub = commands.add_parser(cmd)
         if cmd == "board":
-            sub.add_argument(
+            view_mode = sub.add_mutually_exclusive_group()
+            view_mode.add_argument(
+                "--split", choices=PEOPLE, help="필수 구현의 독립 범위와 공동 개발 조건"
+            )
+            view_mode.add_argument(
                 "--mvp", action="store_true", help="미완료 카드의 주된 잔여 작업별 조회"
             )
         if cmd in ["board", "next"]:
@@ -895,6 +964,9 @@ def main():
     else:
         refs = remote()
     if args.cmd == "board":
+        if args.split:
+            split_board(args.split, tasks, records, refs)
+            return
         if args.mvp:
             mvp_board(tasks, records, refs)
             return
