@@ -93,7 +93,7 @@ def create_pos_router(desk: Desk):
     router = APIRouter(prefix="/v1/stores/{store_id}/desk")
 
     @contextmanager
-    def opened(store, user, access, request, response):
+    def opened(store, user, access, request, response, *, bound=False):
         response.headers["Cache-Control"] = "no-store"
         if store != desk.rules.store or request.scope["query_string"]:
             raise HTTPException(403)
@@ -101,7 +101,7 @@ def create_pos_router(desk: Desk):
             session = desk.resolve(request, user.id)
 
             expected = request.headers.getlist("x-kino-session")
-            if expected and expected != [str(session)]:
+            if (bound or expected) and expected != [str(session)]:
                 raise PermissionError
 
             def clock():
@@ -140,7 +140,7 @@ def create_pos_router(desk: Desk):
         request: Request,
         response: Response,
     ):
-        with opened(store_id, user, access, request, response) as (ops, _):
+        with opened(store_id, user, access, request, response, bound=True) as (ops, _):
             return ops.pending_reservations()
 
     @router.get("/orders/{order}/reservation", response_model=DeskReservation)
@@ -152,8 +152,11 @@ def create_pos_router(desk: Desk):
         request: Request,
         response: Response,
     ):
-        with opened(store_id, user, access, request, response) as (ops, _):
-            row = ops.read_order(order)
+        with opened(store_id, user, access, request, response, bound=True) as (ops, _):
+            try:
+                row = ops.read_order(order)
+            except ResultUnavailable:
+                raise HTTPException(404) from None
             return dict(
                 store=store_id,
                 order=order,
@@ -170,10 +173,12 @@ def create_pos_router(desk: Desk):
         request: Request,
         response: Response,
     ):
-        with opened(store_id, user, access, request, response) as (ops, _):
+        with opened(store_id, user, access, request, response, bound=True) as (ops, _):
             if desk.can_read_slips is None:
                 raise PermissionError
             rows = replace(ops, can_issue=desk.can_read_slips).slip_history(order)
+            if not rows and ops.read(order) is None:
+                raise HTTPException(404)
             return dict(
                 store=store_id,
                 order=order,

@@ -1330,7 +1330,7 @@ export function OrderListScreen({
                 </div>
 
                 <div className="inspector-actions">
-                  {api.desk && detail.id === selected && (
+                  {api.desk && !kitchen && detail.id === selected && (
                     <RegisteredOrder
                       key={api.desk.session + detail.id}
                       order={detail.id}
