@@ -337,7 +337,25 @@ def test_sale_window_and_channel_results_use_the_authenticated_store(
             desk.plan_reopening(missing, 1)
         with pytest.raises(BusinessRejected, match="MENU_ITEM_NOT_FOUND"):
             desk.channel_actions({own: None, missing: None})
+    from restaurant.access.public import PermissionDeniedError
+
+    assert desk.opening_stock() == (window.offer,)
+    (plan,) = desk.opening_quotes((window.offer,))
+    assert plan["items"][0]["new_sale_status"] == "on_sale"
+    assert desk.opening_stock() == (window.offer,)
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        desk.opening_quotes((replace(window.offer, version=2),))
+    for invalid in ((), (window.offer, window.offer)):
+        with pytest.raises(BusinessRejected, match="INVALID_TARGET"):
+            desk.opening_quotes(invalid)
+    denied = replace(desk, policy=replace(policy, is_manager=lambda *_: False))
+    with pytest.raises(PermissionDeniedError):
+        denied.opening_stock()
+    with pytest.raises(PermissionDeniedError):
+        denied.opening_quotes((window.offer,))
     foreign_offer = replace(window.offer, store=other, item=foreign)
+    with pytest.raises(PermissionError):
+        desk.opening_quotes((window.offer, foreign_offer))
     with pytest.raises(PermissionError):
         desk.reopening_quote(replace(window, offer=foreign_offer))
     with pytest.raises(PermissionError):

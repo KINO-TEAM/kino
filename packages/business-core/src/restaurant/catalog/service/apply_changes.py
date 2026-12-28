@@ -92,6 +92,35 @@ class CatalogChanges:
         (row,) = self._read([item_id])
         return item_quote(self.catalog.store_id, row, price, status, self.policy.variant)
 
+    def opening_stock(self) -> tuple[Offer, ...]:
+        """Only the current manager can review the store's outstanding sold-out revisions."""
+        self._require_manager()
+        svc = self.catalog
+        with svc.access.open(svc.user, svc.store_id, Permission.MENU_WRITE) as ctx:
+            rows = _offers(CatalogChangeRepository(ctx).sold_out())
+            if any(row.store != svc.store_id or row.status != "sold_out" for row in rows):
+                raise PermissionError
+            return tuple(rows)
+
+    def opening_quotes(self, selected: tuple[Offer, ...]) -> tuple[dict, ...]:
+        """Re-read the entire selection before returning single-item plans for approval."""
+        self._require_manager()
+        if (
+            type(selected) is not tuple
+            or not selected
+            or any(type(r) is not Offer for r in selected)
+        ):
+            raise BusinessRejected("INVALID_TARGET")
+        if any(r.store != self.catalog.store_id for r in selected):
+            raise PermissionError
+        current = self._read([r.item for r in selected])
+        if tuple(current) != selected or any(r.status != "sold_out" for r in current):
+            raise BusinessRejected("VERSION_CONFLICT")
+        return tuple(
+            item_quote(self.catalog.store_id, row, None, "on_sale", self.policy.variant)
+            for row in current
+        )
+
     def plan_reopening(
         self, item_id: UUID, version: int, *, mode: str = "manual", until: datetime | None = None
     ) -> SoldOutWindow:
