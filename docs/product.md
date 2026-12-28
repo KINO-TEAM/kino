@@ -1,5 +1,7 @@
 # Product scope
 
+[문제 정의와 검증할 가설](problem-definition.md) · [목표와 완료 기준](goals.md)
+
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) 직원 완료 때만 재고를 차감한다. 완료 후 취소는 사유 없이 폐기 여부만 확인한다.
 
 [GUI Observation과 Context 설계](architecture/gui-observation.md) · [40개 결정 ADR-030](decisions/ADR-030-gui-observation.md)에 따라 마지막 판 투입 기준으로 준비 통지를 예약한다. 검증과 승인이 끝난 채널만 자동 발송하며 그전에는 모의 또는 수동으로 처리한다. 실제 완료 시각은 직원 확인으로만 기록한다.

@@ -1,5 +1,7 @@
 # Knowledge map
 
+[KINO 문제 정의](problem-definition.md) · 매장에서 반복되는 확인 업무와 첫 현장 시험
+
 [MVP 6개 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [ADR-034](decisions/ADR-034-mvp-acceptance.md) · [담당별 잔여 작업 조회](../tasks/README.md)
 
 [ADR-036 · 혼잡·예약·영업 시작·실사·할인 운영 기준](decisions/ADR-036-store-followup.md)

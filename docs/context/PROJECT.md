@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+[KINO 문제 정의](../problem-definition.md)에서 매장 관찰, 제품 결정, 효과를 확인할 가설을 구분한다.
+
 [여섯 업무의 완료 판정](../mvp-acceptance.md)과 `./kino tasks board --mvp`를 먼저 확인한다. DATA-01·RELAY-01·TICKET-01은 완료 기록이 있다. FACT-01은 #216의 검토와 공개 계약 대조를 확인한다. 과거 24·33·38·44·47건은 시점과 범위가 겹치므로 합산하지 않는다.
 
 [기존 업무 상태와 검증 방법](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건)
