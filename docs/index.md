@@ -2,6 +2,8 @@
 
 [MVP 6개 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [ADR-034](decisions/ADR-034-mvp-acceptance.md) · [담당별 잔여 작업 조회](../tasks/README.md)
 
+[ADR-036 · 혼잡·예약·영업 시작·실사·할인 운영 기준](decisions/ADR-036-store-followup.md)
+
 [ADR-035 · 주문·재고·알림과 장애 대응 26개 결정](decisions/ADR-035-store-actions.md)
 
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) — 현석 담당 24건의 현재 기준.
