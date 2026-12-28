@@ -1,3 +1,4 @@
+import { ConnectionStatus, useConnection } from "./pos/ConnectionStatus";
 import { useClosingSession, locked } from "./pos/closingAccess";
 import type { PracticeTerminal } from "./pos/terminal";
 import { ClosingDialog } from "./pos/ClosingPreview";
@@ -316,7 +317,12 @@ type Sheet = {
   label: string;
 };
 
-export function App({
+export function App(props: Parameters<typeof PosApp>[0] = {}) {
+  const api = useApi();
+  return <PosApp key={api.connection?.key} {...props} />;
+}
+
+function PosApp({
   device,
   terminal,
   practiceName,
@@ -341,6 +347,10 @@ export function App({
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [dataVersion, setDataVersion] = useState(0);
   const [menuVersion, setMenuVersion] = useState(0);
+  const connection = useConnection(api.connection);
+  useEffect(() => {
+    if (api.connection?.snapshot().status === "online") void api.connection.refresh();
+  }, [api, menuVersion]);
   const [loadedPage, setToday] = useState<{
     api: typeof api;
     scope: string;
@@ -509,6 +519,8 @@ export function App({
     };
   }, [api, dataVersion, blocked, scope]);
 
+  if (connection?.status === "expired")
+    return <div role="alert">세션 종료 · 다시 로그인하세요.</div>;
   const nav: { id: Screen; label: string }[] = [
     { id: "home", label: "업무 홈" },
     { id: "list", label: "주문 장부" },
@@ -518,6 +530,7 @@ export function App({
 
   return (
     <div className="app">
+      {api.connection && <ConnectionStatus connection={api.connection} onRefresh={bump} />}
       <header className="topbar">
         <span className="topbar__brand">
           <Logo height={18} />

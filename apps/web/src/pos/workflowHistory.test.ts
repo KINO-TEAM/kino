@@ -190,3 +190,14 @@ it("attaches a successful save only to its unchanged original sheet", () => {
   history.activate(a);
   expect(history.current()?.order?.id).toBe(id(42));
 });
+
+it("rejects a highlight when verification itself revokes the session", () => {
+  const { history, verify } = setup();
+  history.activate(history.create());
+  const valid = history.beginHighlight();
+  verify.mockImplementationOnce(() => {
+    history.logout();
+    return true;
+  });
+  expect(valid()).toBe(false);
+});
