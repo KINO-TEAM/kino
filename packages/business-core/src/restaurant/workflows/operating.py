@@ -65,6 +65,10 @@ class Operations:
     can_issue: Callable | None = None
     policy: CancelPolicy | None = None
     kitchen_users: frozenset[UUID] = frozenset()
+    kitchen_edit_verified: Callable | None = None
+    paid_exchange_verified: Callable | None = None
+    collection_origin: Callable | None = None
+    cancellation_basis: Callable | None = None
 
     @contextmanager
     def _open(self, permission=Permission.ORDER_CREATE, *, read_only=False):
@@ -323,6 +327,11 @@ class Operations:
 
     def _catalog(self, ctx, tx, command):
         if isinstance(command, Edit):
+            if ctx.role == Role.OWNER:
+                tx.settings.update(
+                    kitchen_edit_verified=self.kitchen_edit_verified,
+                    paid_exchange_verified=self.paid_exchange_verified,
+                )
             ids = list(dict.fromkeys(a.item for a in command.add))
             tx.settings["catalog"] = {self.store: get_orderable_items(ctx, ids) if ids else {}}
 
@@ -354,6 +363,11 @@ class Operations:
             tx.signal("order.revised", command.order, command.version + 1)
             return result
 
+    def review_cancellation(self, command: Cancel):
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            tx.settings["cancellation_basis"] = self.cancellation_basis
+            return changes.review_cancellation(ctx, tx, command)
+
     def collect(self, command: Confirmation, key):
         with self._open() as (ctx, tx):
             if (
@@ -364,6 +378,7 @@ class Operations:
                 or self.can_collect(ctx, command) is not True
             ):
                 raise PermissionError
+            tx.settings["collection_origin"] = self.collection_origin
             tx.settings["collectors"] = {(self.store, self.user.id)}
             return changes.change(ctx, tx, command, key=key)
 

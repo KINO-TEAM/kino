@@ -124,10 +124,11 @@ def _check_entry(bill, row):
         raise BusinessRejected("INVALID_LEDGER")
 
 
-def _check_history(bill: Bill) -> None:
+def _check_history(bill: Bill, tx) -> None:
     """Each correction supersedes one reference, never the audit trail."""
     latest = {}
-    for version, event in enumerate(bill.history, start=bill.version - len(bill.history)):
+    version = bill.history[0].command.version if bill.history else bill.version
+    for index, event in enumerate(bill.history):
         row = event.command
         _check_entry(bill, row)
         if (
@@ -139,11 +140,25 @@ def _check_history(bill: Bill) -> None:
         ):
             raise BusinessRejected("INVALID_LEDGER")
         latest[row.reference] = row
+        version += 1
+        # Each gap must be accounted for by a committed, same-price exchange.
+        following = (
+            bill.history[index + 1].command.version
+            if index + 1 < len(bill.history)
+            else bill.version
+        )
+        verify = getattr(tx, "exchange_at", None)
+        if type(following) is not int or following < version:
+            raise BusinessRejected("INVALID_LEDGER")
+        while version < following:
+            if not callable(verify) or verify(bill, version, index + 1) is not True:
+                raise BusinessRejected("INVALID_LEDGER")
+            version += 1
     if latest != {row.reference: row for row in bill.entries}:
         raise BusinessRejected("INVALID_LEDGER")
 
 
-def _check(bill, store, order):
+def _check(bill, store, order, tx=None):
     if not isinstance(bill, Bill):
         raise BusinessRejected("UNKNOWN_LEDGER")
     if (bill.store, bill.order) != (store, order):
@@ -165,7 +180,7 @@ def _check(bill, store, order):
     if sum(row.amount.amount for row in bill.entries) > bill.total.amount:
         raise BusinessRejected("AMOUNT_MISMATCH")
     if bill.history or any(row.displayed_total is not None for row in bill.entries):
-        _check_history(bill)
+        _check_history(bill, tx)
     return bill
 
 
@@ -175,6 +190,7 @@ class KitchenEvidence:
 
     state: str
     actual: int | None = None
+    paid_exchange: bool = False
 
 
 def change_evidence(tx, command) -> KitchenEvidence:
@@ -212,7 +228,19 @@ def require_editable(tx, command, total: Money) -> KitchenEvidence:
     """The transaction must hold the order, kitchen and bill until it commits."""
     evidence = change_evidence(tx, command)
     if evidence.state not in ("waiting", "done"):
-        raise BusinessRejected("KITCHEN")
+        review = getattr(tx, "can_review_kitchen_edit", None)
+        if not callable(review) or review(command) is not True:
+            raise BusinessRejected("KITCHEN")
+    exchange = getattr(tx, "can_review_exchange", None)
+    if callable(exchange) and exchange(command) is True:
+        bill = _check(tx.bill(command.store, command.order), command.store, command.order, tx)
+        if (
+            bill.history
+            and bill.total == total
+            and bill.prepaid is False
+            and sum(row.amount.amount for row in bill.entries) == total.amount
+        ):
+            return replace(evidence, paid_exchange=True)
     require_unpaid(tx, command, total)
     return evidence
 
@@ -223,7 +251,7 @@ def require_unpaid(tx, command, total: Money) -> None:
     bill = reader(store, order) if callable(reader) else None
     if not isinstance(bill, Bill):
         raise BusinessRejected("UNKNOWN_LEDGER")
-    _check(bill, store, order)
+    _check(bill, store, order, tx)
     if bill.prepaid is not False or bill.entries or bill.history:
         raise BusinessRejected("PAID")
     # An unpaid ledger is advanced together with every order revision.
@@ -234,15 +262,20 @@ def require_unpaid(tx, command, total: Money) -> None:
 def collection_ledger(ctx: StoreContext, repository: CollectionRepository, order: UUID) -> Ledger:
     require_permission(ctx.role, Permission.ORDER_READ)
     with repository.transaction() as tx:
-        bill = _check(tx.load(ctx.store_id, order), ctx.store_id, order)
-        daily = {}
-        for row in bill.entries:
-            daily[row.collected] = daily.get(row.collected, 0) + row.amount.amount
-        outstanding = 0 if bill.prepaid else bill.total.amount - sum(daily.values())
-        return Ledger(bill.order_day, daily, outstanding, bill.total, bill.version, bill.prepaid)
+        return locked_collection_ledger(ctx, tx, order)
 
 
-def _apply(bill, cmd, actor, at):
+def locked_collection_ledger(ctx: StoreContext, tx: CollectionTransaction, order: UUID) -> Ledger:
+    require_permission(ctx.role, Permission.ORDER_READ)
+    bill = _check(tx.load(ctx.store_id, order), ctx.store_id, order, tx)
+    daily = {}
+    for row in bill.entries:
+        daily[row.collected] = daily.get(row.collected, 0) + row.amount.amount
+    outstanding = 0 if bill.prepaid else bill.total.amount - sum(daily.values())
+    return Ledger(bill.order_day, daily, outstanding, bill.total, bill.version, bill.prepaid)
+
+
+def _apply(bill, cmd, actor, at, tx):
     if not _valid_date(bill.order_day, cmd.collected, at):
         raise BusinessRejected("INVALID_DATE")
     if bill.prepaid or not cmd.confirmed or cmd.method not in ("cash", "external_card"):
@@ -263,6 +296,7 @@ def _apply(bill, cmd, actor, at):
         ),
         cmd.store,
         cmd.order,
+        tx,
     )
 
 
@@ -306,10 +340,10 @@ def confirm_collection(
                     or cmd not in result.entries
                 ):
                     raise BusinessRejected("INVALID_RECEIPT")
-                return _check(result, ctx.store_id, cmd.order)
-        bill = _check(tx.load_for_update(ctx.store_id, cmd.order), ctx.store_id, cmd.order)
+                return _check(result, ctx.store_id, cmd.order, tx)
+        bill = _check(tx.load_for_update(ctx.store_id, cmd.order), ctx.store_id, cmd.order, tx)
         try:
-            result = _apply(bill, cmd, ctx.user.id, tx.now())
+            result = _apply(bill, cmd, ctx.user.id, tx.now(), tx)
         except BusinessRejected as exc:
             failure = exc
             tx.record(scope, cmd, None, expected=bill.version)

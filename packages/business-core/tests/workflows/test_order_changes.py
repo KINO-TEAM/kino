@@ -1268,3 +1268,185 @@ def test_waiting_cancellation_rejects_premature_waste(counts):
         apply(db, premature)
     assert db.load(A, "ticket", ORDER).state == "waiting"
     assert reserved(db) == 2
+
+
+@pytest.mark.parametrize("stage", ["cooking", "baking"])
+def test_kitchen_revision_requires_separate_acceptance_and_replaces_the_old_timer(stage):
+    db = setup_store()
+    start_cooking(db.session(A, U), mark(db, A, "start", 2, 1), "start")
+    if stage == "baking":
+        progress(db, "insert")
+    ticket = db.load(A, "ticket", ORDER)
+    approve_pin(db, HALVE)
+    db.settings["kitchen_edit_verified"] = lambda target: 1
+    approve(db, HALVE)
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, HALVE)
+    assert db.load(A, "ticket", ORDER) == ticket and reserved(db) == 2
+    db.settings["kitchen_edit_verified"] = lambda target: (
+        target.ticket == ticket and target.preview.after.total.amount == 7000
+    )
+    assert apply(db, HALVE) == apply(db, HALVE)
+    updated = db.load(A, "ticket", ORDER)
+    assert updated.revision == 2 and updated.version == ticket.version + 1
+    assert updated.state == "cooking" and updated.due is None and reserved(db) == 1
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        progress(db, "staff", revision=1, key="late")
+    progress(db, "insert", key="reinsert")
+    progress(db, "staff", key="ready")
+    assert db.load(A, "balance", ("도우", "개")) == stock.Balance(5, 0, 1)
+
+
+def test_no_kitchen_edit_after_preparation_notice():
+    db = setup_store()
+    start_cooking(db.session(A, U), mark(db, A, "start", 2, 1), "start")
+    progress(db, "insert")
+    db.now += timedelta(seconds=360)
+    progress(db, "timer")
+    db.settings["kitchen_edit_verified"] = lambda target: True
+    approve_pin(db, HALVE)
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        approve(db, HALVE)
+
+
+def test_paid_equal_swap_keeps_audit_and_requires_current_bill_and_owner():
+    from restaurant.workflows.order_changes import read_collection
+
+    db = setup_store()
+    receipt = replace(COLLECT, amount=Money.won(14000))
+    paid = apply(db, receipt)
+    swap = Edit(A, ORDER, 1, (1,), (Addition(PASTA, 1),), 14000)
+    db.settings["catalog"][A][PASTA] = menu("pasta", 7000)
+    approve_pin(db, swap)
+    db.settings["paid_exchange_verified"] = lambda target, bill: False
+    approve(db, swap)
+    with pytest.raises(BusinessRejected, match="APPROVAL"):
+        apply(db, swap)
+    db.settings["paid_exchange_verified"] = lambda target, bill: bill == paid
+    result = apply(db, swap)
+    assert apply(db, swap) == result
+    sale = db.load(A, "sale", ORDER)
+    assert sale.order.snapshot.items[-1].menu_item_id == PASTA
+    assert sale.bill == replace(paid, version=3)
+    assert read_collection(ctx(A), db.session(A, U), ORDER).status == "confirmed"
+    correction = replace(receipt, version=2, correct=True, method="external_card")
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        apply(db, correction, key="stale")
+    updated = apply(db, replace(correction, version=3), key="correct")
+    assert updated.version == 4 and updated.history[0] == paid.history[0]
+    audit = db.load(A, "order-change", (ORDER, 1))
+    foreign = replace(audit.target, command=replace(swap, store=B))
+    db.save(A, "order-change", (ORDER, 1), replace(audit, target=foreign))
+    with pytest.raises(BusinessRejected, match="INVALID_LEDGER"):
+        read_collection(ctx(A), db.session(A, U), ORDER)
+    db.save(A, "order-change", (ORDER, 1), None)
+    with pytest.raises(BusinessRejected, match="INVALID_LEDGER"):
+        read_collection(ctx(A), db.session(A, U), ORDER)
+
+
+@pytest.mark.parametrize("amount,price", [(7000, 7000), (14000, 9000)])
+def test_exchange_cannot_bypass_partial_collection_or_repricing(amount, price):
+    db = setup_store()
+    apply(db, replace(COLLECT, amount=Money.won(amount)))
+    swap = Edit(A, ORDER, 1, (1,), (Addition(PASTA, 1),), 14000)
+    db.settings["catalog"][A][PASTA] = menu("pasta", price)
+    db.settings["paid_exchange_verified"] = lambda target, bill: True
+    approve_pin(db, swap)
+    with pytest.raises(BusinessRejected, match="PAID"):
+        approve(db, swap)
+
+
+def test_collection_origin_keeps_only_scoped_opaque_references_and_never_rebinds():
+    db = setup_store()
+    device, session, external = UUID(int=21), UUID(int=22), UUID(int=23)
+    db.settings["collection_origin"] = lambda cmd: (device, session, external)
+    cmd = replace(COLLECT, method="external_card")
+    result = apply(db, cmd)
+    expected = (A, ORDER, 1, device, session, external)
+    assert db.load(A, "collection-origin", (ORDER, 1)) == expected
+    db.settings["collection_origin"] = lambda cmd: (device, session, "private")
+    assert apply(db, cmd) == result
+    assert db.load(A, "collection-origin", (ORDER, 1)) == expected
+    with pytest.raises(BusinessRejected, match="ORIGIN"):
+        apply(db, replace(cmd, version=2, correct=True), key="bad")
+    assert db.load(A, "sale", ORDER).bill == result
+
+
+@pytest.mark.parametrize("method,review", [("cash", "cash_return"), ("external_card", "card_void")])
+def test_refund_check_is_owner_only_and_never_changes_the_ledger(method, review):
+    from restaurant.workflows.order_changes import review_cancellation
+
+    db = setup_store()
+    apply(db, replace(COLLECT, method=method, amount=Money.won(10000)))
+    before = db.rows.copy()
+    impact = review_cancellation(ctx(A), db.session(A, U), CANCEL)
+    assert (impact.sales_loss, impact.remaining_total, impact.refund_due) == (7000, 7000, 3000)
+    assert impact.review == review and impact.waste_loss is None
+    assert db.rows == before
+    with pytest.raises(PermissionError):
+        review_cancellation(ctx(B), db.session(B, U), CANCEL)
+    staff = ctx(A)
+    staff.role = Role.STAFF
+    with pytest.raises(PermissionError):
+        review_cancellation(staff, db.session(A, U), CANCEL)
+    with pytest.raises(BusinessRejected, match="VERSION_CONFLICT"):
+        review_cancellation(ctx(A), db.session(A, U), replace(CANCEL, version=2))
+
+
+def test_prepaid_and_unknown_recipe_cost_are_never_direct_income_or_zero_cost():
+    from restaurant.workflows.order_changes import review_cancellation
+
+    db = setup_store()
+    start_cooking(db.session(A, U), mark(db, A, "start", 2, 1), "start")
+    sale = db.load(A, "sale", ORDER)
+    db.save(A, "sale", ORDER, replace(sale, bill=replace(sale.bill, prepaid=True)))
+    full = replace(CANCEL, counts=(2,), waste=True)
+    review = review_cancellation(ctx(A), db.session(A, U), full)
+    assert review.review == "app_status" and review.refund_due is None and review.waste_loss is None
+    db.settings["cancellation_basis"] = lambda original: ((), (2400,))
+    assert review_cancellation(ctx(A), db.session(A, U), full).waste_loss == 4800
+    assert db.load(A, "stock-head", ORDER).state == "reserved"
+
+
+def test_expired_oven_timer_cannot_be_cleared_by_late_edit():
+    db = setup_store()
+    start_cooking(db.session(A, U), mark(db, A, "start", 2, 1), "start")
+    progress(db, "insert")
+    db.settings["kitchen_edit_verified"] = lambda target: True
+    approve_pin(db, HALVE)
+    approve(db, HALVE)
+    db.now += timedelta(seconds=360)
+    with pytest.raises(BusinessRejected, match="KITCHEN"):
+        apply(db, HALVE)
+
+
+def test_review_uses_frozen_lines_after_an_earlier_line_disappears():
+    from restaurant.workflows.order_changes import review_cancellation
+
+    db = setup_store()
+    add = Edit(A, ORDER, 1, (2,), (Addition(PASTA, 2),), 30000)
+    approve(db, add)
+    apply(db, add, key="add")
+    first = replace(CANCEL, version=2, counts=(2, 0))
+    db.settings["cancel_approvals"].add((A, U, first))
+    apply(db, first, key="remove-first")
+    seen = []
+
+    def basis(original):
+        seen.append(original.order.version)
+        return ((), (111, 222))
+
+    db.settings["cancellation_basis"] = basis
+    second = replace(CANCEL, version=3, counts=(1,))
+    assert review_cancellation(ctx(A), db.session(A, U), second).sales_loss == 8000
+    assert seen == [2]
+    db.settings["cancel_approvals"].add((A, U, second))
+    apply(db, second, key="remove-next")
+    assert (
+        review_cancellation(ctx(A), db.session(A, U), replace(second, version=4)).remaining_total
+        == 0
+    )
+    assert seen == [2, 2]
+    db.save(A, "order-change", (ORDER, 2), None)
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        review_cancellation(ctx(A), db.session(A, U), replace(second, version=4))

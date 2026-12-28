@@ -196,12 +196,12 @@ def current_selection(tx, store: UUID, order: UUID, revision: int) -> Selection:
     return plan.selection
 
 
-def revise_reservation(tx, updated: Selection) -> Requirements:
+def revise_reservation(tx, updated: Selection, *, kitchen_ticket=None) -> Requirements:
     """Called inside the order transaction, under the same lock as stock events."""
     store, order = updated.store, updated.order
     previous = stock.current_plan(tx, store, order, updated.revision - 1)
     result, recipes = _requirements(tx, updated, previous)
-    warnings = stock.rebalance(tx, previous, result)
+    warnings = stock.rebalance(tx, previous, result, kitchen_ticket=kitchen_ticket)
     return _save(tx, replace(result, shortages=warnings), recipes)
 
 

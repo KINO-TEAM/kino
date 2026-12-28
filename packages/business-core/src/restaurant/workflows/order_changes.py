@@ -21,9 +21,11 @@ from restaurant.orders.public import (
     KitchenEvidence,
     Revision,
     cancel_order,
+    cancellation_price,
     collection_ledger,
     confirm_collection,
     edit_order,
+    locked_collection_ledger,
     prepare_edit,
 )
 from restaurant.shared.idempotency import (
@@ -92,14 +94,18 @@ def _pinned(tx, sale):
     return plan.lines
 
 
-def _reserve(tx, sale, after, keep):
+def _reserve(tx, sale, after, keep, ticket):
     before = sale.order
     store, order = before.snapshot.store_id, before.order
     # Keep the original recipe version even if the catalog now selects a new one.
     lines = [(name, v, n) for (name, v, _), n in zip(_pinned(tx, sale), keep, strict=True) if n]
     for item in after.snapshot.items[len(lines) :]:
         lines.append((*_variant(tx, store, item), item.quantity))
-    return revise_reservation(tx, Selection(store, order, tuple(lines), after.version)).selection
+    return revise_reservation(
+        tx,
+        Selection(store, order, tuple(lines), after.version),
+        kitchen_ticket=ticket if ticket.state in ("cooking", "baking") else None,
+    ).selection
 
 
 def _revise_ticket(tx, after):
@@ -110,7 +116,12 @@ def _revise_ticket(tx, after):
     if not all(type(v) is bool for v in flags):
         raise BusinessRejected("UNKNOWN_MENU_TYPE")
     revised = replace(
-        current, version=after.version, revision=after.version, requires_oven=any(flags)
+        current,
+        version=current.version + 1,
+        revision=after.version,
+        requires_oven=any(flags),
+        state="waiting" if current.state == "waiting" else "cooking",
+        due=None,
     )
     save_ticket(tx, revised)
 
@@ -231,8 +242,85 @@ class _LockedOrder:
                 return False
             if command.counts == tuple(item.quantity for item in before.snapshot.items):
                 raise BusinessRejected("FULL_CANCEL_HOLD")
+        if isinstance(command, Edit):
+            if ticket.state in ("cooking", "baking"):
+                verify = settings.get("kitchen_edit_verified")
+                if not callable(verify) or verify(target) is not True:
+                    return False
+            bill = self.bill(store, order)
+            if bill.history:
+                verify = settings.get("paid_exchange_verified")
+                if (
+                    not callable(settings.get("owner_pin_verified"))
+                    or not callable(verify)
+                    or verify(target, bill) is not True
+                ):
+                    return False
         self.approval = target
         return True
+
+    def can_review_kitchen_edit(self, command):
+        ticket = current_ticket(self.tx, command.store, command.order)
+        return (
+            ticket.notice == "idle"
+            and ticket.attempts == 0
+            and (
+                ticket.state == "cooking"
+                or (
+                    type(ticket.due) is int
+                    and (self.tx.now - self.tx.settings["origin"]).total_seconds() < ticket.due
+                )
+            )
+            and callable(self.tx.settings.get("kitchen_edit_verified"))
+        )
+
+    def can_review_exchange(self, command):
+        return bool(command.add) and callable(self.tx.settings.get("paid_exchange_verified"))
+
+    def exchange_at(self, bill, version, history_count):
+        revision = version - history_count
+        if revision < 1:
+            return False
+        key = (bill.order, revision)
+        sale = self.tx.load(bill.store, "sale-history", key)
+        audit = self.tx.load(bill.store, "order-change", key)
+        return (
+            isinstance(sale, Sale)
+            and isinstance(audit, ChangeAudit)
+            and isinstance(audit.target, OwnerPinTarget)
+            and isinstance(audit.target.command, Edit)
+            and isinstance(audit.target.preview, EditPreview)
+            and isinstance(audit.target.ticket, Ticket)
+            and isinstance(audit.after, Revision)
+            and isinstance(sale.bill, Bill)
+            and isinstance(sale.order, Revision)
+            and audit.cancellation is None
+            and audit.target.before == audit.target.preview.before == sale.order
+            and audit.target.preview.after == audit.after.snapshot
+            and (
+                audit.target.command.store,
+                audit.target.command.order,
+                audit.target.command.version,
+            )
+            == (bill.store, bill.order, revision)
+            and (audit.target.ticket.store, audit.target.ticket.order, audit.target.ticket.revision)
+            == (bill.store, bill.order, revision)
+            and audit.target.ticket.state in ("waiting", "cooking", "baking")
+            and bool(audit.target.command.add)
+            and not sale.bill.prepaid
+            and sale.bill.order_day == bill.order_day
+            and sum(row.amount.amount for row in sale.bill.entries) == bill.total.amount
+            and (sale.order.snapshot.store_id, sale.order.order, sale.order.version)
+            == (bill.store, bill.order, revision)
+            and (sale.bill.store, sale.bill.order, sale.bill.version)
+            == (bill.store, bill.order, version)
+            and sale.bill.history == bill.history[:history_count]
+            and audit.target.command.confirmed == bill.total.amount
+            and audit.after.version == revision + 1
+            and audit.after.order == bill.order
+            and audit.after.snapshot.store_id == bill.store
+            and sale.order.total == sale.bill.total == audit.after.total == bill.total
+        )
 
     def approved_edit(self, actor, command, preview):
         approvals = self.tx.settings.get("edit_approvals", {})
@@ -353,12 +441,41 @@ class _LockedOrder:
                 after, keep = _partial(sale.order, result), result.after.remaining
             else:
                 after, keep = result, command.keep
-            selection = _reserve(self.tx, sale, after, keep)
+            selection = _reserve(self.tx, sale, after, keep, target.ticket)
             _revise_ticket(self.tx, after)
         cancellation = result if isinstance(command, Cancel) else None
         audit = ChangeAudit(target, self.tx.now, after, cancellation)
         self.tx.save(store, "order-change", ref, audit)
-        return Sale(after, replace(sale.bill, total=after.total, version=after.version), selection)
+        return Sale(
+            after, replace(sale.bill, total=after.total, version=sale.bill.version + 1), selection
+        )
+
+    def _origin(self, sale, command):
+        # Store opaque references alongside the immutable collection audit only.
+        lookup = self.tx.settings.get("collection_origin")
+        if lookup is None:
+            return
+        refs = lookup(command)
+        if (
+            type(refs) is not tuple
+            or len(refs) != 3
+            or type(refs[0]) is not UUID
+            or type(refs[1]) is not UUID
+            or (
+                refs[2] is not None
+                and (type(refs[2]) is not UUID or command.method != "external_card")
+            )
+        ):
+            raise BusinessRejected("ORIGIN")
+        key = (command.order, command.version)
+        if self.tx.load(command.store, "collection-origin", key) is not None:
+            raise BusinessRejected("ORIGIN")
+        self.tx.save(
+            command.store,
+            "collection-origin",
+            key,
+            (command.store, command.order, sale.order.version, *refs),
+        )
 
     def record(self, scope, command, result, *, expected=None):
         if result is None:
@@ -370,6 +487,7 @@ class _LockedOrder:
                 if isinstance(command, Confirmation):
                     if sale.bill.version != expected:
                         raise BusinessRejected("VERSION_CONFLICT")
+                    self._origin(sale, command)
                     updated = replace(sale, bill=result)
                 else:
                     updated = self._revise(sale, command, result)
@@ -600,3 +718,129 @@ def progress_kitchen(session, action: Action, key: str) -> Ticket:
         return result
 
     return execute(session, "sim.ticket", action, key, progress, authorize=_can_cook)
+
+
+@dataclass(frozen=True)
+class CancellationReview:
+    version: int
+    collection_version: int
+    sales_loss: int
+    remaining_total: int
+    refund_due: int | None
+    review: str
+    waste_loss: int | None
+
+
+def _review_lines(tx, sale, counts):
+    """Undo compacted line positions until the last approved non-cancellation edit."""
+    order = sale.order
+    if type(counts) is not tuple or len(counts) != len(order.snapshot.items):
+        raise BusinessRejected("QUANTITY")
+    available = tuple(item.quantity for item in order.snapshot.items)
+    while order.version > 1:
+        store = order.snapshot.store_id
+        previous = order.version - 1
+        audit = tx.tx.load(store, "order-change", (order.order, previous))
+        if (
+            not isinstance(audit, ChangeAudit)
+            or audit.after != order
+            or not isinstance(audit.target, OwnerPinTarget)
+        ):
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        event = audit.cancellation
+        if event is None and isinstance(audit.target.command, Edit):
+            break
+        prior = tx._sale(store, order.order, version=previous)
+        before = prior.order
+        if (
+            not isinstance(event, Cancellation)
+            or not isinstance(event.request, Cancel)
+            or event.request != audit.target.command
+            or (event.request.store, event.request.order, event.request.version)
+            != (store, order.order, previous)
+            or audit.target.before != before
+            or not isinstance(event.after, CancelState)
+            or event.after.snapshot != before.snapshot
+            or len(event.after.remaining) != len(before.snapshot.items)
+            or len(event.request.counts) != len(before.snapshot.items)
+            or any(
+                type(n) is not int or n < 0 or type(c) is not int or c < 0 or n + c != item.quantity
+                for n, c, item in zip(
+                    event.after.remaining, event.request.counts, before.snapshot.items, strict=True
+                )
+            )
+            or sum(n > 0 for n in event.after.remaining) != len(counts)
+            or _partial(before, event) != order
+        ):
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        # The current write path does not allow splitting adjusted orders.
+        # Do not infer an allocation from imported or unverified discount history.
+        if before.snapshot.adjustments:
+            raise BusinessRejected("DISCOUNT_REVIEW")
+
+        def expand(values, remaining=event.after.remaining):
+            it = iter(values)
+            return tuple(next(it) if n else 0 for n in remaining)
+
+        available, counts = expand(available), expand(counts)
+        sale, order = prior, before
+    return sale, available, counts
+
+
+def review_cancellation(ctx, session, cmd: Cancel) -> CancellationReview:
+    """Read-only, non-binding evidence. Never refund, correct a receipt or release stock."""
+    if ctx.role != Role.OWNER or type(cmd) is not Cancel or cmd.store != ctx.store_id:
+        raise PermissionError
+    repository = _locked(ctx, session)
+    with repository.transaction() as tx:
+        sale = tx._sale(cmd.store, cmd.order)
+        if (
+            sale.order.cancelled
+            or type(cmd.version) is not int
+            or sale.order.version != cmd.version
+        ):
+            raise BusinessRejected("VERSION_CONFLICT")
+        evidence = tx.kitchen(cmd.store, cmd.order)
+        ledger = locked_collection_ledger(ctx, tx, cmd.order)
+        basis = tx.tx.settings.get("cancellation_basis")
+        original, quantities, counts = _review_lines(tx, sale, cmd.counts)
+        source = basis(original) if callable(basis) else None
+        if source is None:
+            targets, costs = None, None
+        elif type(source) is tuple and len(source) == 2:
+            targets, costs = source
+        else:
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        snapshot = original.order.snapshot
+        loss = cancellation_price(snapshot, quantities, counts, targets)
+        waste_loss = None
+        if (
+            cmd.waste is True
+            and evidence.state != "waiting"
+            and type(costs) is tuple
+            and len(costs) == len(quantities)
+        ):
+            affected = [(cost, n) for cost, n in zip(costs, counts, strict=True) if n]
+            if all(type(cost) is int and cost >= 0 for cost, _ in affected):
+                waste_loss = sum(cost * n for cost, n in affected)
+        due = None if ledger.prepaid else max(0, loss - ledger.outstanding)
+        methods = {entry.method for entry in sale.bill.entries}
+        if ledger.prepaid:
+            review = "app_status"
+        elif not due:
+            review = "reduce_balance"
+        elif methods == {"cash"}:
+            review = "cash_return"
+        elif methods == {"external_card"}:
+            review = "card_void"
+        else:
+            review = "check_methods"
+        return CancellationReview(
+            cmd.version,
+            ledger.version,
+            loss,
+            sale.order.total.amount - loss,
+            due,
+            review,
+            waste_loss,
+        )

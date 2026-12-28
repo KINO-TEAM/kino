@@ -62,7 +62,7 @@ class ShortageNotice:
     shortages: tuple
 
 
-# Acceptance and start both reserve the ingredients. Only the former is editable.
+# After start a revision needs the exact kitchen ticket in the same transaction.
 _TRANSITIONS = {
     (None, "accept"): ("reserved", 1, 0),
     ("accept", "start"): ("reserved", 0, 0),
@@ -255,16 +255,43 @@ def _adjust(tx, store, identity, reserve, consume=0, *, minimum=0):
     return updated
 
 
-def rebalance(tx, previous, updated):
+def rebalance(tx, previous, updated, *, kitchen_ticket=None):
     before, after = previous.selection, updated.selection
     if (previous.store, before.order) != (updated.store, after.order):
         raise PermissionError
     if after.revision != before.revision + 1:
         raise BusinessRejected("REVISION")
     last = _head(tx, previous)
-    if last is None or last.command.kind != "accept" or last.state != "reserved":
+    if last is None or last.state != "reserved":
         raise BusinessRejected("KITCHEN")
-    _, added = _move(tx, updated, reserve=1, consume=0, previous=previous.ingredients)
+    if kitchen_ticket is not None:
+        if (
+            last.command.kind != "start"
+            or kitchen_ticket.state not in ("cooking", "baking")
+            or (kitchen_ticket.store, kitchen_ticket.order, kitchen_ticket.revision)
+            != (previous.store, before.order, before.revision)
+            or kitchen_ticket.notice != "idle"
+        ):
+            raise BusinessRejected("KITCHEN")
+        check_ticket(tx, kitchen_ticket)
+    elif last.command.kind != "accept":
+        raise BusinessRejected("KITCHEN")
+    deficits, added = _move(tx, updated, reserve=1, consume=0, previous=previous.ingredients)
+    if kitchen_ticket is not None:
+        # A new manufacturing revision inherits cooking, never the old oven timer.
+        event = Event(
+            previous.store,
+            before.order,
+            new_id(clock=lambda: tx.now),
+            last.command.sequence + 1,
+            "start",
+            after.revision,
+        )
+        if tx.load(previous.store, "stock-event", event.event) is not None:
+            raise BusinessRejected("CONFLICT")
+        movement = Movement(previous.store, event, "reserved", deficits)
+        tx.save(previous.store, "stock-event", event.event, movement)
+        tx.save(previous.store, "stock-head", before.order, movement)
     return added
 
 
