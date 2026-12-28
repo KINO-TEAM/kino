@@ -104,7 +104,7 @@ class StoreTransaction:
             WHERE b.store_id=:store AND b.kind='booking'
               AND b.value #>> '{data,1,due,1}' IS NOT NULL
               AND t.value #>> '{data,1,state}' = 'waiting'
-            ORDER BY b.value #>> '{data,1,at,1}', b.ref LIMIT 51"""),
+            ORDER BY CAST(b.value #>> '{data,1,at,1}' AS timestamptz), b.ref LIMIT 51"""),
             dict(store=self.store),
         )
         for ref, booking, sale, ticket in rows:

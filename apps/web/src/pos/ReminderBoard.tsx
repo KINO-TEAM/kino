@@ -25,11 +25,15 @@ function useReminders(desk: Desk) {
       const current = new AbortController();
       controller = current;
       try {
+        const started = performance.now();
         const data = await desk.reminders(current.signal);
         if (current.signal.aborted) return;
         const observed = Date.parse(data.observed_at);
-        const age = Date.now() - observed;
-        if (!(age >= 0 && age < 30_000 && observed > last)) throw new Error("expired reminder");
+        const offset = Date.now() - observed;
+        // Never extend the display window by a slow request or a slow device clock.
+        const age = Math.max(offset, performance.now() - started);
+        if (!(offset > -30_000 && age >= 0 && age < 30_000 && observed > last))
+          throw new Error("expired reminder");
         last = observed;
         clearTimeout(expiry);
         expiry = window.setTimeout(() => set(null), 30_000 - age);

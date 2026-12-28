@@ -107,3 +107,12 @@ it("개별 재알림 시각을 변경하고 연결 중단 시 표시를 즉시 �
   expect(screen.getByText(/알림을 확인할 수 없습니다/)).toBeVisible();
   expect(screen.queryByText("최초 알림")).toBeNull();
 });
+
+it("기기 시계가 1초 느려도 서버 기준으로 최신 알림을 표시한다", async () => {
+  const { fetch, data } = await open();
+  fetch.mockImplementationOnce(async () =>
+    Response.json({ ...data, observed_at: new Date(Date.now() + 1000).toISOString() }),
+  );
+  await tick(15000);
+  expect(screen.getByText("최초 알림")).toBeVisible();
+});
