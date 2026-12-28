@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { createApiClient } from "../shared/api/client";
 import { ApiProvider } from "../shared/api/context";
 import { createMockServer, MOCK_STORE_ID } from "../shared/api/mock/server";
+import { PizzaQuote } from "./PizzaQuote";
+import { formatWon } from "../shared/format";
+import type { MenuItem } from "../shared/api/types";
 import { MenuAdminScreen } from "./MenuAdminScreen";
 
 const apiFor = () =>
@@ -51,4 +54,202 @@ it("견적 대상이나 인상액 변경 시 이전 결과를 숨기고 다른 �
   fireEvent.click(dialog.getByRole("button", { name: "견적 보기" }));
   expect(await dialog.findByRole("alert")).toBeVisible();
   expect(dialog.queryByText("변경 후")).toBeNull();
+});
+
+async function setup() {
+  const api = apiFor();
+  const items = (await api.listMenuItems())
+    .filter((m) => m.menu_group_id === "a2fb16c0-703e-576f-92eb-b778239388a2")
+    .slice(0, 2);
+  function view(list: MenuItem[], client = api) {
+    return (
+      <ApiProvider value={client}>
+        <PizzaQuote items={list} groups={[]} close={vi.fn()} />
+      </ApiProvider>
+    );
+  }
+  const { rerender } = render(view(items));
+  const dialog = within(await screen.findByRole("dialog"));
+  const first = items[0]!,
+    second = items[1]!;
+  const pick = (m: MenuItem) => fireEvent.click(dialog.getByLabelText(m.name));
+  const edit = (value: string) =>
+    fireEvent.change(dialog.getByLabelText("인상액"), { target: { value } });
+  const request = () =>
+    fireEvent.click(dialog.getByRole("button", { name: /견적 보기|다시 견적/ }));
+  const review = (m: MenuItem) => dialog.getByLabelText(m.name + " 검토");
+  const quote = async () => {
+    request();
+    await dialog.findByText("변경 후");
+  };
+  pick(first);
+  edit("1000");
+  return {
+    api,
+    first,
+    second,
+    pick,
+    edit,
+    quote,
+    request,
+    review,
+    dialog,
+    refresh: (list = items, client = api) => rerender(view(list, client)),
+  };
+}
+
+it("항목별 검토는 가격을 쓰지 않고 재견적마다 초기화하며 추가와 제외를 ID로 비교한다", async () => {
+  const { api, first, second, pick, edit, quote, review, dialog } = await setup();
+  const before = await api.listMenuItems();
+  await quote();
+  fireEvent.click(review(first));
+  expect(dialog.getByText("검토 1/1개")).toBeVisible();
+  edit("2000");
+  expect(dialog.queryByText("변경 후")).toBeNull();
+  pick(second);
+  await quote();
+  expect(dialog.getByText("직전 견적과 비교")).toBeVisible();
+  expect(dialog.getByText("검토 0/2개")).toBeVisible();
+  expect(dialog.getByText("+1,000원")).toBeVisible();
+  expect(dialog.getByText("추가")).toBeVisible();
+  fireEvent.click(review(first));
+  fireEvent.click(dialog.getByLabelText("미검토만"));
+  expect(dialog.queryByLabelText(first.name + " 검토")).toBeNull();
+  expect(review(second)).not.toBeChecked();
+  pick(first);
+  await quote();
+  expect(dialog.getByText("제외 · " + first.name)).toBeVisible();
+  expect(dialog.getByText("동일")).toBeVisible();
+  expect(await api.listMenuItems()).toEqual(before);
+});
+
+it("메뉴가 개정되면 이전 검토를 숨기고 재견적에서 버전·가격·판매처 변경을 함께 보인다", async () => {
+  const { api, first, quote, review, dialog, refresh } = await setup();
+  await quote();
+  fireEvent.click(review(first));
+  const next = {
+    ...first,
+    version: first.version + 1,
+    price: { ...first.price, amount: first.price.amount + 500 },
+  };
+  refresh([next]);
+  expect(dialog.queryByText("변경 후")).toBeNull();
+  const plan = await api.quotePizzaPrices({
+    menu_item_ids: [first.id],
+    increase: { amount: 1000, currency: "KRW" },
+  });
+  vi.spyOn(api, "quotePizzaPrices").mockResolvedValueOnce({
+    ...plan,
+    items: [
+      {
+        ...plan.items[0]!,
+        version: next.version,
+        price: next.price,
+        new_price: { ...next.price, amount: next.price.amount + 1000 },
+        channel: "포장",
+        size: "L",
+      },
+    ],
+  });
+  await quote();
+  expect(review(first)).not.toBeChecked();
+  const row = within(dialog.getByRole("table"));
+  for (const value of [
+    "v" + next.version,
+    "이전 v" + first.version,
+    "포장 · L",
+    "이전 연습 매장 · 레귤러",
+    "이전 " + formatWon(first.price),
+    "+500원",
+  ])
+    expect(row.getByText(value)).toBeVisible();
+});
+
+it("일부 품목 오류가 있어도 가격과 체크를 남기지 않고 문제가 된 메뉴와 사유를 알린다", async () => {
+  const { api, first, second, pick, request, quote, review, dialog } = await setup();
+  pick(second);
+  await quote();
+  fireEvent.click(review(first));
+  const plan = await api.quotePizzaPrices({
+    menu_item_ids: [first.id, second.id],
+    increase: { amount: 1000, currency: "KRW" },
+  });
+  plan.items[0]!.version++;
+  plan.items[1]!.channel = "";
+  vi.spyOn(api, "quotePizzaPrices").mockResolvedValueOnce(plan);
+  request();
+  const alert = await dialog.findByRole("alert");
+  expect(alert).toHaveTextContent(first.name + " · 메뉴 버전");
+  expect(alert).toHaveTextContent(second.name + " · 판매처");
+  expect(dialog.queryByText("변경 후")).toBeNull();
+  expect(dialog.queryByLabelText(first.name + " 검토")).toBeNull();
+});
+
+it("개정 후 이전 메뉴로 되돌려도 늦은 응답은 표시하지 않고 API 전환 시 이전 견적을 버린다", async () => {
+  const { api, first, second, quote, dialog, request, refresh, pick, edit } = await setup();
+  await quote();
+  const plan = await api.quotePizzaPrices({
+    menu_item_ids: [first.id],
+    increase: { amount: 1000, currency: "KRW" },
+  });
+  let resolve!: (plan: Awaited<ReturnType<typeof api.quotePizzaPrices>>) => void;
+  const pending = new Promise<typeof plan>((done) => {
+    resolve = done;
+  });
+  vi.spyOn(api, "quotePizzaPrices").mockReturnValueOnce(pending);
+  request();
+  refresh([{ ...first, version: first.version + 1 }, second]);
+  refresh();
+  await act(async () => resolve(plan));
+  expect(dialog.queryByText("변경 후")).toBeNull();
+  refresh([first, second], apiFor());
+  expect(dialog.getByLabelText(first.name)).not.toBeChecked();
+  pick(first);
+  edit("1000");
+  await quote();
+  expect(dialog.queryByText("직전 견적과 비교")).toBeNull();
+});
+
+it("누락과 중복은 모두 거절하고 실패한 견적을 비교 기준으로 쓰지 않는다", async () => {
+  const { api, first, second, quote, dialog, pick, edit, request } = await setup();
+  await quote();
+  pick(second);
+  edit("2000");
+  const duplicate = await api.quotePizzaPrices({
+    menu_item_ids: [first.id],
+    increase: { amount: 2000, currency: "KRW" },
+  });
+  duplicate.items.push(duplicate.items[0]!);
+  vi.spyOn(api, "quotePizzaPrices").mockResolvedValueOnce(duplicate).mockRejectedValueOnce(Error());
+  request();
+  const alert = await dialog.findByRole("alert");
+  expect(alert).toHaveTextContent(first.name + " · 견적이 중복");
+  expect(alert).toHaveTextContent(second.name + " · 견적에서 빠졌어요");
+  request();
+  expect(await dialog.findByRole("alert")).toHaveTextContent("견적을 확인하지 못했어요");
+  edit("500");
+  await quote();
+  expect(dialog.getByText("-500원")).toBeVisible();
+  expect(dialog.getByText("추가")).toBeVisible();
+});
+
+it("같은 조건으로 다시 조회하면 검토를 초기화하고 가격 불일치와 판매 상태 변경은 거절한다", async () => {
+  const { api, first, second, quote, review, dialog, pick, request } = await setup();
+  pick(second);
+  await quote();
+  fireEvent.click(review(first));
+  await quote();
+  expect(review(first)).not.toBeChecked();
+  const result = await api.quotePizzaPrices({
+    menu_item_ids: [second.id, first.id],
+    increase: { amount: 1000, currency: "KRW" },
+  });
+  result.items[0]!.new_price.amount++;
+  result.items[1]!.new_sale_status = "sold_out";
+  vi.spyOn(api, "quotePizzaPrices").mockResolvedValueOnce(result);
+  request();
+  const alert = await dialog.findByRole("alert");
+  expect(alert).toHaveTextContent(first.name + " · 판매 상태");
+  expect(alert).toHaveTextContent(second.name + " · 변경 가격");
+  expect(dialog.queryByRole("table")).toBeNull();
 });
