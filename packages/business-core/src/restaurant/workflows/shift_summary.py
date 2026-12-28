@@ -2,21 +2,29 @@
 
 from collections import Counter
 from datetime import timedelta
+from functools import cache
 
 from restaurant.access.public import Permission, Role
 from restaurant.inventory.public import stock
-from restaurant.orders.public import business_date_of
+from restaurant.orders.public import business_date_of, placed_snapshot
 from restaurant.shared.clock import to_utc
-from restaurant.shared.idempotency import BusinessRejected
+from restaurant.shared.idempotency import BusinessRejected, ResultUnavailable
 from restaurant.workflows.device_sessions import Directory, Lease
 from restaurant.workflows.operating import Operations
 from restaurant.workflows.operation_closing import day_orders
-from restaurant.workflows.operation_pressure import current_counts, pressure
+from restaurant.workflows.operation_pressure import _stage, current_counts, pie_count, pressure
 from restaurant.workflows.order_changes import _manufactured, _pinned
 
 
-def _position(ops, tx, order, day):
-    current = ops._current(tx, order)
+class _OrderRead:
+    """Reuse evidence across stock and recipe checks for just this order under the read lock."""
+
+    def __init__(self, tx):
+        self.store = tx.store
+        self.load = cache(tx.load)
+
+
+def _position(tx, order, day, current):
     if current is None or current.sale.bill.order_day != day:
         raise BusinessRejected("REVISION")
     sale, ticket = current.sale, current.ticket
@@ -50,24 +58,54 @@ def _position(ops, tx, order, day):
     return ("consumed" if ticket.state == "done" else "reserved"), plan.ingredients
 
 
+def _check(ops, current, state, now):
+    ticket = current.ticket
+    number = current.sale.order.number
+    if state == "waste_review":
+        return dict(number=number, status=state, pies=None)
+    if state == "reserved" and ticket.notice in ("queued", "sent"):
+        if _stage(ticket, now) != "estimated_packing":
+            raise BusinessRejected("KITCHEN")
+        pies = pie_count(ops, current.sale, ticket)
+        if not pies:
+            raise BusinessRejected("KITCHEN")
+        return dict(number=number, status=ticket.notice, pies=pies)
+    return None
+
+
+def _missing(ctx, order, day):
+    # Even if the operational worker has not prepared a ticket, the POS has a number.
+    try:
+        number, accepted, _ = placed_snapshot(ctx, order)
+    except ResultUnavailable:
+        number = None
+    else:
+        if accepted != day:
+            raise PermissionError
+    return dict(number=number, status="missing", pies=None)
+
+
 def _usage(ops, ctx, tx, day):
     totals = {"reserved": Counter(), "consumed": Counter()}
-    missing = review = 0
+    checks = []
     for order in day_orders(ctx, day):
         try:
-            state, ingredients = _position(ops, tx, order, day)
+            evidence = _OrderRead(tx)
+            current = ops._current(evidence, order)
+            state, ingredients = _position(evidence, order, day, current)
+            check = _check(ops, current, state, tx.now)
         except BusinessRejected:
-            missing += 1
+            checks.append(_missing(ctx, order, day))
             continue
-        if state == "waste_review":
-            review += 1
+        if check:
+            checks.append(check)
         for item in ingredients:
             totals[state][item.name, item.unit] += item.quantity
     rows = [
         dict(name=name, unit=unit, **{key: counts[name, unit] for key, counts in totals.items()})
         for name, unit in sorted(totals["reserved"].keys() | totals["consumed"].keys())
     ]
-    return rows, missing, review
+    return rows, checks
 
 
 def _load(ops, ctx, tx, now):
@@ -96,7 +134,7 @@ def shift_summary(ops: Operations, directory: Directory, lease: Lease):
         now = to_utc(tx.now)
         day = business_date_of(now, ctx.business_day_cutoff)
         try:
-            usage, missing, review = _usage(ops, ctx, tx, day)
+            usage, checks = _usage(ops, ctx, tx, day)
         except BusinessRejected:
             # A failed page cannot yield a complete order count or trigger a write audit.
             raise PermissionError from None
@@ -107,8 +145,9 @@ def shift_summary(ops: Operations, directory: Directory, lease: Lease):
             session=str(lease.session),
             day=day.isoformat(),
             observed_at=now.isoformat(),
-            missing=missing,
-            review=review,
+            checks=checks,
+            missing=sum(row["status"] == "missing" for row in checks),
+            review=sum(row["status"] == "waste_review" for row in checks),
             usage=usage,
             load=load,
         )

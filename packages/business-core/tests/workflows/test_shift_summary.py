@@ -22,8 +22,12 @@ def shift(monkeypatch):
         return entries.get((kind, key))
 
     ctx = SimpleNamespace(role=Role.OWNER, business_day_cutoff=time(4))
-    tx = SimpleNamespace(store=store, load=read, now=datetime(2026, 12, 1, 18, 59, tzinfo=UTC))
+    tx = SimpleNamespace(
+        store=store, load=Mock(side_effect=read), now=datetime(2026, 12, 1, 18, 59, tzinfo=UTC)
+    )
+    item_id = uuid4()
     ops = SimpleNamespace(
+        rules=SimpleNamespace(pizza={item_id: True}),
         _open=Mock(return_value=nullcontext((ctx, tx))),
         _current=lambda transaction, order: orders.get(order),
     )
@@ -33,6 +37,12 @@ def shift(monkeypatch):
     monkeypatch.setattr(shift_summary, "day_orders", days)
     counts = Mock(return_value=(3, 1, 2, timedelta(seconds=31.7)))
     monkeypatch.setattr(shift_summary, "current_counts", counts)
+
+    def accepted(context, order):
+        assert context is ctx
+        return list(orders).index(order) + 1, date(2026, 12, 1), None
+
+    monkeypatch.setattr(shift_summary, "placed_snapshot", accepted, raising=False)
 
     def add(state, unit="g"):
         order = uuid4()
@@ -55,11 +65,17 @@ def shift(monkeypatch):
         entries["requirements", order] = entries["requirements-history", (order, 1)] = plan
         entries["requirements-recipes", (order, 1)] = (recipe,)
         entries["ticket", order] = ticket
-        snapshot = SimpleNamespace(store_id=store, items=(SimpleNamespace(quantity=2),))
+        snapshot = SimpleNamespace(
+            store_id=store, items=(SimpleNamespace(quantity=2, menu_item_id=item_id),)
+        )
         cancelled = stage == "cancelled"
         sale = SimpleNamespace(
             order=SimpleNamespace(
-                order=order, version=2 if cancelled else 1, cancelled=cancelled, snapshot=snapshot
+                order=order,
+                number=len(orders) + 1,
+                version=2 if cancelled else 1,
+                cancelled=cancelled,
+                snapshot=snapshot,
             ),
             selection=selection,
             bill=SimpleNamespace(order_day=date(2026, 12, 1)),
@@ -100,6 +116,7 @@ def test_kst_cutoff_pinned_totals_and_current_pressure(shift):
         observed_at=shift.tx.now.isoformat(),
         missing=0,
         review=1,
+        checks=[dict(number=4, status="waste_review", pies=None)],
         usage=[
             dict(name="소스", unit="g", reserved=40, consumed=20),
             dict(name="소스", unit="ml", reserved=0, consumed=20),
@@ -122,6 +139,7 @@ def test_partial_evidence_stays_unknown(shift):
     del shift.entries["stock-head", shift.add("reserved")]
     shift.counts.return_value = None
     result = shift.report()
+    assert result["checks"] == [dict(number=n, status="missing", pies=None) for n in (1, 3, 4, 5)]
     assert result["missing"] == 4 and result["load"] is None
     assert result["usage"] == [dict(name="소스", unit="g", reserved=20, consumed=0)]
 
@@ -168,3 +186,36 @@ def test_waiting_edit_uses_latest_reservation_with_original_accept_event(shift):
     shift.entries["stock-plan", order] = plan.selection, plan.ingredients
     result = shift.report()
     assert result["missing"] == 1 and not result["usage"]
+
+
+def test_timer_notices_are_reserved_once_and_identified_within_estimated_packing(shift):
+    for notice in ("queued", "sent", "idle"):
+        order = shift.add("reserved")
+        current = shift.orders[order]
+        current.ticket = replace(
+            current.ticket,
+            state="baking",
+            version=4,
+            notice=notice,
+            due=int(shift.tx.now.timestamp()) + (60 if notice == "idle" else -1),
+        )
+        shift.entries["ticket", order] = current.ticket
+        original = shift.entries["stock-head", order]
+        head = replace(original, command=replace(original.command, kind="start", sequence=2))
+        shift.entries["stock-head", order] = shift.entries["stock-event", head.command.event] = head
+    shift.counts.return_value = (0, 2, 4, timedelta(minutes=6))
+    result = shift.report()
+    assert result["checks"] == [
+        dict(number=1, status="queued", pies=2),
+        dict(number=2, status="sent", pies=2),
+    ]
+    assert result["load"]["packing"] == 4
+    assert result["usage"] == [dict(name="소스", unit="g", reserved=60, consumed=0)]
+
+
+def test_reuse_order_evidence_only_within_one_summary(shift):
+    order = shift.add("reserved")
+    shift.report()
+    assert sum(c.args[1] == "requirements" for c in shift.tx.load.call_args_list) == 1
+    del shift.entries["requirements", order]
+    assert shift.report()["missing"] == 1

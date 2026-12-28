@@ -145,6 +145,7 @@ def test_order_lifecycle_and_revocation(installation, members):
         assert snapshot["store"] == enrolled.json()["store"]
         assert snapshot["usage"] == [dict(name="도우", unit="g", reserved=415, consumed=0)]
         assert snapshot["load"]["waiting"] == 1
+        assert snapshot["checks"] == []
         for revision, action in enumerate(("start", "insert", "staff"), 1):
             response = c.post(
                 board + "/" + order,
@@ -156,6 +157,7 @@ def test_order_lifecycle_and_revocation(installation, members):
         snapshot = c.get(shift).json()
         assert snapshot["usage"] == [dict(name="도우", unit="g", reserved=0, consumed=415)]
         assert snapshot["load"]["waiting"] == 0
+        assert snapshot["checks"] == []
         body = dict(
             window=str(uuid4()),
             sheet=1,

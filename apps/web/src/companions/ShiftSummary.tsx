@@ -1,12 +1,20 @@
 import { ActionButton } from "@seed-design/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatTime } from "../shared/format";
 import "./shift-summary.css";
 
 // Match the server pressure sample lifetime. Receipt time never extends it.
 const freshness = 10_000;
 const levels = { light: "여유", normal: "보통", busy: "혼잡" };
+const statuses = {
+  queued: "통지 대기",
+  sent: "통지 완료",
+  waste_review: "폐기 검토",
+  missing: "집계 누락",
+};
+type Check = { number: number | null; status: keyof typeof statuses; pies: number | null };
 type Shift = {
+  checks: Check[];
   store: string;
   session: string;
   day: string;
@@ -36,13 +44,39 @@ function day(value: string) {
   );
 }
 
+function validChecks({ checks, missing, review }: Shift) {
+  if (!Array.isArray(checks)) return false;
+  const seen = new Set<number>();
+  for (const row of checks) {
+    if (
+      !row ||
+      Object.keys(row).length !== 3 ||
+      typeof row.status !== "string" ||
+      !Object.hasOwn(statuses, row.status)
+    )
+      return false;
+    if (row.number === null) {
+      if (row.status !== "missing") return false;
+    } else {
+      if (!count(row.number) || row.number === 0 || seen.has(row.number)) return false;
+      seen.add(row.number);
+    }
+    if (row.status === "missing" || row.status === "waste_review") {
+      if (row.pies !== null) return false;
+      if (row.status === "missing") missing--;
+      else review--;
+    } else if (row.pies === null || !count(row.pies) || row.pies === 0) return false;
+  }
+  return missing === 0 && review === 0;
+}
+
 export function decodeShift(input: unknown, store: string, session: string): Shift {
   const data = input as Shift;
   const load = data?.load;
   const age = Date.now() - Date.parse(data?.observed_at);
   if (
     !data ||
-    Object.keys(data).length !== 8 ||
+    Object.keys(data).length !== 9 ||
     data.store !== store ||
     data.session !== session ||
     !day(data.day) ||
@@ -52,6 +86,7 @@ export function decodeShift(input: unknown, store: string, session: string): Shi
     !(age >= 0 && age < freshness) ||
     !count(data.missing) ||
     !count(data.review) ||
+    !validChecks(data) ||
     !Array.isArray(data.usage) ||
     data.usage.some(
       (row) =>
@@ -75,13 +110,14 @@ export function decodeShift(input: unknown, store: string, session: string): Shi
   return data;
 }
 
-type Sample = { data: Shift; observed: number; since: number };
-function useShift(read: ReadShift) {
+type Sample = { data: Shift; observed: number; since: number; received: number };
+function useShift(read: ReadShift, connected: boolean) {
+  const lastObserved = useRef(-Infinity);
   const [sample, setSample] = useState<Sample | null>();
   useEffect(() => {
     let request: AbortController | undefined;
     let next: number, expiry: number;
-    let lastObserved = -Infinity;
+    setSample(undefined);
     function clear() {
       clearTimeout(next);
       clearTimeout(expiry);
@@ -91,21 +127,26 @@ function useShift(read: ReadShift) {
       const current = new AbortController();
       request = current;
       try {
+        const started = performance.now();
         const data = await read(current.signal);
         if (current.signal.aborted) return;
+        const received = performance.now();
         const observed = Date.parse(data.observed_at);
-        if (observed <= lastObserved) throw new Error("repeated shift");
-        lastObserved = observed;
+        const age = Math.max(received - started, Date.now() - observed);
+        if (age >= freshness) throw new Error("expired shift");
+        if (observed <= lastObserved.current) throw new Error("repeated shift");
+        lastObserved.current = observed;
         clearTimeout(expiry);
-        expiry = window.setTimeout(() => setSample(null), observed + freshness - Date.now());
+        expiry = window.setTimeout(() => setSample(null), freshness - age);
         setSample((previous) => {
           const continuous =
             previous &&
             previous.data.day === data.day &&
             previous.data.load?.level === "busy" &&
             data.load?.level === "busy" &&
+            received - previous.received < freshness &&
             observed - previous.observed < freshness;
-          return { data, observed, since: continuous ? previous.since : observed };
+          return { data, observed, received, since: continuous ? previous.since : observed };
         });
       } catch {
         if (current.signal.aborted) return;
@@ -132,7 +173,7 @@ function useShift(read: ReadShift) {
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [read]);
+  }, [read, connected]);
   return sample;
 }
 
@@ -145,13 +186,13 @@ function Advisory({ sample }: { sample: Sample }) {
         <input
           type="checkbox"
           checked={enabledAt !== null}
-          onChange={(event) => enable(event.target.checked ? Date.now() : null)}
+          onChange={(event) => enable(event.target.checked ? performance.now() : null)}
         />
         혼잡 제안
       </label>
       {busy && (
         <aside role="status">
-          {sample.observed - Math.max(sample.since, enabledAt) >= 10 * 60_000
+          {Math.min(sample.observed - sample.since, sample.received - enabledAt) >= 10 * 60_000
             ? "10분 이상 혼잡해요. 주문 접수 일시 중지를 검토해 주세요."
             : "혼잡해요. 예상 조리 시간 연장을 검토해 주세요."}
           <ActionButton variant="neutralWeak" size="medium" onClick={() => enable(null)}>
@@ -163,8 +204,52 @@ function Advisory({ sample }: { sample: Sample }) {
   );
 }
 
+function OrderChecks({ checks }: { checks: Check[] }) {
+  if (!checks.length) return null;
+  const pending = checks.filter((row) => row.pies !== null);
+  const pies = pending.reduce((sum, row) => sum + (row.pies ?? 0), 0);
+  return (
+    <>
+      <header>
+        <h3>오늘 확인할 주문</h3>
+        {pending.length > 0 && (
+          <strong>
+            직원 완료 미확인 {pending.length}건 · {pies}판
+          </strong>
+        )}
+      </header>
+      {pending.length > 0 && (
+        <p>
+          타이머가 끝난 주문은 포장 대기 추정에 이미 포함돼요. 직원이 완료하기 전까지 재료는 예약
+          상태예요.
+        </p>
+      )}
+      <div>
+        <table aria-label="오늘 확인할 주문">
+          <thead>
+            <tr>
+              <th>주문번호</th>
+              <th>상태</th>
+              <th>미확인 판수</th>
+            </tr>
+          </thead>
+          <tbody>
+            {checks.map((row, index) => (
+              <tr key={row.number ?? "unknown-" + index}>
+                <th scope="row">{row.number === null ? "번호 미확인" : row.number + "번"}</th>
+                <td>{statuses[row.status]}</td>
+                <td>{row.pies === null ? "—" : row.pies + "판"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 function ShiftDetails({ read, connected }: Props) {
-  const sample = useShift(read);
+  const sample = useShift(read, connected);
   if (!sample)
     return (
       <p role="status">
@@ -231,6 +316,7 @@ function ShiftDetails({ read, connected }: Props) {
       ) : (
         <p>집계된 재료가 없어요.</p>
       )}
+      <OrderChecks checks={sample.data.checks} />
     </>
   );
 }

@@ -147,8 +147,15 @@ function summary() {
     observed_at: new Date().toISOString(),
     missing: 2,
     review: 1,
+    checks: [
+      { number: 43, status: "queued", pies: 1 },
+      { number: 44, status: "sent", pies: 2 },
+      { number: 45, status: "waste_review", pies: null },
+      { number: 46, status: "missing", pies: null },
+      { number: 47, status: "missing", pies: null },
+    ],
     usage: [{ name: "치즈", unit: "g", reserved: 340, consumed: 225 }],
-    load: { waiting: 3, oven: 2, packing: 1, longest_seconds: 91, level: "busy" },
+    load: { waiting: 1, oven: 2, packing: 3, longest_seconds: 91, level: "busy" },
   };
 }
 async function tick(ms: number) {
@@ -161,7 +168,7 @@ async function openSummary(
   session = { ...grant },
 ) {
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "Date", "setInterval", "clearInterval"],
+    toFake: ["setTimeout", "clearTimeout", "Date", "setInterval", "clearInterval", "performance"],
   });
   const launchResult = launch(session, 204, true, reply);
   await tick(0);
@@ -252,6 +259,9 @@ it.each([
   { day: "2026-02-30" },
   { observed_at: "2000-01-01T00:00:00Z" },
   { missing: -1 },
+  { missing: 1 },
+  { checks: [...summary().checks, summary().checks[0]] },
+  { checks: [{ number: 48, status: "sent", pies: -1 }, ...summary().checks] },
   { usage: [{ ...summary().usage[0], unit: "kg" }] },
   { load: { ...summary().load, level: "unknown" } },
 ])("다른 범위나 잘못된 운영 정보는 감춘다 %o", async (patch) => {
@@ -314,4 +324,42 @@ it("오프라인 전환 중 도착한 응답은 폐기하고 다시 연결하면
   await tick(0);
   expect(screen.getByText("치즈 (g)")).toBeVisible();
   expect(screen.getByRole("checkbox", { name: "혼잡 제안" })).not.toBeChecked();
+});
+
+it("오늘 확인할 주문의 통지 상태와 판수, 폐기 검토와 누락을 분리한다", async () => {
+  const { get } = await openSummary();
+  expect(screen.getByText("직원 완료 미확인 2건 · 3판")).toBeVisible();
+  expect(screen.getByText("포장 대기 추정 3판")).toBeVisible();
+  for (const [number, status] of [
+    [43, "통지 대기"],
+    [44, "통지 완료"],
+    [45, "폐기 검토"],
+    [46, "집계 누락"],
+  ]) {
+    expect(screen.getByText(number + "번").closest("tr")).toHaveTextContent(String(status));
+  }
+  expect(get.mock.calls.every(([, opts]) => (opts.method ?? "GET") === "GET")).toBe(true);
+});
+it("재연결 직전 응답은 폐기하고 새 조회 전엔 혼잡 제안을 허용하지 않는다", async () => {
+  let next = false;
+  const { socket } = await openSummary(() =>
+    next ? new Promise<Response>(() => {}) : Response.json(summary()),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  next = true;
+  act(() => {
+    socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+  });
+  await tick(3500);
+  expect(screen.queryByRole("checkbox", { name: "혼잡 제안" })).toBeNull();
+  expect(screen.queryByText(/연장/)).toBeNull();
+});
+
+it("기기 시계가 서버보다 2초 앞서도 연속 관측과 실제 활성 시간 10분을 대조한다", async () => {
+  await openSummary(() =>
+    Response.json({ ...summary(), observed_at: new Date(Date.now() - 2000).toISOString() }),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  await tick(600000);
+  expect(screen.getByText(/일시 중지/)).toBeVisible();
 });
