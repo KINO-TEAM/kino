@@ -93,6 +93,23 @@ class StoreTransaction:
             ),
         )
 
+    def reminder_bookings(self):
+        """Include released notifications. Restrict the v1 projection to waiting tickets."""
+        rows = self.db.execute(
+            text("""SELECT b.ref,b.value,s.value,t.value
+            FROM kino_ops.entries b JOIN kino_ops.entries s
+              ON s.store_id=b.store_id AND s.ref=b.ref AND s.kind='sale'
+            JOIN kino_ops.entries t
+              ON t.store_id=b.store_id AND t.ref=b.ref AND t.kind='ticket'
+            WHERE b.store_id=:store AND b.kind='booking'
+              AND b.value #>> '{data,1,due,1}' IS NOT NULL
+              AND t.value #>> '{data,1,state}' = 'waiting'
+            ORDER BY CAST(b.value #>> '{data,1,at,1}' AS timestamptz), b.ref LIMIT 51"""),
+            dict(store=self.store),
+        )
+        for ref, booking, sale, ticket in rows:
+            yield tuple(loads(v, self.store) for v in (ref, booking, sale, ticket))
+
     def pending_bookings(self):
         """The upcoming alarm window. Never claim or quarantine rows from a read."""
         rows = self.db.execute(

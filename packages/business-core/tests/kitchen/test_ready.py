@@ -240,3 +240,16 @@ def test_missing_retry_time_cannot_authorize_an_attempt_or_a_redirect(redirect):
         run(db, "retry", attempt=1, key="retry")
     assert db.load(A, "ready-delivery", key) == broken
     assert (A, ORDER, "baemin", "check-ready") not in db.events
+
+
+@pytest.mark.parametrize("kind,expected", [("takeout", "pos"), ("dine_in", "hall")])
+def test_walk_in_and_phone_never_use_customer_sms(kind, expected):
+    route = Fulfillment(A, ORDER, 1, kind, "customer", None)
+    assert route.target == expected
+
+
+def test_unsupported_delivery_channel_requires_manual_verification():
+    from restaurant.workflows.ready_notice import ready_target
+
+    with pytest.raises(BusinessRejected, match="MANUAL"):
+        ready_target("delivery", "platform", "other")

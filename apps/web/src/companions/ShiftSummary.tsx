@@ -111,6 +111,13 @@ export function decodeShift(input: unknown, store: string, session: string): Shi
 }
 
 type Sample = { data: Shift; observed: number; since: number; received: number };
+function band(load: Shift["load"]) {
+  if (!load) return null;
+  const pies = load.waiting + load.oven + load.packing;
+  if (!count(pies) || load.level !== (pies < 3 ? "light" : pies < 6 ? "normal" : "busy"))
+    return null;
+  return pies >= 6 ? "busy" : pies <= 3 ? "calm" : "normal";
+}
 function useShift(read: ReadShift, connected: boolean) {
   const lastObserved = useRef(-Infinity);
   const [sample, setSample] = useState<Sample | null>();
@@ -142,8 +149,10 @@ function useShift(read: ReadShift, connected: boolean) {
           const continuous =
             previous &&
             previous.data.day === data.day &&
-            previous.data.load?.level === "busy" &&
-            data.load?.level === "busy" &&
+            previous.data.session === data.session &&
+            previous.data.store === data.store &&
+            band(data.load) !== null &&
+            band(previous.data.load) === band(data.load) &&
             received - previous.received < freshness &&
             observed - previous.observed < freshness;
           return { data, observed, received, since: continuous ? previous.since : observed };
@@ -177,25 +186,125 @@ function useShift(read: ReadShift, connected: boolean) {
   return sample;
 }
 
-function Advisory({ sample }: { sample: Sample }) {
+const minute = 60_000;
+type Advice = "resume" | "pause" | "extend";
+type Declined = { at: number; escalated: boolean };
+type Settings = {
+  cooldown: number;
+  resumeAfter: number;
+  pauseAfter: number;
+  declined: Partial<Record<Advice, Declined>>;
+};
+function Advisory({
+  sample,
+  settings,
+  change,
+}: {
+  sample: Sample;
+  settings: Settings;
+  change: (next: Settings) => void;
+}) {
   const [enabledAt, enable] = useState<number | null>(null);
-  const busy = enabledAt !== null && sample.data.load?.level === "busy";
+  const [pausedAt, pause] = useState<number | null>(null);
+  const { load } = sample.data;
+  const pies = load ? load.waiting + load.oven + load.packing : 0;
+  const active = pausedAt ?? enabledAt;
+  const elapsed =
+    active === null ? 0 : Math.min(sample.observed - sample.since, sample.received - active);
+  const extension = pies >= 12 ? 15 : pies >= 9 ? 10 : 5;
+  const advice = (): Advice | null => {
+    if (enabledAt === null) return null;
+    if (pausedAt !== null)
+      return band(load) === "calm" && elapsed >= settings.resumeAfter * minute ? "resume" : null;
+    if (band(load) !== "busy") return null;
+    return elapsed >= settings.pauseAfter * minute || pies >= 12 ? "pause" : "extend";
+  };
+  const kind = advice();
+  const last = kind && settings.declined[kind];
+  const [raised, setRaised] = useState<Declined | null>(null);
+  const suppressed = last && sample.received - last.at < settings.cooldown * minute;
+  const escalation = kind === "extend" && pies >= 10 && suppressed;
+  useEffect(() => {
+    if (!escalation || !last) {
+      setRaised(null);
+    } else if (!last.escalated) {
+      // Consume the extra alert on display. A later 9 → 10 swing cannot replay it.
+      const updated = { ...last, escalated: true };
+      setRaised(updated);
+      change({ ...settings, declined: { ...settings.declined, extend: updated } });
+    }
+  }, [escalation, last, settings, change]);
+  const show = kind && (!suppressed || (escalation && raised === last));
   return (
     <>
       <label>
         <input
           type="checkbox"
           checked={enabledAt !== null}
-          onChange={(event) => enable(event.target.checked ? performance.now() : null)}
+          onChange={(event) => {
+            enable(event.target.checked ? performance.now() : null);
+            pause(null);
+          }}
         />
         혼잡 제안
       </label>
-      {busy && (
+      {enabledAt !== null && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={pausedAt !== null}
+              onChange={(event) => pause(event.target.checked ? performance.now() : null)}
+            />
+            접수를 직접 중지했어요
+          </label>
+          <details>
+            <summary>제안 간격 설정</summary>
+            <p>이 화면에서만 적용돼요. 실제 영업 상태는 직접 변경하세요.</p>
+            {(["cooldown", "pauseAfter", "resumeAfter"] as const).map((key) => (
+              <label key={key}>
+                {
+                  { cooldown: "거절 후 숨김", pauseAfter: "혼잡 지속", resumeAfter: "여유 지속" }[
+                    key
+                  ]
+                }
+                <select
+                  value={settings[key]}
+                  onChange={(event) => change({ ...settings, [key]: Number(event.target.value) })}
+                >
+                  {[5, 10, 15, 20, 30].map((n) => (
+                    <option value={n} key={n}>
+                      {n}분
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </details>
+        </>
+      )}
+      {show && (
         <aside role="status">
-          {Math.min(sample.observed - sample.since, sample.received - enabledAt) >= 10 * 60_000
-            ? "10분 이상 혼잡해요. 주문 접수 일시 중지를 검토해 주세요."
-            : "혼잡해요. 예상 조리 시간 연장을 검토해 주세요."}
-          <ActionButton variant="neutralWeak" size="medium" onClick={() => enable(null)}>
+          <span>
+            {kind === "resume"
+              ? `미완료 3판 이하로 ${settings.resumeAfter}분이 지났어요. 접수 재개를 검토해 주세요.`
+              : kind === "pause"
+                ? `미완료 ${pies}판 · 접수 일시 중지${pies >= 12 ? " 또는 15분 연장" : ""} 여부를 검토해 주세요.`
+                : `미완료 ${pies}판 · 예상 조리 시간 ${extension}분 연장을 검토해 주세요.`}
+          </span>
+          <ActionButton
+            variant="neutralWeak"
+            size="medium"
+            onClick={() =>
+              change({
+                ...settings,
+                declined: {
+                  ...settings.declined,
+                  [kind]: { at: performance.now(), escalated: pies >= 10 },
+                },
+              })
+            }
+          >
             제안 닫기
           </ActionButton>
         </aside>
@@ -248,7 +357,12 @@ function OrderChecks({ checks }: { checks: Check[] }) {
   );
 }
 
-function ShiftDetails({ read, connected }: Props) {
+function ShiftDetails({
+  read,
+  connected,
+  settings,
+  change,
+}: Props & { settings: Settings; change: (next: Settings) => void }) {
   const sample = useShift(read, connected);
   if (!sample)
     return (
@@ -263,7 +377,7 @@ function ShiftDetails({ read, connected }: Props) {
       <header>
         <h3>주방 혼잡도</h3>
         <span>{formatTime(observed_at)} 기준</span>
-        {connected && <Advisory sample={sample} />}
+        {connected && <Advisory key={day} sample={sample} settings={settings} change={change} />}
       </header>
       {load ? (
         <ul>
@@ -323,6 +437,12 @@ function ShiftDetails({ read, connected }: Props) {
 
 type Props = { read: ReadShift; connected: boolean };
 export function ShiftSummary(props: Props) {
+  const [settings, change] = useState<Settings>({
+    cooldown: 10,
+    pauseAfter: 10,
+    resumeAfter: 5,
+    declined: {},
+  });
   const [open, setOpen] = useState(false);
   return (
     <section className="device-stock shift-summary" aria-label="오늘의 운영">
@@ -336,7 +456,7 @@ export function ShiftSummary(props: Props) {
           오늘의 운영<span aria-hidden="true">{open ? "접기" : "보기"}</span>
         </ActionButton>
       </h2>
-      {open && <ShiftDetails {...props} />}
+      {open && <ShiftDetails {...props} settings={settings} change={change} />}
     </section>
   );
 }

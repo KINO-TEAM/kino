@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from kino_contracts.desk import (
     DeskHistory,
     DeskQueue,
+    DeskReminders,
     DeskReservation,
     OrderEvidence,
     OrderTrail,
@@ -173,6 +174,17 @@ def create_pos_router(desk: Desk):
             if result is None:
                 raise HTTPException(404)
             return result
+
+    @router.get("/reminders", response_model=DeskReminders)
+    def reminders(
+        store_id: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response, bound=True) as (ops, _):
+            return ops.reservation_reminders()
 
     @router.get("/reservations", response_model=DeskQueue)
     def pending(

@@ -62,3 +62,27 @@
   font-weight: 400;
   color: var(--seed-color-fg-neutral-muted);
 }
+.registered-order .reminder {
+  border-block-start: 1px solid currentColor;
+  padding-block: var(--space-3);
+}
+.registered-order .reminder h3 {
+  margin: 0 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.registered-order .reminder p {
+  margin-block: var(--space-1);
+}
+.registered-order .reminder button {
+  display: block;
+}
+.registered-order summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.registered-order select {
+  min-height: var(--touch-min);
+  padding-inline: var(--space-2);
+  font: inherit;
+}

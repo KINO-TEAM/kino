@@ -64,6 +64,10 @@ class DeskQueue(Contract):
     items: list[PendingBooking] = Field(max_length=50)
 
 
+class DeskReminders(DeskQueue):
+    observed_at: AwareDatetime
+
+
 class CollectionLine(Contract):
     method: Literal["cash", "external_card"]
     amount: int = Field(gt=0)

@@ -302,3 +302,16 @@ def test_missing_original_cannot_fall_back_to_create_or_cached_link():
     assert not orders.writes
     box.receive(A, "baemin", sample())
     assert box.linked(A, "baemin", "test_42", original_order_id=None) is None
+
+
+def test_display_number_does_not_identify_an_order():
+    orders = FakeOrders()
+    box = PracticeInbox(orders)
+    one = sample(display_number="42")
+    assert box.receive(A, "baemin", one).status == "ACCEPTED"
+    assert box.receive(A, "baemin", one | {"display_number": "43"}).status == "ACCEPTED"
+    assert box.receive(A, "baemin", one | {"external_id": "second"}).status == "ACCEPTED"
+    del one["external_id"]
+    assert box.receive(A, "baemin", one) == Result("REVIEW")
+    assert box.receive(B, "baemin", one) == Result("SCOPE")
+    assert len(orders.writes) == 2
