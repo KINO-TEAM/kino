@@ -14,7 +14,10 @@ PEOPLE = ("현석", "성근")
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 PREFIX = "feat/kino-"
 MVP_GROUPS = ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선")
-INTERNAL_STATES = ("완료", "부분 구현", "미구현")
+INTERNAL_BASE = "8cbb3f0"
+INTERNAL_STATES = ("내부 동작 확인", "부분 구현", "미구현")
+# An owner decision concerns planning only, never assignment or edit permission.
+MVP_DECISIONS = {"ADR-034": "현석"}
 MVP_AREAS = ("공통", "주문", "예약", "가격", "재고", "토스", "혼잡")
 
 
@@ -48,6 +51,47 @@ def evidence(ref):
             mode, kind, oid = meta.split()
             require(mode.startswith("100") and kind == "blob", f"인계 파일 형식 오류 {path}")
             yield Path(path).stem, json.loads(git("cat-file", "blob", oid))
+
+
+def scope_gaps(row):
+    return [
+        path
+        for path in row.get("mvp", {}).get("review_paths", [])
+        if not any(path == root or path.startswith(root + "/") for root in row["scope"])
+    ]
+
+
+def validate_mvp(row):
+    info = row["mvp"]
+    error = f"{row['id']} MVP 분류 오류"
+    require(isinstance(info, dict), error)
+    paths = info.get("review_paths", [])
+    require(
+        isinstance(paths, list)
+        and all(
+            present(p)
+            and p.isprintable()
+            and "\\" not in p
+            and all(part not in ("", ".", "..") for part in p.split("/"))
+            for p in paths
+        )
+        and len(set(paths)) == len(paths),
+        error,
+    )
+    require(
+        set(info)
+        <= {"group", "area", "remaining", "field", "internal_19", "decision", "review_paths"}
+        and all(present(v) and v.isprintable() for k, v in info.items() if k != "review_paths")
+        and info.get("group") in MVP_GROUPS
+        and info.get("area") in MVP_AREAS
+        and present(info.get("remaining"))
+        and info["remaining"].removeprefix("담당 확인 대기 · ").strip() != row["title"].strip()
+        and ("internal_19" not in info or info["internal_19"] in INTERNAL_STATES)
+        and ("field" not in info or info["group"] == MVP_GROUPS[0])
+        and ("decision" not in info or MVP_DECISIONS.get(info["decision"]) == row["owner"]),
+        error,
+    )
+    require(not scope_gaps(row) or row["hold"], f"{row['id']} MVP 범위 합의 전 보류 해제 금지")
 
 
 def load(ref=None):
@@ -85,21 +129,7 @@ def load(ref=None):
             row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
         )
         if "mvp" in row:
-            info = row["mvp"]
-            require(
-                isinstance(info, dict)
-                and info.get("group") in MVP_GROUPS
-                and info.get("area") in MVP_AREAS
-                and present(info.get("remaining"))
-                and set(info) <= {"group", "area", "remaining", "field", "internal_19"}
-                and ("internal_19" not in info or info["internal_19"] in INTERNAL_STATES)
-                and (
-                    "field" not in info
-                    or (info["group"] == MVP_GROUPS[0] and present(info["field"]))
-                )
-                and all(isinstance(v, str) and v.isprintable() for v in info.values()),
-                f"{key} MVP 분류 오류",
-            )
+            validate_mvp(row)
         if "verification_head" in row:
             require(
                 key in ("DESK-01", "SIX-01")
@@ -210,44 +240,61 @@ def select(tasks, records, refs, owner, milestone=None):
     ), []
 
 
+def mvp_detail(task):
+    info = task["mvp"]
+    basis = "분류 근거 " + info["decision"] if "decision" in info else "분류 제안 · 담당 확인 대기"
+    parts = [basis]
+    if paths := scope_gaps(task):
+        parts.append("범위 합의 선행 (" + ", ".join(paths) + ")")
+    parts.append(info["remaining"])
+    return " · ".join(parts)
+
+
 def mvp_board(tasks, records, refs, *, summary=False):
-    """Classify unfinished cards once. Never use the category to authorize a claim."""
-    audit = [t["mvp"]["internal_19"] for t in tasks.values() if "internal_19" in t.get("mvp", {})]
-    if audit:
-        counts = " · ".join(f"{v} {audit.count(v)}건" for v in INTERNAL_STATES)
-        print(f"기존 내부 19건 · 8cbb3f0 코드 기준 · {counts} · 카드 종결과 별도")
+    """Count each open ID once. Proposals are a subset, not additional work."""
     groups = {name: [] for name in MVP_GROUPS}
     for key, task in tasks.items():
         if key not in records:
             group = task.get("mvp", {}).get("group", "미분류")
             groups.setdefault(group, []).append(task)
+    print(
+        "미완료",
+        len(tasks) - len(records),
+        "건 · 제안은 각 합계에 포함 · 필수 구현에는 기존 기능 연결과 회귀 시험 포함",
+    )
+    gaps = sum(bool(scope_gaps(t)) for rows in groups.values() for t in rows)
+    if gaps:
+        print(f"범위 합의 선행 {gaps}건 · 검토 경로에 수정 권한 없음")
     for group, rows in groups.items():
-        counts = [f"{name} {sum(t['owner'] == name for t in rows)}" for name in (*PEOPLE, "미정")]
+        counts = []
+        for name in (*PEOPLE, "미정"):
+            mine = [t for t in rows if t["owner"] == name]
+            proposals = sum("mvp" in t and "decision" not in t["mvp"] for t in mine)
+            counts.append(f"{name} {len(mine)} (제안 {proposals})")
         print(f"- {group} {len(rows)} · " + " · ".join(counts))
         if summary:
             continue
         for t in rows:
-            info = t.get("mvp", {})
             status = reason(t, records, refs).split()[0]
-            print(
-                t["id"],
-                t["owner"],
-                status,
-                info.get("area", "미분류"),
-                "·",
-                info.get("remaining", t["title"]),
-                *([f"· 당시 코드 {info['internal_19']}"] if "internal_19" in info else []),
-            )
+            area = t.get("mvp", {}).get("area", "미분류")
+            detail = mvp_detail(t) if "mvp" in t else t["title"]
+            print(t["id"], t["owner"], status, area, "·", detail)
 
 
-def show(t):
+def show(t, *, recorded=False):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
-    if info := t.get("mvp"):
-        print("MVP", info["group"], info["area"], "·", info["remaining"])
-        if "internal_19" in info:
-            print("기존 내부 19건 · 8cbb3f0 코드", info["internal_19"], "· tasks/internal-19.md")
+    if recorded:
+        print("완료 기록 있음 · 최종 판정은 main 기준")
+    elif info := t.get("mvp"):
+        print("MVP", info["group"], info["area"], "·", mvp_detail(t))
         if "field" in info:
             print("추가 실측", info["field"])
+        if "internal_19" in info:
+            print(
+                f"이전 근거 {INTERNAL_BASE} · 대역·선택 구성 포함 ·",
+                info["internal_19"],
+                "· 카드 종결과 별도 · tasks/internal-19.md",
+            )
     if t.get("accept_on_claim"):
         print(f"본인 수락 후 예약 시 --accept-assignment {t['owner']} 필요")
     if "issue" in t:
@@ -303,7 +350,7 @@ def record(args, t):
 
 
 def handoff(t, records, tasks):
-    show(t)
+    show(t, recorded=t["id"] in records)
     entry = records.get(t["id"])
     if entry:
         impl = entry["tool"]
@@ -348,6 +395,9 @@ def review_changes(name, base, tasks):
         if before == after:
             continue
         require(not protected, "계획 변경은 구현과 분리해 주세요.")
+        if before.get("scope") != after.get("scope") or scope_gaps(before) != scope_gaps(after):
+            if re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key):
+                print(f"::warning::{key} 수정 범위 또는 검토 경로 변경 · 교차 검토 근거 확인")
         if any(
             before.get(field) != after.get(field)
             for field in (
@@ -735,7 +785,7 @@ def main():
         require(args.id in tasks, f"알 수 없는 작업 ID {args.id}")
         t = tasks[args.id]
         if args.cmd == "show":
-            show(t)
+            show(t, recorded=t["id"] in records)
         elif args.cmd == "record":
             require(reason(t, records, {}) == "가능", "보류·대기·이미 기록된 항목입니다.")
             record(args, t)

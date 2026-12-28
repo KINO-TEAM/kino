@@ -14,7 +14,7 @@ WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범�
 $kino-project-manager 현석의 남은 업무 상태·비동기 전달 계획을 확인해 줘.
 AGENTS.md, docs/context/PROJECT.md, docs/architecture/domain-state.md, tasks/README.md를 읽어.
 최신 main의 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
-./kino tasks board --mvp로 미완료 카드를 필수 구현, 실환경 연동 및 검증, 출시 이후 개선으로 분리해. show로 담당·선행·보류와 남은 실측을 확인해. 실기 대기를 새 개발 건으로 복제하지 마.
+./kino tasks board --mvp로 미완료 카드를 필수 구현, 실환경 연동 및 검증, 출시 이후 개선으로 분리해. show로 담당·선행·보류와 남은 실측을 확인해. 실기 대기를 새 개발 건으로 복제하지 마. 분류 제안은 담당 확인 전으로 표시하고 범위 합의 선행 경로는 수정하지 마. 내부 동작 확인은 과거 근거로만 읽고 완료는 main의 완료 기록으로 집계해.
 후보가 없다면 먼저 해소할 조건과 담당만 보고해. 예약, 보류 해제, 구현, 외부 전송은 하지 마.
 ```
 

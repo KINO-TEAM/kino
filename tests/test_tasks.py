@@ -769,8 +769,72 @@ def test_mvp_board_lists_each_remaining_card_once():
     assert "미분류" not in board
     for group in ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선"):
         owners = [r["owner"] for r in rows if r["id"] not in done and r["mvp"]["group"] == group]
-        counts = " · ".join(f"{name} {owners.count(name)}" for name in ("현석", "성근", "미정"))
-        assert f"- {group} {len(owners)} · {counts}" in board
+        counts = []
+        for name in ("현석", "성근", "미정"):
+            proposals = sum(
+                r["owner"] == name
+                and r["id"] not in done
+                and r["mvp"]["group"] == group
+                and "decision" not in r["mvp"]
+                for r in rows
+            )
+            counts.append(f"{name} {owners.count(name)} (제안 {proposals})")
+        assert f"- {group} {len(owners)} · " + " · ".join(counts) in board.splitlines()
+
+
+def test_mvp_proposals_and_scope_warnings():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    lines = {line.split()[0]: line for line in board.splitlines() if line.strip()}
+    context = run(ROOT, "./kino", "tasks", "context", "--preview")
+    assert [line for line in board.splitlines() if line.startswith("- ")] == [
+        line for line in context.splitlines() if "(제안 " in line
+    ]
+    electron = "POS-04 POS-05 CAT-03 ORD-06 ORD-07 PAY-01 KDS-04 INV-04 DESK-03"
+    expected = {k: {"apps/web/aws-dev"} for k in electron.split()}
+    expected["CAT-03"].add("apps/web/src/shared/api")
+    expected["BRIDGE-01"] = {"apps/kino-bridge"}
+    for key in ("ORD-05", "CAT-03", "AUTH-01"):
+        expected.setdefault(key, set()).add("deploy/lightsail/cognito_api.py")
+    for row in rows:
+        key = row["id"]
+        if key not in lines:
+            continue
+        info = row["mvp"]
+        assert ("분류 제안" in lines[key]) == ("decision" not in info)
+        for path in expected.get(key, set()):
+            if not any(Path(path).is_relative_to(root) for root in row["scope"]):
+                assert "범위 합의 선행" in lines[key] and path in lines[key]
+                assert path in info["review_paths"]
+        if row["owner"] == "성근" and "decision" not in info:
+            assert row["title"] not in info["remaining"]
+
+
+def test_mvp_paths_are_not_edit_grants(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(
+        group="필수 구현", area="주문", remaining="연결", review_paths=["apps/web-extra"]
+    )
+    path.write_text(json.dumps(rows))
+    assert "범위 합의" in cli(repo, "check", success=False)
+    rows[0]["hold"] = "공동 검토"
+    path.write_text(json.dumps(rows))
+    assert "범위 합의 선행" in cli(repo, "show", "TEST-01")
+    assert "TEST-01" not in cli(repo, "next", "현석", "--preview")
+    rows[0]["scope"].append("apps/web-extra")
+    rows[0]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    assert "범위 합의 선행" not in cli(repo, "show", "TEST-01")
+    assert "TEST-01" in cli(repo, "next", "현석", "--preview")
+
+
+def test_mvp_decision_cannot_transfer_between_owners(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[1]["mvp"] = dict(group="필수 구현", area="주문", remaining="연결", decision="ADR-034")
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
 
 
 def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
@@ -783,9 +847,12 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
     path.write_text(json.dumps(rows))
     before = path.read_bytes()
     board = cli(repo, "board", "--mvp", "--preview")
-    unclassified = sum("mvp" not in row for row in rows)
-    assert "필수 구현 1" in board and f"미분류 {unclassified}" in board
+    assert (
+        "- 필수 구현 1 · 현석 1 (제안 1) · 성근 0 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
+    )
+    assert "- 미분류 2 · 현석 1 (제안 0) · 성근 1 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
     assert "보류" in board and "실장치 확인" in cli(repo, "show", "TEST-01")
+    assert "분류 제안" in cli(repo, "show", "TEST-01")
     assert path.read_bytes() == before
     assert "TEST-01" in cli(repo, "next", "현석", "--preview")
     folder = repo / "tasks/completed"
@@ -804,7 +871,12 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
         )
     )
     board = cli(repo, "board", "--mvp", "--preview")
-    assert "TEST-01" not in board and "필수 구현 0" in board
+    assert "TEST-01" not in board
+    assert (
+        "- 필수 구현 0 · 현석 0 (제안 0) · 성근 0 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
+    )
+    assert "내부 연결" not in cli(repo, "show", "TEST-01")
+    assert "내부 연결" not in cli(repo, "handoff", "TEST-01")
     assert "출시 이후 개선 1" in cli(repo, "context", "--preview")
 
 
@@ -820,6 +892,12 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
         {"remaining": 7},
         {"group": "실환경 연동 및 검증", "field": "중복"},
         {"unknown": "값"},
+        {"internal_19": "완료"},
+        {"review_paths": ["../apps"]},
+        {"review_paths": "apps/web"},
+        {"review_paths": [3]},
+        {"decision": "구두 승인"},
+        {"remaining": "담당 확인 대기 · 메뉴 목록"},
     ],
 )
 def test_mvp_rejects_invalid_classification(repo, bad):
@@ -861,13 +939,16 @@ def test_original_internal_scope_is_distinct_from_current_plan():
         [v.strip() for v in line.split("|")] for line in report.splitlines() if line.startswith("|")
     ]
     checks = [
-        (r[1], r[2]) for r in cells if len(r) >= 4 and r[2] in ("완료", "부분 구현", "미구현")
+        (r[1], r[2])
+        for r in cells
+        if len(r) >= 4 and r[2] in ("내부 동작 확인", "부분 구현", "미구현")
     ]
     assert sorted(checks) == sorted(audited.items())
     for tool in ("Procrastinate", "OpenTelemetry", "python-statemachine"):
         assert sum(r[1] == tool for r in cells) == 1
     board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
-    for name in ("완료", "부분 구현", "미구현"):
-        assert f"{name} {list(audited.values()).count(name)}건" in board
-    assert "내부 19건" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
-    assert "내부 19건" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")
+    assert "당시 코드 완료" not in board
+    assert "내부 19건" not in board
+    if "ORD-05" in board:
+        assert "내부 동작 확인" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
+    assert "내부 동작 확인" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")
