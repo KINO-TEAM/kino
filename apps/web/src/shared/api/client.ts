@@ -1,3 +1,4 @@
+import { createConnection, type Connection } from "./connection";
 import { registeredDesk, type Desk, type Registration } from "./desk";
 import type {
   CatalogPlan,
@@ -75,6 +76,7 @@ export interface ApiClientOptions {
 }
 
 export interface ApiClient {
+  readonly connection?: Connection;
   readonly desk?: Desk;
   readonly storeId: string;
   previewClosing(data: import("./types").ClosingRequest): Promise<import("./types").ClosingResult>;
@@ -130,6 +132,17 @@ export interface ApiClient {
 export function createApiClient(options: ApiClientOptions): ApiClient {
   const root = `${options.baseUrl}/v1/stores/${options.storeId}`;
 
+  const connection = options.registered
+    ? createConnection(options.registered, options.fetch, async () => {
+        const [groups, items] = await Promise.all([
+          listAll<MenuGroup>("/menu-groups"),
+          listAll<MenuItem>("/menu-items"),
+        ]);
+        return { groups, items };
+      })
+    : undefined;
+  if (connection) options = { ...options, fetch: connection.fetch };
+
   async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${options.token}`);
@@ -147,6 +160,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     try {
       body = await response.json();
     } catch (error) {
+      if (error instanceof TypeError) connection?.disconnect();
       throw new NetworkError(error);
     }
     if (!response.ok) throw new ApiError(body as Problem);
@@ -167,6 +181,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   return {
+    connection,
     desk: options.registered ? registeredDesk(options, options.registered) : undefined,
     local: options.local,
     storeId: options.storeId,
@@ -197,7 +212,10 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         headers: { "If-Match": String(version) },
       }),
     listMenuItems: () => listAll<MenuItem>("/menu-items"),
-    getMenuItem: (id) => request<MenuItemDetail>(`/menu-items/${id}`),
+    getMenuItem: (id) => {
+      const load = () => request<MenuItemDetail>(`/menu-items/${id}`);
+      return connection ? connection.detail(id, load) : load();
+    },
     createMenuItem: (body, idempotencyKey) =>
       request<MenuItem>("/menu-items", {
         method: "POST",
