@@ -1016,3 +1016,29 @@ def test_mvp_field_dependencies_follow_completion(repo):
         "없음",
     )
     assert "실환경 선행" not in cli(repo, "board", "--mvp", "--preview")
+
+
+def test_mvp_implementation_distinguishes_owner_block_and_recorded_progress(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    for row in rows:
+        row["mvp"] = dict(group="필수 구현", area="주문", remaining="입력 확인")
+    rows[3]["mvp"]["progress"] = dict(prs=[254, 257], summary="주문별 조회")
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "add", ".")
+    run(repo, "git", "commit", "-m", "plan")
+    run(repo, "git", "push", "origin", "main")
+    board = cli(repo, "board", "--mvp")
+    assert "현석 필수 3건 · 진행 0 · 보류 1 · 선행 대기 1 · 조건 충족 1" in board
+    assert "부분 반영 근거 1건" in board and "주문별 조회 (#254, #257)" in board
+    assert "신규 착수 후보 1건" in board
+    assert "신규 착수 후보" not in cli(repo, "board", "--mvp", "--preview")
+    cli(repo, "claim", "현석", "TEST-01")
+    current = cli(repo, "context")
+    assert "현석 필수 3건 · 진행 1 · 보류 1 · 선행 대기 1 · 조건 충족 0" in current
+    assert "신규 착수 후보 0건" in current
+    assert cli(repo, "show", "TEST-04").count("주문별 조회") == 1
+    for bad in ([], [0], [True], [1, 1], ["1"]):
+        rows[3]["mvp"]["progress"]["prs"] = bad
+        path.write_text(json.dumps(rows))
+        assert "MVP" in cli(repo, "check", success=False)
