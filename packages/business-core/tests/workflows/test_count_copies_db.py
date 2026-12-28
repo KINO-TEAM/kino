@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
@@ -6,6 +7,7 @@ from restaurant.orders.public import Cancel, CancelPolicy
 from restaurant.shared.idempotency import BusinessRejected, KeyReused
 from restaurant.workflows.reservations import Booking
 from restaurant.workflows.slips import Issue
+from sqlalchemy import text
 
 from .test_operations_db import ops as ops
 from .test_operations_db import seed
@@ -17,18 +19,26 @@ pytestmark = pytest.mark.integration
     "answer,available,used,wasted",
     [("used", 70, 830, 0), ("discarded", 70, 0, 830), ("reusable", 900, 0, 0)],
 )
-def test_review_and_recount_are_atomic_and_idempotent(ops, answer, available, used, wasted):
+def test_review_and_recount_are_atomic_and_idempotent(
+    ops, answer, available, used, wasted, migrator_engine
+):
+    from restaurant.workflows.operation_codec import loads
+    from restaurant.workflows.shift_summary import _position
     from restaurant.workflows.stock_closing import StockClosing
 
     session, order = ops
     seed(session)
     session.prepare(order)
-    desk = StockClosing(session, allow=lambda ctx, command: True)
+    reader = StockClosing(session, allow=lambda ctx, command: True)
+    desk = replace(reader, writes_enabled=True)
     sheet = desk.sheet(("도우", "g"))
     with pytest.raises(PermissionError):
         StockClosing(session).count(sheet, 900, key="count")
     after = desk.count(sheet, 900, key="count")
     assert after.available == 70 and desk.count(sheet, 900, key="count") == after
+    assert reader.sheet(sheet[1])[2] == after
+    with pytest.raises(PermissionError):
+        reader.count(reader.sheet(sheet[1]), 901, key="disabled")
     with pytest.raises(KeyReused):
         desk.count(sheet, 899, key="count")
     with pytest.raises(BusinessRejected):
@@ -44,10 +54,37 @@ def test_review_and_recount_are_atomic_and_idempotent(ops, answer, available, us
     pending = desk.pending()
     assert len(pending) == 1
     assert desk.resolve(pending[0], "unknown", key="hold") == "unknown"
+
+    def closing_status():
+        with session._open(read_only=True) as (_, tx):
+            current = session._current(tx, order)
+            return _position(tx, order, current.sale.bill.order_day, current)[0]
+
+    assert closing_status() == "waste_review"
     assert desk.pending() == pending
     assert desk.resolve(pending[0], answer, key="resolve") == answer
     assert desk.resolve(pending[0], answer, key="resolve") == answer
     assert desk.pending() == ()
+    assert closing_status() == "released"
+    with migrator_engine.connect() as db:
+        # Scope visibility to this test transaction. Closing rolls back the policy.
+        assert db.scalar(text("SELECT current_database()")) == "kino_test"
+        db.exec_driver_sql(
+            "CREATE POLICY test_adjustment ON kino_ops.history FOR SELECT TO CURRENT_USER "
+            "USING (operation = 'stock.adjustment')"
+        )
+        records = db.execute(
+            text("""SELECT actor_id, outcome FROM kino_ops.history
+        WHERE store_id=:s AND operation='stock.adjustment' ORDER BY id"""),
+            dict(s=session.store),
+        ).all()
+    assert [actor for actor, _ in records] == [session.user.id] * 3
+    count, hold, resolved = [loads(json.loads(row), session.store) for _, row in records]
+    assert count == ("approved", ("count", sheet, 900), sheet[2], after)
+    assert hold[1] == ("resolve", pending[0], "unknown") and hold[2] == hold[3]
+    assert resolved[:2] == ("approved", ("resolve", pending[0], answer))
+    assert dict(resolved[2])[sheet[1]] == after
+    assert dict(resolved[3])[sheet[1]] == session.balance(*sheet[1])
     with pytest.raises(BusinessRejected):
         desk.resolve(pending[0], answer, key="stale-answer")
     balance = session.balance("도우", "g")

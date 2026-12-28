@@ -10,7 +10,7 @@ from restaurant.access.public import Permission, Role
 from restaurant.inventory.public import opening_balance, stock
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, validate_key
 from restaurant.workflows.operating import Operations
-from restaurant.workflows.operation_codec import loads
+from restaurant.workflows.operation_codec import dumps, loads
 
 
 def capacity(recipe, balances):
@@ -69,6 +69,7 @@ def _pending(ops, tx):
 class StockClosing:
     ops: Operations
     allow: Callable | None = None
+    writes_enabled: bool = False
 
     def _read(self, ctx, tx, identity):
         if ctx.role != Role.OWNER or identity not in self.ops.rules.opening:
@@ -108,7 +109,12 @@ class StockClosing:
         if store != self.ops.store:
             raise PermissionError
         with self.ops._open(Permission.MENU_WRITE) as (ctx, tx):
-            if ctx.role != Role.OWNER or self.allow is None or self.allow(ctx, command) is not True:
+            if (
+                self.writes_enabled is not True
+                or ctx.role != Role.OWNER
+                or self.allow is None
+                or self.allow(ctx, command) is not True
+            ):
                 raise PermissionError
             scope = (store, ctx.user.id, "stock.closing", key)
             prior = tx.prior(scope)
@@ -119,10 +125,15 @@ class StockClosing:
                     return prior[1]
             try:
                 with tx.savepoint():
-                    result = apply(ctx, tx)
+                    result, before, after = apply(ctx, tx)
             except BusinessRejected:
                 tx.record(scope, command, None, "rejected")
                 raise
+            tx.audit(
+                "stock.adjustment",
+                dumps(("approved", command, before, after)),
+                tx._identity(scope)["key"],
+            )
             tx.record(scope, command, result, "accepted")
             return result
 
@@ -141,7 +152,7 @@ class StockClosing:
                     raise BusinessRejected("UNRESOLVED_HOLD")
             updated = stock.counted(current, physical)
             tx.save(store, "balance", identity, updated)
-            return updated
+            return updated, current, updated
 
         return self._write(store, ("count", sheet, physical), key, adjust)
 
@@ -157,7 +168,15 @@ class StockClosing:
         def apply(ctx, tx):
             if event not in _pending(self.ops, tx):
                 raise BusinessRejected("STALE_HOLD")
+            cmd = event.command
+            plan = stock.current_plan(tx, tx.store, cmd.order, cmd.revision)
+            affected = sorted({(item.name, item.unit) for item in plan.ingredients})
+
+            def balances():
+                return tuple((key, self._read(ctx, tx, key)) for key in affected)
+
+            before = balances()
             stock.resolve_hold(tx, event, answer)
-            return answer
+            return answer, before, balances()
 
         return self._write(event.store, ("resolve", event, answer), key, apply)

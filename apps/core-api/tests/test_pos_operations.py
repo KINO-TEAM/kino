@@ -190,6 +190,21 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
         queue = root + "/desk/reservations"
         other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
+        from restaurant.workflows.stock_closing import StockClosing
+
+        a_stock = StockClosing(ops, allow=lambda *_: True, writes_enabled=True)
+        b_stock = replace(a_stock, ops=other_ops)
+        b_sheet = b_stock.sheet(("도우", "g"))
+        with pytest.raises(PermissionError):
+            a_stock.count(b_sheet, 1, key="foreign")
+        assert b_stock.sheet(b_sheet[1]) == b_sheet
+        b_copy = other_ops.slip_history(other)[0].slip
+        b_desk = CopyDesk(other_ops)
+        assert b_desk.page(other, b_copy.id).label == "원본"
+        with pytest.raises(PermissionError):
+            copies.page(other, b_copy.id)
+        with pytest.raises(PermissionError):
+            b_desk.page(order, copy.id)
         checks = path + "/evidence"
         trail = path + "/trail"
         for route in (url, history, queue, checks, trail):
@@ -241,12 +256,18 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         from restaurant.workflows.order_trail import order_trail
 
         # Store B has its own approved cancellation with a non-public reason.
-        other_cancel = Cancel(members["other"], other, 1, (1,), "test-reason")
+        other_ops.start(other, 1, "cook-b")
+        other_cancel = Cancel(members["other"], other, 1, (1,), "test-reason", True)
         replace(
             other_ops,
             policy=CancelPolicy(frozenset({"test-reason"}), "order_day"),
             approve=lambda target: target.command == other_cancel,
         ).modify(other_cancel, "other-cancel")
+        (hold,) = b_stock.pending()
+        assert a_stock.pending() == ()
+        with pytest.raises(PermissionError):
+            a_stock.resolve(hold, "used", key="foreign-hold")
+        assert b_stock.pending() == (hold,)
         other_trail = order_trail(other_ops, other)
         assert other_trail["items"][0]["action"] == "cancel"
         assert other_trail["items"][0]["after_quantity"] == 0
