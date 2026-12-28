@@ -23,7 +23,7 @@ from restaurant.orders.public import (
 from restaurant.shared.clock import Clock, utc_now
 from restaurant.shared.idempotency import BusinessRejected, KeyReused, ResultUnavailable
 from restaurant.workflows import order_changes as changes
-from restaurant.workflows import recipe_book, reservations, slips
+from restaurant.workflows import recipe_book, reservations, slip_history, slips
 from restaurant.workflows.operation_slips import SlipRepository
 from restaurant.workflows.operation_store import StoreTransaction
 from restaurant.workflows.stock_events import consume_event
@@ -325,6 +325,9 @@ class Operations:
     def slips(self, order):
         with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
             return slips.history(ctx, SlipRepository(tx, self.can_issue), order)
+
+    def slip_history(self, order: UUID) -> tuple[slip_history.SlipEntry, ...]:
+        return slip_history.entries(self.slips(order))
 
     def catch_up(self, day, *, anchor: UUID | None = None, limit=30):
         with self._open(Permission.ORDER_READ, read_only=True) as (ctx, _):
