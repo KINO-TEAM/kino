@@ -700,6 +700,107 @@ export interface components {
        */
       text: "주문" | "을 확인했습니다." | "43번 주문을 열게요.";
     };
+    /** DeskHistory */
+    DeskHistory: {
+      /** Entries */
+      entries: components["schemas"]["DeskSlip"][];
+      /**
+       * Order
+       * Format: uuid
+       */
+      order: string;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+    };
+    /** DeskQueue */
+    DeskQueue: {
+      /** Items */
+      items: components["schemas"]["PendingBooking"][];
+      /** More */
+      more: boolean;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+    };
+    /** DeskReservation */
+    DeskReservation: {
+      /** Cancelled */
+      cancelled: boolean;
+      /**
+       * Order
+       * Format: uuid
+       */
+      order: string;
+      reservation: components["schemas"]["DeskSchedule"] | null;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+    };
+    /** DeskSchedule */
+    DeskSchedule: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Due */
+      due: string | null;
+      /**
+       * Ref
+       * Format: uuid
+       */
+      ref: string;
+      /** Released */
+      released: boolean;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+      /** Version */
+      version: number;
+    };
+    /** DeskSlip */
+    DeskSlip: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "original" | "correction" | "reprint";
+      /** Attempt */
+      attempt: number;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "customer" | "kitchen" | "delivery";
+      /** Original Id */
+      original_id: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: "unknown" | "printed" | "failed";
+      /** Version */
+      version: number;
+    };
     /** DeviceHint */
     DeviceHint: {
       /** Capabilities */
@@ -1737,6 +1838,14 @@ export interface components {
       /** Next Cursor */
       next_cursor: string | null;
     };
+    /** PendingBooking */
+    PendingBooking: {
+      /** Cancelled */
+      cancelled: boolean;
+      /** Number */
+      number: number;
+      reservation: components["schemas"]["DeskSchedule"];
+    };
     /** PizzaPriceQuoteRequest */
     PizzaPriceQuoteRequest: {
       increase: components["schemas"]["Money"];
@@ -1816,6 +1925,26 @@ export interface components {
         | "draft.saved";
       /** Seconds Ago */
       seconds_ago: number;
+    };
+    /** ReservationRequest */
+    ReservationRequest: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /**
+       * Cancel
+       * @default false
+       */
+      cancel?: boolean;
+      /**
+       * Minutes
+       * @default 30
+       */
+      minutes?: number;
+      /** Version */
+      version: number;
     };
     /** SavedOrder */
     SavedOrder: {

@@ -93,6 +93,19 @@ class StoreTransaction:
             ),
         )
 
+    def pending_bookings(self):
+        """The upcoming alarm window. Never claim or quarantine rows from a read."""
+        rows = self.db.execute(
+            text("""SELECT b.ref,b.value,b.due_at,s.value
+            FROM kino_ops.entries b JOIN kino_ops.entries s
+              ON s.store_id=b.store_id AND s.ref=b.ref AND s.kind='sale'
+            WHERE b.store_id=:store AND b.kind='booking' AND b.due_at IS NOT NULL
+            ORDER BY b.due_at,b.ref LIMIT 51"""),
+            dict(store=self.store),
+        )
+        for ref, value, due, sale in rows:
+            yield loads(ref, self.store), loads(value, self.store), due, loads(sale, self.store)
+
     def due(self, kind, limit):
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("batch limit")

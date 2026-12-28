@@ -1,3 +1,4 @@
+import { RegisteredOrder } from "./RegisteredOrder";
 import { readDemoPages } from "./readDemoPages";
 import { CancelWindow } from "./cancellation/CancelWindow";
 import { usePractice } from "../shared/practice";
@@ -571,6 +572,7 @@ export function OrderListScreen({
               </button>
             ))}
           </div>
+          {api.desk && !kitchen && <RegisteredOrder key={api.desk.session} desk={api.desk} />}
           <span className="orders__updated muted">
             {updatedAt && `${formatTime(updatedAt.toISOString())} 갱신`}
           </span>
@@ -1328,6 +1330,14 @@ export function OrderListScreen({
                 </div>
 
                 <div className="inspector-actions">
+                  {api.desk && !kitchen && detail.id === selected && (
+                    <RegisteredOrder
+                      key={api.desk.session + detail.id}
+                      order={detail.id}
+                      number={detail.order_no}
+                      desk={api.desk}
+                    />
+                  )}
                   {cancellation && (
                     <ActionButton
                       size="medium"

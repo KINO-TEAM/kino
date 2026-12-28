@@ -14,6 +14,49 @@ from sqlalchemy import text
 pytestmark = pytest.mark.integration
 
 
+def other_store_order(client, members, unit_of_work, migrator_engine):
+    """Persist a second store's real sale, booking and slip in the same test database."""
+    from pydantic import SecretStr
+    from restaurant.access.public import DevTokens
+    from restaurant.workflows.reservations import Booking
+    from restaurant.workflows.slips import Issue
+
+    store, owner = members["other"], members["both"]
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("UPDATE access.memberships SET role='owner' WHERE store_id=:s AND user_id=:u"),
+            {"s": store, "u": owner},
+        )
+    token = DevTokens(SecretStr("t" * 40)).issue(owner)
+
+    def add(path, body):
+        res = client.post(
+            f"/v1/stores/{store}/" + path,
+            headers={"Authorization": "Bearer " + token, "Idempotency-Key": str(uuid4())},
+            json=body,
+        )
+        assert res.status_code == 201
+        return UUID(res.json()["id"])
+
+    item = add("menu-items", {"name": "B", "price": {"currency": "KRW", "amount": 23000}})
+    order = add("orders", {"items": [{"menu_item_id": str(item), "quantity": 1}]})
+    rules = ProductionMap(store, {(item, ()): ("L", 1)}, {item: True}, {("도우", "g"): 1800})
+    ops = Operations(
+        StoreAccess(unit_of_work),
+        AuthenticatedUser(owner),
+        store,
+        rules,
+        can_issue=lambda ctx: ctx.user.id == owner,
+    )
+    ops.publish(Recipe(store, "L", 1, (Ingredient("도우", "g", 415),)), "recipe")
+    ops.prepare(order)
+    ops.reserve_order(Booking(store, order, 0, datetime.now(UTC) + timedelta(hours=2)), "book")
+    slip = ops.issue(Issue(store, order, "kitchen"), "slip-first")
+    assert ops.pending_reservations()["items"][0]["reservation"].ref == order
+    assert ops.slip_history(order)[0].slip.id == slip.id
+    return order, ops
+
+
 def test_registered_pos_current_order_reservation_approved_change_and_closing(
     catalog, members, unit_of_work, migrator_engine
 ):
@@ -35,6 +78,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
     live = [True]
     pin = [False]
     approved = {}
+    slips_allowed = [False]
 
     def evidence(target):
         now = datetime.now(UTC)
@@ -50,6 +94,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         active=lambda s, u, token: live[0] and (s, u, token) == (store, actor, session),
         lookup=approved.get,
         pin=evidence,
+        can_read_slips=lambda ctx: slips_allowed[0] and ctx.user.id == actor,
     )
     client.app.include_router(create_pos_router(desk))
     path = f"{root}/desk/orders/{order}"
@@ -76,15 +121,100 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.post(url, json=data, headers=headers).status_code == 403
         live[0] = True
         assert client.get(path).json()["reservation"] is None
+        from restaurant.workflows.slips import Issue
+
+        scope = {"X-Kino-Session": str(session)}
+        stale = {"X-Kino-Session": str(uuid4())}
+        history = path + "/slips"
+        assert client.get(url, headers=stale).status_code == 403
+        assert client.post(url, json=data, headers=headers | stale).status_code == 403
+        assert client.get(url, headers=scope).json() == {
+            "store": str(store),
+            "order": str(order),
+            "cancelled": False,
+            "reservation": None,
+        }
+        assert client.get(history, headers=scope).status_code == 403
+        slips_allowed[0] = True
+        assert client.get(history, headers=scope).json()["entries"] == []
+        issuer = replace(ops, can_issue=lambda ctx: ctx.user.id == actor)
+        original = issuer.issue(Issue(store, order, "kitchen"), "slip-first")
+        copy = issuer.issue(Issue(store, order, "kitchen", original.id), "slip-again")
+        from restaurant.shared.idempotency import BusinessRejected
+
+        with pytest.raises(BusinessRejected):
+            issuer.issue(Issue(store, order, "kitchen", copy.id), "chain")
+        assert client.get(foreign + "/slips", headers=scope).status_code == 403
+        assert client.get(history, headers=stale).status_code == 403
+        response = client.get(history, headers=scope)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {
+            "store": str(store),
+            "order": str(order),
+            "entries": [
+                dict(
+                    id=str(row.id),
+                    original_id=str(original.id),
+                    kind="kitchen",
+                    action=action,
+                    attempt=index,
+                    version=1,
+                    status="unknown",
+                )
+                for index, (row, action) in enumerate(
+                    ((original, "original"), (copy, "reprint")), 1
+                )
+            ],
+        }
+        live[0] = False
+        assert client.get(history, headers=scope).status_code == 403
+        live[0] = True
         assert client.post(url, json=data, headers=headers).status_code == 200
         assert client.post(url, json=data, headers=headers).json()["version"] == 1
         assert client.get(path).json()["reservation"]["version"] == 1
+        assert client.get(url, headers=scope).json()["reservation"]["version"] == 1
+        change = dict(data, version=1, minutes=15)
+        update = client.post(url, json=change, headers=scope | {"Idempotency-Key": "change"})
+        assert update.json()["version"] == 2
+        assert (
+            client.post(url, json=change, headers={"Idempotency-Key": "stale"}).status_code == 409
+        )
+        assert client.get(url, headers=scope).json()["reservation"] == update.json()
+        queue = root + "/desk/reservations"
+        other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
+        for route in (url, history, queue):
+            assert client.get(route).status_code == 403
+            assert client.get(route, headers=list(scope.items()) * 2).status_code == 403
+        for route in (url, history):
+            denied = client.get(route.replace(str(order), str(other)), headers=scope)
+            assert denied.status_code == 404
+            assert str(other) not in denied.text
+        assert client.get(history, headers=scope).json() == response.json()
+        assert client.get(url, headers=scope).json()["reservation"] == update.json()
+        assert client.get(queue, headers=stale).status_code == 403
+        assert client.get(queue, headers=scope).json() == {
+            "store": str(store),
+            "more": False,
+            "items": [
+                {
+                    "number": current.sale.order.number,
+                    "cancelled": False,
+                    "reservation": update.json(),
+                }
+            ],
+        }
         assert (
             client.post(
-                url, json=dict(data, version=1, cancel=True), headers={"Idempotency-Key": "cancel"}
+                url, json=dict(data, version=2, cancel=True), headers={"Idempotency-Key": "cancel"}
             ).json()["due"]
             is None
         )
+        assert client.get(queue, headers=scope).json()["items"] == []
+        # A due reminder is no longer pending once released, without cancelling its order.
+        later = replace(other_ops, clock=lambda: datetime.now(UTC) + timedelta(hours=3))
+        assert [entry.ref for entry in later.release_due()] == [other]
+        assert other_ops.read_order(other)["reservation"].released is True
+        assert other_ops.pending_reservations()["items"] == []
         edit = Edit(store, order, 1, (1,), (), 20000)
         reference = uuid4()
         from restaurant.workflows.order_changes import OwnerPinTarget

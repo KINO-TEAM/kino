@@ -1003,6 +1003,99 @@
         "title": "Delta",
         "type": "object"
       },
+      "DeskHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": { "$ref": "#/components/schemas/DeskSlip" },
+            "title": "Entries",
+            "type": "array"
+          },
+          "order": { "format": "uuid", "title": "Order", "type": "string" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" }
+        },
+        "required": ["store", "order", "entries"],
+        "title": "DeskHistory",
+        "type": "object"
+      },
+      "DeskQueue": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/PendingBooking" },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": { "title": "More", "type": "boolean" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" }
+        },
+        "required": ["store", "more", "items"],
+        "title": "DeskQueue",
+        "type": "object"
+      },
+      "DeskReservation": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": { "title": "Cancelled", "type": "boolean" },
+          "order": { "format": "uuid", "title": "Order", "type": "string" },
+          "reservation": {
+            "anyOf": [{ "$ref": "#/components/schemas/DeskSchedule" }, { "type": "null" }]
+          },
+          "store": { "format": "uuid", "title": "Store", "type": "string" }
+        },
+        "required": ["store", "order", "cancelled", "reservation"],
+        "title": "DeskReservation",
+        "type": "object"
+      },
+      "DeskSchedule": {
+        "additionalProperties": false,
+        "properties": {
+          "at": { "format": "date-time", "title": "At", "type": "string" },
+          "day": { "format": "date", "title": "Day", "type": "string" },
+          "due": {
+            "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }],
+            "title": "Due"
+          },
+          "ref": { "format": "uuid", "title": "Ref", "type": "string" },
+          "released": { "title": "Released", "type": "boolean" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["store", "ref", "version", "at", "day", "due", "released"],
+        "title": "DeskSchedule",
+        "type": "object"
+      },
+      "DeskSlip": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": ["original", "correction", "reprint"],
+            "title": "Action",
+            "type": "string"
+          },
+          "attempt": { "exclusiveMinimum": 0, "title": "Attempt", "type": "integer" },
+          "id": { "format": "uuid", "title": "Id", "type": "string" },
+          "kind": {
+            "enum": ["customer", "kitchen", "delivery"],
+            "title": "Kind",
+            "type": "string"
+          },
+          "original_id": {
+            "anyOf": [{ "format": "uuid", "type": "string" }, { "type": "null" }],
+            "title": "Original Id"
+          },
+          "status": {
+            "enum": ["unknown", "printed", "failed"],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["id", "original_id", "kind", "action", "attempt", "version", "status"],
+        "title": "DeskSlip",
+        "type": "object"
+      },
       "DeviceHint": {
         "additionalProperties": false,
         "properties": {
@@ -2418,6 +2511,17 @@
         "title": "Page[OptionGroup]",
         "type": "object"
       },
+      "PendingBooking": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": { "title": "Cancelled", "type": "boolean" },
+          "number": { "exclusiveMinimum": 0, "title": "Number", "type": "integer" },
+          "reservation": { "$ref": "#/components/schemas/DeskSchedule" }
+        },
+        "required": ["number", "cancelled", "reservation"],
+        "title": "PendingBooking",
+        "type": "object"
+      },
       "PizzaPriceQuoteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2539,6 +2643,24 @@
         },
         "required": ["event", "seconds_ago"],
         "title": "RecentAction",
+        "type": "object"
+      },
+      "ReservationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "at": { "format": "date-time", "title": "At", "type": "string" },
+          "cancel": { "default": false, "title": "Cancel", "type": "boolean" },
+          "minutes": {
+            "default": 30,
+            "maximum": 10080,
+            "minimum": 0,
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "version": { "minimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["version", "at"],
+        "title": "ReservationRequest",
         "type": "object"
       },
       "SavedOrder": {

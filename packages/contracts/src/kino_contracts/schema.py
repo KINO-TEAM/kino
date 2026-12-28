@@ -2,11 +2,12 @@
 
 from pydantic.json_schema import models_json_schema
 
-from . import bridge, catalog_changes, closing, orders, wire
+from . import bridge, catalog_changes, closing, desk, orders, wire
 from . import catalog as menu
 from .common import Money, Page, PageQuery, Problem
 
 REQUESTS = (
+    desk.ReservationRequest,
     bridge.BridgeRegistration,
     bridge.BridgeCopy,
     bridge.BridgeResult,
@@ -29,6 +30,9 @@ REQUESTS = (
     orders.OrderPatch,
 )
 RESPONSES = (
+    desk.DeskReservation,
+    desk.DeskHistory,
+    desk.DeskQueue,
     bridge.BridgeQueueItem,
     bridge.BridgeAttempt,
     closing.ClosingResult,

@@ -1,3 +1,4 @@
+import { registeredDesk, type Desk, type Registration } from "./desk";
 import type {
   CatalogPlan,
   PizzaPriceQuoteRequest,
@@ -65,6 +66,7 @@ export async function lostOrderAccess(url: string, response: Response) {
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface ApiClientOptions {
+  registered?: Registration;
   local?: boolean;
   baseUrl: string;
   storeId: Uuid;
@@ -73,6 +75,7 @@ export interface ApiClientOptions {
 }
 
 export interface ApiClient {
+  readonly desk?: Desk;
   readonly storeId: string;
   previewClosing(data: import("./types").ClosingRequest): Promise<import("./types").ClosingResult>;
   readonly local?: boolean;
@@ -164,6 +167,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   return {
+    desk: options.registered ? registeredDesk(options, options.registered) : undefined,
     local: options.local,
     storeId: options.storeId,
     previewClosing: (data) =>

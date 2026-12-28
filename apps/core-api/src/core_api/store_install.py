@@ -59,7 +59,7 @@ async def _body(request, fields):
     raise _deny()
 
 
-def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
+def install_store(app: FastAPI, profile: StoreProfile, *, routes=None, can_read_slips=None):
     directory = Directory(profile)
     store = profile.store
     rules = profile.mapping()
@@ -164,7 +164,14 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
         return lease
 
     app.include_router(
-        create_pos_router(Desk(rules, lambda req, user: pos(req, user).session, directory.active))
+        create_pos_router(
+            Desk(
+                rules,
+                lambda req, user: pos(req, user).session,
+                directory.active,
+                can_read_slips=can_read_slips,
+            )
+        )
     )
 
     @app.post(PREFIX + "/session")
