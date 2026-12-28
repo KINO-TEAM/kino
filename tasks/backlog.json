@@ -918,7 +918,7 @@
       "area": "주문",
       "remaining": "직원 완료와 타이머 경합 시 통지 한 번, 전송 미확인 시 재조회·수동 전환을 POS에 표시",
       "field": "승인된 배달 방식별로 실제 수신 결과 확인",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034"
     }
   },
@@ -1624,7 +1624,7 @@
       "area": "주문",
       "remaining": "복구 경로를 선택 구성에 연결하고 유실된 접수 키로 같은 주문만 확인",
       "field": "보관·만료와 계정 격리 확인",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": ["deploy/lightsail/cognito_api.py"]
     }
@@ -1647,7 +1647,7 @@
       "area": "주문",
       "remaining": "암호화 초안과 복구 응답을 재시작한 POS에서 대조하고 미확인 중 새 접수 차단",
       "field": "실제 기기의 잠금·재시작과 24시간 만료 확인",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": ["apps/web/aws-dev"]
     }
@@ -1685,7 +1685,7 @@
       "area": "가격",
       "remaining": "카탈로그 정책과 점주 확인을 연결해 권한 있는 매장만 가격·품절 변경",
       "field": "관리자 매핑과 메뉴 백 DB 권한 대조",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": [
         "apps/web/aws-dev",
@@ -1728,7 +1728,7 @@
       "area": "주문",
       "remaining": "편집 견적과 점주 승인을 현재 개정에 묶어 적용하고 기존 단가와 주문 키 유지",
       "field": "동시 수정과 주방 확인 절차 대조",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": ["apps/web/aws-dev"]
     }
@@ -1766,7 +1766,7 @@
       "area": "주문",
       "remaining": "점주 승인과 완료 전 취소 사유, 직원 완료 후 사유 없이 폐기 여부만 확인. 미결 D02 집계·외부 동기화 제외",
       "field": "허용한 취소 이력의 고유 건수와 재전달 중복 대조",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": ["apps/web/aws-dev"]
     }
@@ -1965,7 +1965,7 @@
       "group": "실환경 연동 및 검증",
       "area": "주문",
       "remaining": "독립 Bridge의 인증·사본 참조와 실제 Windows 장치 경로 연결",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
       "review_paths": ["apps/kino-bridge"]
     }
@@ -2218,7 +2218,7 @@
       "area": "주문",
       "remaining": "검증한 외부 주문과 장부를 연결하고 재수신·재출력·수동 접수 충돌은 대조 대상으로 분리",
       "field": "채널별 주문 키 범위와 재전송 확인",
-      "internal_19": "내부 동작 확인",
+      "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034"
     }
   },

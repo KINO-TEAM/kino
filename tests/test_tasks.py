@@ -941,7 +941,7 @@ def test_original_internal_scope_is_distinct_from_current_plan():
     checks = [
         (r[1], r[2])
         for r in cells
-        if len(r) >= 4 and r[2] in ("내부 동작 확인", "부분 구현", "미구현")
+        if len(r) >= 4 and r[2] in ("코드·시험 정적 대조", "부분 구현", "미구현")
     ]
     assert sorted(checks) == sorted(audited.items())
     for tool in ("Procrastinate", "OpenTelemetry", "python-statemachine"):
@@ -950,5 +950,66 @@ def test_original_internal_scope_is_distinct_from_current_plan():
     assert "당시 코드 완료" not in board
     assert "내부 19건" not in board
     if "ORD-05" in board:
-        assert "내부 동작 확인" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
-    assert "내부 동작 확인" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")
+        assert "코드·시험 정적 대조" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
+    assert "코드·시험 정적 대조" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")
+
+
+@pytest.mark.parametrize("change", ["expand", "drop"])
+def test_scope_change_requires_new_review_reference(repo, change):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    row = rows[3]
+    row["mvp"] = dict(
+        group="필수 구현", area="가격", remaining="승인 연결", review_paths=["shared"]
+    )
+    row["scope_review_pr"] = 11
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "commit", "-am", "record gap")
+    row["hold"] = ""
+    if change == "expand":
+        row["scope"].append("shared")
+    else:
+        del row["mvp"]["review_paths"]
+    path.write_text(json.dumps(rows))
+    args = ("check", "--pr=docs/plan", "--base=HEAD")
+    assert "교차 검토" in cli(repo, *args, success=False)
+    row["scope_review_pr"] = 12
+    path.write_text(json.dumps(rows))
+    assert "OK:" in cli(repo, *args)
+
+
+def test_new_card_is_not_a_scope_change_or_part_of_adr034(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows.append(task("NEW-01"))
+    path.write_text(json.dumps(rows))
+    assert "교차 검토" not in cli(repo, "check", "--pr=docs/plan")
+    rows[-1]["mvp"] = dict(
+        group="필수 구현", area="가격", remaining="승인 연결", decision="ADR-034"
+    )
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_mvp_field_dependencies_follow_completion(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(group="실환경 연동 및 검증", area="가격", remaining="재조회")
+    rows[2]["mvp"] = dict(group="필수 구현", area="가격", remaining="승인 연결")
+    path.write_text(json.dumps(rows))
+    assert "실환경 선행 TEST-01" in cli(repo, "board", "--mvp", "--preview")
+    run(repo, "git", "switch", "-c", "feat/kino-test-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "ok",
+        "--checks",
+        "ok",
+        "--remaining",
+        "없음",
+    )
+    assert "실환경 선행" not in cli(repo, "board", "--mvp", "--preview")

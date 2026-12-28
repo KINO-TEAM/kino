@@ -15,9 +15,29 @@ TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 PREFIX = "feat/kino-"
 MVP_GROUPS = ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선")
 INTERNAL_BASE = "8cbb3f0"
-INTERNAL_STATES = ("내부 동작 확인", "부분 구현", "미구현")
+INTERNAL_STATES = ("코드·시험 정적 대조", "부분 구현", "미구현")
 # An owner decision concerns planning only, never assignment or edit permission.
-MVP_DECISIONS = {"ADR-034": "현석"}
+MVP_DECISIONS = {
+    "ADR-034": (
+        "현석",
+        {
+            "필수 구현": frozenset(
+                (
+                    "CAT-03 DESK-03 EXT-02 FACT-01 INV-04 KDS-03 LOAD-01 ORD-05 ORD-06 ORD-07 "
+                    "PAY-01 POS-04 POS-05 PRICE-01 PUSH-01 RCP-02 RES-01 SYNC-01 WIRE-04"
+                ).split()
+            ),
+            "실환경 연동 및 검증": frozenset(
+                (
+                    "BAEMIN-01 BETA-01 BRIDGE-01 COUPANG-01 DDANG-01 DESK-01 DESK-04 EVENT-01 "
+                    "FIELD-03 FIELD-04 INV-03 KDS-04 PRINT-01 RELEASE-01 SIX-02 SOURCE-01 "
+                    "TOSS-02 YOGIYO-01"
+                ).split()
+            ),
+            "출시 이후 개선": frozenset({"FLOW-01", "TRACE-02"}),
+        },
+    ),
+}
 MVP_AREAS = ("공통", "주문", "예약", "가격", "재고", "토스", "혼잡")
 
 
@@ -87,10 +107,12 @@ def validate_mvp(row):
         and present(info.get("remaining"))
         and info["remaining"].removeprefix("담당 확인 대기 · ").strip() != row["title"].strip()
         and ("internal_19" not in info or info["internal_19"] in INTERNAL_STATES)
-        and ("field" not in info or info["group"] == MVP_GROUPS[0])
-        and ("decision" not in info or MVP_DECISIONS.get(info["decision"]) == row["owner"]),
+        and ("field" not in info or info["group"] == MVP_GROUPS[0]),
         error,
     )
+    if "decision" in info:
+        owner, groups = MVP_DECISIONS.get(info["decision"], (None, {}))
+        require(owner == row["owner"] and row["id"] in groups.get(info["group"], ()), error)
     require(not scope_gaps(row) or row["hold"], f"{row['id']} MVP 범위 합의 전 보류 해제 금지")
 
 
@@ -128,6 +150,9 @@ def load(ref=None):
         require(
             row["owner"] in PEOPLE or (row["owner"] == "미정" and row["hold"]), f"{key} 담당 미확정"
         )
+        if "scope_review_pr" in row:
+            number = row["scope_review_pr"]
+            require(type(number) is int and number > 0, f"{key} 교차 검토 PR 번호 오류")
         if "mvp" in row:
             validate_mvp(row)
         if "verification_head" in row:
@@ -278,6 +303,15 @@ def mvp_board(tasks, records, refs, *, summary=False):
             status = reason(t, records, refs).split()[0]
             area = t.get("mvp", {}).get("area", "미분류")
             detail = mvp_detail(t) if "mvp" in t else t["title"]
+            if group == MVP_GROUPS[0]:
+                field = [
+                    key
+                    for key in t["depends_on"]
+                    if key not in records
+                    and tasks[key].get("mvp", {}).get("group") == MVP_GROUPS[1]
+                ]
+                if field:
+                    detail += " · 실환경 선행 " + ", ".join(field)
             print(t["id"], t["owner"], status, area, "·", detail)
 
 
@@ -301,6 +335,8 @@ def show(t, *, recorded=False):
         print("이슈", f"#{t['issue']}")
     print("선행", ", ".join(t["depends_on"]) or "없음", "· 보류", t["hold"] or "없음")
     print("범위", ", ".join(t["scope"]))
+    if "scope_review_pr" in t:
+        print("범위 교차 검토", f"#{t['scope_review_pr']}")
     print("통과", t["accept"])
     print("실패", t["failure"])
     print("검사", ", ".join(t["verify"]))
@@ -395,9 +431,17 @@ def review_changes(name, base, tasks):
         if before == after:
             continue
         require(not protected, "계획 변경은 구현과 분리해 주세요.")
-        if before.get("scope") != after.get("scope") or scope_gaps(before) != scope_gaps(after):
-            if re.fullmatch(r"[A-Z]{2,12}-[0-9]{2,3}", key):
-                print(f"::warning::{key} 수정 범위 또는 검토 경로 변경 · 교차 검토 근거 확인")
+        if before and after:
+            removed = set(before.get("mvp", {}).get("review_paths", [])) - set(
+                after.get("mvp", {}).get("review_paths", [])
+            )
+            if set(before["scope"]) != set(after["scope"]) or removed:
+                review = after.get("scope_review_pr")
+                require(
+                    review and review != before.get("scope_review_pr"),
+                    f"{key} 수정 범위 변경 또는 검토 경로 제거에 새 교차 검토 PR 번호 필요",
+                )
+                print(f"::warning::{key} 교차 검토 PR #{review} 근거 확인")
         if any(
             before.get(field) != after.get(field)
             for field in (
