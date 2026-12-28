@@ -21,6 +21,7 @@ function useReminders(desk: Desk) {
     let next: number;
     let expiry: number;
     let last = -Infinity;
+    let refreshMs = 15_000;
     async function refresh() {
       const current = new AbortController();
       controller = current;
@@ -28,21 +29,23 @@ function useReminders(desk: Desk) {
         const started = performance.now();
         const data = await desk.reminders(current.signal);
         if (current.signal.aborted) return;
+        refreshMs = data.items.some((item) => "preparation" in item) ? 5_000 : 15_000;
+        const lifetime = refreshMs * 2;
         const observed = Date.parse(data.observed_at);
         const offset = Date.now() - observed;
         // Never extend the display window by a slow request or a slow device clock.
         const age = Math.max(offset, performance.now() - started);
-        if (!(offset > -30_000 && age >= 0 && age < 30_000 && observed > last))
+        if (!(offset > -lifetime && age >= 0 && age < lifetime && observed > last))
           throw new Error("expired reminder");
         last = observed;
         clearTimeout(expiry);
-        expiry = window.setTimeout(() => set(null), 30_000 - age);
+        expiry = window.setTimeout(() => set(null), lifetime - age);
         set(data);
       } catch {
         if (current.signal.aborted) return;
         set(null);
       }
-      next = window.setTimeout(refresh, 15_000);
+      next = window.setTimeout(refresh, refreshMs);
     }
     function clear() {
       controller?.abort();
@@ -70,6 +73,10 @@ function useReminders(desk: Desk) {
   return snapshot;
 }
 
+function koreanTime(ms: number) {
+  return new Date(ms + 9 * 3600000).toISOString().slice(0, 16).replace("T", " ");
+}
+
 function reminders(
   data: Snapshot,
   acknowledged: Set<string>,
@@ -78,17 +85,24 @@ function reminders(
   prep?: number,
 ) {
   const observed = Date.parse(data.observed_at);
-  return data.items.flatMap(({ number, reservation: row }) => {
-    const key = row.ref + "/" + row.version;
+  return data.items.flatMap(({ number, reservation: row, preparation, order_version }) => {
+    const key = row.ref + "/" + row.version + "/" + (order_version ?? "legacy");
+    const minutes =
+      preparation === undefined
+        ? prep
+        : preparation
+          ? preparation.base_minutes + preparation.extra_minutes
+          : undefined;
     const remaining = Date.parse(row.at) - observed;
     const prepare =
-      prep !== undefined && Number.isSafeInteger(prep) && prep > 0 && remaining <= prep * minute;
+      minutes !== undefined &&
+      Number.isSafeInteger(minutes) &&
+      minutes > 0 &&
+      remaining <= minutes * minute;
     const notify = !acknowledged.has(key) && row.due !== null && Date.parse(row.due) <= observed;
     if (!prepare && !notify) return [];
-    const at = new Date(Date.parse(row.at) + 9 * 3600000)
-      .toISOString()
-      .slice(0, 16)
-      .replace("T", " ");
+    const at = koreanTime(Date.parse(row.at));
+    const start = preparation && minutes ? koreanTime(Date.parse(row.at) - minutes * minute) : null;
     const level = !notify
       ? null
       : remaining <= urgent * minute
@@ -97,7 +111,7 @@ function reminders(
             Date.parse(row.due!) < Date.parse(row.at) - followUp * minute
           ? "재알림"
           : "최초 알림";
-    return [{ key, number, at, level, prepare, remaining }];
+    return [{ key, number, at, level, prepare, remaining, minutes, preparation, start }];
   });
 }
 
@@ -185,7 +199,23 @@ export function ReminderBoard({ desk }: { desk: Desk }) {
                         </h3>
                         {row.level && <strong>{row.level}</strong>}
                         {row.remaining < 0 && <span> · 예약 시각 지남</span>}
-                        {row.prepare && <p>제조 시작 검토 · 예상 {desk.preparationMinutes}분</p>}
+                        {row.prepare && <p>제조 시작 검토 · 예상 {row.minutes}분</p>}
+                        {row.preparation && (
+                          <>
+                            <p>
+                              시작 권장 {row.start}
+                              {!row.prepare && ` · 예상 ${row.minutes}분`}
+                            </p>
+                            <p>
+                              메뉴 최장 {row.preparation.base_minutes}분 · 미완료{" "}
+                              {row.preparation.unfinished_pies}판 · 혼잡 가산{" "}
+                              {row.preparation.extra_minutes}분
+                            </p>
+                          </>
+                        )}
+                        {row.preparation === null && (
+                          <p>예상 시간 미확인 · 주방에 직접 확인하세요.</p>
+                        )}
                         {row.level && (
                           <ActionButton
                             size="medium"

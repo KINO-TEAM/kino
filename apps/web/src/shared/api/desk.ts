@@ -20,6 +20,19 @@ export type Registration = Readonly<{
 const uuid = (s: string) =>
   typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+function validPreparation(item: Model["ReminderBooking"]) {
+  const estimate = item.preparation;
+  if (!estimate || !positive(item.order_version ?? 0)) return false;
+  const { base_minutes, unfinished_pies, extra_minutes } = estimate;
+  return (
+    positive(base_minutes) &&
+    base_minutes <= 10080 &&
+    Number.isSafeInteger(unfinished_pies) &&
+    unfinished_pies >= 0 &&
+    extra_minutes ===
+      (unfinished_pies < 6 ? 0 : unfinished_pies < 9 ? 5 : unfinished_pies < 12 ? 10 : 15)
+  );
+}
 function instant(value: string) {
   return (
     typeof value === "string" &&
@@ -152,6 +165,11 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
           seen.has(row.ref)
         )
           throw new Error("invalid reminder");
+        // An incomplete estimate must never activate the legacy fixed lead time.
+        if (("preparation" in item || "order_version" in item) && !validPreparation(item)) {
+          item.preparation = null;
+          if (!positive(item.order_version ?? 0)) item.order_version = null;
+        }
         seen.add(row.ref);
       }
       return data;

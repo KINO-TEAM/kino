@@ -38,6 +38,7 @@ class Formula(Entry):
     item: UUID
     options: tuple[Option, ...] = ()
     pizza: bool = Field(strict=True)
+    preparation_minutes: int | None = Field(default=None, strict=True, ge=1, le=10080)
     variant: str
     version: int = Field(strict=True, ge=1)
     ingredients: tuple[Stock, ...] = Field(min_length=1)
@@ -76,6 +77,7 @@ class StoreProfile(Entry):
             raise ValueError("duplicate ingredient")
         variants = {}
         items = {}
+        menu_minutes = {}
         seen = set()
         for f in self.recipes:
             recipe = f.recipe(self.store)
@@ -83,6 +85,7 @@ class StoreProfile(Entry):
                 f.identity() in seen
                 or len(set(o.id for o in f.options)) != len(f.options)
                 or items.setdefault(f.item, f.pizza) != f.pizza
+                or menu_minutes.setdefault(f.item, f.preparation_minutes) != f.preparation_minutes
                 or variants.setdefault(f.variant, recipe) != recipe
                 or len({i.name for i in f.ingredients}) != len(f.ingredients)
                 or any(supplies.get(i.name) != i.unit for i in f.ingredients)
@@ -97,6 +100,12 @@ class StoreProfile(Entry):
             {f.identity(): (f.variant, f.version) for f in self.recipes},
             {f.item: f.pizza for f in self.recipes},
             {(i.name, i.unit): i.quantity for i in self.stock},
+            preparation_minutes={
+                f.item: f.preparation_minutes
+                for f in self.recipes
+                if f.preparation_minutes is not None
+            }
+            or None,
         )
 
 

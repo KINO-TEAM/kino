@@ -64,7 +64,7 @@ def test_only_verified_manual_sequence_and_distinct_days_count():
 
 def test_load_needs_continuous_samples_and_expires_at_gap():
     prior = None
-    for minute in range(0, 11, 2):
+    for minute in range(11):
         at = NOW + timedelta(minutes=minute)
         sample = pressure(at, GAP, prior, 2, 1, 3, timedelta(minutes=40))
         assert sample.level == "busy"

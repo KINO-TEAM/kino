@@ -211,7 +211,7 @@ def test_live_load_and_pin_guarded_current_total(stores):
         replace(monitor, operations=replace(a, rules=replace(a.rules, pizza={}))).sample() is None
     )
     now_sample = datetime.now(UTC)
-    for minute in range(0, 11, 2):
+    for minute in range(11):
         at = now_sample + timedelta(minutes=minute)
         sample = replace(monitor, operations=replace(a, clock=lambda at=at: at)).sample()
         assert sample.waiting == 6
