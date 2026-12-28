@@ -30,7 +30,12 @@ function start(...results: unknown[]) {
     fetch,
     registered: { session, logout: end.signal, expiresAt: Date.now() + 100000 },
   });
-  render(<RegisteredOrder desk={api.desk!} order={order} number={42} />);
+  render(
+    <>
+      <RegisteredOrder desk={api.desk!} order={order} number={42} />
+      <RegisteredOrder desk={api.desk!} />
+    </>,
+  );
   return { end, fetch };
 }
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -110,4 +115,18 @@ it("재출력 상태와 원본 회차를 표시하고 로그아웃하면 지운�
   expect(screen.getByText("실패")).toBeVisible();
   act(() => end.abort());
   expect(screen.queryByText("실패")).toBeNull();
+});
+
+it("알림 대기는 선택 시 최신 개정을 읽고 돌아오면 목록을 갱신한다", async () => {
+  const { fetch } = start(
+    { store, more: false, items: [{ number: 42, cancelled: false, reservation: booked }] },
+    { ...empty, reservation: { ...booked, version: 2 } },
+    { store, more: false, items: [] },
+  );
+  click("예약 대기");
+  fireEvent.click(await screen.findByRole("button", { name: "42번 예약" }));
+  expect(await screen.findByText(/예약 개정 2/)).toBeVisible();
+  expect(fetch.mock.calls[0]![0]).toBe("/v1/stores/" + store + "/desk/reservations");
+  click("목록으로");
+  expect(await screen.findByText("알림 등록을 기다리는 예약이 없습니다.")).toBeVisible();
 });

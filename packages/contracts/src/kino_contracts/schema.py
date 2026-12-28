@@ -32,6 +32,7 @@ REQUESTS = (
 RESPONSES = (
     desk.DeskReservation,
     desk.DeskHistory,
+    desk.DeskQueue,
     bridge.BridgeQueueItem,
     bridge.BridgeAttempt,
     closing.ClosingResult,

@@ -715,6 +715,18 @@ export interface components {
        */
       store: string;
     };
+    /** DeskQueue */
+    DeskQueue: {
+      /** Items */
+      items: components["schemas"]["PendingBooking"][];
+      /** More */
+      more: boolean;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+    };
     /** DeskReservation */
     DeskReservation: {
       /** Cancelled */
@@ -1825,6 +1837,14 @@ export interface components {
       items: components["schemas"]["OptionGroup"][];
       /** Next Cursor */
       next_cursor: string | null;
+    };
+    /** PendingBooking */
+    PendingBooking: {
+      /** Cancelled */
+      cancelled: boolean;
+      /** Number */
+      number: number;
+      reservation: components["schemas"]["DeskSchedule"];
     };
     /** PizzaPriceQuoteRequest */
     PizzaPriceQuoteRequest: {

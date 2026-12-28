@@ -1,6 +1,7 @@
 import type { components } from "../../../../../packages/api-client/schema";
 import type { ApiClientOptions } from "./client";
 type Model = components["schemas"];
+export type Queue = Model["DeskQueue"];
 export type Booking = Model["DeskReservation"];
 export type RequestBooking = Model["ReservationRequest"];
 export type History = Model["DeskHistory"];
@@ -44,12 +45,13 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     throw new Error("invalid registered POS");
   const active = () => !logout.aborted && Date.now() < expiresAt;
   async function request<T>(
-    order: string,
-    path: "reservation" | "slips",
+    order: string | null,
+    path: "reservation" | "slips" | "reservations",
     signal: AbortSignal,
     command?: RequestBooking,
   ): Promise<T> {
-    if (!uuid(order) || !active()) throw new Error("invalid access");
+    if ((path === "reservations" ? order !== null : !order || !uuid(order)) || !active())
+      throw new Error("invalid access");
     const headers = new Headers({
       Authorization: "Bearer " + options.token,
       "X-Kino-Session": session,
@@ -61,7 +63,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     const life = AbortSignal.any([signal, logout, AbortSignal.timeout(8000)]);
     life.throwIfAborted();
     const response = await options.fetch(
-      "/v1/stores/" + store + "/desk/orders/" + order + "/" + path,
+      "/v1/stores/" + store + "/desk/" + (order === null ? "" : "orders/" + order + "/") + path,
       {
         headers,
         mode: "same-origin",
@@ -95,6 +97,27 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     expiresAt,
     active,
     reservation,
+    async queue(signal: AbortSignal) {
+      const data = await request<Queue>(null, "reservations", signal);
+      if (typeof data.more !== "boolean" || !Array.isArray(data.items) || data.items.length > 50)
+        throw new Error("invalid queue");
+      const seen = new Set<string>();
+      for (const item of data.items) {
+        const row = item.reservation;
+        if (
+          !positive(item.number) ||
+          typeof item.cancelled !== "boolean" ||
+          !uuid(row.ref) ||
+          !valid(row, store, row.ref) ||
+          !row.due ||
+          row.released ||
+          seen.has(row.ref)
+        )
+          throw new Error("invalid pending booking");
+        seen.add(row.ref);
+      }
+      return data;
+    },
     async save(order: string, signal: AbortSignal, command: RequestBooking) {
       const row = await request<Model["DeskSchedule"]>(order, "reservation", signal, command);
       if (

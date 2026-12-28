@@ -9,11 +9,13 @@ import {
   DialogBody,
 } from "@seed-design/react";
 import { useEffect, useState, useRef } from "react";
-import type { Desk, Booking, History, RequestBooking } from "../shared/api/desk";
+import type { Desk, Booking, History, RequestBooking, Queue } from "../shared/api/desk";
 import "./registered-order.css";
 
-type Props = { desk: Desk; order: string; number: number };
-type Mode = "예약 관리" | "전표 이력";
+type Props = { desk: Desk } & (
+  { order: string; number: number } | { order?: never; number?: never }
+);
+type Mode = "예약 관리" | "전표 이력" | "예약 대기";
 function kst(time: string) {
   return new Date(Date.parse(time) + 9 * 3600000).toISOString().slice(0, 16);
 }
@@ -158,6 +160,91 @@ function Slips({ entries }: History) {
   );
 }
 
+function Waiting({ desk }: { desk: Desk }) {
+  const [selected, choose] = useState<Queue["items"][number]>();
+  const [data, set] = useState<Queue | null>();
+  const [reload, retry] = useState(0);
+  useEffect(() => {
+    if (selected) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void desk
+      .queue(signal)
+      .then((result) => {
+        if (!signal.aborted) set(result);
+      })
+      .catch(() => {
+        if (!signal.aborted) set(null);
+      });
+    return () => controller.abort();
+  }, [desk, selected, reload]);
+  if (selected)
+    return (
+      <>
+        <ActionButton size="medium" variant="neutralWeak" onClick={() => choose(undefined)}>
+          목록으로
+        </ActionButton>
+        <h3>#{selected.number} 예약 관리</h3>
+        <Panel desk={desk} order={selected.reservation.ref} mode="예약 관리" />
+      </>
+    );
+  if (data === undefined) return <p role="status">알림 대기 조회 중…</p>;
+  return (
+    <>
+      <p>전체 영업일 · 알림이 이른 순서 · 한국 시간</p>
+      {!data ? (
+        <p role="alert">예약 대기를 조회할 수 없습니다.</p>
+      ) : !data.items.length ? (
+        <p>알림 등록을 기다리는 예약이 없습니다.</p>
+      ) : (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>주문</th>
+                <th>예약 시각</th>
+                <th>알림 시각</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <tr key={item.reservation.ref}>
+                  <td>
+                    <ActionButton
+                      size="medium"
+                      variant="neutralWeak"
+                      onClick={() => {
+                        set(undefined);
+                        choose(item);
+                      }}
+                    >
+                      {item.number}번 예약
+                    </ActionButton>
+                    {item.cancelled && "주문 취소됨"}
+                  </td>
+                  <td>{kst(item.reservation.at).replace("T", " ")}</td>
+                  <td>{kst(item.reservation.due!).replace("T", " ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data.more && <p>먼저 알릴 50건만 표시합니다. 다른 예약은 주문 상세에서 확인하세요.</p>}
+        </>
+      )}
+      <ActionButton
+        size="medium"
+        variant="neutralWeak"
+        onClick={() => {
+          set(undefined);
+          retry((n) => n + 1);
+        }}
+      >
+        다시 조회
+      </ActionButton>
+    </>
+  );
+}
+
 function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode }) {
   const [state, set] = useState<Booking | History | string>();
   const [reload, retry] = useState(0);
@@ -226,7 +313,7 @@ export function RegisteredOrder({ desk, order, number }: Props) {
   if (closed || !desk.active()) return null;
   return (
     <>
-      {(["예약 관리", "전표 이력"] as const).map((name) => (
+      {(order ? (["예약 관리", "전표 이력"] as const) : (["예약 대기"] as const)).map((name) => (
         <ActionButton key={name} variant="neutralWeak" size="medium" onClick={() => open(name)}>
           {name}
         </ActionButton>
@@ -243,14 +330,15 @@ export function RegisteredOrder({ desk, order, number }: Props) {
             <DialogContent className="sheet registered-order" aria-labelledby="registered-title">
               <DialogHeader className="sheet__header">
                 <DialogTitle id="registered-title">
-                  #{number} {mode}
+                  {number ? "#" + number + " " : ""}
+                  {mode}
                 </DialogTitle>
                 <ActionButton size="medium" variant="neutralWeak" onClick={() => open(undefined)}>
                   닫기
                 </ActionButton>
               </DialogHeader>
               <DialogBody className="sheet__body">
-                <Panel desk={desk} order={order} mode={mode} />
+                {order ? <Panel desk={desk} order={order} mode={mode} /> : <Waiting desk={desk} />}
               </DialogBody>
             </DialogContent>
           </DialogPositioner>

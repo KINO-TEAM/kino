@@ -572,6 +572,7 @@ export function OrderListScreen({
               </button>
             ))}
           </div>
+          {api.desk && !kitchen && <RegisteredOrder key={api.desk.session} desk={api.desk} />}
           <span className="orders__updated muted">
             {updatedAt && `${formatTime(updatedAt.toISOString())} 갱신`}
           </span>

@@ -1018,6 +1018,22 @@
         "title": "DeskHistory",
         "type": "object"
       },
+      "DeskQueue": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/PendingBooking" },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": { "title": "More", "type": "boolean" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" }
+        },
+        "required": ["store", "more", "items"],
+        "title": "DeskQueue",
+        "type": "object"
+      },
       "DeskReservation": {
         "additionalProperties": false,
         "properties": {
@@ -2493,6 +2509,17 @@
         },
         "required": ["items", "next_cursor"],
         "title": "Page[OptionGroup]",
+        "type": "object"
+      },
+      "PendingBooking": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": { "title": "Cancelled", "type": "boolean" },
+          "number": { "exclusiveMinimum": 0, "title": "Number", "type": "integer" },
+          "reservation": { "$ref": "#/components/schemas/DeskSchedule" }
+        },
+        "required": ["number", "cancelled", "reservation"],
+        "title": "PendingBooking",
         "type": "object"
       },
       "PizzaPriceQuoteRequest": {

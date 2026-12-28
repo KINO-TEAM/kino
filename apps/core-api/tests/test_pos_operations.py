@@ -137,12 +137,26 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
             client.post(url, json=change, headers={"Idempotency-Key": "stale"}).status_code == 409
         )
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
+        queue = root + "/desk/reservations"
+        assert client.get(queue, headers=stale).status_code == 403
+        assert client.get(queue, headers=scope).json() == {
+            "store": str(store),
+            "more": False,
+            "items": [
+                {
+                    "number": current.sale.order.number,
+                    "cancelled": False,
+                    "reservation": update.json(),
+                }
+            ],
+        }
         assert (
             client.post(
                 url, json=dict(data, version=2, cancel=True), headers={"Idempotency-Key": "cancel"}
             ).json()["due"]
             is None
         )
+        assert client.get(queue, headers=scope).json()["items"] == []
         edit = Edit(store, order, 1, (1,), (), 20000)
         reference = uuid4()
         from restaurant.workflows.order_changes import OwnerPinTarget

@@ -7,7 +7,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from kino_contracts.desk import DeskHistory, DeskReservation, ReservationRequest
+from kino_contracts.desk import DeskHistory, DeskQueue, DeskReservation, ReservationRequest
 from pydantic import BaseModel, ConfigDict
 from restaurant.access.public import Role
 from restaurant.orders.public import Cancel, CancelPolicy, Confirmation, Edit
@@ -131,6 +131,17 @@ def create_pos_router(desk: Desk):
     ):
         with opened(store_id, user, access, request, response) as (ops, _):
             return ops.read_order(order)
+
+    @router.get("/reservations", response_model=DeskQueue)
+    def pending(
+        store_id: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response) as (ops, _):
+            return ops.pending_reservations()
 
     @router.get("/orders/{order}/reservation", response_model=DeskReservation)
     def reservation(

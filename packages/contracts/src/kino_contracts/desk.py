@@ -47,3 +47,15 @@ class DeskHistory(Contract):
     store: UUID
     order: UUID
     entries: list[DeskSlip]
+
+
+class PendingBooking(Contract):
+    number: int = Field(gt=0)
+    cancelled: bool
+    reservation: DeskSchedule
+
+
+class DeskQueue(Contract):
+    store: UUID
+    more: bool
+    items: list[PendingBooking] = Field(max_length=50)

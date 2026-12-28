@@ -251,6 +251,29 @@ class Operations:
                 else [],
             )
 
+    def pending_reservations(self):
+        with self._open(Permission.ORDER_READ, read_only=True) as (_, tx):
+            items = []
+            for order, schedule, due, sale in tx.pending_bookings():
+                if (
+                    not isinstance(order, UUID)
+                    or not isinstance(schedule, reservations.Schedule)
+                    or not isinstance(sale, changes.Sale)
+                    or (schedule.store, schedule.ref) != (self.store, order)
+                ):
+                    raise PermissionError
+                sale.check_scope(self.store, order)
+                if schedule.released or schedule.due != due:
+                    raise ResultUnavailable
+                items.append(
+                    dict(
+                        number=sale.order.number,
+                        cancelled=sale.order.cancelled,
+                        reservation=schedule,
+                    )
+                )
+            return dict(store=self.store, items=items[:50], more=len(items) > 50)
+
     def reserve_order(self, command: reservations.Booking, key: str):
         with self._open() as (_, tx):
             if command.store != self.store:
