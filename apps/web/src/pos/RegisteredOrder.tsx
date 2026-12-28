@@ -1,3 +1,5 @@
+import { OrderEvidence } from "./OrderEvidence";
+import type { Evidence } from "../shared/api/desk";
 import {
   ActionButton,
   DialogRoot,
@@ -15,7 +17,7 @@ import "./registered-order.css";
 type Props = { desk: Desk } & (
   { order: string; number: number } | { order?: never; number?: never }
 );
-type Mode = "예약 관리" | "전표 이력" | "예약 대기";
+type Mode = "수금·알림" | "예약 관리" | "전표 이력" | "예약 대기";
 function kst(time: string) {
   return new Date(Date.parse(time) + 9 * 3600000).toISOString().slice(0, 16);
 }
@@ -246,7 +248,7 @@ function Waiting({ desk }: { desk: Desk }) {
 }
 
 function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode }) {
-  const [state, set] = useState<Booking | History | string>();
+  const [state, set] = useState<Booking | History | Evidence | string>();
   const [reload, retry] = useState(0);
   const life = useRef<AbortController | null>(null);
   const writing = useRef(false);
@@ -255,7 +257,8 @@ function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode })
     life.current = controller;
     const { signal } = controller;
     set(undefined);
-    const read = mode === "예약 관리" ? desk.reservation : desk.history;
+    const read =
+      mode === "수금·알림" ? desk.evidence : mode === "예약 관리" ? desk.reservation : desk.history;
     void read(order, signal)
       .then((data) => {
         if (!signal.aborted) set(data);
@@ -284,6 +287,8 @@ function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode })
     <>
       {typeof state === "string" ? (
         <p role="alert">{state}</p>
+      ) : "collection" in state ? (
+        <OrderEvidence data={state} />
       ) : "entries" in state ? (
         <Slips {...state} />
       ) : (
@@ -312,6 +317,7 @@ export function RegisteredOrder({ desk, order, number }: Props) {
   }, [desk]);
   if (closed || !desk.active()) return null;
   const actions: Mode[] = order ? ["예약 관리"] : ["예약 대기"];
+  if (order && desk.showEvidence) actions.push("수금·알림");
   if (order && desk.showSlips) actions.push("전표 이력");
   return (
     <>

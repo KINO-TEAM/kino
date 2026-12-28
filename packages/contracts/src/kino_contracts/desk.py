@@ -59,3 +59,47 @@ class DeskQueue(Contract):
     store: UUID
     more: bool
     items: list[PendingBooking] = Field(max_length=50)
+
+
+class CollectionLine(Contract):
+    method: Literal["cash", "external_card"]
+    amount: int = Field(gt=0)
+    collected: date
+    corrected: bool
+    effective: bool
+
+
+class ReadyStatus(Contract):
+    version: int = Field(gt=0)
+    state: Literal["none", "queued", "sending", "confirmed", "retry", "unknown", "manual"]
+    attempts: int = Field(ge=0, le=4)
+
+
+class ReminderStatus(Contract):
+    version: int = Field(gt=0)
+    state: Literal[
+        "waiting",
+        "cancelled",
+        "unavailable",
+        "queued",
+        "sending",
+        "confirmed",
+        "retry",
+        "unknown",
+        "manual",
+    ]
+    received_at: AwareDatetime | None
+
+
+class OrderEvidence(Contract):
+    store: UUID
+    order: UUID
+    version: int = Field(gt=0)
+    order_day: date
+    total: int = Field(ge=0)
+    collection: Literal["unpaid", "partial", "confirmed", "app_prepaid"]
+    collection_version: int = Field(gt=0)
+    outstanding: int = Field(ge=0)
+    history: list[CollectionLine]
+    ready: ReadyStatus
+    reminder: ReminderStatus | None

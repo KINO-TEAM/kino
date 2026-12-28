@@ -7,7 +7,13 @@ from datetime import date, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from kino_contracts.desk import DeskHistory, DeskQueue, DeskReservation, ReservationRequest
+from kino_contracts.desk import (
+    DeskHistory,
+    DeskQueue,
+    DeskReservation,
+    OrderEvidence,
+    ReservationRequest,
+)
 from pydantic import BaseModel, ConfigDict
 from restaurant.access.public import Role
 from restaurant.orders.public import Cancel, CancelPolicy, Confirmation, Edit
@@ -22,6 +28,7 @@ from restaurant.shared.idempotency import (
 from restaurant.workflows.operating import Operations, ProductionMap
 from restaurant.workflows.operation_closing import ClosingDesk
 from restaurant.workflows.order_changes import OwnerPinTarget
+from restaurant.workflows.order_evidence import ReminderAccess, order_evidence
 from restaurant.workflows.reservations import Booking, Schedule
 
 from core_api.dependencies import CurrentUserDep, StoreAccessDep
@@ -49,6 +56,7 @@ class Desk:
     pin: Callable | None = None
     cancellation: CancelPolicy | None = None
     can_read_slips: Callable | None = None
+    reminders: ReminderAccess | None = None
 
 
 class Line(BaseModel):
@@ -131,6 +139,21 @@ def create_pos_router(desk: Desk):
     ):
         with opened(store_id, user, access, request, response) as (ops, _):
             return ops.read_order(order)
+
+    @router.get("/orders/{order}/evidence", response_model=OrderEvidence)
+    def evidence(
+        store_id: UUID,
+        order: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response, bound=True) as (ops, session):
+            result = order_evidence(ops, order, session, desk.reminders)
+            if result is None:
+                raise HTTPException(404)
+            return result
 
     @router.get("/reservations", response_model=DeskQueue)
     def pending(

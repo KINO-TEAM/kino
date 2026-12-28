@@ -4,12 +4,14 @@ type Model = components["schemas"];
 export type Queue = Model["DeskQueue"];
 export type Booking = Model["DeskReservation"];
 export type RequestBooking = Model["ReservationRequest"];
+export type Evidence = Model["OrderEvidence"];
 export type History = Model["DeskHistory"];
 export type Registration = Readonly<{
   session: string;
   expiresAt: number;
   logout: AbortSignal;
   showSlips?: boolean;
+  showEvidence?: boolean;
 }>;
 const uuid = (s: string) =>
   typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
@@ -51,7 +53,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
   const active = () => !logout.aborted && Date.now() < expiresAt;
   async function request<T>(
     order: string | null,
-    path: "reservation" | "slips" | "reservations",
+    path: "evidence" | "reservation" | "slips" | "reservations",
     signal: AbortSignal,
     command?: RequestBooking,
   ): Promise<T> {
@@ -102,6 +104,12 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     expiresAt,
     active,
     showSlips: registration.showSlips === true,
+    showEvidence: registration.showEvidence === true,
+    async evidence(order: string, signal: AbortSignal) {
+      const data = await request<Evidence>(order, "evidence", signal);
+      if (data.order !== order || !validEvidence(data)) throw new Error("invalid evidence");
+      return data;
+    },
     reservation,
     async queue(signal: AbortSignal) {
       const data = await request<Queue>(null, "reservations", signal);
@@ -164,3 +172,59 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
   };
 }
 export type Desk = ReturnType<typeof registeredDesk>;
+
+function validEvidence(data: Evidence) {
+  const states = ["queued", "sending", "confirmed", "retry", "unknown", "manual"];
+  const day = (value: string) =>
+    typeof value === "string" &&
+    /^\d{4}-\d\d-\d\d$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().startsWith(value);
+  const { ready, reminder, history, collection, outstanding, total } = data;
+  if (
+    !positive(data.version) ||
+    !positive(data.collection_version) ||
+    !day(data.order_day) ||
+    !Number.isSafeInteger(total) ||
+    total < 0 ||
+    !Number.isSafeInteger(outstanding) ||
+    outstanding < 0 ||
+    !Array.isArray(history) ||
+    !positive(ready.version) ||
+    !["none", ...states].includes(ready.state) ||
+    !Number.isSafeInteger(ready.attempts) ||
+    ready.attempts < 0 ||
+    ready.attempts > 4 ||
+    ["none", "queued"].includes(ready.state) !== (ready.attempts === 0)
+  )
+    return false;
+  if (
+    reminder !== null &&
+    (!positive(reminder.version) ||
+      !["waiting", "cancelled", "unavailable", ...states].includes(reminder.state) ||
+      (reminder.received_at !== null &&
+        (!instant(reminder.received_at) ||
+          !states.includes(reminder.state) ||
+          reminder.state === "queued")))
+  )
+    return false;
+  let sum = 0;
+  for (const row of history) {
+    if (
+      !positive(row.amount) ||
+      row.amount > total ||
+      !day(row.collected) ||
+      row.collected < data.order_day ||
+      !["cash", "external_card"].includes(row.method) ||
+      typeof row.corrected !== "boolean" ||
+      typeof row.effective !== "boolean"
+    )
+      return false;
+    if (row.effective) sum += row.amount;
+  }
+  if (collection === "app_prepaid") return !history.length && outstanding === 0;
+  return (
+    total - sum === outstanding &&
+    collection === (!sum ? "unpaid" : outstanding ? "partial" : "confirmed")
+  );
+}

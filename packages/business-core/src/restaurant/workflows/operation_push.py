@@ -419,18 +419,27 @@ class ReservationPush:
         if type(ref) is not UUID or type(version) is not int or version < 1:
             raise ValueError("invalid reservation")
         with self.ops._open(Permission.ORDER_READ) as (ctx, tx):
-            self._authorize(ctx, "status", grant)
-            row = tx.db.execute(
-                text("""SELECT s.signal_id,a.state FROM kino_ops.signals s
-                    JOIN kino_ops.attempts a USING (store_id,signal_id)
-                    WHERE s.store_id=:s AND s.topic='booking.due' AND s.entity=:ref
-                    AND s.version=:v AND a.consumer=:consumer"""),
-                dict(s=tx.store, ref=ref, v=version, consumer=grant.consumer),
-            ).one_or_none()
-            if row is None:
-                return Evidence(None, None)
-            notice = Notice(grant, Signal(tx.store, row.signal_id, _TOPIC, ref, version))
-            pinned = tx.load(tx.store, "push-intent", (row.signal_id, grant.consumer))
-            if pinned is not None and pinned != notice.key:
-                raise PermissionError
-            return Evidence(row.state, tx.load(tx.store, "push-receipt", notice.key))
+            return self.status_in(ctx, tx, grant, ref, version)
+
+    def status_in(self, ctx, tx, grant: Registration, ref: UUID, version: int) -> Evidence:
+        """Allow a combined order view to read the same revision under the same lock."""
+        tx.check(ctx.store_id, ctx.user.id)
+        if (self.ops.store, self.ops.user.id) != (tx.store, ctx.user.id):
+            raise PermissionError
+        if type(ref) is not UUID or type(version) is not int or version < 1:
+            raise ValueError("invalid reservation")
+        self._authorize(ctx, "status", grant)
+        row = tx.db.execute(
+            text("""SELECT s.signal_id,a.state FROM kino_ops.signals s
+                JOIN kino_ops.attempts a USING (store_id,signal_id)
+                WHERE s.store_id=:s AND s.topic='booking.due' AND s.entity=:ref
+                AND s.version=:v AND a.consumer=:consumer"""),
+            dict(s=tx.store, ref=ref, v=version, consumer=grant.consumer),
+        ).one_or_none()
+        if row is None:
+            return Evidence(None, None)
+        notice = Notice(grant, Signal(tx.store, row.signal_id, _TOPIC, ref, version))
+        pinned = tx.load(tx.store, "push-intent", (row.signal_id, grant.consumer))
+        if pinned is not None and pinned != notice.key:
+            raise PermissionError
+        return Evidence(row.state, tx.load(tx.store, "push-receipt", notice.key))
