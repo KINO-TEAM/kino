@@ -12,12 +12,13 @@ function businessEnd(now: number, cutoff: string) {
 }
 
 // Training panel only. Never submit a timed sale change from an unattended browser.
-export function useSaleWindow(store: string, enabled: boolean) {
+export function useSaleWindow(store: string, training: boolean) {
+  const enabled = training && store === hours.mock.storeId;
   const [mode, choose] = useState("manual");
   const [until, setUntil] = useState("");
   const [now, tick] = useState(Date.now);
   const [plans, setPlans] = useState(new Map<string, number | null>());
-  const cutoff = store === hours.mock.storeId ? hours.mock.cutoff : undefined;
+  const cutoff = hours.mock.cutoff;
   const key = (row: MenuItem) => JSON.stringify([store, row.id, row.version]);
   useEffect(() => {
     choose("manual");
@@ -35,7 +36,7 @@ export function useSaleWindow(store: string, enabled: boolean) {
     return Date.parse(until + ":00+09:00");
   }
   function remember(row: MenuItem, due: number | null) {
-    if (row.sale_status !== "sold_out") return;
+    if (!enabled || row.sale_status !== "sold_out") return;
     setPlans((prev) => new Map(prev).set(key(row), due));
     choose("manual");
     setUntil("");

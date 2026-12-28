@@ -324,3 +324,14 @@ it("품절 기한을 다시 읽을 수 없는 새 화면은 직접 해제로 단
   const button = await screen.findByRole("button", { name: item.name + " 판매로 바꾸기" });
   expect(button.parentElement).toHaveTextContent("기한 미확인");
 });
+
+it("연습 매장이 아닌 연결은 브라우저에만 보관하는 품절 기간을 제공하지 않는다", async () => {
+  const api = { ...apiFor(), storeId: "00000000-0000-4000-8000-000000000002" };
+  render(
+    <ApiProvider value={api}>
+      <MenuAdminScreen />
+    </ApiProvider>,
+  );
+  expect(await screen.findByRole("button", { name: "피자 가격 견적" })).toBeVisible();
+  expect(screen.queryByLabelText("메뉴 품절 기간")).toBeNull();
+});
