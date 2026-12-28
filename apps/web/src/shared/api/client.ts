@@ -1,4 +1,6 @@
 import type {
+  CatalogPlan,
+  PizzaPriceQuoteRequest,
   Customer,
   CustomerCreated,
   CustomerUpdated,
@@ -74,6 +76,7 @@ export interface ApiClient {
   readonly storeId: string;
   previewClosing(data: import("./types").ClosingRequest): Promise<import("./types").ClosingResult>;
   readonly local?: boolean;
+  quotePizzaPrices(data: PizzaPriceQuoteRequest): Promise<CatalogPlan>;
   listMenuGroups(): Promise<MenuGroup[]>;
   createMenuGroup(name: string, idempotencyKey: string): Promise<MenuGroup>;
   updateMenuGroup(
@@ -165,6 +168,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     storeId: options.storeId,
     previewClosing: (data) =>
       request("/closing/preview", { method: "POST", body: JSON.stringify(data) }),
+    quotePizzaPrices: (data) =>
+      request<CatalogPlan>("/catalog/pizza-prices/quote", {
+        method: "POST",
+        body: JSON.stringify(data),
+        cache: "no-store",
+      }),
     listMenuGroups: () => listAll<MenuGroup>("/menu-groups"),
     createMenuGroup: (name, idempotencyKey) =>
       request<MenuGroup>("/menu-groups", {

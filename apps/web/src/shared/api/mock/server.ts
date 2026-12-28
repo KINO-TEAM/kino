@@ -8,6 +8,8 @@ import pizzaSets from "../../../../../../fixtures/seed/pizzanews-sets.json";
 import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
 import type {
   Adjustment,
+  CatalogPlan,
+  PizzaPriceQuoteRequest,
   Customer,
   CustomerDetail,
   FulfillmentType,
@@ -790,6 +792,53 @@ export function createMockServer(options: MockServerOptions = {}) {
       );
     }
 
+    if (method === "POST" && path === "/catalog/pizza-prices/quote") {
+      const body = rawBody as PizzaPriceQuoteRequest;
+      const ids = body?.menu_item_ids;
+      const inc = body?.increase;
+      if (
+        !Array.isArray(ids) ||
+        !ids.length ||
+        new Set(ids).size !== ids.length ||
+        inc?.currency !== "KRW" ||
+        !Number.isSafeInteger(inc.amount) ||
+        inc.amount <= 0
+      )
+        throw validation("메뉴와 인상액을 확인하세요.");
+      // Only the original single pizzas in the training fixture have a known size.
+      const sizes = new Map([
+        ["a2fb16c0-703e-576f-92eb-b778239388a2", "레귤러"],
+        ["a1f9a574-2953-5f2d-a2ca-7cfccd5beacd", "라지"],
+        ["f2aa7afd-f012-592a-be34-e3f93c48258c", "패밀리"],
+      ]);
+      const plan: CatalogPlan = {
+        store_id: activeStore,
+        increase: inc,
+        items: ids.map((id) => {
+          const original = seed.menu_items.find((m) => m.id === id);
+          const item = catalog.menuItems.get(id);
+          const size = sizes.get(original?.menu_group_id ?? "");
+          if (
+            !item ||
+            !size ||
+            item.menu_group_id !== original?.menu_group_id ||
+            !Number.isSafeInteger(item.price.amount + inc.amount)
+          )
+            throw validation("연습 매장의 피자 본품만 선택하세요.");
+          return {
+            menu_item_id: id,
+            version: item.version,
+            price: item.price,
+            new_price: won(item.price.amount + inc.amount),
+            sale_status: item.sale_status,
+            new_sale_status: item.sale_status,
+            channel: "연습 매장",
+            size,
+          };
+        }),
+      };
+      return [200, plan];
+    }
     if (method === "POST" && path === "/closing/preview")
       return [200, mockClosing(rawBody, activeStore)];
     if (method === "GET" && path === "/menu-groups") return [200, page(menuGroups, url)];
