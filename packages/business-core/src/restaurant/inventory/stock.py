@@ -250,7 +250,9 @@ def _adjust(tx, store, identity, reserve, consume=0, *, minimum=0):
         raise BusinessRejected("RESERVATION")
     if not reserve and not consume:
         return balance
-    updated = Balance(balance.opening, balance.reserved + reserve, balance.consumed + consume)
+    updated = replace(
+        balance, reserved=balance.reserved + reserve, consumed=balance.consumed + consume
+    )
     tx.save(store, "balance", identity, updated)
     return updated
 
@@ -293,3 +295,71 @@ def _move(tx, plan, reserve, consume, *, previous=(), held=False):
     if added:
         tx.enqueue(ShortageNotice(store, selection.order, selection.revision, tuple(added)))
     return tuple(deficits), tuple(added)
+
+
+@dataclass(frozen=True)
+class CountedBalance(Balance):
+    """Physical adjustment and waste stay separate from cumulative recipe consumption."""
+
+    offset: int
+    wasted: int
+    generation: int
+
+    @property
+    def available(self):
+        return super().available + self.offset - self.wasted
+
+
+def _tracked(balance):
+    if isinstance(balance, CountedBalance):
+        return balance
+    return CountedBalance(balance.opening, balance.reserved, balance.consumed, 0, 0, 0)
+
+
+def counted(balance, physical):
+    if type(physical) is not int or physical < 0:
+        raise BusinessRejected("INVALID_COUNT")
+    before = _tracked(balance)
+    difference = physical - (before.available + before.reserved)
+    return replace(before, offset=before.offset + difference, generation=before.generation + 1)
+
+
+def resolve_hold(tx, event, answer):
+    cmd = event.command
+    if (event.store, cmd.store) != (tx.store, tx.store):
+        raise PermissionError
+    plan = current_plan(tx, tx.store, cmd.order, cmd.revision)
+    ticket = current_ticket(tx, tx.store, cmd.order)
+    if (
+        cmd.kind != "cancel"
+        or event.state != "waste_review"
+        or _head(tx, plan) != event
+        or ticket is None
+        or ticket.state != "cancelled"
+        or ticket.actual is not None
+        or ticket.revision != cmd.revision
+        or answer not in ("used", "discarded", "reusable", "unknown")
+        or tx.load(tx.store, "stock-resolution", cmd.event) is not None
+    ):
+        raise BusinessRejected("STALE_HOLD")
+    if answer == "unknown":
+        return
+    for item in plan.ingredients:
+        identity = item.name, item.unit
+        current = tx.load(tx.store, "balance", identity)
+        if not isinstance(current, Balance) or current.reserved < item.quantity:
+            raise BusinessRejected("RESERVATION")
+        base = _tracked(current)
+        tx.save(
+            tx.store,
+            "balance",
+            identity,
+            replace(
+                base,
+                reserved=base.reserved - item.quantity,
+                consumed=base.consumed + (item.quantity if answer == "used" else 0),
+                wasted=base.wasted + (item.quantity if answer == "discarded" else 0),
+                generation=base.generation + 1,
+            ),
+        )
+    tx.save(tx.store, "stock-resolution", cmd.event, answer)

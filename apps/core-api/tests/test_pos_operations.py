@@ -139,7 +139,15 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.get(history, headers=scope).json()["entries"] == []
         issuer = replace(ops, can_issue=lambda ctx: ctx.user.id == actor)
         original = issuer.issue(Issue(store, order, "kitchen"), "slip-first")
-        copy = issuer.issue(Issue(store, order, "kitchen", original.id), "slip-again")
+        from restaurant.workflows.operation_slips import CopyDesk
+
+        copies = CopyDesk(
+            issuer,
+            confirm=lambda ctx, last, status, key: (
+                last == original and status == "unknown" and key == "slip-again"
+            ),
+        )
+        copy = copies.issue(Issue(store, order, "kitchen", original.id), "slip-again")
         from restaurant.shared.idempotency import BusinessRejected
 
         with pytest.raises(BusinessRejected):

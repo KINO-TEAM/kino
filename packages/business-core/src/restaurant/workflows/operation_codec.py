@@ -51,6 +51,7 @@ _TYPES = {
         inv.stock.Movement,
         inv.stock.ShortageNotice,
         inv.stock.Balance,
+        inv.stock.CountedBalance,
         Ticket,
         ticket.Action,
         ReadyIntent,

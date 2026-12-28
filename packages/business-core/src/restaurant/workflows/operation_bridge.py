@@ -63,6 +63,7 @@ class BridgeService:
     allow: Callable[[StoreContext, str, object], bool] | None = None
     exchange: Callable[[BridgeAttempt, bool], BridgeResult] | None = None
     new_attempt: Callable[[], UUID] = uuid4
+    confirm_reprint: Callable | None = None
 
     def routes(self) -> tuple[Route, ...]:
         if not all(
@@ -117,7 +118,16 @@ class BridgeService:
     def issue(self, request: slips.Issue, key: str, device: UUID) -> Slip:
         """Publish the copy, assignment and print signal in the same transaction."""
         with self.ops._open() as (ctx, tx):
-            slip = slips.issue(ctx, SlipRepository(tx, self.ops.can_issue), request, key=key)
+
+            def confirm(latest, status):
+                return (
+                    self.confirm_reprint is not None
+                    and self.confirm_reprint(ctx, latest, status, key, device) is True
+                )
+
+            slip = slips.issue(
+                ctx, SlipRepository(tx, self.ops.can_issue, confirm), request, key=key
+            )
             ref = BridgeCopy(store_id=tx.store, device_id=device, copy_id=slip.id)
             prior = tx.load(tx.store, "bridge-copy", slip.id)
             if prior is not None and prior != device:
