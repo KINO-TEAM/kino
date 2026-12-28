@@ -14,6 +14,7 @@ from restaurant.orders.cancellation import Cancel as Cancel
 from restaurant.orders.cancellation import Cancellation as Cancellation
 from restaurant.orders.cancellation import CancelPolicy as CancelPolicy
 from restaurant.orders.cancellation import CancelState as CancelState
+from restaurant.orders.cancellation import ConditionalDiscount as ConditionalDiscount
 from restaurant.orders.cancellation import cancel_order as cancel_order
 from restaurant.orders.cancellation import cancellation_counts as cancellation_counts
 from restaurant.orders.cancellation import cancellation_price as cancellation_price
