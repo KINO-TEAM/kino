@@ -224,16 +224,48 @@ def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
     return totals
 
 
+@dataclass(frozen=True)
+class ConditionalDiscount:
+    """Frozen simple eligibility terms. Indices refer to the original order lines."""
+
+    target: int | None
+    minimum_subtotal: int | None = None
+    required_line: int | None = None
+    minimum_quantity: int | None = None
+
+    def check(self, items, left):
+        # Evaluate eligibility before allocating or quoting any cancellation amount.
+        amount = self.minimum_subtotal
+        line, quantity = self.required_line, self.minimum_quantity
+        if amount is None and line is None:
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        if amount is not None:
+            if type(amount) is not int or amount < 1:
+                raise BusinessRejected("DISCOUNT_REVIEW")
+            subtotal = sum(item.unit_price.amount * n for item, n in zip(items, left, strict=True))
+            if subtotal < amount:
+                raise BusinessRejected("DISCOUNT_REVIEW")
+        if line is not None or quantity is not None:
+            if (
+                type(line) is not int
+                or not 0 <= line < len(left)
+                or type(quantity) is not int
+                or not 1 <= quantity <= left[line]
+            ):
+                raise BusinessRejected("DISCOUNT_REVIEW")
+
+
 def cancellation_price(
     original: OrderSnapshot,
     remaining: tuple[int, ...],
     counts: tuple[int, ...],
-    discount_targets: tuple[int | None, ...] | None = None,
+    discount_targets: tuple[int | ConditionalDiscount | None, ...] | None = None,
 ) -> int:
     """Quote a positive sales reversal in KRW from the frozen original, never the live menu.
 
     The verified source maps each simple discount to its original zero-based line or
-    None (whole order). An absent mapping, fee or conditional discount needs review.
+    None (whole order). Conditional terms must hold after cancellation. Unknown terms,
+    fees and absent mappings need owner review.
     Calculate the difference of cumulative reversals so the final return absorbs
     residual won and splitting a cancellation cannot change the total.
     """
@@ -263,6 +295,9 @@ def cancellation_price(
     for adjustment, index in zip(original.adjustments, discount_targets, strict=True):
         if adjustment.kind != "discount":
             raise BusinessRejected("DISCOUNT_REVIEW")
+        if type(index) is ConditionalDiscount:
+            index.check(items, left)
+            index = index.target
         if index is None:
             shared += adjustment.amount.amount
         elif type(index) is int and 0 <= index < len(items):

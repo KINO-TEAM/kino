@@ -74,3 +74,40 @@ def test_frozen_sum_and_max_options_are_reversed_once_with_both_discounts():
     full = cancellation_price(original, (3, 1), (3, 1), (0, None))
     assert first == 11900 - 1000 * 11900 // 42699
     assert first + rest == full == original.total.amount == 41699
+
+
+def test_threshold_uses_post_cancel_frozen_subtotal_and_required_line():
+    from restaurant.orders.public import ConditionalDiscount, cancellation_price
+
+    original = snapshot()
+    rule = ConditionalDiscount(None, minimum_subtotal=29000, required_line=0, minimum_quantity=2)
+    price = cancellation_price(original, (3, 1), (1, 0), (0, rule))
+    assert price == cancellation_price(original, (3, 1), (1, 0), (0, None))
+    for broken in (replace(rule, minimum_subtotal=29001), replace(rule, minimum_quantity=3)):
+        with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+            cancellation_price(original, (3, 1), (1, 0), (0, broken))
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        cancellation_price(original, (2, 1), (0, 1), (0, rule))
+    line = ConditionalDiscount(0, required_line=1, minimum_quantity=1)
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        cancellation_price(original, (3, 1), (0, 1), (line, None))
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"minimum_subtotal": -1},
+        {"minimum_subtotal": True},
+        {"required_line": True, "minimum_quantity": 1},
+        {"required_line": 0},
+        {"required_line": 2, "minimum_quantity": 1},
+        {"minimum_quantity": 1},
+        {"required_line": 0, "minimum_quantity": False},
+    ],
+)
+def test_incomplete_or_untrusted_discount_rule_never_falls_back_to_simple_discount(fields):
+    from restaurant.orders.public import ConditionalDiscount, cancellation_price
+
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        cancellation_price(snapshot(), (3, 1), (1, 0), (0, ConditionalDiscount(None, **fields)))

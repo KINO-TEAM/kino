@@ -1450,3 +1450,29 @@ def test_review_uses_frozen_lines_after_an_earlier_line_disappears():
     db.save(A, "order-change", (ORDER, 2), None)
     with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
         review_cancellation(ctx(A), db.session(A, U), replace(second, version=4))
+
+
+def test_conditional_discount_needs_owner_review_without_a_refund_quote_or_writes():
+    from restaurant.orders.domain.snapshots import Adjustment
+    from restaurant.orders.public import ConditionalDiscount
+    from restaurant.workflows.order_changes import review_cancellation
+
+    db = setup_store()
+    sale = db.load(A, "sale", ORDER)
+    discount = Adjustment("discount", "최소 주문", Money.won(1000))
+    snap = replace(sale.order.snapshot, adjustments=(discount,))
+    updated = replace(
+        sale, order=replace(sale.order, snapshot=snap), bill=replace(sale.bill, total=snap.total)
+    )
+    db.save(A, "sale", ORDER, updated)
+    before = db.rows.copy()
+    rule = ConditionalDiscount(None, minimum_subtotal=10000)
+    db.settings["cancellation_basis"] = lambda original: ((rule,), None)
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        review_cancellation(ctx(A), db.session(A, U), CANCEL)
+    with pytest.raises(PermissionError):
+        review_cancellation(ctx(B), db.session(B, U), CANCEL)
+    rule = replace(rule, minimum_subtotal=7000)
+    preview = review_cancellation(ctx(A), db.session(A, U), CANCEL)
+    assert preview.sales_loss == preview.remaining_total == 6500
+    assert db.rows == before
