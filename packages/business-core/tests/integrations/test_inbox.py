@@ -267,3 +267,38 @@ def test_a_global_order_id_cannot_be_claimed_by_another_store():
     assert restored.linked(A, "baemin", "test_42") == first.order_id
     assert restored.linked(B, "yogiyo", "test_42") is None
     assert restored.linked(A, "yogiyo", "test_42") is None
+
+
+def test_reprint_and_manual_receipt_compare_only_the_original_operation():
+    orders = FakeOrders()
+    box = PracticeInbox(orders)
+    original = box.receive(A, "baemin", sample())
+    box = box.restart()
+    key = (A, "baemin", "test_42")
+    for scope in [(B, "baemin", "test_42"), (A, "yogiyo", "test_42"), (*key[:2], "other")]:
+        assert box.reconcile(*scope, original.order_id) == Result("UNKNOWN")
+    assert not orders.lookups
+    assert box.linked(*key, original_order_id=original.order_id) == original.order_id
+    assert box.reconcile(*key, uuid4()) == Result("CONFLICT")
+    assert box.receive(A, "baemin", sample(), original_order_id=original.order_id) == original
+    assert box.receive(
+        A, "baemin", sample(external_id="other"), original_order_id=uuid4()
+    ) == Result("UNKNOWN")
+    [(_, operation, _)] = orders.writes
+    assert orders.lookups == [(A, operation)] * 2
+    orders.confirmed[A, operation] = uuid4()
+    assert box.reconcile(*key, original.order_id) == Result("CONFLICT")
+    assert box.linked(*key, original_order_id=original.order_id) is None
+    del orders.confirmed[A, operation]
+    assert box.reconcile(*key, original.order_id) == Result("UNKNOWN")
+    assert box.linked(*key) == original.order_id
+    assert len(orders.writes) == 1
+
+
+def test_missing_original_cannot_fall_back_to_create_or_cached_link():
+    orders = FakeOrders()
+    box = PracticeInbox(orders)
+    assert box.receive(A, "baemin", sample(), original_order_id=None) == Result("INVALID")
+    assert not orders.writes
+    box.receive(A, "baemin", sample())
+    assert box.linked(A, "baemin", "test_42", original_order_id=None) is None

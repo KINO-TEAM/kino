@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from enum import Enum
 from threading import Lock
 from typing import Annotated, Literal, Protocol
 from uuid import UUID, uuid4
@@ -117,6 +118,10 @@ class _Receipt:
     order_id: UUID | None = None
 
 
+class _Default(Enum):
+    OMITTED = 0
+
+
 class PracticeInbox:
     """One host shares this ledger across all simulated stores. Status is internal only."""
 
@@ -146,12 +151,60 @@ class PracticeInbox:
             self._stopped = True
             return restored
 
-    def linked(self, store: UUID, channel: Channel, external_id: str) -> UUID | None:
+    def reconcile(
+        self, store: UUID, channel: Channel, external_id: str, original_order_id: UUID
+    ) -> Result:
+        """Compare a copy or manual receipt without reserving or repairing a link."""
+        if not isinstance(original_order_id, UUID):
+            return Result("INVALID")
+        with self._lock:
+            if self._stopped:
+                return Result("STOPPED")
+            entry = self._entries.get((channel, external_id))
+            if entry is None or entry.store != store:
+                return Result("UNKNOWN")
+            if entry.busy:
+                return Result("BUSY")
+            if entry.order_id is None:
+                return Result("UNKNOWN")
+            if entry.order_id != original_order_id:
+                return Result("CONFLICT")
+
+        try:
+            confirmed = self._orders.lookup(store, entry.operation)
+        except (TimeoutError, ConnectionError):
+            confirmed = None
+        with self._lock:
+            if self._stopped:
+                return Result("STOPPED")
+            if not isinstance(confirmed, UUID):
+                return Result("UNKNOWN")
+            if confirmed != original_order_id:
+                return Result("CONFLICT")
+            return Result("ACCEPTED", confirmed)
+
+    def linked(
+        self,
+        store: UUID,
+        channel: Channel,
+        external_id: str,
+        *,
+        original_order_id: UUID | _Default = _Default.OMITTED,
+    ) -> UUID | None:
+        if original_order_id is not _Default.OMITTED:
+            return self.reconcile(store, channel, external_id, original_order_id).order_id
         with self._lock:
             entry = self._entries.get((channel, external_id))
             return entry.order_id if entry and entry.store == store else None
 
-    def receive(self, store: UUID, channel: Channel, raw: object) -> Result:
+    def receive(
+        self,
+        store: UUID,
+        channel: Channel,
+        raw: object,
+        *,
+        original_order_id: UUID | _Default = _Default.OMITTED,
+    ) -> Result:
         """Store and channel must come from the trusted test host, never from raw."""
         try:
             packet = _Envelope.model_validate(raw)
@@ -161,12 +214,18 @@ class PracticeInbox:
             return Result("INVALID")
         if source != store or packet.channel != channel:
             return Result("SCOPE")
+        if original_order_id is not _Default.OMITTED and not isinstance(original_order_id, UUID):
+            return Result("INVALID")
         snapshot = Snapshot(channel, at, packet.items, packet.total)
         key = (channel, packet.external_id)
         with self._lock:
             if self._stopped:
                 return Result("STOPPED")
             entry = self._entries.get(key)
+            if original_order_id is not _Default.OMITTED and (
+                entry is None or entry.store != store
+            ):
+                return Result("UNKNOWN")
             new = entry is None
             if entry is None:
                 entry = self._entries[key] = _Receipt(store, packet.version, snapshot)
@@ -179,9 +238,13 @@ class PracticeInbox:
                     return Result("CONFLICT")
                 if entry.busy:
                     return Result("BUSY")
-                if entry.order_id is not None:
-                    return Result("ACCEPTED", entry.order_id)
-                entry.busy = True
+                if original_order_id is _Default.OMITTED:
+                    if entry.order_id is not None:
+                        return Result("ACCEPTED", entry.order_id)
+                    entry.busy = True
+
+        if original_order_id is not _Default.OMITTED:
+            return self.reconcile(store, channel, packet.external_id, original_order_id)
 
         # Never hold the ledger lock across a callback. Even an unexpected failure
         # leaves the operation reserved, so the next delivery can only reconcile.
