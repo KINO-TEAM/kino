@@ -45,6 +45,10 @@ def _position(tx, order, day, current):
             or stock.previous(tx, cmd) != head
         ):
             raise BusinessRejected("REVISION")
+        if head.state == "waste_review" and ticket.actual is None:
+            resolution = tx.load(tx.store, "stock-resolution", cmd.event)
+            if resolution in ("used", "discarded", "reusable"):
+                return "released", ()
         return head.state, ()
 
     if sale.order.cancelled is not False:
