@@ -14,6 +14,7 @@ PEOPLE = ("현석", "성근")
 TOOLS = {"codex": "Codex", "claude": "Claude Code"}
 PREFIX = "feat/kino-"
 MVP_GROUPS = ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선")
+INTERNAL_STATES = ("완료", "부분 구현", "미구현")
 MVP_AREAS = ("공통", "주문", "예약", "가격", "재고", "토스", "혼잡")
 
 
@@ -90,7 +91,8 @@ def load(ref=None):
                 and info.get("group") in MVP_GROUPS
                 and info.get("area") in MVP_AREAS
                 and present(info.get("remaining"))
-                and set(info) <= {"group", "area", "remaining", "field"}
+                and set(info) <= {"group", "area", "remaining", "field", "internal_19"}
+                and ("internal_19" not in info or info["internal_19"] in INTERNAL_STATES)
                 and (
                     "field" not in info
                     or (info["group"] == MVP_GROUPS[0] and present(info["field"]))
@@ -210,6 +212,10 @@ def select(tasks, records, refs, owner, milestone=None):
 
 def mvp_board(tasks, records, refs, *, summary=False):
     """Classify unfinished cards once. Never use the category to authorize a claim."""
+    audit = [t["mvp"]["internal_19"] for t in tasks.values() if "internal_19" in t.get("mvp", {})]
+    if audit:
+        counts = " · ".join(f"{v} {audit.count(v)}건" for v in INTERNAL_STATES)
+        print(f"기존 내부 19건 · 8cbb3f0 코드 기준 · {counts} · 카드 종결과 별도")
     groups = {name: [] for name in MVP_GROUPS}
     for key, task in tasks.items():
         if key not in records:
@@ -230,6 +236,7 @@ def mvp_board(tasks, records, refs, *, summary=False):
                 info.get("area", "미분류"),
                 "·",
                 info.get("remaining", t["title"]),
+                *([f"· 당시 코드 {info['internal_19']}"] if "internal_19" in info else []),
             )
 
 
@@ -237,6 +244,8 @@ def show(t):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
     if info := t.get("mvp"):
         print("MVP", info["group"], info["area"], "·", info["remaining"])
+        if "internal_19" in info:
+            print("기존 내부 19건 · 8cbb3f0 코드", info["internal_19"], "· tasks/internal-19.md")
         if "field" in info:
             print("추가 실측", info["field"])
     if t.get("accept_on_claim"):

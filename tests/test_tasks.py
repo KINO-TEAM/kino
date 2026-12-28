@@ -829,3 +829,45 @@ def test_mvp_rejects_invalid_classification(repo, bad):
     rows[0]["mvp"] = bad if not bad else info | bad
     path.write_text(json.dumps(rows))
     assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_original_internal_scope_is_distinct_from_current_plan():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    expected = {
+        "ORD-05",
+        "POS-05",
+        "CAT-03",
+        "ORD-06",
+        "ORD-07",
+        "PAY-01",
+        "EVENT-01",
+        "KDS-03",
+        "RCP-02",
+        "RES-01",
+        "INV-03",
+        "INV-04",
+        "TRACE-02",
+        "FLOW-01",
+        "LOAD-01",
+        "EXT-02",
+        "SYNC-01",
+        "BRIDGE-01",
+        "DESK-03",
+    }
+    audited = {t["id"]: t["mvp"]["internal_19"] for t in rows if "internal_19" in t.get("mvp", {})}
+    assert set(audited) == expected
+    report = (ROOT / "tasks/internal-19.md").read_text()
+    cells = [
+        [v.strip() for v in line.split("|")] for line in report.splitlines() if line.startswith("|")
+    ]
+    checks = [
+        (r[1], r[2]) for r in cells if len(r) >= 4 and r[2] in ("완료", "부분 구현", "미구현")
+    ]
+    assert sorted(checks) == sorted(audited.items())
+    for tool in ("Procrastinate", "OpenTelemetry", "python-statemachine"):
+        assert sum(r[1] == tool for r in cells) == 1
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    for name in ("완료", "부분 구현", "미구현"):
+        assert f"{name} {list(audited.values()).count(name)}건" in board
+    assert "내부 19건" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
+    assert "내부 19건" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")

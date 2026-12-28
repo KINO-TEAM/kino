@@ -1,5 +1,7 @@
 # 두 사람이 같은 작업표로 개발하기
 
+[기존 19건과 프레임워크 3개의 구현 근거](internal-19.md) · 8cbb3f0의 내부 구현은 완료 8건, 부분 구현 11건, 미구현 0건이다. 현재 필수 구현 19건과는 14건만 겹친다. 두 수치를 더하거나 카드 종결로 처리하지 않는다.
+
 [MVP 완료 판정](../docs/mvp-acceptance.md) · [ADR-034](../docs/decisions/ADR-034-mvp-acceptance.md)
 
 - `./kino tasks board --mvp`는 최신 main의 미완료 ID를 주된 잔여 작업별로 한 번씩 보여 준다. 로컬 검토는 `--preview`를 붙인다. `context`는 담당별 건수를 계산한다. 기존 `board`와 `next`의 예약 판정은 그대로다.
