@@ -311,3 +311,16 @@ it("영업일 품절 계획은 자동 판매나 매출 변경 없이 다음 확�
   expect(write).toHaveBeenCalledTimes(1);
   expect(field).toHaveValue("manual");
 });
+
+it("품절 기한을 다시 읽을 수 없는 새 화면은 직접 해제로 단정하지 않는다", async () => {
+  const api = apiFor();
+  const item = (await api.listMenuItems()).find((m) => m.sale_status === "on_sale")!;
+  await api.updateMenuItem(item.id, item.version, { sale_status: "sold_out" });
+  render(
+    <ApiProvider value={api}>
+      <MenuAdminScreen />
+    </ApiProvider>,
+  );
+  const button = await screen.findByRole("button", { name: item.name + " 판매로 바꾸기" });
+  expect(button.parentElement).toHaveTextContent("기한 미확인");
+});

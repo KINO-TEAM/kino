@@ -174,7 +174,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   async function toggleSale(item: MenuItem) {
     const due = item.sale_status === "on_sale" ? saleWindow.deadline() : null;
     if (due !== null && !(due > Date.now())) {
-      setError(new Error("판매 재개 확인 시각을 다시 선택하세요."));
+      setNote({ ok: false, text: "판매 재개 확인 시각을 다시 선택하세요." });
       return;
     }
     setBusy(true);

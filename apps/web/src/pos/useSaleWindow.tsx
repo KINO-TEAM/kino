@@ -16,7 +16,7 @@ export function useSaleWindow(store: string, enabled: boolean) {
   const [mode, choose] = useState("manual");
   const [until, setUntil] = useState("");
   const [now, tick] = useState(Date.now);
-  const [plans, setPlans] = useState(new Map<string, number>());
+  const [plans, setPlans] = useState(new Map<string, number | null>());
   const cutoff = store === hours.mock.storeId ? hours.mock.cutoff : undefined;
   const key = (row: MenuItem) => JSON.stringify([store, row.id, row.version]);
   useEffect(() => {
@@ -36,7 +36,7 @@ export function useSaleWindow(store: string, enabled: boolean) {
   }
   function remember(row: MenuItem, due: number | null) {
     if (row.sale_status !== "sold_out") return;
-    if (due !== null) setPlans((prev) => new Map(prev).set(key(row), due));
+    setPlans((prev) => new Map(prev).set(key(row), due));
     choose("manual");
     setUntil("");
     tick(Date.now());
@@ -46,12 +46,14 @@ export function useSaleWindow(store: string, enabled: boolean) {
     const due = plans.get(key(row));
     return (
       <small className="sale-window-note">
-        {!due
-          ? "직접 해제"
-          : now >= due
-            ? "판매 재개 확인 필요"
-            : new Date(due + korea).toISOString().slice(5, 16).replace("T", " ") +
-              " 판매 재개 확인"}
+        {due === undefined
+          ? "기한 미확인"
+          : due === null
+            ? "직접 해제"
+            : now >= due
+              ? "판매 재개 확인 필요"
+              : new Date(due + korea).toISOString().slice(5, 16).replace("T", " ") +
+                " 판매 재개 확인"}
       </small>
     );
   }
