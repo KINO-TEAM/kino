@@ -33,6 +33,7 @@ RESPONSES = (
     desk.DeskReservation,
     desk.DeskHistory,
     desk.OrderEvidence,
+    desk.OrderTrail,
     desk.DeskQueue,
     bridge.BridgeQueueItem,
     bridge.BridgeAttempt,

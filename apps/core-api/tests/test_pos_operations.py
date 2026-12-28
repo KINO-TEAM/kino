@@ -183,15 +183,22 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         queue = root + "/desk/reservations"
         other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
         checks = path + "/evidence"
-        for route in (url, history, queue, checks):
+        trail = path + "/trail"
+        for route in (url, history, queue, checks, trail):
             assert client.get(route).status_code == 403
             assert client.get(route, headers=list(scope.items()) * 2).status_code == 403
-        for route in (url, history, checks):
+        for route in (url, history, checks, trail):
             denied = client.get(route.replace(str(order), str(other)), headers=scope)
             assert denied.status_code == 404
             assert str(other) not in denied.text
         assert client.get(history, headers=scope).json() == response.json()
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
+        assert client.get(trail, headers=stale).status_code == 403
+        assert client.get(trail + "?version=1", headers=scope).status_code == 403
+        assert client.get(foreign + "/trail", headers=scope).status_code == 403
+        assert client.get(trail, headers=scope).json() == dict(
+            store=str(store), order=str(order), version=1, items=[]
+        )
         assert client.get(checks, headers=stale).status_code == 403
         before = client.get(checks, headers=scope)
         assert before.headers["cache-control"] == "no-store"
@@ -222,6 +229,21 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert [entry.ref for entry in later.release_due()] == [other]
         assert other_ops.read_order(other)["reservation"].released is True
         assert other_ops.pending_reservations()["items"] == []
+        from restaurant.orders.public import Cancel, CancelPolicy
+        from restaurant.workflows.order_trail import order_trail
+
+        # Store B has its own approved cancellation with a non-public reason.
+        other_cancel = Cancel(members["other"], other, 1, (1,), "test-reason")
+        replace(
+            other_ops,
+            policy=CancelPolicy(frozenset({"test-reason"}), "order_day"),
+            approve=lambda target: target.command == other_cancel,
+        ).modify(other_cancel, "other-cancel")
+        other_trail = order_trail(other_ops, other)
+        assert other_trail["items"][0]["action"] == "cancel"
+        assert other_trail["items"][0]["after_quantity"] == 0
+        assert "test-reason" not in str(other_trail)
+        assert client.get(trail.replace(str(order), str(other)), headers=scope).status_code == 404
         edit = Edit(store, order, 1, (1,), (), 20000)
         reference = uuid4()
         from restaurant.workflows.order_changes import OwnerPinTarget
@@ -258,6 +280,21 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert apply().status_code == 204
         assert apply().status_code == 204
         assert client.get(path).json()["total"] == 20000
+        receipt = client.get(trail, headers=scope)
+        assert receipt.headers["cache-control"] == "no-store"
+        assert str(actor) not in receipt.text and str(reference) not in receipt.text
+        (entry,) = receipt.json()["items"]
+        assert datetime.fromisoformat(entry.pop("at")).utcoffset() is not None
+        assert entry == dict(
+            version=2,
+            action="edit",
+            before_total=40000,
+            after_total=20000,
+            before_quantity=2,
+            after_quantity=1,
+            staff_done=False,
+            waste=None,
+        )
         assert client.get(path.replace(str(store), str(members["other"]))).status_code == 403
         closing = root + "/desk/closing/" + str(current.sale.bill.order_day)
         assert client.get(closing).status_code == 403
@@ -304,6 +341,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         ]
         assert str(actor) not in str(result) and str(payment.reference) not in str(result)
         assert client.get(checks, headers=scope).json() == result
+        assert client.get(trail, headers=scope).json() == receipt.json()
         # Replace the original cash receipt, then collect the remainder by external card.
         for command_part in (
             replace(payment, version=3, correct=True, amount=Money.won(6000)),
@@ -353,6 +391,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.get(closing).status_code == 403
         assert apply().status_code == 403
         assert client.get(path).status_code == 403
+        assert client.get(trail, headers=scope).status_code == 403
     finally:
         with migrator_engine.begin() as db:
             db.exec_driver_sql("DROP SCHEMA kino_ops CASCADE")

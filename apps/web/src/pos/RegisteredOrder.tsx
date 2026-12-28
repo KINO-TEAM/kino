@@ -1,5 +1,6 @@
 import { OrderEvidence } from "./OrderEvidence";
-import type { Evidence } from "../shared/api/desk";
+import { OrderTrail } from "./OrderTrail";
+import type { Evidence, Trail } from "../shared/api/desk";
 import {
   ActionButton,
   DialogRoot,
@@ -17,7 +18,7 @@ import "./registered-order.css";
 type Props = { desk: Desk } & (
   { order: string; number: number } | { order?: never; number?: never }
 );
-type Mode = "수금·알림" | "예약 관리" | "전표 이력" | "예약 대기";
+type Mode = "변경 이력" | "수금·알림" | "예약 관리" | "전표 이력" | "예약 대기";
 function kst(time: string) {
   return new Date(Date.parse(time) + 9 * 3600000).toISOString().slice(0, 16);
 }
@@ -114,13 +115,21 @@ function Editor({ item, save }: { item: Booking; save: (command: RequestBooking)
   );
 }
 
+const devices = {
+  queued: "출력 대기",
+  held: "보류",
+  unknown: "미확인",
+  waiting: "응답 대기",
+  printed: "출력됨",
+  failed: "실패",
+};
 function Slips({ entries }: History) {
   const roots = new Map(
     entries.filter((row) => row.action === "original").map((row) => [row.id, row]),
   );
   return (
     <>
-      <p>출력 기록입니다. 수금 여부는 별도로 확인하세요.</p>
+      <p>발급 당시 출력 결과와 기기 결과를 따로 표시합니다. 수금 여부는 별도로 확인하세요.</p>
       {!entries.length ? (
         <p>발급 이력이 없습니다.</p>
       ) : (
@@ -132,6 +141,7 @@ function Slips({ entries }: History) {
               <th>발급 구분</th>
               <th>주문 개정</th>
               <th>출력 결과</th>
+              <th>기기 결과</th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +162,7 @@ function Slips({ entries }: History) {
                   </td>
                   <td>{row.version}</td>
                   <td>{{ unknown: "미확인", failed: "실패", printed: "출력됨" }[row.status]}</td>
+                  <td>{row.device_status == null ? "조회 불가" : devices[row.device_status]}</td>
                 </tr>
               );
             })}
@@ -248,7 +259,7 @@ function Waiting({ desk }: { desk: Desk }) {
 }
 
 function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode }) {
-  const [state, set] = useState<Booking | History | Evidence | string>();
+  const [state, set] = useState<Booking | History | Evidence | Trail | string>();
   const [reload, retry] = useState(0);
   const life = useRef<AbortController | null>(null);
   const writing = useRef(false);
@@ -258,7 +269,13 @@ function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode })
     const { signal } = controller;
     set(undefined);
     const read =
-      mode === "수금·알림" ? desk.evidence : mode === "예약 관리" ? desk.reservation : desk.history;
+      mode === "변경 이력"
+        ? desk.trail
+        : mode === "수금·알림"
+          ? desk.evidence
+          : mode === "예약 관리"
+            ? desk.reservation
+            : desk.history;
     void read(order, signal)
       .then((data) => {
         if (!signal.aborted) set(data);
@@ -287,12 +304,16 @@ function Panel({ desk, order, mode }: { desk: Desk; order: string; mode: Mode })
     <>
       {typeof state === "string" ? (
         <p role="alert">{state}</p>
-      ) : "collection" in state ? (
+      ) : mode === "변경 이력" && "items" in state ? (
+        <OrderTrail data={state} />
+      ) : mode === "수금·알림" && "collection" in state ? (
         <OrderEvidence data={state} />
-      ) : "entries" in state ? (
+      ) : mode === "전표 이력" && "entries" in state ? (
         <Slips {...state} />
-      ) : (
+      ) : mode === "예약 관리" && "reservation" in state ? (
         <Editor item={state} save={save} />
+      ) : (
+        <p role="alert">조회한 정보가 올바르지 않습니다.</p>
       )}
       <ActionButton size="medium" variant="neutralWeak" onClick={() => retry((n) => n + 1)}>
         다시 조회
@@ -318,11 +339,18 @@ export function RegisteredOrder({ desk, order, number }: Props) {
   if (closed || !desk.active()) return null;
   const actions: Mode[] = order ? ["예약 관리"] : ["예약 대기"];
   if (order && desk.showEvidence) actions.push("수금·알림");
+  if (order && desk.showTrail) actions.push("변경 이력");
   if (order && desk.showSlips) actions.push("전표 이력");
   return (
     <>
       {actions.map((name) => (
-        <ActionButton key={name} variant="neutralWeak" size="medium" onClick={() => open(name)}>
+        <ActionButton
+          key={name}
+          className="registered-action"
+          variant="neutralWeak"
+          size="medium"
+          onClick={() => open(name)}
+        >
           {name}
         </ActionButton>
       ))}
@@ -346,7 +374,11 @@ export function RegisteredOrder({ desk, order, number }: Props) {
                 </ActionButton>
               </DialogHeader>
               <DialogBody className="sheet__body">
-                {order ? <Panel desk={desk} order={order} mode={mode} /> : <Waiting desk={desk} />}
+                {order ? (
+                  <Panel key={desk.session + order + mode} desk={desk} order={order} mode={mode} />
+                ) : (
+                  <Waiting desk={desk} />
+                )}
               </DialogBody>
             </DialogContent>
           </DialogPositioner>

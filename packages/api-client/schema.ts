@@ -801,6 +801,11 @@ export interface components {
       /** Attempt */
       attempt: number;
       /**
+       * Device Status
+       * @default null
+       */
+      device_status?: ("queued" | "held" | "unknown" | "waiting" | "printed" | "failed") | null;
+      /**
        * Id
        * Format: uuid
        */
@@ -1847,6 +1852,50 @@ export interface components {
        */
       table_label: string | null;
       total: components["schemas"]["Money"];
+    };
+    /** OrderTrail */
+    OrderTrail: {
+      /** Items */
+      items: components["schemas"]["OrderTrailItem"][];
+      /**
+       * Order
+       * Format: uuid
+       */
+      order: string;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+      /** Version */
+      version: number;
+    };
+    /** OrderTrailItem */
+    OrderTrailItem: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "edit" | "partial_cancel" | "cancel";
+      /** After Quantity */
+      after_quantity: number;
+      /** After Total */
+      after_total: number;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Before Quantity */
+      before_quantity: number;
+      /** Before Total */
+      before_total: number;
+      /** Staff Done */
+      staff_done: boolean;
+      /** Version */
+      version: number;
+      /** Waste */
+      waste: boolean | null;
     };
     /** OrderUpdated */
     OrderUpdated: {

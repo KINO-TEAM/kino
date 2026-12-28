@@ -12,6 +12,7 @@ from kino_contracts.desk import (
     DeskQueue,
     DeskReservation,
     OrderEvidence,
+    OrderTrail,
     ReservationRequest,
 )
 from pydantic import BaseModel, ConfigDict
@@ -26,9 +27,11 @@ from restaurant.shared.idempotency import (
     validate_key,
 )
 from restaurant.workflows.operating import Operations, ProductionMap
+from restaurant.workflows.operation_bridge import BridgeRead
 from restaurant.workflows.operation_closing import ClosingDesk
 from restaurant.workflows.order_changes import OwnerPinTarget
 from restaurant.workflows.order_evidence import ReminderAccess, order_evidence
+from restaurant.workflows.order_trail import order_trail
 from restaurant.workflows.reservations import Booking, Schedule
 
 from core_api.dependencies import CurrentUserDep, StoreAccessDep
@@ -57,6 +60,7 @@ class Desk:
     cancellation: CancelPolicy | None = None
     can_read_slips: Callable | None = None
     reminders: ReminderAccess | None = None
+    bridge_read: BridgeRead | None = None
 
 
 class Line(BaseModel):
@@ -140,6 +144,21 @@ def create_pos_router(desk: Desk):
         with opened(store_id, user, access, request, response) as (ops, _):
             return ops.read_order(order)
 
+    @router.get("/orders/{order}/trail", response_model=OrderTrail)
+    def trail(
+        store_id: UUID,
+        order: UUID,
+        user: CurrentUserDep,
+        access: StoreAccessDep,
+        request: Request,
+        response: Response,
+    ):
+        with opened(store_id, user, access, request, response, bound=True) as (ops, _):
+            result = order_trail(ops, order)
+            if result is None:
+                raise HTTPException(404)
+            return result
+
     @router.get("/orders/{order}/evidence", response_model=OrderEvidence)
     def evidence(
         store_id: UUID,
@@ -187,7 +206,9 @@ def create_pos_router(desk: Desk):
                 reservation=row["reservation"],
             )
 
-    @router.get("/orders/{order}/slips", response_model=DeskHistory)
+    @router.get(
+        "/orders/{order}/slips", response_model=DeskHistory, response_model_exclude_unset=True
+    )
     def history(
         store_id: UUID,
         order: UUID,
@@ -200,6 +221,11 @@ def create_pos_router(desk: Desk):
             if desk.can_read_slips is None:
                 raise PermissionError
             rows = replace(ops, can_issue=desk.can_read_slips).slip_history(order)
+            statuses = (
+                desk.bridge_read.statuses(ops, order, rows, desk.can_read_slips)
+                if desk.bridge_read and rows
+                else {}
+            )
             if not rows and ops.read(order) is None:
                 raise HTTPException(404)
             return dict(
@@ -214,6 +240,11 @@ def create_pos_router(desk: Desk):
                         attempt=row.attempt,
                         version=row.slip.content.version,
                         status=row.slip.status,
+                        **(
+                            {"device_status": statuses[row.slip.id]}
+                            if row.slip.id in statuses
+                            else {}
+                        ),
                     )
                     for row in rows
                 ],

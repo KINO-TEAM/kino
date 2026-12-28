@@ -39,3 +39,26 @@
   text-align: left;
   border-bottom: 1px solid currentColor;
 }
+.inspector-actions:has(.registered-action) {
+  flex-wrap: wrap;
+}
+.inspector-actions .registered-action {
+  flex: 1 0 7rem;
+  white-space: nowrap;
+}
+.registered-order table {
+  word-break: keep-all;
+}
+.registered-order .order-trail {
+  font-variant-numeric: tabular-nums;
+}
+.order-trail time,
+.order-trail span {
+  display: block;
+  white-space: nowrap;
+}
+.order-trail time {
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--seed-color-fg-neutral-muted);
+}
