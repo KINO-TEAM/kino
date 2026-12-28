@@ -363,3 +363,81 @@ it("기기 시계가 서버보다 2초 앞서도 연속 관측과 실제 활성 
   await tick(600000);
   expect(screen.getByText(/일시 중지/)).toBeVisible();
 });
+
+function shiftWith(pies: number) {
+  return Response.json({
+    ...summary(),
+    load: {
+      waiting: pies,
+      oven: 0,
+      packing: 0,
+      level: pies < 3 ? "light" : pies < 6 ? "normal" : "busy",
+      longest_seconds: 10,
+    },
+    checks: [],
+    missing: 0,
+    review: 0,
+  });
+}
+
+it("거절 뒤 10분 동안 같은 제안을 숨기고 10판에 도달하면 한 번 더 표시한다", async () => {
+  let pies = 6;
+  await openSummary(() => shiftWith(pies));
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  expect(screen.getByText(/5분 연장/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "제안 닫기" }));
+  pies = 9;
+  await tick(5000);
+  expect(screen.queryByText(/연장/)).toBeNull();
+  pies = 10;
+  await tick(5000);
+  expect(screen.getByText(/10분 연장/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "제안 닫기" }));
+  pies = 8;
+  await tick(5000);
+  pies = 11;
+  await tick(5000);
+  expect(screen.queryByText(/연장/)).toBeNull();
+  pies = 4;
+  await tick(5000);
+  pies = 12;
+  await tick(585000);
+  expect(screen.getByText(/15분 연장/)).toBeVisible();
+  expect(screen.getByText(/일시 중지/)).toBeVisible();
+});
+
+it("실제 접수 중단을 표시한 뒤 3판 이하가 연속 5분이어야 재개를 제안한다", async () => {
+  let pies = 3;
+  const { get } = await openSummary(() => shiftWith(pies));
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  await tick(300000);
+  expect(screen.queryByText(/재개/)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "접수를 직접 중지했어요" }));
+  await tick(295000);
+  expect(screen.queryByText(/재개/)).toBeNull();
+  pies = 4;
+  await tick(5000);
+  pies = 3;
+  await tick(300000);
+  expect(screen.queryByText(/재개/)).toBeNull();
+  await tick(5000);
+  expect(screen.getByText(/접수 재개/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox", { name: "접수를 직접 중지했어요" }));
+  expect(screen.queryByText(/재개/)).toBeNull();
+  expect(get.mock.calls.every(([, opts]) => (opts.method ?? "GET") === "GET")).toBe(true);
+});
+
+it("거절 뒤 판수가 10판 경계를 오가도 다시 한 번만 제안한다", async () => {
+  let pies = 6;
+  await openSummary(() => shiftWith(pies));
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  fireEvent.click(screen.getByRole("button", { name: "제안 닫기" }));
+  pies = 10;
+  await tick(5000);
+  expect(screen.getByText(/10분 연장/)).toBeVisible();
+  pies = 8;
+  await tick(5000);
+  pies = 10;
+  await tick(5000);
+  expect(screen.queryByText(/연장/)).toBeNull();
+});

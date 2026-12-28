@@ -14,6 +14,8 @@ export type Registration = Readonly<{
   showSlips?: boolean;
   showEvidence?: boolean;
   showTrail?: boolean;
+  showReminders?: boolean;
+  preparationMinutes?: number;
 }>;
 const uuid = (s: string) =>
   typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
@@ -42,6 +44,7 @@ function valid(row: Model["DeskSchedule"], store: string, order: string) {
 export function registeredDesk(options: ApiClientOptions, registration: Registration) {
   const { storeId: store } = options;
   const { session, expiresAt, logout } = registration;
+  const reservationChanges = new EventTarget();
   const showTrail = registration.showTrail === true;
   if (
     location.protocol !== "https:" ||
@@ -56,11 +59,14 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
   const active = () => !logout.aborted && Date.now() < expiresAt;
   async function request<T>(
     order: string | null,
-    path: "trail" | "evidence" | "reservation" | "slips" | "reservations",
+    path: "reminders" | "trail" | "evidence" | "reservation" | "slips" | "reservations",
     signal: AbortSignal,
     command?: RequestBooking,
   ): Promise<T> {
-    if ((path === "reservations" ? order !== null : !order || !uuid(order)) || !active())
+    if (
+      (path === "reminders" || path === "reservations" ? order !== null : !order || !uuid(order)) ||
+      !active()
+    )
       throw new Error("invalid access");
     const headers = new Headers({
       Authorization: "Bearer " + options.token,
@@ -121,6 +127,35 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
       return data;
     },
     reservation,
+    reservationChanges,
+    showReminders: registration.showReminders === true,
+    preparationMinutes: registration.preparationMinutes,
+    async reminders(signal: AbortSignal) {
+      if (registration.showReminders !== true) throw new Error("reminders disabled");
+      const data = await request<Model["DeskReminders"]>(null, "reminders", signal);
+      if (
+        !instant(data.observed_at) ||
+        typeof data.more !== "boolean" ||
+        !Array.isArray(data.items) ||
+        data.items.length > 50
+      )
+        throw new Error("invalid reminders");
+      const seen = new Set<string>();
+      for (const item of data.items) {
+        const row = item.reservation;
+        if (
+          !positive(item.number) ||
+          item.cancelled !== false ||
+          !uuid(row.ref) ||
+          !valid(row, store, row.ref) ||
+          !row.due ||
+          seen.has(row.ref)
+        )
+          throw new Error("invalid reminder");
+        seen.add(row.ref);
+      }
+      return data;
+    },
     async queue(signal: AbortSignal) {
       const data = await request<Queue>(null, "reservations", signal);
       if (typeof data.more !== "boolean" || !Array.isArray(data.items) || data.items.length > 50)
@@ -143,7 +178,12 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
       return data;
     },
     async save(order: string, signal: AbortSignal, command: RequestBooking) {
-      const row = await request<Model["DeskSchedule"]>(order, "reservation", signal, command);
+      const row = await request<Model["DeskSchedule"]>(
+        order,
+        "reservation",
+        signal,
+        command,
+      ).finally(() => reservationChanges.dispatchEvent(new Event("change")));
       if (
         !valid(row, store, order) ||
         row.version !== command.version + 1 ||

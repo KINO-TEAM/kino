@@ -251,6 +251,36 @@ class Operations:
                 else [],
             )
 
+    def reservation_reminders(self):
+        """A local POS alarm never claims a worker signal or starts a kitchen ticket."""
+        with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            if ctx.role is not Role.OWNER:
+                raise PermissionError
+            items = []
+            for order, schedule, sale, ticket in tx.reminder_bookings():
+                if (
+                    not isinstance(order, UUID)
+                    or not isinstance(schedule, reservations.Schedule)
+                    or not isinstance(sale, changes.Sale)
+                    or not isinstance(ticket, Ticket)
+                    or (schedule.store, schedule.ref) != (self.store, order)
+                    or (ticket.store, ticket.order) != (self.store, order)
+                ):
+                    raise PermissionError
+                sale.check_scope(self.store, order)
+                if (
+                    sale.order.cancelled
+                    or ticket.state != "waiting"
+                    or ticket.revision != sale.order.version
+                    or schedule.due is None
+                    or schedule.due > schedule.at
+                ):
+                    raise ResultUnavailable
+                items.append(dict(number=sale.order.number, cancelled=False, reservation=schedule))
+            return dict(
+                store=self.store, observed_at=tx.now, items=items[:50], more=len(items) > 50
+            )
+
     def pending_reservations(self):
         with self._open(Permission.ORDER_READ, read_only=True) as (_, tx):
             items = []

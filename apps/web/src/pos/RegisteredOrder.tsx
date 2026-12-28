@@ -1,4 +1,5 @@
 import { OrderEvidence } from "./OrderEvidence";
+import { ReminderBoard } from "./ReminderBoard";
 import { OrderTrail } from "./OrderTrail";
 import type { Evidence, Trail } from "../shared/api/desk";
 import {
@@ -343,6 +344,7 @@ export function RegisteredOrder({ desk, order, number }: Props) {
   if (order && desk.showSlips) actions.push("전표 이력");
   return (
     <>
+      {!order && desk.showReminders && <ReminderBoard key={desk.session} desk={desk} />}
       {actions.map((name) => (
         <ActionButton
           key={name}
