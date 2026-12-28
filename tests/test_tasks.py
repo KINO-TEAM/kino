@@ -766,7 +766,8 @@ def test_mvp_board_lists_each_remaining_card_once():
         if line.startswith(tuple(r["id"] + " " for r in rows))
     ]
     assert sorted(ids) == sorted(r["id"] for r in rows if r["id"] not in done)
-    assert "미분류" not in board
+    missing = [r["id"] for r in rows if r["id"] not in done and "mvp" not in r]
+    assert not missing, f"미완료 카드의 MVP 분류 누락 {missing}"
     for group in ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선"):
         owners = [r["owner"] for r in rows if r["id"] not in done and r["mvp"]["group"] == group]
         counts = []
@@ -800,6 +801,7 @@ def test_mvp_proposals_and_scope_warnings():
         key = row["id"]
         if key not in lines:
             continue
+        assert "mvp" in row, f"{key} MVP 분류 누락"
         info = row["mvp"]
         assert ("분류 제안" in lines[key]) == ("decision" not in info)
         for path in expected.get(key, set()):
@@ -875,6 +877,7 @@ def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
     assert (
         "- 필수 구현 0 · 현석 0 (제안 0) · 성근 0 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
     )
+    assert "미병합 기록 포함" in board
     assert "내부 연결" not in cli(repo, "show", "TEST-01")
     assert "내부 연결" not in cli(repo, "handoff", "TEST-01")
     assert "출시 이후 개선 1" in cli(repo, "context", "--preview")

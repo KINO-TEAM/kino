@@ -318,7 +318,7 @@ def mvp_board(tasks, records, refs, *, summary=False):
 def show(t, *, recorded=False):
     print(t["id"], t["title"], t["owner"], t["priority"], t["milestone"])
     if recorded:
-        print("완료 기록 있음 · 최종 판정은 main 기준")
+        print("로컬 완료 기록 있음 · 미병합 초안일 수 있음 · 최종 판정은 main 기준")
     elif info := t.get("mvp"):
         print("MVP", info["group"], info["area"], "·", mvp_detail(t))
         if "field" in info:
@@ -838,7 +838,7 @@ def main():
         return
     if getattr(args, "preview", False):
         refs = {}
-        print("미리보기 · 현재 파일만 사용. 원격 확인 전 착수 금지")
+        print("로컬 미리보기 · 미병합 기록 포함 · 원격 확인 전 착수 금지")
     else:
         refs = remote()
     if args.cmd == "board":
