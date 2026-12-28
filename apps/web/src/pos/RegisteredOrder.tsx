@@ -311,14 +311,16 @@ export function RegisteredOrder({ desk, order, number }: Props) {
     };
   }, [desk]);
   if (closed || !desk.active()) return null;
+  const actions: Mode[] = order ? ["예약 관리"] : ["예약 대기"];
+  if (order && desk.showSlips) actions.push("전표 이력");
   return (
     <>
-      {(order ? (["예약 관리", "전표 이력"] as const) : (["예약 대기"] as const)).map((name) => (
+      {actions.map((name) => (
         <ActionButton key={name} variant="neutralWeak" size="medium" onClick={() => open(name)}>
           {name}
         </ActionButton>
       ))}
-      {mode && (
+      {mode && actions.includes(mode) && (
         <DialogRoot
           open
           onOpenChange={(next: boolean) => {

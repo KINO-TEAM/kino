@@ -28,7 +28,7 @@ function start(...results: unknown[]) {
     storeId: store,
     token: "test",
     fetch,
-    registered: { session, logout: end.signal, expiresAt: Date.now() + 100000 },
+    registered: { session, showSlips: true, logout: end.signal, expiresAt: Date.now() + 100000 },
   });
   render(
     <>
@@ -129,4 +129,18 @@ it("알림 대기는 선택 시 최신 개정을 읽고 돌아오면 목록을 �
   expect(fetch.mock.calls[0]![0]).toBe("/v1/stores/" + store + "/desk/reservations");
   click("목록으로");
   expect(await screen.findByText("알림 등록을 기다리는 예약이 없습니다.")).toBeVisible();
+});
+
+it("호스트가 전표 조회를 연결하지 않았으면 예약만 표시한다", () => {
+  const api = createApiClient({
+    baseUrl: "",
+    local: true,
+    storeId: store,
+    token: "test",
+    fetch: vi.fn(),
+    registered: { session, logout: new AbortController().signal, expiresAt: Date.now() + 100000 },
+  });
+  render(<RegisteredOrder desk={api.desk!} order={order} number={42} />);
+  expect(screen.queryByText("전표 이력")).toBeNull();
+  expect(screen.getByText("예약 관리")).toBeVisible();
 });

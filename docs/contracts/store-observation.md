@@ -50,4 +50,4 @@
 
 ### POS 주문 상세 연결
 
-인증을 마친 HTTPS 호스트에서만 `createApiClient`에 `baseUrl: ""`, `local: true`, 현재 매장·로그인과 `registered: { session, expiresAt, logout }`을 전달한다. 만료 시각은 Unix 밀리초이며 세션 철회·사용자 변경 시 기존 AbortSignal을 중단하고 화면과 클라이언트를 교체한다. 주문 상세에 예약 관리와 전표 이력이 표시된다. 예약 시각은 한국 시간이며 기본 알림은 30분 전이다. 서버는 `install_store`에 별도 조회 권한 함수 `can_read_slips`가 주입된 경우에만 이력 접근을 허용한다. 연습·공개 데모 및 기본 기기 화면에 로그인이나 권한을 추가하지 않는다.
+인증을 마친 HTTPS 호스트에서만 `createApiClient`에 `baseUrl: ""`, `local: true`, 현재 매장·로그인과 `registered: { session, expiresAt, logout }`을 전달한다. 만료 시각은 Unix 밀리초이며 세션 철회·사용자 변경 시 기존 AbortSignal을 중단하고 화면과 클라이언트를 교체한다. 주문 상세에 예약 관리가 표시된다. 전표 이력을 연결한 호스트만 registered에 showSlips를 true로 설정한다. 이 값은 버튼의 표시 여부만 바꾼다. 예약 시각은 한국 시간이며 기본 알림은 30분 전이다. 서버는 `install_store`에 별도 조회 권한 함수 `can_read_slips`가 주입된 경우에만 이력 접근을 허용한다. 연습·공개 데모 및 기본 기기 화면에 로그인이나 권한을 추가하지 않는다.

@@ -54,7 +54,7 @@ def other_store_order(client, members, unit_of_work, migrator_engine):
     slip = ops.issue(Issue(store, order, "kitchen"), "slip-first")
     assert ops.pending_reservations()["items"][0]["reservation"].ref == order
     assert ops.slip_history(order)[0].slip.id == slip.id
-    return order
+    return order, ops
 
 
 def test_registered_pos_current_order_reservation_approved_change_and_closing(
@@ -181,7 +181,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         )
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
         queue = root + "/desk/reservations"
-        other = other_store_order(client, members, unit_of_work, migrator_engine)
+        other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
         for route in (url, history, queue):
             assert client.get(route).status_code == 403
             assert client.get(route, headers=list(scope.items()) * 2).status_code == 403
@@ -210,6 +210,11 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
             is None
         )
         assert client.get(queue, headers=scope).json()["items"] == []
+        # A due reminder is no longer pending once released, without cancelling its order.
+        later = replace(other_ops, clock=lambda: datetime.now(UTC) + timedelta(hours=3))
+        assert [entry.ref for entry in later.release_due()] == [other]
+        assert other_ops.read_order(other)["reservation"].released is True
+        assert other_ops.pending_reservations()["items"] == []
         edit = Edit(store, order, 1, (1,), (), 20000)
         reference = uuid4()
         from restaurant.workflows.order_changes import OwnerPinTarget

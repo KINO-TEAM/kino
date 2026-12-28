@@ -5,7 +5,12 @@ export type Queue = Model["DeskQueue"];
 export type Booking = Model["DeskReservation"];
 export type RequestBooking = Model["ReservationRequest"];
 export type History = Model["DeskHistory"];
-export type Registration = Readonly<{ session: string; expiresAt: number; logout: AbortSignal }>;
+export type Registration = Readonly<{
+  session: string;
+  expiresAt: number;
+  logout: AbortSignal;
+  showSlips?: boolean;
+}>;
 const uuid = (s: string) =>
   typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
@@ -96,6 +101,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     logout,
     expiresAt,
     active,
+    showSlips: registration.showSlips === true,
     reservation,
     async queue(signal: AbortSignal) {
       const data = await request<Queue>(null, "reservations", signal);
