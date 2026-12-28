@@ -1418,3 +1418,35 @@ def test_expired_oven_timer_cannot_be_cleared_by_late_edit():
     db.now += timedelta(seconds=360)
     with pytest.raises(BusinessRejected, match="KITCHEN"):
         apply(db, HALVE)
+
+
+def test_review_uses_frozen_lines_after_an_earlier_line_disappears():
+    from restaurant.workflows.order_changes import review_cancellation
+
+    db = setup_store()
+    add = Edit(A, ORDER, 1, (2,), (Addition(PASTA, 2),), 30000)
+    approve(db, add)
+    apply(db, add, key="add")
+    first = replace(CANCEL, version=2, counts=(2, 0))
+    db.settings["cancel_approvals"].add((A, U, first))
+    apply(db, first, key="remove-first")
+    seen = []
+
+    def basis(original):
+        seen.append(original.order.version)
+        return ((), (111, 222))
+
+    db.settings["cancellation_basis"] = basis
+    second = replace(CANCEL, version=3, counts=(1,))
+    assert review_cancellation(ctx(A), db.session(A, U), second).sales_loss == 8000
+    assert seen == [2]
+    db.settings["cancel_approvals"].add((A, U, second))
+    apply(db, second, key="remove-next")
+    assert (
+        review_cancellation(ctx(A), db.session(A, U), replace(second, version=4)).remaining_total
+        == 0
+    )
+    assert seen == [2, 2]
+    db.save(A, "order-change", (ORDER, 2), None)
+    with pytest.raises(BusinessRejected, match="DISCOUNT_REVIEW"):
+        review_cancellation(ctx(A), db.session(A, U), replace(second, version=4))

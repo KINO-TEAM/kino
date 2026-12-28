@@ -731,6 +731,62 @@ class CancellationReview:
     waste_loss: int | None
 
 
+def _review_lines(tx, sale, counts):
+    """Undo compacted line positions until the last approved non-cancellation edit."""
+    order = sale.order
+    if type(counts) is not tuple or len(counts) != len(order.snapshot.items):
+        raise BusinessRejected("QUANTITY")
+    available = tuple(item.quantity for item in order.snapshot.items)
+    while order.version > 1:
+        store = order.snapshot.store_id
+        previous = order.version - 1
+        audit = tx.tx.load(store, "order-change", (order.order, previous))
+        if (
+            not isinstance(audit, ChangeAudit)
+            or audit.after != order
+            or not isinstance(audit.target, OwnerPinTarget)
+        ):
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        event = audit.cancellation
+        if event is None and isinstance(audit.target.command, Edit):
+            break
+        prior = tx._sale(store, order.order, version=previous)
+        before = prior.order
+        if (
+            not isinstance(event, Cancellation)
+            or not isinstance(event.request, Cancel)
+            or event.request != audit.target.command
+            or (event.request.store, event.request.order, event.request.version)
+            != (store, order.order, previous)
+            or audit.target.before != before
+            or not isinstance(event.after, CancelState)
+            or event.after.snapshot != before.snapshot
+            or len(event.after.remaining) != len(before.snapshot.items)
+            or len(event.request.counts) != len(before.snapshot.items)
+            or any(
+                type(n) is not int or n < 0 or type(c) is not int or c < 0 or n + c != item.quantity
+                for n, c, item in zip(
+                    event.after.remaining, event.request.counts, before.snapshot.items, strict=True
+                )
+            )
+            or sum(n > 0 for n in event.after.remaining) != len(counts)
+            or _partial(before, event) != order
+        ):
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        # The current write path does not allow splitting adjusted orders.
+        # Do not infer an allocation from imported or unverified discount history.
+        if before.snapshot.adjustments:
+            raise BusinessRejected("DISCOUNT_REVIEW")
+
+        def expand(values, remaining=event.after.remaining):
+            it = iter(values)
+            return tuple(next(it) if n else 0 for n in remaining)
+
+        available, counts = expand(available), expand(counts)
+        sale, order = prior, before
+    return sale, available, counts
+
+
 def review_cancellation(ctx, session, cmd: Cancel) -> CancellationReview:
     """Read-only, non-binding evidence. Never refund, correct a receipt or release stock."""
     if ctx.role != Role.OWNER or type(cmd) is not Cancel or cmd.store != ctx.store_id:
@@ -747,16 +803,16 @@ def review_cancellation(ctx, session, cmd: Cancel) -> CancellationReview:
         evidence = tx.kitchen(cmd.store, cmd.order)
         ledger = locked_collection_ledger(ctx, tx, cmd.order)
         basis = tx.tx.settings.get("cancellation_basis")
-        source = basis(sale) if callable(basis) else None
+        original, quantities, counts = _review_lines(tx, sale, cmd.counts)
+        source = basis(original) if callable(basis) else None
         if source is None:
             targets, costs = None, None
         elif type(source) is tuple and len(source) == 2:
             targets, costs = source
         else:
             raise BusinessRejected("DISCOUNT_REVIEW")
-        snapshot = sale.order.snapshot
-        quantities = tuple(line.quantity for line in snapshot.items)
-        loss = cancellation_price(snapshot, quantities, cmd.counts, targets)
+        snapshot = original.order.snapshot
+        loss = cancellation_price(snapshot, quantities, counts, targets)
         waste_loss = None
         if (
             cmd.waste is True
@@ -764,7 +820,7 @@ def review_cancellation(ctx, session, cmd: Cancel) -> CancellationReview:
             and type(costs) is tuple
             and len(costs) == len(quantities)
         ):
-            affected = [(cost, n) for cost, n in zip(costs, cmd.counts, strict=True) if n]
+            affected = [(cost, n) for cost, n in zip(costs, counts, strict=True) if n]
             if all(type(cost) is int and cost >= 0 for cost, _ in affected):
                 waste_loss = sum(cost * n for cost, n in affected)
         due = None if ledger.prepaid else max(0, loss - ledger.outstanding)
