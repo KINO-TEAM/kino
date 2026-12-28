@@ -20,6 +20,12 @@ class Fulfillment:
     owner: str
     source: links.Source | None
 
+    @property
+    def target(self) -> str:
+        if self.source is not None and self.source.store != self.store:
+            raise PermissionError
+        return ready_target(self.kind, self.owner, self.source.channel if self.source else None)
+
 
 @dataclass(frozen=True)
 class Request:
@@ -41,6 +47,23 @@ class Request:
             raise ValueError("invalid notice")
 
 
+def ready_target(kind: str, owner: str, app: str | None) -> str:
+    """Classify a verified order. No permission to dispatch is implied."""
+    if app is not None and app not in ("baemin", "coupang_eats", "yogiyo", "ddangyo"):
+        raise BusinessRejected("MANUAL")
+    match kind, owner:
+        case "delivery", "platform" if app:
+            return app
+        case "delivery", "store":
+            return "agency"
+        case "takeout", "customer":
+            return app or "pos"
+        case "dine_in", "customer" if app is None:
+            return "hall"
+        case _:
+            raise BusinessRejected("MANUAL")
+
+
 def _target(tx, route):
     app = None
     if route.source:
@@ -48,17 +71,8 @@ def _target(tx, route):
         if link.order != route.order:
             raise BusinessRejected("MISMATCH")
         app = link.source.channel
-    match route.kind, route.owner:
-        case "delivery", "platform" if app:
-            dest = app
-        case "delivery", "store":
-            dest = "agency"
-        case "takeout", "customer":
-            dest = app or "internal"
-        case "dine_in", "customer" if not app:
-            dest = "internal"
-        case _:
-            raise BusinessRejected("MANUAL")
+    target = ready_target(route.kind, route.owner, app)
+    dest = "internal" if target in ("hall", "pos") else target
     if dest != "internal" and (route.store, dest) not in tx.settings["enabled"]:
         raise BusinessRejected("UNSUPPORTED")
     return dest
