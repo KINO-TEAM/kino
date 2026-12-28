@@ -85,6 +85,19 @@ def validate_mvp(row):
     info = row["mvp"]
     error = f"{row['id']} MVP 분류 오류"
     require(isinstance(info, dict), error)
+    if "progress" in info:
+        proof = info["progress"]
+        require(isinstance(proof, dict) and set(proof) == {"summary", "prs"}, error)
+        prs = proof["prs"]
+        require(
+            present(proof["summary"])
+            and proof["summary"].isprintable()
+            and isinstance(prs, list)
+            and bool(prs)
+            and all(type(pr) is int and pr > 0 for pr in prs)
+            and len(prs) == len(set(prs)),
+            error,
+        )
     paths = info.get("review_paths", [])
     require(
         isinstance(paths, list)
@@ -100,8 +113,21 @@ def validate_mvp(row):
     )
     require(
         set(info)
-        <= {"group", "area", "remaining", "field", "internal_19", "decision", "review_paths"}
-        and all(present(v) and v.isprintable() for k, v in info.items() if k != "review_paths")
+        <= {
+            "group",
+            "area",
+            "remaining",
+            "field",
+            "internal_19",
+            "decision",
+            "review_paths",
+            "progress",
+        }
+        and all(
+            present(v) and v.isprintable()
+            for k, v in info.items()
+            if k not in ("review_paths", "progress")
+        )
         and info.get("group") in MVP_GROUPS
         and info.get("area") in MVP_AREAS
         and present(info.get("remaining"))
@@ -271,8 +297,33 @@ def mvp_detail(task):
     parts = [basis]
     if paths := scope_gaps(task):
         parts.append("범위 합의 선행 (" + ", ".join(paths) + ")")
-    parts.append(info["remaining"])
+    if proof := info.get("progress"):
+        links = ", ".join(f"#{pr}" for pr in proof["prs"])
+        parts.append(f"부분 반영 {proof['summary']} ({links})")
+        parts.append("남은 일 " + info["remaining"])
+    else:
+        parts.append(info["remaining"])
     return " · ".join(parts)
+
+
+def implementation_counts(rows, tasks, records, refs):
+    """Progress evidence overlaps status. Never promote or claim a card here."""
+    for owner in PEOPLE:
+        mine = [row for row in rows if row["owner"] == owner]
+        if not mine:
+            continue
+        states = [reason(row, records, refs).split()[0] for row in mine]
+        proofs = sum("progress" in row["mvp"] for row in mine)
+        text = (
+            f"  {owner} 필수 {len(mine)}건 · 진행 {states.count('진행')}"
+            f" · 보류 {states.count('보류')}"
+            f" · 선행 대기 {states.count('대기')} · 조건 충족 {states.count('가능')}"
+        )
+        if "main" in refs:
+            _, active = select(tasks, records, refs, owner)
+            eligible = 0 if active else states.count("가능")
+            text += f" · 신규 착수 후보 {eligible}건"
+        print(text + f" · 부분 반영 근거 {proofs}건(중복 집계 안 함)")
 
 
 def mvp_board(tasks, records, refs, *, summary=False):
@@ -297,6 +348,8 @@ def mvp_board(tasks, records, refs, *, summary=False):
             proposals = sum("mvp" in t and "decision" not in t["mvp"] for t in mine)
             counts.append(f"{name} {len(mine)} (제안 {proposals})")
         print(f"- {group} {len(rows)} · " + " · ".join(counts))
+        if group == MVP_GROUPS[0]:
+            implementation_counts(rows, tasks, records, refs)
         if summary:
             continue
         for t in rows:
