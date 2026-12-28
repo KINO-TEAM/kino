@@ -4,6 +4,13 @@
 
 현재 집계는 최신 main의 `./kino tasks context`와 `./kino tasks board --mvp`에서 확인한다. 아래 숫자는 각 기준 시점의 기록이다.
 
+**2026-12-28 · 현석 필수 구현 19건의 남은 조건** · [작업표 집계 변경](https://github.com/KINO-TEAM/kino/pull/262) 이후 [주문 이력 조회](https://github.com/KINO-TEAM/kino/pull/263)까지 반영한 시점이다. 진행 1건과 보류 18건 중 12건에 병합한 기능과 남은 조건을 기록했다. 같은 카드의 여러 PR은 한 번만 센다. 12건은 완료 수나 진척률을 뜻하지 않는다.
+
+- **주문과 수금 4건** · ORD-06·07은 변경·취소 당시 금액과 수량을, RCP-02는 발급 당시 결과와 기기 결과를 구분한다. [PAY-01](https://github.com/KINO-TEAM/kino/pull/260)은 수금 정정 내역과 잔액을 보여 준다. 점주 승인, 응답 유실 후 복구와 기기 권한 연결은 남아 있다.
+- **주방과 알림 5건** · EXT-02의 원주문 대조, KDS-03의 직원 완료 기록, SYNC-01의 준비 통지, RES-01·PUSH-01의 예약과 수신 상태를 조회할 수 있다. 채널별 중복 처리, 조리 중 변경 확인과 인계, 전송·철회 정책이 남아 있다.
+- **가격과 영업일 운영 3건** · [PRICE-01](https://github.com/KINO-TEAM/kino/pull/259)은 직전 견적과 비교한다. [INV-04·LOAD-01](https://github.com/KINO-TEAM/kino/pull/261)은 미확인 판수와 재고 검토 대상을 구분한다. 가격 반영 권한, 원장 처리와 점주 혼잡 기준이 남아 있다.
+- **나머지 7건** · POS-04·05와 ORD-05는 인증·복구 정보 보존 범위, CAT-03은 관리자 계정과 PIN, DESK-03·WIRE-04는 창 소유권과 위임·구독 범위를 먼저 합의한다. [FACT-01 초안](https://github.com/KINO-TEAM/kino/pull/216)은 성근의 공용 응답 검토를 기다린다. 이번에 PR 근거를 붙이지 않은 카드에도 기존 코드가 있다.
+
 **2026-12-28 · 현석 담당 6건의 부분 구현** · [#254](https://github.com/KINO-TEAM/kino/pull/254)부터 [#257](https://github.com/KINO-TEAM/kino/pull/257)까지의 병합 결과를 기준으로 한다. 기존 담당·보류·선행 조건을 유지한다. [MVP 완료 판정](mvp-acceptance.md)에 따라 실제 매장과 연결하기 전에는 완료로 집계하지 않는다.
 
 - [외부 주문·전표](https://github.com/KINO-TEAM/kino/pull/254)에서 [합성 수신함](contracts/inbox-recovery.md)은 원주문 ID를 대조하고, 발급 원장은 사본별 원본·정정·재출력을 구분한다. EXT-02의 실채널 영속 연결과 RCP-02의 기기 결과 대조가 남았다.
