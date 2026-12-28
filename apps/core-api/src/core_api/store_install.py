@@ -60,7 +60,13 @@ async def _body(request, fields):
 
 
 def install_store(
-    app: FastAPI, profile: StoreProfile, *, routes=None, can_read_slips=None, reminders=None
+    app: FastAPI,
+    profile: StoreProfile,
+    *,
+    routes=None,
+    can_read_slips=None,
+    reminders=None,
+    bridge_read=None,
 ):
     directory = Directory(profile)
     store = profile.store
@@ -173,6 +179,7 @@ def install_store(
                 directory.active,
                 can_read_slips=can_read_slips,
                 reminders=reminders,
+                bridge_read=bridge_read,
             )
         )
     )

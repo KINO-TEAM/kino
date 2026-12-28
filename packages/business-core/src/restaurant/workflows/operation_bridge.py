@@ -28,6 +28,34 @@ from restaurant.workflows.slips import Slip
 
 
 @dataclass(frozen=True)
+class BridgeRead:
+    """Only expose device outcomes with both existing bridge and slip permissions."""
+
+    can_issue: Callable
+    allow: Callable
+
+    def statuses(self, ops, order, rows, can_read):
+        from dataclasses import replace
+
+        bridge = BridgeService(replace(ops, can_issue=self.can_issue), allow=self.allow)
+        results = {}
+        with ops._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            if can_read(ctx) is not True:
+                raise PermissionError
+            for row in rows:
+                copy = row.slip.id
+                try:
+                    slip, item = bridge._current(ctx, tx, copy, active=False)
+                    bridge._authorize(ctx, "bridge.progress", item)
+                except PermissionError:
+                    continue
+                if slip.order != order or slip != row.slip:
+                    raise PermissionError
+                results[copy] = item.status
+        return results
+
+
+@dataclass(frozen=True)
 class BridgeService:
     """Server configuration only. The caller supplies verified permissions and transport."""
 

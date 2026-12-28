@@ -1088,6 +1088,17 @@
             "type": "string"
           },
           "attempt": { "exclusiveMinimum": 0, "title": "Attempt", "type": "integer" },
+          "device_status": {
+            "anyOf": [
+              {
+                "enum": ["queued", "held", "unknown", "waiting", "printed", "failed"],
+                "type": "string"
+              },
+              { "type": "null" }
+            ],
+            "default": null,
+            "title": "Device Status"
+          },
           "id": { "format": "uuid", "title": "Id", "type": "string" },
           "kind": {
             "enum": ["customer", "kitchen", "delivery"],
@@ -2487,6 +2498,57 @@
           "item_lines"
         ],
         "title": "OrderSummary",
+        "type": "object"
+      },
+      "OrderTrail": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/OrderTrailItem" },
+            "title": "Items",
+            "type": "array"
+          },
+          "order": { "format": "uuid", "title": "Order", "type": "string" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["store", "order", "version", "items"],
+        "title": "OrderTrail",
+        "type": "object"
+      },
+      "OrderTrailItem": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": ["edit", "partial_cancel", "cancel"],
+            "title": "Action",
+            "type": "string"
+          },
+          "after_quantity": { "minimum": 0, "title": "After Quantity", "type": "integer" },
+          "after_total": { "minimum": 0, "title": "After Total", "type": "integer" },
+          "at": { "format": "date-time", "title": "At", "type": "string" },
+          "before_quantity": {
+            "exclusiveMinimum": 0,
+            "title": "Before Quantity",
+            "type": "integer"
+          },
+          "before_total": { "minimum": 0, "title": "Before Total", "type": "integer" },
+          "staff_done": { "title": "Staff Done", "type": "boolean" },
+          "version": { "minimum": 2, "title": "Version", "type": "integer" },
+          "waste": { "anyOf": [{ "type": "boolean" }, { "type": "null" }], "title": "Waste" }
+        },
+        "required": [
+          "version",
+          "at",
+          "action",
+          "before_total",
+          "after_total",
+          "before_quantity",
+          "after_quantity",
+          "staff_done",
+          "waste"
+        ],
+        "title": "OrderTrailItem",
         "type": "object"
       },
       "OrderUpdated": {

@@ -6,12 +6,14 @@ export type Booking = Model["DeskReservation"];
 export type RequestBooking = Model["ReservationRequest"];
 export type Evidence = Model["OrderEvidence"];
 export type History = Model["DeskHistory"];
+export type Trail = Model["OrderTrail"];
 export type Registration = Readonly<{
   session: string;
   expiresAt: number;
   logout: AbortSignal;
   showSlips?: boolean;
   showEvidence?: boolean;
+  showTrail?: boolean;
 }>;
 const uuid = (s: string) =>
   typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
@@ -40,6 +42,7 @@ function valid(row: Model["DeskSchedule"], store: string, order: string) {
 export function registeredDesk(options: ApiClientOptions, registration: Registration) {
   const { storeId: store } = options;
   const { session, expiresAt, logout } = registration;
+  const showTrail = registration.showTrail === true;
   if (
     location.protocol !== "https:" ||
     options.baseUrl !== "" ||
@@ -53,7 +56,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
   const active = () => !logout.aborted && Date.now() < expiresAt;
   async function request<T>(
     order: string | null,
-    path: "evidence" | "reservation" | "slips" | "reservations",
+    path: "trail" | "evidence" | "reservation" | "slips" | "reservations",
     signal: AbortSignal,
     command?: RequestBooking,
   ): Promise<T> {
@@ -104,6 +107,13 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     expiresAt,
     active,
     showSlips: registration.showSlips === true,
+    showTrail,
+    async trail(order: string, signal: AbortSignal) {
+      if (!showTrail) throw new Error("trail disabled");
+      const data = await request<Trail>(order, "trail", signal);
+      if (data.order !== order || !validTrail(data)) throw new Error("invalid order trail");
+      return data;
+    },
     showEvidence: registration.showEvidence === true,
     async evidence(order: string, signal: AbortSignal) {
       const data = await request<Evidence>(order, "evidence", signal);
@@ -162,7 +172,11 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
           !positive(row.version) ||
           !["customer", "kitchen", "delivery"].includes(row.kind) ||
           !["original", "correction", "reprint"].includes(row.action) ||
-          !["unknown", "failed", "printed"].includes(row.status)
+          !["unknown", "failed", "printed"].includes(row.status) ||
+          (row.device_status != null &&
+            !["queued", "held", "unknown", "waiting", "printed", "failed"].includes(
+              row.device_status,
+            ))
         )
           throw new Error("invalid slip");
         ids.add(row.id);
@@ -227,4 +241,57 @@ function validEvidence(data: Evidence) {
     total - sum === outstanding &&
     collection === (!sum ? "unpaid" : outstanding ? "partial" : "confirmed")
   );
+}
+
+function validTrail(data: Trail) {
+  if (
+    Object.keys(data).length !== 4 ||
+    !positive(data.version) ||
+    !Array.isArray(data.items) ||
+    data.items.length !== data.version - 1
+  )
+    return false;
+  const validAmount = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  return data.items.every((row, index) => {
+    const prior = data.items[index - 1];
+    if (
+      !row ||
+      Object.keys(row).length !== 9 ||
+      row.version !== index + 2 ||
+      !instant(row.at) ||
+      !new Date(row.at.slice(0, 10)).toISOString().startsWith(row.at.slice(0, 10)) ||
+      !positive(row.before_quantity) ||
+      !validAmount(row.before_total) ||
+      !validAmount(row.after_total) ||
+      typeof row.staff_done !== "boolean" ||
+      (row.waste !== null && typeof row.waste !== "boolean") ||
+      (prior &&
+        (Date.parse(prior.at) > Date.parse(row.at) ||
+          prior.after_quantity !== row.before_quantity ||
+          prior.after_total !== row.before_total ||
+          (prior.staff_done && !row.staff_done)))
+    )
+      return false;
+    switch (row.action) {
+      case "cancel":
+        return (
+          row.version === data.version &&
+          row.after_quantity === 0 &&
+          row.after_total === 0 &&
+          (!row.staff_done || row.waste !== null)
+        );
+      case "partial_cancel":
+        return (
+          !row.staff_done &&
+          row.waste === null &&
+          positive(row.after_quantity) &&
+          row.after_quantity < row.before_quantity &&
+          row.after_total <= row.before_total
+        );
+      case "edit":
+        return row.waste === null && positive(row.after_quantity);
+      default:
+        return false;
+    }
+  });
 }

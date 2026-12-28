@@ -17,6 +17,9 @@ pytestmark = pytest.mark.integration
 def test_real_journal_binds_copy_before_worker_can_claim(
     catalog, members, migrator_engine, unit_of_work
 ):
+    from core_api.rest.pos_operations import Desk, create_pos_router
+    from restaurant.workflows.operation_bridge import BridgeRead
+
     client, root = catalog
 
     def create(url, data):
@@ -35,6 +38,26 @@ def test_real_journal_binds_copy_before_worker_can_claim(
         rules,
         can_issue=lambda ctx: True,
     )
+    session = uuid4()
+    approved = [True]
+    desk = Desk(
+        rules,
+        lambda req, user: session,
+        lambda s, u, sid: (s, u, sid) == (store, members["owner"], session),
+        can_read_slips=lambda ctx: True,
+        bridge_read=BridgeRead(
+            ops.can_issue, lambda ctx, action, item: approved[0] and action == "bridge.progress"
+        ),
+    )
+    client.app.include_router(create_pos_router(desk))
+
+    def read():
+        result = client.get(
+            f"{root}/desk/orders/{order}/slips", headers={"X-Kino-Session": str(session)}
+        )
+        assert result.status_code == 200 and str(device) not in result.text
+        return result.json()["entries"][0]
+
     device = uuid4()
     calls = []
 
@@ -60,8 +83,14 @@ def test_real_journal_binds_copy_before_worker_can_claim(
         bridge.registration(BridgeRegistration(store_id=store, device_id=device, action="register"))
         slip = bridge.issue(request, "good", device)
         assert bridge.issue(request, "good", device) == slip
+        assert read()["device_status"] == "queued"
+        assert not calls
         assert worker.poll() == ["confirmed"]
         assert bridge.progress(slip.id).status == "printed"
+        assert read()["device_status"] == "printed"
+        assert read()["status"] == "unknown"
+        approved[0] = False
+        assert "device_status" not in read()
         assert worker.poll() == []
         assert len(calls) == 1
         assert calls[0].copy_id == slip.id

@@ -41,6 +41,9 @@ class DeskSlip(Contract):
     attempt: int = Field(gt=0)
     version: int = Field(gt=0)
     status: Literal["unknown", "printed", "failed"]
+    device_status: Literal["queued", "held", "unknown", "waiting", "printed", "failed"] | None = (
+        None
+    )
 
 
 class DeskHistory(Contract):
@@ -103,3 +106,22 @@ class OrderEvidence(Contract):
     history: list[CollectionLine]
     ready: ReadyStatus
     reminder: ReminderStatus | None
+
+
+class OrderTrailItem(Contract):
+    version: int = Field(ge=2)
+    at: AwareDatetime
+    action: Literal["edit", "partial_cancel", "cancel"]
+    before_total: int = Field(ge=0)
+    after_total: int = Field(ge=0)
+    before_quantity: int = Field(gt=0)
+    after_quantity: int = Field(ge=0)
+    staff_done: bool
+    waste: bool | None
+
+
+class OrderTrail(Contract):
+    store: UUID
+    order: UUID
+    version: int = Field(gt=0)
+    items: list[OrderTrailItem]
