@@ -67,6 +67,19 @@ def _stage(ticket, now):
     return _active_stage(ticket)
 
 
+def pie_count(ops, sale, ticket):
+    pies = 0
+    for line in sale.order.snapshot.items:
+        pizza = ops.rules.pizza.get(line.menu_item_id)
+        if type(pizza) is not bool:
+            return None
+        if pizza:
+            pies += line.quantity
+    if ticket.requires_oven is not (pies > 0):
+        return None
+    return pies
+
+
 def _counts(ops, ctx, tx, now):
     local = to_kst(now)
     day = local.date() - timedelta(days=int(local.time() < ctx.business_day_cutoff))
@@ -114,14 +127,8 @@ def _counts(ops, ctx, tx, now):
             or accepted > now
         ):
             return None
-        pies = 0
-        for line in sale.order.snapshot.items:
-            pizza = ops.rules.pizza.get(line.menu_item_id)
-            if type(pizza) is not bool:
-                return None
-            if pizza:
-                pies += line.quantity
-        if ticket.requires_oven is not (pies > 0):
+        pies = pie_count(ops, sale, ticket)
+        if pies is None:
             return None
         if not pies:
             continue
