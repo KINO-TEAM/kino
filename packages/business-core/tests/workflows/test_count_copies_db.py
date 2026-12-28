@@ -61,6 +61,12 @@ def test_review_and_recount_are_atomic_and_idempotent(
             return _position(tx, order, current.sale.bill.order_day, current)[0]
 
     assert closing_status() == "waste_review"
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    next_shift = replace(desk, ops=replace(session, clock=lambda: tomorrow))
+    assert next_shift.pending() == pending
+    with pytest.raises(BusinessRejected, match="UNRESOLVED_HOLD"):
+        next_shift.count(next_shift.sheet(sheet[1]), 100, key="blocked")
+    assert desk.sheet(sheet[1])[2] == after
     assert desk.pending() == pending
     assert desk.resolve(pending[0], answer, key="resolve") == answer
     assert desk.resolve(pending[0], answer, key="resolve") == answer
@@ -88,6 +94,9 @@ def test_review_and_recount_are_atomic_and_idempotent(
     with pytest.raises(BusinessRejected):
         desk.resolve(pending[0], answer, key="stale-answer")
     balance = session.balance("도우", "g")
+    assert balance.offset == -300
+    recounted = next_shift.count(next_shift.sheet(sheet[1]), available, key="next-shift")
+    assert recounted == replace(balance, generation=balance.generation + 1)
     assert (balance.available, balance.reserved, balance.consumed, balance.wasted) == (
         available,
         0,

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -132,3 +133,25 @@ def test_approved_customer_fields_are_scoped_to_the_exact_copy_and_never_leak_to
     fields["scope"] = (store, order, uuid4(), 1)
     with pytest.raises(PermissionError):
         desk.page(order, copy)
+
+
+@pytest.mark.parametrize("offset", [-25, -1, 1, 25])
+@pytest.mark.parametrize("waste", [1, 25])
+@pytest.mark.parametrize("quantity", [1, 25, 50])
+def test_adjustment_and_waste_survive_new_reservation_and_consumption(offset, waste, quantity):
+    store = uuid4()
+    identity = ("도우", "g")
+    physical = 100 + offset - waste
+    initial = stock.counted(stock.CountedBalance(100, 0, 0, 0, waste, 1), physical)
+    rows = {(store, "balance", identity): initial}
+    tx = SimpleNamespace(
+        load=lambda *key: rows[key],
+        save=lambda s, k, ref, value: rows.__setitem__((s, k, ref), value),
+    )
+    reserved = stock._adjust(tx, store, identity, quantity)
+    consumed = stock._adjust(tx, store, identity, -quantity, quantity)
+    for balance in (reserved, consumed):
+        assert balance.available == physical - quantity
+        assert (balance.offset, balance.wasted, balance.generation) == (offset, waste, 2)
+    assert (consumed.reserved, consumed.consumed) == (0, quantity)
+    assert stock.counted(consumed, physical - quantity) == replace(consumed, generation=3)
