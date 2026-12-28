@@ -1,12 +1,14 @@
 # Knowledge map
 
+[MVP 6개 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [ADR-034](decisions/ADR-034-mvp-acceptance.md) · [담당별 잔여 작업 조회](../tasks/README.md)
+
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) — 현석 담당 24건의 현재 기준.
 
 [합성 주문의 수정 승인·수금·복구 계약](contracts/order-reconciliation.md)
 
 [DB와 복구](architecture/domain-storage.md) · [사건과 워커](architecture/domain-events.md) · [Context 계약](contracts/domain-context.md) · [선행 재편](roadmap.md#선행-관계를-옮긴-이유)
 
-[현석의 잔여 38건과 여섯 업무 상태](architecture/domain-state.md) · [세 기술의 검증 결정](decisions/ADR-032-domain-state-plan.md) · [ORCA 후속 지시문](context/HANDOFF.md#현석-잔여-38건)
+[현석의 원래 38건과 여섯 업무 상태](architecture/domain-state.md) · [세 기술의 검증 결정](decisions/ADR-032-domain-state-plan.md) · [ORCA 후속 지시문](context/HANDOFF.md#현석-잔여-38건)
 
 [현석의 47건 분리와 가상 개발 44건](virtual-store-plan.md) · [ORCA 실행 지시문](context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 

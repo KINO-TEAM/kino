@@ -1,8 +1,8 @@
 # KINO 개발 문맥
 
-[현석 사전 검증 4건](../roadmap.md#현석의-잔여-작업과-검증)과 기존 38건을 구분한다. 먼저 DATA-01과 FACT-01의 예약 가능 여부를 확인한다.
+[여섯 업무의 완료 판정](../mvp-acceptance.md)과 `./kino tasks board --mvp`를 먼저 확인한다. DATA-01·RELAY-01·TICKET-01은 완료 기록이 있다. FACT-01은 #216의 검토와 공개 계약 대조를 확인한다. 과거 24·33·38·44·47건은 시점과 범위가 겹치므로 합산하지 않는다.
 
-[현석의 잔여 38건과 여섯 상태](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건)
+[기존 업무 상태와 검증 방법](../architecture/domain-state.md) · [ORCA 다음 단계](HANDOFF.md#현석-잔여-38건)
 
 [현석의 47건 분리와 가상 개발 44건](../virtual-store-plan.md) · [ORCA 실행 지시문](../context/HANDOFF.md). 실제 진행률은 최신 main의 작업표에서 확인한다.
 

@@ -1,39 +1,28 @@
 # 작업 인계와 재개
 
-[ADR-033 · 매장 운영 15개 결정](../decisions/ADR-033-store-policies.md) 현석 담당 24건은 이 결정과 작업표를 함께 읽는다. 조리 시작 시 차감하던 기존 합성 시험과 구분한다. 타이머만 만료되면 재고는 예약 상태다. 완료 후 취소는 사유 입력 없이 폐기 여부만 확인한다. 운영 DB 변경·배포·실기 검증은 별도다.
+[여섯 업무의 완료 판정](../mvp-acceptance.md) · [ADR-034](../decisions/ADR-034-mvp-acceptance.md) · [ADR-033 업무 정책](../decisions/ADR-033-store-policies.md). 먼저 기존 실패 사례와 증거를 찾는다. 타이머 만료와 직원 완료, 내부 처리와 외부 수신을 구분한다.
 
 ## 현석 잔여 38건
 
+이 절의 38건은 원래 계획의 카드 묶음이다. 판정표 기준으로 사전 검증 FACT-01까지 합하면 현석의 미완료는 39건이다. 이후 수치는 `./kino tasks board --mvp`로 확인한다.
+
 [업무 상태와 기술 검증](../architecture/domain-state.md) · [개발 순서](../roadmap.md#지금-시작할-일) · [작업표](../../tasks/backlog.json) · [ADR-032](../decisions/ADR-032-domain-state-plan.md)
 
-WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범위에서 끝났다. [기존 44건](../../tasks/release-loop.md#현석-가상-매장-44건)의 실행·병합 지시는 후속 38건과 별도로 분리한 사전 검증 4건에 적용하지 않는다. 아래 첫 지시문은 조회만 한다.
+WIRE-01·02, GUI-01, OVEN-01, TRACE-01, 마감 4건과 SIM-01~35는 합성 범위에서 끝났다. [기존 44건](../../tasks/release-loop.md#현석-가상-매장-44건)의 실행·병합 지시는 후속 38건과 남은 사전 검증 FACT-01에 적용하지 않는다. 아래 첫 지시문은 조회만 한다.
 
 ```text
 $kino-project-manager 현석의 남은 업무 상태·비동기 전달 계획을 확인해 줘.
 AGENTS.md, docs/context/PROJECT.md, docs/architecture/domain-state.md, tasks/README.md를 읽어.
 최신 main의 ./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
-사전 검증 4건과 원래 38건을 나눠서 완료·진행·선행 대기·보류를 구분하고 첫 후보의 ID, 선행, hold와 필요한 증거를 알려줘.
+./kino tasks board --mvp로 미완료 카드를 필수 구현, 실환경 연동 및 검증, 출시 이후 개선으로 분리해. show로 담당·선행·보류와 남은 실측을 확인해. 실기 대기를 새 개발 건으로 복제하지 마. 분류 제안은 담당 확인 전으로 표시하고 범위 합의 선행 경로는 수정하지 마. 코드·시험 정적 대조는 과거 근거로만 읽고 완료는 main의 완료 기록으로 집계해.
 후보가 없다면 먼저 해소할 조건과 담당만 보고해. 예약, 보류 해제, 구현, 외부 전송은 하지 마.
 ```
 
-### 사전 검증 네 건
+### 사전 검증 중 남은 FACT-01
 
-[저장 설계](../architecture/domain-storage.md), [전달 순서](../architecture/domain-events.md), [조회 계약](../contracts/domain-context.md)을 먼저 읽는다. DATA-01과 FACT-01은 서로 독립적이다. DATA-01 뒤 RELAY-01과 TICKET-01이 열린다. 이 계획이 main에 반영된 뒤 **구현을 요청받았을 때만** 아래 문구를 사용한다.
+재개 요청 시 기존 #216에서 FACT-01 한 건만 이어간다. 여섯 합성 예시를 #250의 내부 응답과 대조하고 차이를 같은 PR에 기록한다. 성근 확인 전에는 공유 모델·타입 변경과 카드 종결을 보류한다.
 
-```text
-$kino-task-runner 현석의 사전 검증 중 현재 가능한 한 건을 Codex로 구현하고 Claude Code 독립 리뷰용 PR까지 진행해 줘.
-./kino tasks context, ./kino tasks board, ./kino tasks next 현석과 열린 PR을 대조해.
-대상은 DATA-01, RELAY-01, TICKET-01, FACT-01 네 건뿐이야. 진행 중인 예약이 있으면 인계와 최신 SHA를 먼저 확인해.
-첫 후보가 범위 밖이면 자동으로 다른 제품 작업을 열지 마. ./kino tasks show ID와 보류·전체 선행을 확인한 뒤 한 건만 예약해.
-DATA-01은 현재 마이그레이션에 시험 스키마를 분리하고 두 매장·동시 개정·응답 유실·원장 복구를 검증해.
-RELAY-01은 직접 조회 기준선을 먼저 기록하고 소비자 둘, 중단, 임대 만료, 큐·계측 장애를 시험해.
-TICKET-01은 연장 전 타이머, 수동 완료 경합, 목적지 변경을 같은 입력으로 비교해.
-FACT-01은 문서·합성 예시로 시작해. 공유 모델·타입 변경 전에 성근의 호환성 검토 근거를 확인해. 근거가 없으면 공유 계약을 바꾸거나 완료 처리하지 마. 42번 선택과 43번 접수, 수금·실측 미확인, 권한 철회를 검증하고 v1 호환성과 성근 인계 예시를 남겨.
-해당 카드의 실패를 먼저 재현해. 합성 데이터와 실행별 폐기형 로컬 시험 자원만 써. 기존 DB·실채널·장치·운영 계정·Agent 코드는 건드리지 마.
-시험용 인스턴스와 역할·볼륨은 생성 ID가 이번 실행과 일치할 때만 성공·실패 모두 회수해. 실패 시 미회수 목록을 보고해.
-./kino check와 카드별 verify를 실행하고 실제 명령·결과·미실행 범위·복구 방법을 남겨. 비교용 선택 의존성 없이 검사가 건너뛰어졌다면 검증 완료로 쓰지 마.
-완료 기록은 해당 ID 한 건만 남겨. 최신 SHA의 Claude 리뷰·CI를 확인하고 별도 지시 전에는 병합하지 마.
-```
+[저장](../architecture/domain-storage.md) DATA-01, [전달](../architecture/domain-events.md) RELAY-01과 TICKET-01은 완료됐다. FACT-01의 기존 [#216](https://github.com/KINO-TEAM/kino/pull/216)과 [내부 조회](../contracts/store-facts.md)를 대조한다. 공유 모델·생성 타입을 바꾸기 전에 성근의 소비자 검토 근거를 확인한다. [협의 목록](../architecture/store-handoff.md)에 따라 Host 위임 및 만료 처리를 구분한다. 검토 전에는 내부 조회를 공용 계약으로 간주하지 않는다.
 
 ### 원래 38건
 
@@ -46,12 +35,13 @@ $kino-task-runner 현석 <카드 ID> 한 건만 Codex로 구현하고 Claude Cod
 최신 main에서 ./kino tasks show <카드 ID>와 담당·선행·보류·열린 PR을 대조해. 막혔으면 원인과 필요한 근거를 보고해.
 docs/architecture/domain-state.md의 해당 상태·비교 기준과 docs/virtual-store-plan.md의 SIM 사례를 먼저 찾아.
 실패를 먼저 재현하고 scope 안에서 수정해. 주문 개정, 두 매장 격리, 재전달·재시작, 비서 중단 중 수동 처리를 관련 경로에서 대조해.
+DATA-01·RELAY-01·TICKET-01의 기존 검증 SHA와 조건을 인용해. 기존 근거를 재사용해도 카드 accept·verify가 요구하는 비교는 수행해.
 EVENT-01은 일회용 시험 DB에서 Procrastinate와 직접 조회, OpenTelemetry 켬·끔·중단을 각각 비교해. 실패해도 이번 실행에서 만든 일회용 PostgreSQL 인스턴스만 DB·역할과 함께 폐기해. 기존 인스턴스와 역할은 사용하거나 변경하지 마. 공통 DB 변경 필요사항은 성근에게 인계해.
-KDS-03은 시험용 어댑터에서만 python-statemachine과 기존 함수를 대조해. ORD-07과 KDS-03에서 D02 미결 집계·외부 동기화 규칙을 가정하지 마.
+KDS-03은 시험용 어댑터에서만 python-statemachine과 기존 함수를 대조해. ORD-07과 KDS-03은 취소와 직원 완료 사실을 공개 계약으로 전달해. INV-04에서 직원 완료에만 한 번 재고가 차감되는지 확인해. 완료 뒤 취소는 폐기 여부만 묻고 사유는 저장하지 마. 미결인 D02 부분 취소 차액·폐기 집계·외부 동기화는 제외해.
 WIRE-04는 FACT-01을 Core 조회에 연결하고 권한과 개정을 재검사해. 두 기기 복구와 진단 실패를 분리해. SYNC-01은 준비 통지 경합과 결과 불명을 모의 수신기로 검사해.
 해당 카드에 필요한 비교만 해. 합성 데이터만 사용해. 실매장 개인정보, 운영 DB, 실채널·실기기 조작과 배포는 이 지시에서 제외해. 별도 승인이 필요한 검증은 보류로 남겨.
 Agent Task State, LangGraph, Context Builder, 의도 분석, MCP와 성근의 OBS-01은 변경하지 마.
-카드 verify와 ./kino check를 실행하고 입력·결과·미검증·복구·성근 인계 자료를 PR에 기록해.
+카드 verify와 ./kino check를 실행하고 업무별 정상·거부·중복·복구 결과와 남은 실측을 구분해. 기존 ID의 증거를 갱신하고 출시 이후 개선은 별도 결정 전까지 실행하지 마.
 합성 성공만으로 실기 카드를 완료하지 마. 최신 SHA에서 Claude 리뷰와 CI를 확인하고 별도 병합 지시 전에는 PR에서 멈춰.
 ```
 

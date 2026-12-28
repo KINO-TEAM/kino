@@ -1,5 +1,16 @@
 # 구현 기준선
 
+[기존 19건과 프레임워크 3개의 구현 근거](../tasks/internal-19.md)
+
+현재 집계는 최신 main의 `./kino tasks context`와 `./kino tasks board --mvp`에서 확인한다. 아래 숫자는 각 기준 시점의 기록이다.
+
+**2026-12-27 · [#252 반영 기준](https://github.com/KINO-TEAM/kino/commit/8cbb3f0ca21744b4e532752feabb58d0f616b8e0)** · 완료 기록은 팀 102/161, 현석 89/128, 성근 13/33이다. 현석 39건에는 보류 38건과 FACT-01이 포함된다. 성근은 미완료 20건이다. [업무별 코드 근거와 남은 연결](mvp-acceptance.md)을 기준으로 보고 이후 수치는 `./kino tasks board --mvp`로 다시 계산한다.
+
+- #249의 선택 DB 이관, #250의 내부 근거 조회, #251의 기기용 주방 화면, #252의 기기 인증과 매장 서버 조립은 병합됐다. 실제 배포나 외부 주문·결제·푸시 성공은 이 결과에서 추론하지 않는다.
+- [#216](https://github.com/KINO-TEAM/kino/pull/216)은 공유 계약 검토, [#127](https://github.com/KINO-TEAM/kino/pull/127)은 Windows 실기 대기다. 기준 시점에는 둘 다 초안이다.
+
+## 이전 계획 시점별 기록
+
 **#212 계획 적용 시** · 팀 99/161, 현석 86/128. [분리한 사전 검증 4건](roadmap.md#현석의-잔여-작업과-검증) 중 DATA-01과 FACT-01은 서로 독립적이다. 원래 38건은 보류를 유지한다. 현재 예약은 최신 main의 작업표에서 확인한다.
 
 **가상 매장 감사 후 기준** · [main f2699bc](https://github.com/KINO-TEAM/kino/commit/f2699bc5d23dcabe21eb092b12cac307bca00c92)에서 팀 99/157, 현석 86/124다. 가상 44건과 #198~#211 보완은 병합됐다. [남은 38건](architecture/domain-state.md#현석-38건-대조표)은 모두 보류 중이다. 프레임워크 검증과 실환경 결과는 별도다. 현재 값은 `./kino tasks context`로 확인한다.

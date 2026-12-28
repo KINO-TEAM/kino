@@ -754,3 +754,265 @@ def test_contract_and_windows_wait_keep_dependencies_closed(repo):
     run(repo, "git", "push", "origin", "HEAD:feat/kino-six-01")
     assert stage(repo)["active"] == ["SIX-01"]
     cli(repo, "claim", "현석", "QA-01", success=False)
+
+
+def test_mvp_board_lists_each_remaining_card_once():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    done = {file.stem for file in (ROOT / "tasks/completed").glob("*.json")}
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    ids = [
+        line.split()[0]
+        for line in board.splitlines()
+        if line.startswith(tuple(r["id"] + " " for r in rows))
+    ]
+    assert sorted(ids) == sorted(r["id"] for r in rows if r["id"] not in done)
+    missing = [r["id"] for r in rows if r["id"] not in done and "mvp" not in r]
+    assert not missing, f"미완료 카드의 MVP 분류 누락 {missing}"
+    for group in ("필수 구현", "실환경 연동 및 검증", "출시 이후 개선"):
+        owners = [r["owner"] for r in rows if r["id"] not in done and r["mvp"]["group"] == group]
+        counts = []
+        for name in ("현석", "성근", "미정"):
+            proposals = sum(
+                r["owner"] == name
+                and r["id"] not in done
+                and r["mvp"]["group"] == group
+                and "decision" not in r["mvp"]
+                for r in rows
+            )
+            counts.append(f"{name} {owners.count(name)} (제안 {proposals})")
+        assert f"- {group} {len(owners)} · " + " · ".join(counts) in board.splitlines()
+
+
+def test_mvp_proposals_and_scope_warnings():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    lines = {line.split()[0]: line for line in board.splitlines() if line.strip()}
+    context = run(ROOT, "./kino", "tasks", "context", "--preview")
+    assert [line for line in board.splitlines() if line.startswith("- ")] == [
+        line for line in context.splitlines() if "(제안 " in line
+    ]
+    electron = "POS-04 POS-05 CAT-03 ORD-06 ORD-07 PAY-01 KDS-04 INV-04 DESK-03"
+    expected = {k: {"apps/web/aws-dev"} for k in electron.split()}
+    expected["CAT-03"].add("apps/web/src/shared/api")
+    expected["BRIDGE-01"] = {"apps/kino-bridge"}
+    for key in ("ORD-05", "CAT-03", "AUTH-01"):
+        expected.setdefault(key, set()).add("deploy/lightsail/cognito_api.py")
+    for row in rows:
+        key = row["id"]
+        if key not in lines:
+            continue
+        assert "mvp" in row, f"{key} MVP 분류 누락"
+        info = row["mvp"]
+        assert ("분류 제안" in lines[key]) == ("decision" not in info)
+        for path in expected.get(key, set()):
+            if not any(Path(path).is_relative_to(root) for root in row["scope"]):
+                assert "범위 합의 선행" in lines[key] and path in lines[key]
+                assert path in info["review_paths"]
+        if row["owner"] == "성근" and "decision" not in info:
+            assert row["title"] not in info["remaining"]
+
+
+def test_mvp_paths_are_not_edit_grants(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(
+        group="필수 구현", area="주문", remaining="연결", review_paths=["apps/web-extra"]
+    )
+    path.write_text(json.dumps(rows))
+    assert "범위 합의" in cli(repo, "check", success=False)
+    rows[0]["hold"] = "공동 검토"
+    path.write_text(json.dumps(rows))
+    assert "범위 합의 선행" in cli(repo, "show", "TEST-01")
+    assert "TEST-01" not in cli(repo, "next", "현석", "--preview")
+    rows[0]["scope"].append("apps/web-extra")
+    rows[0]["hold"] = ""
+    path.write_text(json.dumps(rows))
+    assert "범위 합의 선행" not in cli(repo, "show", "TEST-01")
+    assert "TEST-01" in cli(repo, "next", "현석", "--preview")
+
+
+def test_mvp_decision_cannot_transfer_between_owners(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[1]["mvp"] = dict(group="필수 구현", area="주문", remaining="연결", decision="ADR-034")
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_mvp_is_read_only_and_completing_a_card_removes_it_from_counts(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(
+        group="필수 구현", area="주문", remaining="내부 연결", field="실장치 확인"
+    )
+    rows[3]["mvp"] = dict(group="출시 이후 개선", area="공통", remaining="선택 기능")
+    path.write_text(json.dumps(rows))
+    before = path.read_bytes()
+    board = cli(repo, "board", "--mvp", "--preview")
+    assert (
+        "- 필수 구현 1 · 현석 1 (제안 1) · 성근 0 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
+    )
+    assert "- 미분류 2 · 현석 1 (제안 0) · 성근 1 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
+    assert "보류" in board and "실장치 확인" in cli(repo, "show", "TEST-01")
+    assert "분류 제안" in cli(repo, "show", "TEST-01")
+    assert path.read_bytes() == before
+    assert "TEST-01" in cli(repo, "next", "현석", "--preview")
+    folder = repo / "tasks/completed"
+    folder.mkdir()
+    (folder / "TEST-01.json").write_text(
+        json.dumps(
+            dict(
+                id="TEST-01",
+                status="done",
+                owner="현석",
+                tool="codex",
+                result="ok",
+                checks="ok",
+                remaining="없음",
+            )
+        )
+    )
+    board = cli(repo, "board", "--mvp", "--preview")
+    assert "TEST-01" not in board
+    assert (
+        "- 필수 구현 0 · 현석 0 (제안 0) · 성근 0 (제안 0) · 미정 0 (제안 0)" in board.splitlines()
+    )
+    assert "미병합 기록 포함" in board
+    assert "내부 연결" not in cli(repo, "show", "TEST-01")
+    assert "내부 연결" not in cli(repo, "handoff", "TEST-01")
+    assert "출시 이후 개선 1" in cli(repo, "context", "--preview")
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None,
+        {},
+        {"group": "완료"},
+        {"remaining": " "},
+        {"area": "새 기능"},
+        {"field": 3},
+        {"remaining": 7},
+        {"group": "실환경 연동 및 검증", "field": "중복"},
+        {"unknown": "값"},
+        {"internal_19": "완료"},
+        {"review_paths": ["../apps"]},
+        {"review_paths": "apps/web"},
+        {"review_paths": [3]},
+        {"decision": "구두 승인"},
+        {"remaining": "담당 확인 대기 · 메뉴 목록"},
+    ],
+)
+def test_mvp_rejects_invalid_classification(repo, bad):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    info = dict(group="필수 구현", area="주문", remaining="기존 주문 대조")
+    rows[0]["mvp"] = bad if not bad else info | bad
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_original_internal_scope_is_distinct_from_current_plan():
+    rows = json.loads((ROOT / "tasks/backlog.json").read_text())
+    expected = {
+        "ORD-05",
+        "POS-05",
+        "CAT-03",
+        "ORD-06",
+        "ORD-07",
+        "PAY-01",
+        "EVENT-01",
+        "KDS-03",
+        "RCP-02",
+        "RES-01",
+        "INV-03",
+        "INV-04",
+        "TRACE-02",
+        "FLOW-01",
+        "LOAD-01",
+        "EXT-02",
+        "SYNC-01",
+        "BRIDGE-01",
+        "DESK-03",
+    }
+    audited = {t["id"]: t["mvp"]["internal_19"] for t in rows if "internal_19" in t.get("mvp", {})}
+    assert set(audited) == expected
+    report = (ROOT / "tasks/internal-19.md").read_text()
+    cells = [
+        [v.strip() for v in line.split("|")] for line in report.splitlines() if line.startswith("|")
+    ]
+    checks = [
+        (r[1], r[2])
+        for r in cells
+        if len(r) >= 4 and r[2] in ("코드·시험 정적 대조", "부분 구현", "미구현")
+    ]
+    assert sorted(checks) == sorted(audited.items())
+    for tool in ("Procrastinate", "OpenTelemetry", "python-statemachine"):
+        assert sum(r[1] == tool for r in cells) == 1
+    board = run(ROOT, "./kino", "tasks", "board", "--mvp", "--preview")
+    assert "당시 코드 완료" not in board
+    assert "내부 19건" not in board
+    if "ORD-05" in board:
+        assert "코드·시험 정적 대조" in run(ROOT, "./kino", "tasks", "show", "ORD-05")
+    assert "코드·시험 정적 대조" not in run(ROOT, "./kino", "tasks", "show", "FACT-01")
+
+
+@pytest.mark.parametrize("change", ["expand", "drop"])
+def test_scope_change_requires_new_review_reference(repo, change):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    row = rows[3]
+    row["mvp"] = dict(
+        group="필수 구현", area="가격", remaining="승인 연결", review_paths=["shared"]
+    )
+    row["scope_review_pr"] = 11
+    path.write_text(json.dumps(rows))
+    run(repo, "git", "commit", "-am", "record gap")
+    row["hold"] = ""
+    if change == "expand":
+        row["scope"].append("shared")
+    else:
+        del row["mvp"]["review_paths"]
+    path.write_text(json.dumps(rows))
+    args = ("check", "--pr=docs/plan", "--base=HEAD")
+    assert "교차 검토" in cli(repo, *args, success=False)
+    row["scope_review_pr"] = 12
+    path.write_text(json.dumps(rows))
+    assert "OK:" in cli(repo, *args)
+
+
+def test_new_card_is_not_a_scope_change_or_part_of_adr034(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows.append(task("NEW-01"))
+    path.write_text(json.dumps(rows))
+    assert "교차 검토" not in cli(repo, "check", "--pr=docs/plan")
+    rows[-1]["mvp"] = dict(
+        group="필수 구현", area="가격", remaining="승인 연결", decision="ADR-034"
+    )
+    path.write_text(json.dumps(rows))
+    assert "MVP" in cli(repo, "check", success=False)
+
+
+def test_mvp_field_dependencies_follow_completion(repo):
+    path = repo / "tasks/backlog.json"
+    rows = json.loads(path.read_text())
+    rows[0]["mvp"] = dict(group="실환경 연동 및 검증", area="가격", remaining="재조회")
+    rows[2]["mvp"] = dict(group="필수 구현", area="가격", remaining="승인 연결")
+    path.write_text(json.dumps(rows))
+    assert "실환경 선행 TEST-01" in cli(repo, "board", "--mvp", "--preview")
+    run(repo, "git", "switch", "-c", "feat/kino-test-01")
+    cli(
+        repo,
+        "record",
+        "TEST-01",
+        "--tool",
+        "codex",
+        "--result",
+        "ok",
+        "--checks",
+        "ok",
+        "--remaining",
+        "없음",
+    )
+    assert "실환경 선행" not in cli(repo, "board", "--mvp", "--preview")

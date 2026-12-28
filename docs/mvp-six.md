@@ -10,7 +10,9 @@
 
 ## 구현과 실기 검증 구분
 
-[#124](https://github.com/KINO-TEAM/kino/pull/124)와 [#126](https://github.com/KINO-TEAM/kino/pull/126)은 [점주·주방 전용 연습 화면](../apps/web/companion.md), 같은 브라우저 저장소의 상태 공유, 오프라인 재실행을 제공한다. KDS-03·04의 영속 저장과 기기 간 동기화, RES-01·PUSH-01의 예약 처리와 실제 휴대폰 수신은 남는다. Electron 연습 세션과 브라우저 저장소도 분리돼 있다.
+[여섯 업무의 완료 판정표](mvp-acceptance.md)에서 실제 코드, 실패 사례와 현장 증거를 대조한다. `./kino tasks board --mvp`는 완료 기록이 없는 작업을 한 번만 센다. [ADR-034](decisions/ADR-034-mvp-acceptance.md)의 분류와 [ADR-033](decisions/ADR-033-store-policies.md)의 직원 완료 기준을 적용한다.
+
+#124·#126의 연습 화면과 #251의 [등록 기기용 주방 화면](contracts/kitchen-screen.md)을 구분한다. 격리 DB에서 주문·티켓·직원 완료·재고를 연결했다. [선택 서버 설정](contracts/store-activation.md)은 기기별 갱신, 일반 Electron의 업무 경로, 실제 배달앱·휴대폰·토스·프린터와 분리돼 있다. [비서 근거 API](contracts/store-facts.md)는 공개 Host 위임 전의 내부 경로다.
 
 ## 공통
 
@@ -34,7 +36,7 @@
 
 ## 현석
 
-1. [현석 33건과 데모 분리](pos-demo-plan.md) 이후 [클라우드 비서 연결과 담당별 진행 순서](context/HANDOFF.md)를 확인한다.
+1. [남은 구현과 실측](mvp-acceptance.md)에서 업무별 기준을 찾고 [ORCA 인계](context/HANDOFF.md)로 실제 착수 가능 여부를 확인한다.
 2. CLOSE-02·03 마감 비교·API, ORD-05~07 주문 복구·변경, EVENT-01 이벤트 전달, WIRE-04 실시간 복구를 구현하고 KDS-03·04, EXT-02 → SYNC-01 → 각 채널 검증을 맡는다. POS 선택 창과 주문 버전은 성근에게 공개 계약으로 전달한다.
 3. RES-01 예약과 PUSH-01 휴대폰 알림, CAT-03 → PRICE-01 가격, INV-03·04 재료, TOSS-01·02 대조, LOAD-01 혼잡 근거를 담당한다. 주문·메뉴·재고 계산은 Core에서 끝낸다. DB 변경은 성근과 교차 검토한다.
 
