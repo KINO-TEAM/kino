@@ -743,7 +743,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["SIX-01", "EVENT-01", "SIM-21", "DATA-01"],
-    "hold": "ADR-027 기본 30분 전, 변경 가능. 수신 대상·기기 동의 및 D13 저장 경계 합의 · 예약 일정의 모듈 소유권 검토",
+    "hold": "ADR-035 Q19~21 수신·확인 기준 채택. 기기별 동의, 예약 일정의 모듈 소유권과 D13 저장 경계 합의",
     "scope": [
       "packages/business-core",
       "packages/contracts",
@@ -777,7 +777,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["SIX-01", "CAT-03", "SIM-22"],
-    "hold": "메뉴 백 DB 권한·가격 반영 채널·확인 단위 합의 · 도메인 DB 변경 시 성근과 사전 교차 검토",
+    "hold": "ADR-035 Q6~8 채널·품목·사이즈 단위 채택. 메뉴 백 DB 권한과 실채널 승인, 도메인 DB 변경 시 성근과 사전 교차 검토",
     "scope": [
       "packages/business-core",
       "packages/contracts",
@@ -838,7 +838,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["SIX-01", "SIM-23", "KDS-03", "FACT-01"],
-    "hold": "점주가 제안 조건·반복 억제·만료 기준 확인",
+    "hold": "",
     "scope": [
       "packages/business-core",
       "packages/contracts",
@@ -1721,7 +1721,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["ORD-04", "CAT-03", "SIM-10", "ORD-05"],
-    "hold": "ADR-027 UUID·버전 유지. D13 동시 수정·저장 및 점주 승인 경계 검토 · 도메인 DB 변경 시 성근과 사전 교차 검토",
+    "hold": "ADR-035 Q1·2 주방 확인과 수금 후 동일가 교체 채택. D13 동시 수정·저장 및 점주 승인 경계 검토 · 도메인 DB 변경 시 성근과 사전 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/orders",
       "packages/business-core/src/restaurant/workflows",
@@ -1735,7 +1735,7 @@
       "migrations/versions",
       "tests/db01"
     ],
-    "accept": "기존 ID와 번호를 유지하고 기존 수량은 접수 가격, 추가·교체분은 현재 가격을 적용한다. 변경 이력과 금액 변경 시 점주 PIN을 확인한다. 결제 후 차액 미대조 시 거부한다. 수금 상태는 공개 계약 대역으로 검증하고 PAY-01에서 실제 저장 경로를 재검사한다. 수정과 조리 시작의 경합을 재현한다. 수금 이력이 있는 동일가 품목 교체는 D02·D11 확인 전까지 검증 범위에서 제외한다. 기존 동작을 유지하고 허용·거부 정책을 테스트로 정하지 않는다. 원본 접수 스냅샷은 유지하고 새 개정과 변경 사건을 한 거래로 추가한다. POS 복구 화면과의 합류는 FIELD-03에서 확인한다. 조리 중 주방 확인, 직원 완료 후 관리자 확인을 유지하되 완료 후 사유 입력은 생략한다.",
+    "accept": "기존 ID와 번호를 유지하고 기존 수량은 접수 가격, 추가·교체분은 현재 가격을 적용한다. 변경 이력과 금액 변경 시 점주 PIN을 확인한다. 결제 후 차액 미대조 시 거부한다. 수금 상태는 공개 계약 대역으로 검증하고 PAY-01에서 실제 저장 경로를 재검사한다. 수정과 조리 시작의 경합을 재현한다. ADR-035 Q2의 수금 후 동일가 교체는 점주 확인과 수금·변경 전 이력 보전을 확인한다. 원본 접수 스냅샷은 유지하고 새 개정과 변경 사건을 한 거래로 추가한다. POS 복구 화면과의 합류는 FIELD-03에서 확인한다. 조리 중 주방 확인, 직원 완료 후 관리자 확인을 유지하되 완료 후 사유 입력은 생략한다.",
     "failure": "구버전·타 주문 줄·중복 제출·수금 후 금액 변경을 차단하고 합계가 같아도 옵션을 대조한다. 매장 A에서 매장 B 대상 접근을 거부하고 B의 상태를 보존한다. 메모만 고치는 요청과 실제 품목 교체를 구별하지 못하면 실패한다.",
     "verify": [
       "./kino check",
@@ -1761,7 +1761,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["ORD-06", "SIM-11"],
-    "hold": "ADR-027 부분 취소 지원. D02 승인·폐기·차액 집계 및 외부 동기화 기준 검토 · 도메인 DB 변경 시 성근과 사전 교차 검토",
+    "hold": "ADR-035 Q3~5 집계 기준 채택. D02 외부 동기화와 승인 경계 검토 · 도메인 DB 변경 시 성근과 사전 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/orders",
       "packages/business-core/src/restaurant/workflows",
@@ -1774,8 +1774,8 @@
       "migrations/versions",
       "tests/db01"
     ],
-    "accept": "승인된 취소 이력의 일별 고유 건수와 재전달 멱등성만 대조한다. 점주 PIN이 필요하다. 직원 완료 전에는 사유를 요구한다. 직원 완료 후에는 사유를 요구하거나 저장하지 않고 폐기 여부를 명시적으로 확인한다. 주방 공개 계약 대역으로 검증하고 KDS-03에서 실제 경합을 재검사한다. D02 미결인 부분 취소 차액·폐기 집계와 외부 동기화는 제외한다.",
-    "failure": "조리 시작과 취소가 경합하면 한 결과만 확정한다. 외부 취소나 환불 성공을 추측하지 않는다. 매장 A에서 매장 B 대상 접근을 거부하고 B의 상태를 보존한다. D02 결정 전에 부분 취소 차액·폐기 집계나 외부 동기화 결과를 임의로 확정하면 실패한다.",
+    "accept": "승인된 취소 이력의 일별 고유 건수와 재전달 멱등성을 대조한다. 점주 PIN이 필요하다. 직원 완료 전에는 사유를 요구한다. 직원 완료 후에는 사유를 요구하거나 저장하지 않고 폐기 여부를 명시적으로 확인한다. 주방 공개 계약 대역으로 검증하고 KDS-03에서 실제 경합을 재검사한다. ADR-035 Q3~5 차액·폐기 집계를 적용하고 실제 외부 동기화는 제외한다.",
+    "failure": "조리 시작과 취소가 경합하면 한 결과만 확정한다. 외부 취소나 환불 성공을 추측하지 않는다. 매장 A에서 매장 B 대상 접근을 거부하고 B의 상태를 보존한다. 차액·폐기 집계에서 중복 차감하거나 외부 동기화 결과를 임의로 확정하면 실패한다.",
     "verify": [
       "./kino check",
       "./kino db test",
@@ -1789,7 +1789,7 @@
         "summary": "부분·전체 취소 당시 직원 완료와 폐기 선택을 사유 노출 없이 조회",
         "prs": [263]
       },
-      "remaining": "점주 승인 경로에 직원 완료 전 사유와 완료 후 폐기 선택을 연결하고 미결 D02 집계·외부 동기화는 제외",
+      "remaining": "점주 승인 경로에 직원 완료 전 사유와 완료 후 폐기 선택을 연결하고 ADR-035 부분 취소 집계 적용, 실제 외부 동기화는 제외",
       "field": "허용한 취소 이력의 고유 건수와 재전달 중복 대조",
       "internal_19": "코드·시험 정적 대조",
       "decision": "ADR-034",
@@ -1803,7 +1803,7 @@
     "milestone": "M8",
     "priority": "P0",
     "depends_on": ["ORD-07", "CLOSE-02", "SIM-12", "DATA-01"],
-    "hold": "ADR-027 수동 확인. D11 확인 증빙·권한·이력 소유와 DB 변경 개별 승인 · 도메인 DB 변경 시 성근과 사전 교차 검토",
+    "hold": "ADR-035 Q22 증빙 항목 채택. D11 권한·이력 소유와 DB 변경 개별 승인 · 도메인 DB 변경 시 성근과 사전 교차 검토",
     "scope": [
       "packages/business-core/src/restaurant/orders",
       "packages/business-core/src/restaurant/workflows",
@@ -1945,7 +1945,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["RCP-01", "PAY-01", "SIM-17"],
-    "hold": "D05·D09·D11 표시 항목, 이력 소유와 DB 변경 개별 승인",
+    "hold": "ADR-035 Q23·24 사본 표시 기준 채택. D05·D09·D11 기기·열람 범위, 이력 소유와 DB 변경 개별 승인",
     "scope": [
       "packages/business-core/src/restaurant/orders",
       "packages/business-core/src/restaurant/workflows",
@@ -2232,7 +2232,7 @@
     "milestone": "M9",
     "priority": "P1",
     "depends_on": ["EXT-01", "EVENT-01", "EXT-03", "SIM-26", "DATA-01"],
-    "hold": "외부 번호 유일 범위·D02·D13 처리와 DB 변경 승인",
+    "hold": "ADR-035 Q16·17 외부 키와 취소 처리 채택. D02 채널별 식별 근거·D13 DB 변경 승인",
     "scope": [
       "packages/business-core/src/restaurant/integrations",
       "packages/business-core/src/restaurant/orders",
@@ -2480,7 +2480,7 @@
     "milestone": "M8",
     "priority": "P1",
     "depends_on": ["DESK-01", "DESK-02", "CTX-02", "WIRE-02", "SIM-05", "FACT-01"],
-    "hold": "합성 UI 제안 범위 확인",
+    "hold": "ADR-035 Q26 창별 초안 범위 채택. Electron 진입점 수정 범위 교차 검토",
     "scope": [
       "apps/desktop",
       "apps/web/src",
