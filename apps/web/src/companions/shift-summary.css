@@ -1,0 +1,40 @@
+.shift-summary :is(header, ul, label, aside) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.shift-summary header {
+  margin-block: var(--space-4) var(--space-2);
+}
+.shift-summary :is(h2, h3, ul, p) {
+  margin: 0;
+}
+.shift-summary header span {
+  color: var(--seed-color-fg-neutral-muted);
+}
+.shift-summary ul {
+  list-style: none;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.shift-summary :is(button, label) {
+  min-height: var(--touch-min);
+  cursor: pointer;
+}
+.shift-summary label {
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.shift-summary input {
+  width: var(--space-6);
+  height: var(--space-6);
+  accent-color: var(--seed-color-bg-brand-solid);
+}
+.shift-summary aside {
+  flex-basis: 100%;
+  justify-content: space-between;
+  background: var(--seed-color-bg-brand-weak);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+}

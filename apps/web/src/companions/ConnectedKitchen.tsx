@@ -26,17 +26,18 @@ const progress = new Map([
   ["ready", "✓ 조리 완료"],
 ]);
 
-type Props = { channel: KitchenChannel | undefined };
-export function ConnectedKitchen({ channel }: Props) {
+type Props = { channel: KitchenChannel | undefined; onConnection?: (connected: boolean) => void };
+export function ConnectedKitchen({ channel, onConnection }: Props) {
   return (
     <BoardSession
       key={JSON.stringify([channel?.origin, channel?.store, channel?.epoch])}
       channel={channel}
+      onConnection={onConnection}
     />
   );
 }
 
-function BoardSession({ channel }: Props) {
+function BoardSession({ channel, onConnection }: Props) {
   const confirmed = useRef(new Map<string, Board["rows"][number]>());
   const [snapshot, set] = useState<{ channel: KitchenChannel; board: Board } | null>(null);
   useEffect(() => {
@@ -50,6 +51,9 @@ function BoardSession({ channel }: Props) {
   }, [channel]);
   const board =
     channel && !channel.logout?.aborted && snapshot?.channel === channel ? snapshot.board : null;
+  useEffect(() => {
+    onConnection?.(!!board?.connected);
+  }, [onConnection, board?.connected]);
   return (
     <main className="kds">
       <header>

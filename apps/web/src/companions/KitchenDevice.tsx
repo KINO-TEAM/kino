@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ConnectedKitchen } from "./ConnectedKitchen";
 import { type KitchenChannel, uuid } from "./kitchenChannel";
 import "./kitchen-device.css";
+import { decodeShift, type ReadShift, ShiftSummary } from "./ShiftSummary";
 
 type Identity = {
   store: string;
@@ -111,9 +112,9 @@ function StockTable({ rows }: { rows: Stock[] | null }) {
 }
 
 export function KitchenDevice() {
-  const [channel, setChannel] = useState<KitchenChannel | null>();
+  const [channel, setChannel] = useState<(KitchenChannel & { readShift?: ReadShift }) | null>();
   const [stock, setStock] = useState<Stock[] | null>(null);
-  const [pos, setPos] = useState(false);
+  const [connected, setConnected] = useState(false);
   useEffect(() => {
     if (
       location.protocol !== "https:" ||
@@ -139,18 +140,42 @@ export function KitchenDevice() {
       setStock(null);
       setChannel(null);
     };
-    const get = (path: string) =>
+    const get = (path: string, signal?: AbortSignal) =>
       fetch(path, {
         credentials: "same-origin",
         mode: "same-origin",
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.any([life.signal, AbortSignal.timeout(4000)]),
+        signal: AbortSignal.any([
+          life.signal,
+          AbortSignal.timeout(4000),
+          ...(signal ? [signal] : []),
+        ]),
       });
-    async function currentSession() {
-      const reply = await get("/v1/store/session");
+    async function currentSession(signal?: AbortSignal) {
+      const reply = await get("/v1/store/session", signal);
       if (reply.status !== 200) throw new Error("session denied");
       return identity(await reply.json());
+    }
+    function shiftReader(verified: Identity): ReadShift {
+      return async (signal) => {
+        const response = await get(
+          location.origin + "/v1/stores/" + verified.store + "/devices/shift",
+          signal,
+        );
+        const data: unknown = response.status === 200 ? await response.json() : null;
+        signal.throwIfAborted();
+        life.signal.throwIfAborted();
+        const session =
+          response.status === 401 ? null : await currentSession(signal).catch(() => null);
+        signal.throwIfAborted();
+        life.signal.throwIfAborted();
+        if (!session || !sameIdentity(verified, session)) {
+          lock();
+          throw new Error("session denied");
+        }
+        return decodeShift(data, verified.store, verified.session);
+      };
     }
     async function refresh() {
       try {
@@ -162,9 +187,9 @@ export function KitchenDevice() {
           active = verified;
           const expiresAt = Date.parse(verified.expires_at);
           expiry = window.setTimeout(lock, Math.min(2147483647, expiresAt - Date.now()));
-          setPos(verified.use === "pos");
           setChannel({
             enabled: true,
+            readShift: verified.use === "pos" ? shiftReader(verified) : undefined,
             origin: location.origin,
             store: verified.store,
             epoch: verified.epoch,
@@ -214,8 +239,11 @@ export function KitchenDevice() {
     );
   return (
     <>
-      <ConnectedKitchen channel={channel} />
-      {pos && <StockTable rows={stock} />}
+      <ConnectedKitchen channel={channel} onConnection={setConnected} />
+      {channel.readShift && stock && (
+        <ShiftSummary read={channel.readShift} connected={connected} />
+      )}
+      {channel.readShift && <StockTable rows={stock} />}
     </>
   );
 }
