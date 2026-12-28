@@ -4,6 +4,7 @@ import { useApi } from "../shared/api/context";
 import type { MenuGroup, MenuItem, MenuItemDetail, SaleStatus, Uuid } from "../shared/api/types";
 import { formatDelta, formatWon } from "../shared/format";
 import { errorMessage, Notice } from "../shared/ui";
+import { PizzaQuote } from "./PizzaQuote";
 import { shortGroupName } from "./board";
 
 /** 관리 화면은 사이즈별 분류를 구분해야 한다: "Regular(레귤러) 피자" → "레귤러 피자". */
@@ -49,6 +50,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   const [groups, setGroups] = useState<MenuGroup[]>([]);
   const [items, setItems] = useState<MenuItem[] | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [quoting, setQuoting] = useState(false);
   const [filter, setFilter] = useState<Filter>({ kind: "all" });
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Uuid | typeof NEW | null>(null);
@@ -309,6 +311,22 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
       <section className="orders__list" aria-label="메뉴 목록">
         <header className="orders__head">
           <h2 className="orders__title">메뉴 관리</h2>
+          <ActionButton
+            disabled={busy || !items?.length || dirty}
+            variant="neutralWeak"
+            size="small"
+            onClick={() => setQuoting(true)}
+          >
+            피자 가격 견적
+          </ActionButton>
+          {quoting && items && (
+            <PizzaQuote
+              key={api.storeId}
+              items={items}
+              groups={groups}
+              close={() => setQuoting(false)}
+            />
+          )}
           <label className="cust__field cust__field--inline">
             <input
               className="cust__input"
