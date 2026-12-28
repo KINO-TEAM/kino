@@ -222,3 +222,62 @@ def cancellation_totals(ctx: StoreContext, events) -> dict[date, int]:
     for event in _unique_cancellations(ctx, events):
         totals[event.day] = totals.get(event.day, 0) + event.delta
     return totals
+
+
+def cancellation_price(
+    original: OrderSnapshot,
+    remaining: tuple[int, ...],
+    counts: tuple[int, ...],
+    discount_targets: tuple[int | None, ...] | None = None,
+) -> int:
+    """Quote a positive sales reversal in KRW from the frozen original, never the live menu.
+
+    The verified source maps each simple discount to its original zero-based line or
+    None (whole order). An absent mapping, fee or conditional discount needs review.
+    Calculate the difference of cumulative reversals so the final return absorbs
+    residual won and splitting a cancellation cannot change the total.
+    """
+    items = original.items
+    if (
+        type(remaining) is not tuple
+        or type(counts) is not tuple
+        or not len(items) == len(remaining) == len(counts)
+        or not any(counts)
+    ):
+        raise BusinessRejected("QUANTITY")
+    left = []
+    for item, available, n in zip(items, remaining, counts, strict=True):
+        if (
+            type(available) is not int
+            or type(n) is not int
+            or not 0 <= n <= available <= item.quantity
+        ):
+            raise BusinessRejected("QUANTITY")
+        left.append(available - n)
+    if discount_targets is None and not original.adjustments:
+        discount_targets = ()
+    if type(discount_targets) is not tuple or len(discount_targets) != len(original.adjustments):
+        raise BusinessRejected("DISCOUNT_REVIEW")
+    line_discounts = [0] * len(items)
+    shared = 0
+    for adjustment, index in zip(original.adjustments, discount_targets, strict=True):
+        if adjustment.kind != "discount":
+            raise BusinessRejected("DISCOUNT_REVIEW")
+        if index is None:
+            shared += adjustment.amount.amount
+        elif type(index) is int and 0 <= index < len(items):
+            line_discounts[index] += adjustment.amount.amount
+        else:
+            raise BusinessRejected("DISCOUNT_REVIEW")
+    if any(d > item.line_total.amount for item, d in zip(items, line_discounts, strict=True)):
+        raise BusinessRejected("DISCOUNT_REVIEW")
+    eligible = original.items_total.amount - sum(line_discounts)
+
+    def reversed_total(quantities):
+        net = 0
+        for item, left_n, discount in zip(items, quantities, line_discounts, strict=True):
+            removed = item.quantity - left_n
+            net += item.unit_price.amount * removed - discount * removed // item.quantity
+        return net - shared * net // eligible if eligible else 0
+
+    return reversed_total(left) - reversed_total(remaining)

@@ -27,7 +27,8 @@ def _edit(target, after):
         or preview.before != before
         or preview.after != after.snapshot
         or after.cancelled
-        or target.ticket.state not in ("waiting", "done")
+        or target.ticket.state not in ("waiting", "cooking", "baking", "done")
+        or (target.ticket.state in ("cooking", "baking") and target.ticket.notice != "idle")
         or (target.ticket.state == "done" and cmd.add)
         or (cmd.confirmed is not None and cmd.confirmed != after.total.amount)
         or (cmd.confirmed is None and before.total != after.total)

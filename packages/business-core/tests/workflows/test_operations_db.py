@@ -603,3 +603,55 @@ def test_aged_signal_never_auto_delivers_on_initial_start_or_restart(ops, topic,
     assert Relay(session, route).poll() == ["manual"]
     assert Relay(replace(session), route).poll() == []
     assert Relay(session, route).manual()[0].entity == order
+
+
+def test_in_oven_change_rearms_only_new_revision_and_binds_collection_device(ops):
+    from restaurant.orders.public import Cancel, Confirmation, Edit
+    from restaurant.workflows.order_trail import order_trail
+
+    session, order = ops
+    seed(session)
+    current = session.prepare(order)
+    store, device, actor_session, external = session.store, uuid4(), uuid4(), uuid4()
+    session.start(order, 1, "begin")
+    baking = session.kitchen(Action(store, order, 2, "insert", revision=1), "oven")
+    command = Edit(store, order, 1, (1,), (), 20900)
+    session = replace(
+        session,
+        approve=lambda target: target.command == command,
+        kitchen_edit_verified=lambda target: (
+            target.ticket == baking and target.preview.after.total.amount == 20900
+        ),
+        can_collect=lambda ctx, cmd: cmd.order == order,
+        collection_origin=lambda cmd: (device, actor_session, external),
+    )
+    revised = session.modify(command, "change", session.quote(command))
+    assert revised.version == 2
+    assert session.read(order).ticket.due is None
+    assert order_trail(session, order)["items"][0]["after_total"] == 20900
+    later = replace(session, clock=lambda: datetime.now(UTC) + timedelta(minutes=7))
+    with pytest.raises(BusinessRejected, match="REVISION"):
+        later.kitchen(Action(store, order, 3, "timer", revision=1), "old")
+    payment = Confirmation(
+        store,
+        order,
+        uuid4(),
+        2,
+        current.sale.bill.order_day,
+        "external_card",
+        revised.total,
+        True,
+        displayed_total=revised.total,
+    )
+    session.collect(payment, "confirm")
+    review = session.review_cancellation(Cancel(store, order, 2, (1,), waste=True))
+    assert review.refund_due == 20900 and review.review == "card_void"
+    with session._open(read_only=True) as (_, tx):
+        assert tx.load(store, "collection-origin", (order, 2)) == (
+            store,
+            order,
+            2,
+            device,
+            actor_session,
+            external,
+        )

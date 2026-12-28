@@ -16,6 +16,7 @@ from restaurant.orders.cancellation import CancelPolicy as CancelPolicy
 from restaurant.orders.cancellation import CancelState as CancelState
 from restaurant.orders.cancellation import cancel_order as cancel_order
 from restaurant.orders.cancellation import cancellation_counts as cancellation_counts
+from restaurant.orders.cancellation import cancellation_price as cancellation_price
 from restaurant.orders.cancellation import cancellation_totals as cancellation_totals
 from restaurant.orders.collections import Bill as Bill
 from restaurant.orders.collections import CollectionAudit as CollectionAudit
@@ -24,6 +25,7 @@ from restaurant.orders.collections import KitchenEvidence as KitchenEvidence
 from restaurant.orders.collections import canonical_change, require_editable
 from restaurant.orders.collections import collection_ledger as collection_ledger
 from restaurant.orders.collections import confirm_collection as confirm_collection
+from restaurant.orders.collections import locked_collection_ledger as locked_collection_ledger
 from restaurant.orders.domain.business_date import business_date_of as business_date_of
 from restaurant.orders.domain.pricing import (
     MenuItemNotFound,
@@ -293,7 +295,19 @@ def _reprice(ctx, tx, cmd):
         lines.extend(fresh.items)
     if not lines:
         raise BusinessRejected("EMPTY_EDIT")
-    return EditPreview(before, replace(old, items=tuple(lines)), versions)
+    after = replace(old, items=tuple(lines))
+    if evidence.paid_exchange and (
+        ctx.role != Role.OWNER
+        or old.adjustments
+        or cmd.confirmed != old.total.amount
+        or after.total != old.total
+        or not cmd.add
+        or sum(a.quantity for a in cmd.add)
+        != sum(item.quantity for item in old.items) - sum(cmd.keep)
+        or old.items == after.items
+    ):
+        raise BusinessRejected("PAID")
+    return EditPreview(before, after, versions)
 
 
 def prepare_edit(ctx: StoreContext, repository, cmd: Edit) -> EditPreview:
