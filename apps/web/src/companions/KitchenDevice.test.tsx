@@ -30,7 +30,12 @@ const stock = {
 const url = location.origin + "/v1/stores/" + grant.store;
 const board = url + "/kitchen/8";
 
-function launch(session: unknown = grant, push = 204, owner = true) {
+function launch(
+  session: unknown = grant,
+  push = 204,
+  owner = true,
+  shift?: () => Response | Promise<Response>,
+) {
   const socket = new EventTarget();
   vi.stubGlobal(
     "WebSocket",
@@ -45,6 +50,7 @@ function launch(session: unknown = grant, push = 204, owner = true) {
   );
   const get = vi.fn(async (path: string, opts: RequestInit) => {
     if (path === "/v1/store/session") return Response.json(session);
+    if (path === url + "/devices/shift" && shift) return shift();
     if (path === board) return Response.json([ticket]);
     if (path === url + "/devices/stock")
       return owner ? Response.json([stock]) : new Response(null, { status: 403 });
@@ -116,6 +122,7 @@ it("만료 시 갱신을 기다리지 않고 화면을 비운다", async () => {
 it("재고 권한이 없는 POS에서도 주방 작업을 유지한다", async () => {
   launch(grant, 204, false);
   await screen.findByText("42번");
+  expect(screen.queryByText("오늘의 운영")).toBeNull();
   expect(screen.getByText("재고를 확인할 수 없어요.")).toBeVisible();
   expect(screen.getByRole("button", { name: "조리 시작" })).toBeEnabled();
 });
@@ -130,4 +137,181 @@ it("기기 쿠키가 교체되면 기존 주문을 지우고 새 세션으로 �
   expect(screen.queryByText("42번")).toBeNull();
   expect(screen.queryByText("도우 (g)")).toBeNull();
   expect(screen.getByText("기기 인증을 다시 확인해 주세요.")).toBeVisible();
+});
+
+function summary() {
+  return {
+    store: grant.store,
+    session: grant.session,
+    day: "2026-12-01",
+    observed_at: new Date().toISOString(),
+    missing: 2,
+    review: 1,
+    usage: [{ name: "치즈", unit: "g", reserved: 340, consumed: 225 }],
+    load: { waiting: 3, oven: 2, packing: 1, longest_seconds: 91, level: "busy" },
+  };
+}
+async function tick(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+async function openSummary(
+  reply = (): Response | Promise<Response> => Response.json(summary()),
+  session = { ...grant },
+) {
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout", "Date", "setInterval", "clearInterval"],
+  });
+  const launchResult = launch(session, 204, true, reply);
+  await tick(0);
+  expect(launchResult.get).not.toHaveBeenCalledWith(url + "/devices/shift", expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "오늘의 운영" }));
+  await tick(0);
+  return launchResult;
+}
+
+it("영업일 기준 추정치와 혼잡 근거를 펼친 동안에만 조회한다", async () => {
+  const { get } = await openSummary();
+  expect(get).toHaveBeenCalledWith(
+    url + "/devices/shift",
+    expect.objectContaining({
+      credentials: "same-origin",
+      mode: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    }),
+  );
+  for (const text of [
+    "치즈 (g)",
+    "340",
+    "225",
+    "집계 누락 2건",
+    "폐기 검토 1건",
+    "혼잡",
+    "최장 대기 1분 31초",
+  ])
+    expect(screen.getByText(text)).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "혼잡 제안" })).not.toBeChecked();
+  expect(screen.queryByText(/연장/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "오늘의 운영" }));
+  await tick(15000);
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  expect(get.mock.calls.filter(([path]) => path.endsWith("/devices/shift"))).toHaveLength(1);
+});
+
+it("선택 후 연장 제안을 보이고 연속 10분 혼잡해야 중지를 제안하며 닫아도 주문은 바꾸지 않는다", async () => {
+  const { get } = await openSummary();
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  expect(screen.getByText(/연장/)).toBeVisible();
+  await tick(599999);
+  expect(screen.queryByText(/일시 중지/)).toBeNull();
+  await tick(1);
+  expect(screen.getByText(/일시 중지/)).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "제안 닫기" }));
+  await tick(5000);
+  expect(screen.queryByText(/일시 중지|연장/)).toBeNull();
+  expect(get.mock.calls.every(([, opts]) => (opts.method ?? "GET") === "GET")).toBe(true);
+});
+it("혼잡 근거가 없거나 연결이 끊기면 제안을 지운다", async () => {
+  let unknown = false;
+  const { socket } = await openSummary(() =>
+    Response.json(unknown ? { ...summary(), load: null } : summary()),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  await tick(590000);
+  unknown = true;
+  await tick(5000);
+  expect(screen.getByText("치즈 (g)")).toBeVisible();
+  expect(screen.queryByText(/일시 중지|연장/)).toBeNull();
+  unknown = false;
+  await tick(10000);
+  expect(screen.queryByText(/일시 중지/)).toBeNull();
+  expect(screen.getByText(/연장/)).toBeVisible();
+  act(() => {
+    socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
+  });
+  await tick(0);
+  expect(screen.queryByText(/일시 중지|연장/)).toBeNull();
+});
+it("응답이 멈추면 갱신을 기다리지 않고 이전 수치와 제안을 숨긴다", async () => {
+  let first = true;
+  await openSummary(() => {
+    if (!first) return new Promise<Response>(() => {});
+    first = false;
+    return Response.json(summary());
+  });
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  await tick(10000);
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  expect(screen.queryByText(/연장/)).toBeNull();
+});
+it.each([
+  { session: crypto.randomUUID() },
+  { store: crypto.randomUUID() },
+  { day: "2026-02-30" },
+  { observed_at: "2000-01-01T00:00:00Z" },
+  { missing: -1 },
+  { usage: [{ ...summary().usage[0], unit: "kg" }] },
+  { load: { ...summary().load, level: "unknown" } },
+])("다른 범위나 잘못된 운영 정보는 감춘다 %o", async (patch) => {
+  await openSummary(() => Response.json({ ...summary(), ...patch }));
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  expect(screen.getByText("운영 정보를 확인할 수 없어요.")).toBeVisible();
+  expect(screen.getByText("42번")).toBeVisible();
+});
+it("운영 응답이 오는 동안 세션이 바뀌면 기기를 잠근다", async () => {
+  const session = { ...grant };
+  await openSummary(() => {
+    session.session = crypto.randomUUID();
+    return Response.json(summary());
+  }, session);
+  expect(screen.getByText("기기 인증을 다시 확인해 주세요.")).toBeVisible();
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+});
+
+it("응답 시각이 앞으로 가지 않으면 기존 값과 제안을 지운다", async () => {
+  const report = summary();
+  await openSummary(() => Response.json(report));
+  fireEvent.click(screen.getByRole("checkbox", { name: "혼잡 제안" }));
+  await tick(5000);
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  expect(screen.queryByText(/연장/)).toBeNull();
+});
+it("운영 정보 접근만 거부되면 기존 수치를 지우고 주방 작업은 유지한다", async () => {
+  let allowed = true;
+  await openSummary(() =>
+    allowed ? Response.json(summary()) : new Response(null, { status: 403 }),
+  );
+  allowed = false;
+  await tick(5000);
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  expect(screen.getByRole("button", { name: "조리 시작" })).toBeEnabled();
+});
+it("운영 조회 중 기기 인증이 거부되면 잠근다", async () => {
+  await openSummary(() => new Response(null, { status: 401 }));
+  expect(screen.getByText("기기 인증을 다시 확인해 주세요.")).toBeVisible();
+  expect(screen.queryByText("42번")).toBeNull();
+});
+it("오프라인 전환 중 도착한 응답은 폐기하고 다시 연결하면 제안을 끈 상태로 조회한다", async () => {
+  let deliver: ((response: Response) => void) | undefined;
+  await openSummary(
+    () =>
+      new Promise<Response>((resolve) => {
+        deliver = resolve;
+      }),
+  );
+  act(() => {
+    window.dispatchEvent(new Event("offline"));
+  });
+  deliver?.(Response.json(summary()));
+  await tick(0);
+  expect(screen.queryByText("치즈 (g)")).toBeNull();
+  act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  deliver?.(Response.json(summary()));
+  await tick(0);
+  expect(screen.getByText("치즈 (g)")).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: "혼잡 제안" })).not.toBeChecked();
 });

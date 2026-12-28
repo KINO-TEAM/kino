@@ -14,6 +14,7 @@ from restaurant.shared.idempotency import ResultUnavailable
 from restaurant.workflows.device_sessions import Directory, prepare_store
 from restaurant.workflows.operating import Operations
 from restaurant.workflows.operation_closing import ClosingDesk
+from restaurant.workflows.shift_summary import shift_summary
 from restaurant.workflows.store_facts import FactScope
 
 from core_api.dependencies import CurrentUserDep
@@ -253,5 +254,15 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None):
         try:
             lease = session(request)
             return directory.stock(ops(lease.grant.user), lease)
+        except (AccessError, PermissionError):
+            raise _deny() from None
+
+    @app.get(PREFIX + "/shift")
+    def shift(store_id: UUID, request: Request, response: Response):
+        boundary(request, store_id)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            lease = session(request)
+            return shift_summary(ops(lease.grant.user), directory, lease)
         except (AccessError, PermissionError):
             raise _deny() from None

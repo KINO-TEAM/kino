@@ -104,7 +104,9 @@ def test_order_lifecycle_and_revocation(installation, members):
     build, root, profile, enroll, pin, tokens = installation
     reg = root + "/devices/session"
     board = root + "/kitchen/7"
+    shift = root + "/devices/shift"
     with build() as c:
+        assert c.get(shift).status_code == 403
         assert c.get(board).status_code == 403
         assert (
             c.post(reg, json=enroll, headers={"Origin": "https://evil.invalid"}).status_code == 403
@@ -130,6 +132,15 @@ def test_order_lifecycle_and_revocation(installation, members):
         assert c.get(desk).status_code == 200 and c.get(desk, headers=wrong).status_code == 403
         stock = root + "/devices/stock"
         assert c.get(stock).json()[0]["reserved"] == 415
+        assert c.get(shift + "?day=2026-12-01").status_code == 403
+        assert c.get(shift, headers={"Origin": "https://evil.invalid"}).status_code == 403
+        result = c.get(shift)
+        assert result.headers["cache-control"] == "no-store"
+        snapshot = result.json()
+        assert snapshot["session"] == enrolled.json()["session"]
+        assert snapshot["store"] == enrolled.json()["store"]
+        assert snapshot["usage"] == [dict(name="도우", unit="g", reserved=415, consumed=0)]
+        assert snapshot["load"]["waiting"] == 1
         for revision, action in enumerate(("start", "insert", "staff"), 1):
             response = c.post(
                 board + "/" + order,
@@ -138,6 +149,9 @@ def test_order_lifecycle_and_revocation(installation, members):
             )
             assert response.status_code == 204
         assert c.get(stock).json()[0]["consumed"] == 415
+        snapshot = c.get(shift).json()
+        assert snapshot["usage"] == [dict(name="도우", unit="g", reserved=0, consumed=415)]
+        assert snapshot["load"]["waiting"] == 0
         body = dict(
             window=str(uuid4()),
             sheet=1,
@@ -179,12 +193,14 @@ def test_access_scopes_and_profile_change(installation):
         assert c.post(root + "/devices/session", json=enroll).status_code == 200
         assert c.get(root + "/kitchen/7").status_code == 200
         assert c.get(root + "/devices/stock").status_code == 403
+        assert c.get(root + "/devices/shift").status_code == 403
         assert c.get(root + "/desk/orders/" + str(uuid4())).status_code == 403
         saved = dict(c.cookies)
     profile["devices"][0]["use"] = "pos"
     with build() as c:
         c.cookies.update(saved)
         assert c.get(root + "/devices/stock").status_code == 403
+        assert c.get(root + "/devices/shift").status_code == 403
 
 
 def test_reject_missing_stock_and_changed_recipe(installation):
@@ -240,6 +256,7 @@ def test_display_cannot_write_or_obtain_order_context(installation):
             == 403
         )
         assert c.get(root + "/devices/stock").status_code == 403
+        assert c.get(root + "/devices/shift").status_code == 403
 
 
 def test_recheck_durable_revoke_and_reject_duplicate_credentials(installation):
@@ -258,6 +275,7 @@ def test_recheck_durable_revoke_and_reject_duplicate_credentials(installation):
         lease = second.read(c.cookies[COOKIE])
         assert lease is not None
         second.revoke(ops, lease, lease.grant.device)
+        assert c.get(root + "/devices/shift").status_code == 403
         assert c.get(root + "/kitchen/7").status_code == 403
         assert c.get(root + "/desk/orders/" + str(uuid4())).status_code == 403
 
@@ -273,6 +291,7 @@ def test_other_store_cannot_replay_registration_or_read_stock(installation, memb
         assert c.post(foreign + "/session", json=enroll).status_code == 403
         assert c.post(root + "/devices/session", json=enroll).status_code == 200
         assert c.get(foreign + "/stock").status_code == 403
+        assert c.get(foreign + "/shift").status_code == 403
         assert (
             c.post(foreign + "/" + enroll["device"] + "/revoke", json=dict(pin=pin)).status_code
             == 403
