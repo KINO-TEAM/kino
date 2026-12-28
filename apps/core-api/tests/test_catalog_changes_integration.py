@@ -278,3 +278,70 @@ def test_server_catalog_switch_is_explicit(migrated_database):
     policy = CatalogPolicy(lambda *_: False, lambda *_: None, lambda *_: None)
     app = create_app(migrated_database, catalog_policy=policy)
     assert "post" in app.openapi()["paths"][path]
+
+
+def test_sale_window_and_channel_results_use_the_authenticated_store(
+    catalog, members, migrator_engine, unit_of_work
+):
+    from dataclasses import replace
+
+    from restaurant.access.public import AuthenticatedUser, StoreAccess
+    from restaurant.catalog.public import CatalogChanges, CatalogService, ChannelResult
+    from restaurant.shared.idempotency import BusinessRejected
+
+    c, root = catalog
+    store, other = members["store"], members["other"]
+    own = UUID(
+        post(c, root + "/menu-items", dict(name="A", price=KRW, sale_status="sold_out")).json()[
+            "id"
+        ]
+    )
+    foreign = uuid4()
+    with migrator_engine.begin() as db:
+        db.execute(
+            text("""
+            INSERT INTO catalog.menu_items
+                (id,store_id,name,price_amount,sale_status,sort_order,created_at,updated_at)
+            VALUES (:id,:store,'B',18000,'sold_out',0,now(),now())
+        """),
+            dict(id=foreign, store=other),
+        )
+        db.execute(
+            text("UPDATE access.stores SET business_day_cutoff='04:30' WHERE id=:store"),
+            dict(store=store),
+        )
+
+    owner = members["owner"]
+    variant = CatalogVariant(store, own, "pizza", "counter", "L")
+    policy = CatalogPolicy(
+        lambda s, actor: (s, actor) == (store, owner),
+        lambda s, i: variant,
+        lambda *_: None,
+    )
+    svc = CatalogService(StoreAccess(unit_of_work), AuthenticatedUser(owner), store)
+    now = datetime(2026, 12, 28, 17, tzinfo=UTC)
+    desk = CatalogChanges(svc, policy, clock=lambda: now)
+    window = desk.plan_reopening(own, 1, mode="today")
+    assert window.due == datetime(2026, 12, 28, 19, 30, tzinfo=UTC)
+    assert desk.reopening_quote(window) is None
+    assert (
+        replace(desk, clock=lambda: window.due).reopening_quote(window)["items"][0][
+            "new_sale_status"
+        ]
+        == "on_sale"
+    )
+    assert desk.channel_actions({own: None}) == {own: "recheck"}
+
+    for missing in (foreign, uuid4()):
+        with pytest.raises(BusinessRejected, match="MENU_ITEM_NOT_FOUND"):
+            desk.plan_reopening(missing, 1)
+        with pytest.raises(BusinessRejected, match="MENU_ITEM_NOT_FOUND"):
+            desk.channel_actions({own: None, missing: None})
+    foreign_offer = replace(window.offer, store=other, item=foreign)
+    with pytest.raises(PermissionError):
+        desk.reopening_quote(replace(window, offer=foreign_offer))
+    with pytest.raises(PermissionError):
+        desk.channel_actions({own: ChannelResult(foreign_offer, "counter", "L", "applied")})
+    bad = replace(policy, variant=lambda *_: replace(variant, store_id=other))
+    with pytest.raises(BusinessRejected, match="INVALID_TARGET"):
+        replace(desk, policy=bad).channel_actions({own: None})

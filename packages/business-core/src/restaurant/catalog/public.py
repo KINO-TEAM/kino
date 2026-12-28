@@ -8,8 +8,11 @@ from restaurant.catalog.service.catalog import (
 )
 from restaurant.catalog.service.changes import CatalogPolicy, CatalogVariant, PriceApproval
 from restaurant.catalog.service.offers import ChangeOffer, Offer, change_offer
+from restaurant.catalog.service.sale_windows import ChannelResult, SoldOutWindow
 
 __all__ = [
+    "ChannelResult",
+    "SoldOutWindow",
     "CatalogChanges",
     "CatalogWriteUnavailable",
     "CatalogPolicy",

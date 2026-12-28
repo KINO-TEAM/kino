@@ -4,6 +4,7 @@ import { useApi } from "../shared/api/context";
 import type { MenuGroup, MenuItem, MenuItemDetail, SaleStatus, Uuid } from "../shared/api/types";
 import { formatDelta, formatWon } from "../shared/format";
 import { errorMessage, Notice } from "../shared/ui";
+import { useSaleWindow } from "./useSaleWindow";
 import { PizzaQuote } from "./PizzaQuote";
 import { shortGroupName } from "./board";
 
@@ -45,6 +46,7 @@ function useRegistration() {
  */
 export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   const api = useApi();
+  const saleWindow = useSaleWindow(api.storeId, !api.local);
   const newItem = useRegistration();
   const newGroup = useRegistration();
   const [groups, setGroups] = useState<MenuGroup[]>([]);
@@ -170,13 +172,18 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
   }
 
   async function toggleSale(item: MenuItem) {
+    const due = item.sale_status === "on_sale" ? saleWindow.deadline() : null;
+    if (due !== null && !(due > Date.now())) {
+      setNote({ ok: false, text: "판매 재개 확인 시각을 다시 선택하세요." });
+      return;
+    }
     setBusy(true);
     try {
-      replace(
-        await api.updateMenuItem(item.id, item.version, {
-          sale_status: item.sale_status === "on_sale" ? "sold_out" : "on_sale",
-        }),
-      );
+      const updated = await api.updateMenuItem(item.id, item.version, {
+        sale_status: item.sale_status === "on_sale" ? "sold_out" : "on_sale",
+      });
+      replace(updated);
+      saleWindow.remember(updated, due);
     } catch (e) {
       setNote({ ok: false, text: errorMessage(e) });
       load();
@@ -350,6 +357,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
             메뉴 추가
           </ActionButton>
         </header>
+        {saleWindow.controls}
         {(filter.kind === "new_group" || group) && (
           <form
             className="gbar"
@@ -454,7 +462,9 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                       className="sale"
                       aria-pressed={m.sale_status === "sold_out"}
                       aria-label={`${m.name} ${m.sale_status === "on_sale" ? "품절로 바꾸기" : "판매로 바꾸기"}`}
-                      disabled={api.local || busy}
+                      disabled={
+                        api.local || busy || (m.sale_status === "on_sale" && saleWindow.invalid)
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         void toggleSale(m);
@@ -462,6 +472,7 @@ export function MenuAdminScreen({ onChanged }: { onChanged?: () => void }) {
                     >
                       {m.sale_status === "on_sale" ? "판매" : "품절"}
                     </button>
+                    {saleWindow.hint(m)}
                   </td>
                 </tr>
               ))}
