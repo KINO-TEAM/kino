@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CountSheet } from "../shared/stock/CountSheet";
 import { ConnectedKitchen } from "./ConnectedKitchen";
 import { type KitchenChannel, uuid } from "./kitchenChannel";
 import "./kitchen-device.css";
@@ -40,6 +41,14 @@ type Stock = {
   reserved: number;
   consumed: number;
   available: number;
+  count?: {
+    store: string;
+    session: string;
+    day: string;
+    expected: number;
+    wasted: number;
+    generation: number;
+  };
 };
 function sameIdentity(a: Identity, b: Identity) {
   return (
@@ -52,7 +61,7 @@ function sameIdentity(a: Identity, b: Identity) {
   );
 }
 
-function inventory(rows: unknown): Stock[] | null {
+function inventory(rows: unknown, verified: Identity): Stock[] | null {
   if (
     !Array.isArray(rows) ||
     rows.some(
@@ -66,13 +75,51 @@ function inventory(rows: unknown): Stock[] | null {
     )
   )
     return null;
+  const sheet = rows[0]?.count?.day;
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = JSON.stringify([row.name, row.unit]);
+    if (seen.has(id) || row.opening < 0 || row.reserved < 0 || row.consumed < 0) return null;
+    seen.add(id);
+    const summary = row.count;
+    if (summary === undefined && sheet === undefined) continue;
+    if (
+      !summary ||
+      summary.store !== verified.store ||
+      summary.session !== verified.session ||
+      typeof sheet !== "string" ||
+      !/^\d{4}-\d\d-\d\d$/.test(sheet) ||
+      !Number.isFinite(Date.parse(sheet)) ||
+      !new Date(sheet).toISOString().startsWith(sheet) ||
+      summary.day !== sheet ||
+      !Number.isSafeInteger(summary.expected) ||
+      summary.expected !== row.available + row.reserved ||
+      ![summary.wasted, summary.generation].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+      return null;
+  }
   return rows;
 }
 
 function StockTable({ rows }: { rows: Stock[] | null }) {
   return (
     <section className="device-stock" aria-label="재고 현황">
-      <h2>재고 현황</h2>
+      <header>
+        <h2>재고 현황</h2>
+        {rows?.[0]?.count && (
+          <CountSheet
+            day={rows[0].count.day}
+            lines={rows.map(({ name, unit, reserved, count }) => ({
+              name,
+              unit,
+              reserved,
+              expected: count!.expected,
+              wasted: count!.wasted,
+              generation: count!.generation,
+            }))}
+          />
+        )}
+      </header>
       {!rows ? (
         <p>재고를 확인할 수 없어요.</p>
       ) : !rows.length ? (
@@ -214,7 +261,10 @@ export function KitchenDevice() {
             if (!sameIdentity(verified, await currentSession())) return lock();
           } else {
             const rows =
-              result?.status === 200 ? inventory(await result.json().catch(() => null)) : null;
+              result?.status === 200
+                ? inventory(await result.json().catch(() => null), verified)
+                : null;
+            if (rows?.[0]?.count && !sameIdentity(verified, await currentSession())) return lock();
             if (!life.signal.aborted) setStock(rows);
           }
         }

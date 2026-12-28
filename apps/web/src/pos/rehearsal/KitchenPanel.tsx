@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch } from "react";
 import { ActionButton } from "@seed-design/react";
 import { alertFor, ingredients, localDate, toStamp, usage, validBooking } from "./kitchen";
+import { CountSheet } from "../../shared/stock/CountSheet";
 import type { Ticket, Action } from "./shift";
 
 export function useClock() {
@@ -16,7 +17,39 @@ export function Stock({ orders }: { orders: Ticket[] }) {
   const { held, used, unknown } = usage(orders);
   return (
     <section className="rh-card" aria-label="예상 재료 사용량">
-      <h3>재료 사용량</h3>
+      <div className="rh-row">
+        <h3>재료 사용량</h3>
+        {!unknown && (
+          <CountSheet
+            lines={[
+              {
+                name: "도우",
+                unit: "g",
+                expected: 5000 - used[0] - 100,
+                wasted: 100,
+                reserved: held[0],
+                generation: 0,
+              },
+              {
+                name: "소스",
+                unit: "ml",
+                expected: 2000 - used[1] - 40,
+                wasted: 40,
+                reserved: held[1],
+                generation: 0,
+              },
+              {
+                name: "포장 상자",
+                unit: "개",
+                expected: 32 - used[2],
+                wasted: 0,
+                reserved: held[2],
+                generation: 0,
+              },
+            ]}
+          />
+        )}
+      </div>
       <p>조리 중에는 예약량으로 표시해요. 직원이 조리 완료를 누르면 예상 사용량에 반영돼요.</p>
       <table>
         <thead>

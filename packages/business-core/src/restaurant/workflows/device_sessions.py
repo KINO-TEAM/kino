@@ -9,8 +9,9 @@ from threading import Lock
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from restaurant.access.public import Permission
-from restaurant.inventory.public import activate_recipe, opening_balance
+from restaurant.access.public import Permission, Role
+from restaurant.inventory.public import activate_recipe, opening_balance, stock
+from restaurant.orders.public import business_date_of
 from restaurant.shared.clock import utc_now
 from restaurant.workflows.operating import Operations
 from restaurant.workflows.operation_closing import ClosingTarget, PinEvidence
@@ -141,8 +142,11 @@ class Directory:
     def stock(self, ops, lease):
         if lease.use != "pos":
             raise PermissionError
-        with ops._open(Permission.MENU_WRITE, read_only=True) as (_, tx):
+        with ops._open(Permission.MENU_WRITE, read_only=True) as (ctx, tx):
+            if ctx.role is not Role.OWNER:
+                raise PermissionError
             self.require_live(tx, lease)
+            day = business_date_of(tx.now, ctx.business_day_cutoff)
             rows = []
             for key, opening in ops.rules.opening.items():
                 balance = opening_balance(tx, key, opening)
@@ -154,6 +158,18 @@ class Directory:
                         reserved=balance.reserved,
                         consumed=balance.consumed,
                         available=balance.available,
+                        count=dict(
+                            store=str(tx.store),
+                            session=str(lease.session),
+                            day=day.isoformat(),
+                            expected=balance.available + balance.reserved,
+                            wasted=balance.wasted
+                            if isinstance(balance, stock.CountedBalance)
+                            else 0,
+                            generation=balance.generation
+                            if isinstance(balance, stock.CountedBalance)
+                            else 0,
+                        ),
                     )
                 )
             self.require_live(tx, lease)

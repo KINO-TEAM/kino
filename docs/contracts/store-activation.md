@@ -24,7 +24,7 @@
 | GET /v1/store/session                  | HttpOnly·Secure·SameSite Strict 쿠키로 device, store, session, epoch, use, expires_at을 읽는다.                                                                         |
 | DELETE 매장 경로/devices/session       | 해당 세션을 철회하고 쿠키를 만료시킨다. 재등록에는 새 코드와 더 높은 세대가 필요하다.                                                                                   |
 | POST 매장 경로/devices/{device}/revoke | POS 세션, 같은 점주 Bearer와 이 요청의 PIN으로 대상 기기를 철회한다.                                                                                                    |
-| GET 매장 경로/devices/stock            | 점주 POS만 name, unit, opening, reserved, consumed, available 목록을 본다.                                                                                              |
+| GET 매장 경로/devices/stock            | 점주 POS만 name, unit, opening, reserved, consumed, available과 선택적인 [마감 실사](count-and-copy.md#마감-실사-화면) count를 본다.                                    |
 | GET 매장 경로/devices/shift            | 점주 POS 전용이다. 현재 영업일의 레시피별 재료 예약·사용 추정, 미집계·폐기 검토 건수, 조회 시점의 주방 혼잡도를 제공한다.                                               |
 | POST 매장 경로/devices/closing/{day}   | POS 세션, 같은 점주 Bearer와 JSON의 pin으로 지정 영업일의 합계만 확인한다.                                                                                              |
 | 매장 경로/desk                         | 로그인과 POS 세션을 모두 재확인한다. 주문 최신 개정과 예약 조회·변경을 연결한다. 금액 변경과 취소용 승인 발급기는 연결하지 않았다.                                      |

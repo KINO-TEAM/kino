@@ -135,7 +135,15 @@ def test_order_lifecycle_and_revocation(installation, members):
         assert c.get(desk + "/reservation", headers=scope | wrong).status_code == 403
         assert c.get(desk + "/slips", headers=scope).status_code == 403
         stock = root + "/devices/stock"
-        assert c.get(stock).json()[0]["reserved"] == 415
+        rows = c.get(stock)
+        assert rows.headers["cache-control"] == "no-store"
+        assert rows.json()[0]["reserved"] == 415
+        counted = rows.json()[0]["count"]
+        assert (
+            counted["session"] == scope["X-Kino-Session"]
+            and counted["store"] == enrolled.json()["store"]
+        )
+        assert counted["expected"] == 900 and counted["wasted"] == 0
         assert c.get(shift + "?day=2026-12-01").status_code == 403
         assert c.get(shift, headers={"Origin": "https://evil.invalid"}).status_code == 403
         result = c.get(shift)
@@ -154,6 +162,7 @@ def test_order_lifecycle_and_revocation(installation, members):
             )
             assert response.status_code == 204
         assert c.get(stock).json()[0]["consumed"] == 415
+        assert c.get(stock).json()[0]["count"]["expected"] == 485
         evidence = desk + "/evidence"
         assert c.get(evidence, headers=scope | wrong).status_code == 403
         assert c.get(evidence, headers=scope).json()["ready"] == dict(
