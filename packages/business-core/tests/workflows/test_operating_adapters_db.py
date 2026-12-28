@@ -334,3 +334,21 @@ def test_same_source_id_with_changed_shop_requires_review(prepared):
             adapter, verify_cancel=lambda *args: replace(observed.link.source, shop=OTHER)
         ).cancellation(b"bad")
     assert adapter.pending_cancellations() == ()
+
+
+def test_missing_projection_cannot_lose_verified_cancel(prepared, monkeypatch):
+    session, observed = prepared
+    adapter = StoreAdapters(
+        session,
+        allow=lambda *args: True,
+        verify=lambda *args: observed,
+        current=lambda *args: observed,
+        verify_cancel=lambda *args: observed.link.source,
+    )
+    adapter.receive(b"one", "one")
+    with monkeypatch.context() as patch:
+        patch.setattr(type(session), "_current", lambda *args: None)
+        assert adapter.cancellation(b"cancel").action == "review"
+    assert adapter.pending_cancellations()[0].action == "owner"
+    with pytest.raises(BusinessRejected, match="CANCELLED"):
+        adapter.receive(b"late", "late")

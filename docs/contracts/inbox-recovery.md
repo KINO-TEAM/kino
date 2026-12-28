@@ -15,3 +15,5 @@
 [EXT-02 합성 수신 구현](../../packages/business-core/src/restaurant/integrations/public.py) · [수신 재시도 및 원주문 충돌 시험](../../packages/business-core/tests/integrations/test_inbox.py) · [#254](https://github.com/KINO-TEAM/kino/pull/254)
 
 합성 수신함은 수동 접수나 전표에서 확인한 주문 UUID를 `reconcile(store, channel, external_id, original_order_id)`로 대조한다. 같은 매장·채널·외부 번호의 확정 연결과 주문 원장 조회가 모두 맞아야 한다. `receive`에 원주문 ID를 함께 준 재수신도 기존 기록을 대조한다. 확인되지 않은 연결을 새로 만들거나 자동으로 고치지 않는다.
+
+[ADR-035 Q16~18](../decisions/ADR-035-store-actions.md)에서 매장·플랫폼·고유 ID를 승인했다. 외부 채널의 고유 ID 증명과 D13 운영 반영은 별도다.

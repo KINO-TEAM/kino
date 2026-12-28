@@ -182,9 +182,12 @@ class StoreAdapters:
             or tx.load(tx.store, "external-order", link.order) != source
         ):
             raise PermissionError
-        current = self.ops._current(tx, link.order)
+        try:
+            current = self.ops._current(tx, link.order)
+        except BusinessRejected:
+            current = None
         if current is None or current.sale.bill.order_day != source.day:
-            raise BusinessRejected("REFRESH")
+            return CancellationReview(link.order, "review")
         ticket = current.ticket
         if current.sale.order.cancelled:
             action = "already_cancelled"
