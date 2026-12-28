@@ -264,3 +264,91 @@ def test_worker_dispatch_and_reconciliation_survive_api_restart(prepared):
     assert Relay(later, targets[0]).status(order, 1) == "confirmed"
     assert Worker(later, targets).tick().outcomes == ()
     assert len(log) == 1
+
+
+def test_source_cancellation_before_arrival_blocks_receive_after_restart(prepared):
+    session, observed = prepared
+    src = observed.link.source
+    adapter = StoreAdapters(
+        session,
+        allow=lambda *args: True,
+        verify=lambda *args: observed,
+        current=lambda *args: observed,
+        verify_cancel=lambda *args: src,
+    )
+    assert adapter.cancellation(b"verified").action == "block"
+    with pytest.raises(BusinessRejected, match="CANCELLED"):
+        replace(adapter).receive(b"late", "late")
+    with pytest.raises(PermissionError):
+        replace(adapter, verify_cancel=lambda *args: replace(src, store=OTHER)).cancellation(b"bad")
+    with pytest.raises(PermissionError):
+        replace(adapter, allow=lambda *args: False).cancellation(b"bad")
+
+
+@pytest.mark.parametrize("stage,expected", [(0, "owner"), (1, "stop_kitchen"), (2, "waste_refund")])
+def test_verified_cancellation_flags_without_modifying_order_or_dispatching(
+    prepared, stage, expected
+):
+    session, observed = prepared
+    order = observed.link.order
+    src = observed.link.source
+    calls = []
+    adapter = StoreAdapters(
+        session,
+        allow=lambda *args: True,
+        verify=lambda *args: observed,
+        current=lambda *args: observed,
+        verify_cancel=lambda *args: src,
+        bind=lambda *args: calls.append(args),
+    )
+    adapter.receive(b"one", "one")
+    if stage:
+        session.start(order, 1, "start")
+    if stage == 2:
+        session.kitchen(Action(session.store, order, 2, "insert", revision=1), "insert")
+        session.kitchen(Action(session.store, order, 3, "staff", revision=1), "staff")
+    before = session.read(order)
+    result = adapter.cancellation(b"cancel")
+    assert (result.order, result.action) == (order, expected)
+    assert replace(adapter).cancellation(b"cancel") == result
+    assert session.read(order) == before
+    assert adapter.pending_cancellations() == (result,)
+    if stage == 2:
+        assert adapter.routes(Route)[0].send(signal(session, "order.ready")) == "manual"
+        assert not calls
+    with pytest.raises(PermissionError):
+        replace(adapter, allow=lambda *args: False).pending_cancellations()
+
+
+def test_same_source_id_with_changed_shop_requires_review(prepared):
+    session, observed = prepared
+    adapter = StoreAdapters(
+        session,
+        allow=lambda *args: True,
+        verify=lambda *args: observed,
+        current=lambda *args: observed,
+    )
+    adapter.receive(b"one", "one")
+    with pytest.raises(BusinessRejected, match="CONFLICT"):
+        replace(
+            adapter, verify_cancel=lambda *args: replace(observed.link.source, shop=OTHER)
+        ).cancellation(b"bad")
+    assert adapter.pending_cancellations() == ()
+
+
+def test_missing_projection_cannot_lose_verified_cancel(prepared, monkeypatch):
+    session, observed = prepared
+    adapter = StoreAdapters(
+        session,
+        allow=lambda *args: True,
+        verify=lambda *args: observed,
+        current=lambda *args: observed,
+        verify_cancel=lambda *args: observed.link.source,
+    )
+    adapter.receive(b"one", "one")
+    with monkeypatch.context() as patch:
+        patch.setattr(type(session), "_current", lambda *args: None)
+        assert adapter.cancellation(b"cancel").action == "review"
+    assert adapter.pending_cancellations()[0].action == "owner"
+    with pytest.raises(BusinessRejected, match="CANCELLED"):
+        adapter.receive(b"late", "late")

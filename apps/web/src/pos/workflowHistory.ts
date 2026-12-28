@@ -1,6 +1,6 @@
 import { projectRecent, QuestionGate } from "./questionWire";
 
-type Session = { store: string; user: string; device: string; session: string };
+import type { ReviewSession as Session } from "./windowProposal";
 type OrderRef = { id: string; version: number };
 type Entry = {
   workflow: string;
@@ -8,6 +8,7 @@ type Entry = {
   at: number;
 };
 type Task = {
+  ownerWindow: string | null;
   workflow: string;
   sheet: string;
   revision: number;
@@ -54,11 +55,12 @@ export class WorkflowHistory {
     this.identity = { ...session };
   }
 
-  create(order: OrderRef | null = null) {
+  create(order: OrderRef | null = null, ownerWindow?: string) {
     if (this.closed || this.locked || (order !== null && !validOrder(order)))
       throw Error("unavailable workflow");
     const workflow = crypto.randomUUID();
     this.tasks.set(workflow, {
+      ownerWindow: ownerWindow ?? null,
       workflow,
       sheet: "sheet_" + ++this.sheet,
       revision: 0,
@@ -149,6 +151,7 @@ export class WorkflowHistory {
       !current ||
       !task ||
       !entity ||
+      (current.ownerWindow !== null && query.window_id !== current.ownerWindow) ||
       task.sheet_id !== current.sheet ||
       task.draft_revision !== current.revision ||
       !this.verify(current)
@@ -163,10 +166,25 @@ export class WorkflowHistory {
     const snapshot = structuredClone(query);
     snapshot.payload.recent_actions = this.recent();
     const generation = this.generation;
-    const question = this.gate.capture(snapshot, this.identity, latest, actions, now, () => {
-      const active = this.current();
-      return !!active && generation === this.generation && this.verify(active);
-    });
+    const question = this.gate.capture(
+      snapshot,
+      this.identity,
+      latest,
+      actions,
+      now,
+      () => {
+        const active = this.current();
+        return (
+          !!active &&
+          generation === this.generation &&
+          active.workflow === current.workflow &&
+          active.sheet === current.sheet &&
+          active.revision === current.revision &&
+          this.verify(active)
+        );
+      },
+      current.ownerWindow ?? undefined,
+    );
     return {
       ...question,
       recent: () => question.recent().sort((a, b) => b.seconds_ago - a.seconds_ago),
@@ -206,7 +224,7 @@ export class WorkflowHistory {
     const valid = this.gate.begin();
     return () => {
       const current = this.current();
-      return !!current && valid() && this.verify(current);
+      return !!current && valid() && this.verify(current) && valid();
     };
   }
   beginSave() {

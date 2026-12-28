@@ -746,6 +746,23 @@ export interface components {
        */
       store: string;
     };
+    /** DeskReminders */
+    DeskReminders: {
+      /** Items */
+      items: components["schemas"]["PendingBooking"][];
+      /** More */
+      more: boolean;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+    };
     /** DeskReservation */
     DeskReservation: {
       /** Cancelled */

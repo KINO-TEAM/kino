@@ -1,8 +1,9 @@
+import type { WindowProposal, ReviewSession } from "./windowProposal";
 import type { components } from "../../../../packages/api-client/schema";
 
 type Schemas = components["schemas"];
 export type Frame = Schemas["WireFrame"];
-type Session = { store: string; device: string; session: string };
+type Session = Omit<ReviewSession, "user"> & { user?: string };
 type Actions = { open: (id: string) => boolean; highlight: (item: string) => boolean };
 type Recent = Schemas["RecentAction"];
 type Target = Schemas["VersionedTarget"];
@@ -106,6 +107,7 @@ export class QuestionGate {
     actions: Actions,
     now = Date.now,
     valid = () => true,
+    ownerWindow?: string,
   ) {
     const current = this.begin();
     const active = () => current() && valid() && current();
@@ -126,6 +128,7 @@ export class QuestionGate {
     };
     const sameSession = (source: Session) =>
       active() &&
+      (source.user === undefined || source.user === identity.user) &&
       source.device === identity.device &&
       source.store === identity.store &&
       source.session === identity.session;
@@ -171,6 +174,38 @@ export class QuestionGate {
           return;
         sequence = p.seq;
         return p.text;
+      },
+      // Local review only. Retire before checking authority (which can re-enter the gate).
+      review(source: ReviewSession, proposal: WindowProposal) {
+        if (ended) return;
+        ended = true;
+        const target = entity?.type === "draft" ? entity.line_key : chosen?.selected_item_id;
+        if (
+          !identity.user ||
+          source.user !== identity.user ||
+          !identity.store ||
+          !identity.device ||
+          !identity.session ||
+          !ownerWindow ||
+          ownerWindow !== q.window_id ||
+          q.payload.window.surface !== "order_editor" ||
+          !task ||
+          !target ||
+          !exact(proposal, "window", "sheet", "revision", "request", "expiresAt", "quantity") ||
+          proposal.window !== ownerWindow ||
+          proposal.sheet !== task.sheet_id ||
+          proposal.revision !== task.draft_revision ||
+          proposal.request !== q.request_id ||
+          !Number.isSafeInteger(proposal.quantity) ||
+          proposal.quantity < 1 ||
+          proposal.quantity > 999 ||
+          !Number.isSafeInteger(proposal.expiresAt) ||
+          proposal.expiresAt <= now() ||
+          !sameSession(source) ||
+          !current()
+        )
+          return;
+        return { target, quantity: proposal.quantity };
       },
       selected: () => (active() && chosen ? { ...chosen } : null),
       recent: () => (active() ? projectRecent(q.payload.recent_actions) : []),

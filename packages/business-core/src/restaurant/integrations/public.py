@@ -68,7 +68,8 @@ class Line(_Named):
 class _Envelope(_Input):
     store_id: str = Field(strict=True)
     channel: Channel
-    external_id: str = Field(strict=True, pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    external_id: str | None = Field(default=None, strict=True, pattern=r"^[a-zA-Z0-9_-]{1,64}$")
+    display_number: str | None = Field(default=None, strict=True, pattern=r"^[a-zA-Z0-9_-]{1,64}$")
     version: int = Field(strict=True, ge=1)
     occurred_at: str = Field(
         strict=True,
@@ -103,7 +104,7 @@ class FakeOrderPort(Protocol):
 @dataclass(frozen=True)
 class Result:
     status: Literal[
-        "ACCEPTED", "INVALID", "SCOPE", "STALE", "CONFLICT", "BUSY", "UNKNOWN", "STOPPED"
+        "ACCEPTED", "INVALID", "SCOPE", "STALE", "CONFLICT", "BUSY", "UNKNOWN", "STOPPED", "REVIEW"
     ]
     order_id: UUID | None = None
 
@@ -216,6 +217,8 @@ class PracticeInbox:
             return Result("SCOPE")
         if original_order_id is not _Default.OMITTED and not isinstance(original_order_id, UUID):
             return Result("INVALID")
+        if packet.external_id is None:
+            return Result("REVIEW")
         snapshot = Snapshot(channel, at, packet.items, packet.total)
         key = (channel, packet.external_id)
         with self._lock:

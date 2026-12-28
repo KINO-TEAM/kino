@@ -1,3 +1,4 @@
+import { useConnection } from "./ConnectionStatus";
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePractice } from "../shared/practice";
@@ -116,7 +117,10 @@ export function OrderScreen({
   const api = useApi();
   const practice = usePractice();
   const cancellation = api.local ? undefined : practice?.cancellation;
-  const [menu, setMenu] = useState<Menu | null>(null);
+  const connection = useConnection(api.connection);
+  const offline = !!connection && connection.status !== "online";
+  const [liveMenu, setMenu] = useState<Menu | null>(null);
+  const menu = connection ? connection.menu : liveMenu;
   const [menuError, setMenuError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
   const [optionFor, setOptionFor] = useState<{ item: MenuItem; line?: CartLine } | null>(null);
@@ -154,6 +158,11 @@ export function OrderScreen({
   useEffect(() => {
     let current = true;
     setMenuError(null);
+    if (api.connection) {
+      const state = api.connection.snapshot();
+      if (!state.menu && state.status === "online") void api.connection.refresh();
+      return;
+    }
     Promise.all([api.listMenuGroups(), api.listMenuItems()]).then(
       ([groups, items]) => {
         if (!current) return;
@@ -211,7 +220,7 @@ export function OrderScreen({
   );
   const journal = useDeviceOrder(device, restored, request);
   const quote = useQuote(
-    journal.pending || journal.recovered || journal.blocked ? null : quoteBody,
+    offline || journal.pending || journal.recovered || journal.blocked ? null : quoteBody,
   );
   // 접수 중에는 주문서를 잠근다. 보낸 내용과 화면이 어긋나지 않게(성공하면 주문서를 비우므로).
   const [unresolved, setUnresolved] = useState(false);
@@ -328,7 +337,7 @@ export function OrderScreen({
   }
 
   async function placeOrder() {
-    if (!request || posting.current) return;
+    if (offline || (connection && unresolved) || !request || posting.current) return;
     if (device) {
       if (journal.recovered) openOriginal?.(journal.recovered);
       else await journal.run((order) => onOrderPlaced({ ...order, fulfillment_type: "takeout" }));
@@ -385,7 +394,7 @@ export function OrderScreen({
     }
   }
 
-  const quoted = quote.status === "ok" ? quote.quote : null;
+  const quoted = !offline && quote.status === "ok" ? quote.quote : null;
   const shownQuote =
     journal.recovered ??
     (journal.pending || journal.blocked
@@ -398,6 +407,8 @@ export function OrderScreen({
         ? "배달: 주소 필요"
         : null;
   const canSubmit = Boolean(
+    !offline &&
+    !(connection && unresolved) &&
     (!reserve || Number.isFinite(Date.parse(reserve.date))) &&
     request &&
     (quoted || journal.pending || journal.recovered) &&
@@ -538,6 +549,7 @@ export function OrderScreen({
     return () => window.removeEventListener("keydown", onKey);
   }, [keyBlocked, retryKey]);
 
+  if (connection?.status === "expired") return <div role="alert">세션 종료</div>;
   if (journal.expired)
     return (
       <div className="pad">
@@ -546,7 +558,9 @@ export function OrderScreen({
     );
   return (
     <div className="pos">
-      {menuError ? (
+      {offline && !menu ? (
+        <div className="pad">마지막 메뉴가 없습니다. 서버에 다시 연결하세요.</div>
+      ) : menuError ? (
         <div className="pad">
           <Notice
             tone="error"
@@ -896,18 +910,25 @@ export function OrderScreen({
               {journal.warning}
             </Notice>
           )}
+          {connection && ((journal.pending && !journal.busy) || unresolved) && (
+            <Notice tone="warn">접수 복구 대기 · 주문 장부와 대조하세요.</Notice>
+          )}
           {journal.recovered && (
             <Notice tone="done">접수 완료 · {journal.recovered.order_no}번 포장</Notice>
           )}
           {!journal.pending && !journal.recovered && quote.status === "error" && (
             <Notice tone="error">{errorMessage(quote.error)}</Notice>
           )}
-          {unresolved && submit.status === "error" && !(submit.error instanceof NetworkError) && (
-            <Notice tone="warn">
-              첫 접수 결과를 확인하지 못했어요. 장부에서 확인하거나 같은 주문서로 다시 시도하세요.
-            </Notice>
-          )}
-          {submit.status === "error" &&
+          {!connection &&
+            unresolved &&
+            submit.status === "error" &&
+            !(submit.error instanceof NetworkError) && (
+              <Notice tone="warn">
+                첫 접수 결과를 확인하지 못했어요. 장부에서 확인하거나 같은 주문서로 다시 시도하세요.
+              </Notice>
+            )}
+          {!(connection && unresolved) &&
+            submit.status === "error" &&
             (submit.error instanceof NetworkError ? (
               <Notice tone="warn">
                 연결이 끊겨 저장 여부를 확인하지 못했어요. 다시 누르면 같은 주문으로 확인해요(두 번

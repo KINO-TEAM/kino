@@ -7,10 +7,12 @@ from uuid import UUID
 
 from sqlalchemy import text
 
-from restaurant.access.public import AccessError, StoreContext
+from restaurant.access.public import AccessError, Permission, StoreContext
 from restaurant.integrations.public import links
 from restaurant.shared.idempotency import BusinessRejected, validate_key
 from restaurant.workflows.operating import Operations
+from restaurant.workflows.operation_codec import loads
+from restaurant.workflows.ready_notice import ready_target
 from restaurant.workflows.slips import Slip
 
 
@@ -35,7 +37,7 @@ class VerifiedOrder:
 
     @property
     def destination(self) -> str:
-        return "agency" if self.owner == "store" else self.link.source.channel
+        return ready_target(self.kind, self.owner, self.link.source.channel)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +134,35 @@ def _original(tx, link):
         raise BusinessRejected("REFRESH")
 
 
+@dataclass(frozen=True, slots=True)
+class CancellationReview:
+    """External fact only. Never authorize an internal cancellation or refund."""
+
+    order: UUID | None
+    action: str
+
+
+def _identity(source):
+    return source.channel, source.number
+
+
+def _check_source(tx, source):
+    # Account and business day are corroborating facts, not a way to reuse an ID.
+    # Include pre-policy mappings. Only decode candidates from this store.
+    matches = tx.db.scalars(
+        text("""SELECT ref FROM kino_ops.entries
+        WHERE store_id=:s AND kind='external-link'
+        AND ref #>> '{data,1,number}'=:number AND ref #>> '{data,1,channel}'=:channel"""),
+        dict(s=tx.store, number=source.number, channel=source.channel),
+    )
+    if any(loads(row, tx.store) != source for row in matches):
+        raise BusinessRejected("CONFLICT")
+    marker = tx.load(tx.store, "external-cancel", _identity(source))
+    if marker is not None and marker != source:
+        raise BusinessRejected("CONFLICT")
+    return marker is not None
+
+
 @dataclass(frozen=True)
 class StoreAdapters:
     ops: Operations
@@ -139,6 +170,69 @@ class StoreAdapters:
     verify: Callable[[UUID, object], VerifiedOrder] | None = None
     current: Callable[[UUID, UUID], VerifiedOrder] | None = None
     bind: Callable[[UUID, str, UUID], Endpoint] | None = None
+    verify_cancel: Callable[[UUID, object], links.Source] | None = None
+
+    def _review(self, tx, source):
+        link = tx.load(tx.store, "external-link", source)
+        if link is None:
+            return CancellationReview(None, "block")
+        if (
+            type(link) is not links.Link
+            or link.source != source
+            or tx.load(tx.store, "external-order", link.order) != source
+        ):
+            raise PermissionError
+        try:
+            current = self.ops._current(tx, link.order)
+        except BusinessRejected:
+            current = None
+        if current is None or current.sale.bill.order_day != source.day:
+            return CancellationReview(link.order, "review")
+        ticket = current.ticket
+        if current.sale.order.cancelled:
+            action = "already_cancelled"
+        elif ticket.actual is not None:
+            action = "waste_refund"
+        elif ticket.state == "waiting":
+            action = "owner"
+        else:
+            # Timer expiry alone does not prove employee completion.
+            action = "stop_kitchen"
+        return CancellationReview(link.order, action)
+
+    def cancellation(self, raw: object) -> CancellationReview:
+        """Pin a verified terminal fact even if it arrives before the original."""
+        store = self.ops.store
+        source = _approved(self.verify_cancel, store, raw)
+        if type(source) is not links.Source or source.store != store:
+            raise PermissionError
+        with self.ops._open() as (ctx, tx):
+            self._authorize(ctx, "external.cancel", source)
+            seen = _check_source(tx, source)
+            result = self._review(tx, source)
+            if not seen:
+                tx.save(store, "external-cancel", _identity(source), source)
+                tx.audit("external.cancel", "observed")
+            return result
+
+    def pending_cancellations(self) -> tuple[CancellationReview, ...]:
+        """Re-evaluate the required staff action against the current locked ticket."""
+        with self.ops._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            self._authorize(ctx, "external.cancel.list", tx.store)
+            pending = []
+            for key, value in tx.db.execute(
+                text("""SELECT ref,value FROM kino_ops.entries
+                WHERE store_id=:s AND kind='external-cancel' ORDER BY ref"""),
+                dict(s=tx.store),
+            ):
+                source = loads(value, tx.store)
+                if type(source) is not links.Source or loads(key, tx.store) != _identity(source):
+                    raise PermissionError
+                self._authorize(ctx, "external.cancel", source)
+                item = self._review(tx, source)
+                if item.action not in ("already_cancelled", "block"):
+                    pending.append(item)
+            return tuple(pending)
 
     def _authorize(self, ctx, action, subject):
         if _approved(self.allow, ctx, action, subject) is not True:
@@ -157,12 +251,16 @@ class StoreAdapters:
         link = observed.link
         with self.ops._open() as (ctx, tx):
             self._authorize(ctx, "external.receive", observed)
+            if _check_source(tx, link.source):
+                raise BusinessRejected("CANCELLED")
             _original(tx, link)
         current = _approved(self.current, store, link.order)
         if type(current) is not VerifiedOrder or current != observed:
             raise BusinessRejected("UNCONFIRMED")
         with self.ops._open() as (ctx, tx):
             self._authorize(ctx, "external.receive", observed)
+            if _check_source(tx, link.source):
+                raise BusinessRejected("CANCELLED")
             _original(tx, link)
             previous = tx.load(store, "external-responsibility", link.order)
             responsibility = (observed.kind, observed.owner)
@@ -227,6 +325,8 @@ class StoreAdapters:
         ):
             raise PermissionError
         order = VerifiedOrder(links.Link(source, entity, signal.version), *responsibility)
+        if _check_source(tx, source):
+            raise PermissionError
         _original(tx, order.link)
         tx.settings["confirmed"] = (order.link,)
         if links.resolve_in(tx, store, source) != order.link:
