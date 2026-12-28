@@ -15,6 +15,9 @@ from restaurant.workflows.operation_closing import day_orders
 from restaurant.workflows.operation_codec import loads
 from restaurant.workflows.trace_lifetime import _active_stage
 
+PRESSURE_REFRESH = timedelta(seconds=5)
+PRESSURE_MAX_GAP = PRESSURE_REFRESH * 2
+
 
 @dataclass(frozen=True)
 class Load:
@@ -50,7 +53,7 @@ def pressure(now, gap, prior, waiting, oven, packing, longest):
         return None
     level = _level(waiting, oven, packing)
     elapsed = timedelta()
-    if level == "busy" and start is not None and now - last <= gap:
+    if level == "busy" and start is not None and now - last < gap:
         elapsed = now - start
     return Load(now, now + gap, waiting, oven, packing, longest, level, elapsed)
 
@@ -150,6 +153,21 @@ def current_counts(ops, ctx, tx):
         return None
 
 
+def preparation_estimate(items, menu_minutes, counts):
+    """Use the longest parallel menu lead once, then apply Q15 to the entire order."""
+    if not items or counts is None:
+        return None
+    minutes = [menu_minutes.get(line.menu_item_id) for line in items]
+    if any(type(n) is not int or not 1 <= n <= 10080 for n in minutes):
+        return None
+    waiting, oven, packing, _ = counts
+    if any(type(n) is not int or n < 0 for n in (waiting, oven, packing)):
+        return None
+    pies = waiting + oven + packing
+    extra = 0 if pies < 6 else 5 if pies < 9 else 10 if pies < 12 else 15
+    return dict(base_minutes=max(minutes), unfinished_pies=pies, extra_minutes=extra)
+
+
 def can_interrupt(ops, ctx, tx):
     counts = current_counts(ops, ctx, tx)
     return counts is not None and _level(*counts[:3]) != "busy"
@@ -169,6 +187,7 @@ class KitchenMonitor:
             or not timedelta() < gap < timedelta(minutes=10)
         ):
             raise PermissionError
+        gap = min(gap, PRESSURE_MAX_GAP)
         with self.operations._open(Permission.ORDER_READ) as (ctx, tx):
             if self.allow(ctx) is not True:
                 raise PermissionError

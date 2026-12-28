@@ -161,9 +161,11 @@ def test_live_load_and_pin_guarded_current_total(stores):
         hasher=InputHasher(active=1, keys={1: b"q" * 32}),
     )
     order, day = UUID(receipt.body["id"]), date.fromisoformat(receipt.body["business_date"])
-    monitor = KitchenMonitor(a, max_gap=GAP, allow=lambda ctx: True)
+    monitor = KitchenMonitor(a, max_gap=timedelta(seconds=10), allow=lambda ctx: True)
     with pytest.raises(PermissionError):
         KitchenMonitor(a).sample()
+    with pytest.raises(PermissionError):
+        KitchenMonitor(a, allow=lambda ctx: True).sample()
     assert monitor.sample() is None
     now = datetime.now(UTC)
     desk = ClosingDesk(
@@ -211,10 +213,12 @@ def test_live_load_and_pin_guarded_current_total(stores):
         replace(monitor, operations=replace(a, rules=replace(a.rules, pizza={}))).sample() is None
     )
     now_sample = datetime.now(UTC)
-    for minute in range(0, 11, 2):
-        at = now_sample + timedelta(minutes=minute)
+    for second in range(0, 601, 5):
+        at = now_sample + timedelta(seconds=second)
         sample = replace(monitor, operations=replace(a, clock=lambda at=at: at)).sample()
         assert sample.waiting == 6
+        assert sample.busy_for == timedelta(seconds=second)
+        assert sample.valid_until == at + timedelta(seconds=10)
     assert sample.suggest(at, enabled=True, rejected=False) == "consider_pause"
     later = replace(a, clock=lambda: at)
     for n in range(5):

@@ -175,7 +175,7 @@ def create_pos_router(desk: Desk):
                 raise HTTPException(404)
             return result
 
-    @router.get("/reminders", response_model=DeskReminders)
+    @router.get("/reminders", response_model=DeskReminders, response_model_exclude_unset=True)
     def reminders(
         store_id: UUID,
         user: CurrentUserDep,

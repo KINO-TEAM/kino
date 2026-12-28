@@ -64,7 +64,21 @@ class DeskQueue(Contract):
     items: list[PendingBooking] = Field(max_length=50)
 
 
-class DeskReminders(DeskQueue):
+class PreparationEstimate(Contract):
+    base_minutes: int = Field(strict=True, ge=1, le=10080)
+    unfinished_pies: int = Field(strict=True, ge=0)
+    extra_minutes: Literal[0, 5, 10, 15]
+
+
+class ReminderBooking(PendingBooking):
+    order_version: int | None = Field(default=None, strict=True, gt=0)
+    preparation: PreparationEstimate | None = None
+
+
+class DeskReminders(Contract):
+    store: UUID
+    more: bool
+    items: list[ReminderBooking] = Field(max_length=50)
     observed_at: AwareDatetime
 
 

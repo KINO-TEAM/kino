@@ -72,7 +72,13 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
     store, actor = members["store"], members["owner"]
     item = create("/menu-items", {"name": "피자", "price": {"amount": 20000, "currency": "KRW"}})
     order = create("/orders", {"items": [{"menu_item_id": str(item), "quantity": 2}]})
-    rules = ProductionMap(store, {(item, ()): ("L", 1)}, {item: True}, {("도우", "g"): 1800})
+    rules = ProductionMap(
+        store,
+        {(item, ()): ("L", 1)},
+        {item: True},
+        {("도우", "g"): 1800},
+        preparation_minutes={item: 12},
+    )
     ops = Operations(StoreAccess(unit_of_work), AuthenticatedUser(actor), store, rules)
     session = uuid4()
     live = [True]
@@ -232,7 +238,15 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.get(reminders, headers=stale).status_code == 403
         alerts = client.get(reminders, headers=scope)
         assert alerts.headers["cache-control"] == "no-store"
-        assert alerts.json()["items"] == client.get(queue, headers=scope).json()["items"]
+        assert alerts.json()["items"] == [
+            dict(
+                client.get(queue, headers=scope).json()["items"][0],
+                order_version=1,
+                preparation=dict(base_minutes=12, unfinished_pies=2, extra_minutes=0),
+            )
+        ]
+        assert alerts.json()["items"][0]["reservation"]["version"] == 2
+        assert "preparation" not in other_ops.reservation_reminders()["items"][0]
         with pytest.raises(PermissionError):
             replace(ops, user=AuthenticatedUser(members["staff"])).reservation_reminders()
         assert client.get(queue, headers=stale).status_code == 403

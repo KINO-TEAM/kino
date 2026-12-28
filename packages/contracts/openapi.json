@@ -1051,7 +1051,7 @@
         "additionalProperties": false,
         "properties": {
           "items": {
-            "items": { "$ref": "#/components/schemas/PendingBooking" },
+            "items": { "$ref": "#/components/schemas/ReminderBooking" },
             "maxItems": 50,
             "title": "Items",
             "type": "array"
@@ -2674,6 +2674,22 @@
         "title": "PizzaPriceQuoteRequest",
         "type": "object"
       },
+      "PreparationEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "base_minutes": {
+            "maximum": 10080,
+            "minimum": 1,
+            "title": "Base Minutes",
+            "type": "integer"
+          },
+          "extra_minutes": { "enum": [0, 5, 10, 15], "title": "Extra Minutes", "type": "integer" },
+          "unfinished_pies": { "minimum": 0, "title": "Unfinished Pies", "type": "integer" }
+        },
+        "required": ["base_minutes", "unfinished_pies", "extra_minutes"],
+        "title": "PreparationEstimate",
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": false,
         "description": "Safe problem details. Omit errors rather than sending null.",
@@ -2795,6 +2811,26 @@
         },
         "required": ["event", "seconds_ago"],
         "title": "RecentAction",
+        "type": "object"
+      },
+      "ReminderBooking": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": { "title": "Cancelled", "type": "boolean" },
+          "number": { "exclusiveMinimum": 0, "title": "Number", "type": "integer" },
+          "order_version": {
+            "anyOf": [{ "exclusiveMinimum": 0, "type": "integer" }, { "type": "null" }],
+            "default": null,
+            "title": "Order Version"
+          },
+          "preparation": {
+            "anyOf": [{ "$ref": "#/components/schemas/PreparationEstimate" }, { "type": "null" }],
+            "default": null
+          },
+          "reservation": { "$ref": "#/components/schemas/DeskSchedule" }
+        },
+        "required": ["number", "cancelled", "reservation"],
+        "title": "ReminderBooking",
         "type": "object"
       },
       "ReminderStatus": {

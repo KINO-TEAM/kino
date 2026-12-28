@@ -45,6 +45,7 @@ class ProductionMap:
     variants: dict
     pizza: dict
     opening: dict
+    preparation_minutes: dict[UUID, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -257,10 +258,14 @@ class Operations:
 
     def reservation_reminders(self):
         """A local POS alarm never claims a worker signal or starts a kitchen ticket."""
+        from restaurant.workflows.operation_pressure import current_counts, preparation_estimate
+
         with self._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
             if ctx.role is not Role.OWNER:
                 raise PermissionError
             items = []
+            counts = None
+            menu = self.rules.preparation_minutes
             for order, schedule, sale, ticket in tx.reminder_bookings():
                 if (
                     not isinstance(order, UUID)
@@ -269,18 +274,33 @@ class Operations:
                     or not isinstance(ticket, Ticket)
                     or (schedule.store, schedule.ref) != (self.store, order)
                     or (ticket.store, ticket.order) != (self.store, order)
+                    or not isinstance(sale.selection, Selection)
+                    or (sale.selection.store, sale.selection.order) != (self.store, order)
                 ):
                     raise PermissionError
                 sale.check_scope(self.store, order)
                 if (
                     sale.order.cancelled
                     or ticket.state != "waiting"
+                    or type(ticket.revision) is not int
+                    or type(ticket.version) is not int
+                    or type(sale.order.version) is not int
+                    or ticket.version != ticket.revision
                     or ticket.revision != sale.order.version
+                    or ticket.revision != sale.selection.revision
                     or schedule.due is None
                     or schedule.due > schedule.at
                 ):
                     raise ResultUnavailable
-                items.append(dict(number=sale.order.number, cancelled=False, reservation=schedule))
+                row = dict(number=sale.order.number, cancelled=False, reservation=schedule)
+                if menu is not None:
+                    if not items:
+                        counts = current_counts(self, ctx, tx)
+                    row.update(
+                        order_version=sale.order.version,
+                        preparation=preparation_estimate(sale.order.snapshot.items, menu, counts),
+                    )
+                items.append(row)
             return dict(
                 store=self.store, observed_at=tx.now, items=items[:50], more=len(items) > 50
             )

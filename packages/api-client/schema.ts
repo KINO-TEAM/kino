@@ -749,7 +749,7 @@ export interface components {
     /** DeskReminders */
     DeskReminders: {
       /** Items */
-      items: components["schemas"]["PendingBooking"][];
+      items: components["schemas"]["ReminderBooking"][];
       /** More */
       more: boolean;
       /**
@@ -1972,6 +1972,18 @@ export interface components {
       /** Menu Item Ids */
       menu_item_ids: string[];
     };
+    /** PreparationEstimate */
+    PreparationEstimate: {
+      /** Base Minutes */
+      base_minutes: number;
+      /**
+       * Extra Minutes
+       * @enum {integer}
+       */
+      extra_minutes: 0 | 5 | 10 | 15;
+      /** Unfinished Pies */
+      unfinished_pies: number;
+    };
     /**
      * Problem
      * @description Safe problem details. Omit errors rather than sending null.
@@ -2057,6 +2069,21 @@ export interface components {
         | "draft.saved";
       /** Seconds Ago */
       seconds_ago: number;
+    };
+    /** ReminderBooking */
+    ReminderBooking: {
+      /** Cancelled */
+      cancelled: boolean;
+      /** Number */
+      number: number;
+      /**
+       * Order Version
+       * @default null
+       */
+      order_version?: number | null;
+      /** @default null */
+      preparation?: components["schemas"]["PreparationEstimate"] | null;
+      reservation: components["schemas"]["DeskSchedule"];
     };
     /** ReminderStatus */
     ReminderStatus: {
