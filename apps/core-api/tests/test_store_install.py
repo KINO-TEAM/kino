@@ -154,6 +154,12 @@ def test_order_lifecycle_and_revocation(installation, members):
             )
             assert response.status_code == 204
         assert c.get(stock).json()[0]["consumed"] == 415
+        evidence = desk + "/evidence"
+        assert c.get(evidence, headers=scope | wrong).status_code == 403
+        assert c.get(evidence, headers=scope).json()["ready"] == dict(
+            state="queued", attempts=0, version=1
+        )
+        assert c.get(evidence, headers=scope).json()["reminder"] is None
         snapshot = c.get(shift).json()
         assert snapshot["usage"] == [dict(name="도우", unit="g", reserved=0, consumed=415)]
         assert snapshot["load"]["waiting"] == 0

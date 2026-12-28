@@ -182,15 +182,22 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
         queue = root + "/desk/reservations"
         other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
-        for route in (url, history, queue):
+        checks = path + "/evidence"
+        for route in (url, history, queue, checks):
             assert client.get(route).status_code == 403
             assert client.get(route, headers=list(scope.items()) * 2).status_code == 403
-        for route in (url, history):
+        for route in (url, history, checks):
             denied = client.get(route.replace(str(order), str(other)), headers=scope)
             assert denied.status_code == 404
             assert str(other) not in denied.text
         assert client.get(history, headers=scope).json() == response.json()
         assert client.get(url, headers=scope).json()["reservation"] == update.json()
+        assert client.get(checks, headers=stale).status_code == 403
+        before = client.get(checks, headers=scope)
+        assert before.headers["cache-control"] == "no-store"
+        assert before.json()["collection"] == "unpaid"
+        assert before.json()["reminder"] == dict(version=2, state="waiting", received_at=None)
+        assert before.json()["ready"] == dict(version=1, state="none", attempts=0)
         assert client.get(queue, headers=stale).status_code == 403
         assert client.get(queue, headers=scope).json() == {
             "store": str(store),
@@ -282,6 +289,66 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert apply().status_code == 204
         assert client.get(path).json()["outstanding"] == 10000
         assert client.get(path).json()["collection"] == "partial"
+        result = client.get(checks, headers=scope).json()
+        assert result["store"] == str(store) and result["order"] == str(order)
+        assert result["collection"] == "partial" and result["outstanding"] == 10000
+        assert result["reminder"] == dict(version=3, state="cancelled", received_at=None)
+        assert result["history"] == [
+            dict(
+                collected=str(payment.collected),
+                method="cash",
+                amount=10000,
+                corrected=False,
+                effective=True,
+            )
+        ]
+        assert str(actor) not in str(result) and str(payment.reference) not in str(result)
+        assert client.get(checks, headers=scope).json() == result
+        # Replace the original cash receipt, then collect the remainder by external card.
+        for command_part in (
+            replace(payment, version=3, correct=True, amount=Money.won(6000)),
+            replace(
+                payment,
+                reference=uuid4(),
+                version=4,
+                method="external_card",
+                amount=Money.won(14000),
+            ),
+        ):
+            reference = uuid4()
+            approved[reference] = replace(
+                expired, command=command_part, expires=datetime.now(UTC) + timedelta(minutes=1)
+            )
+            assert apply().status_code == 204
+        settled = client.get(checks, headers=scope).json()
+        assert settled["collection"] == "confirmed" and settled["outstanding"] == 0
+        assert [
+            (r["amount"], r["method"], r["corrected"], r["effective"]) for r in settled["history"]
+        ] == [
+            (10000, "cash", False, False),
+            (6000, "cash", True, True),
+            (14000, "external_card", False, True),
+        ]
+        assert (
+            sum(row["amount"] for row in settled["history"] if row["effective"]) == settled["total"]
+        )
+
+        # Prepaid is an independent source, never a direct POS collection.
+        prepaid = create("/orders", {"items": [{"menu_item_id": str(item), "quantity": 1}]})
+        sale = ops.prepare(prepaid).sale
+        with ops._open() as (_, tx):
+            tx.save(store, "sale", prepaid, replace(sale, bill=replace(sale.bill, prepaid=True)))
+        prepaid_path = checks.replace(str(order), str(prepaid))
+        app = client.get(prepaid_path, headers=scope).json()
+        assert (
+            app["collection"] == "app_prepaid" and app["history"] == [] and app["outstanding"] == 0
+        )
+        from restaurant.workflows.order_evidence import order_evidence
+
+        with pytest.raises(PermissionError):
+            order_evidence(
+                replace(ops, user=AuthenticatedUser(members["staff"])), prepaid, session, None
+            )
         live[0] = False
         assert client.get(closing).status_code == 403
         assert apply().status_code == 403

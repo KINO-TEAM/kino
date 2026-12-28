@@ -28,7 +28,13 @@ function start(...results: unknown[]) {
     storeId: store,
     token: "test",
     fetch,
-    registered: { session, showSlips: true, logout: end.signal, expiresAt: Date.now() + 100000 },
+    registered: {
+      session,
+      showEvidence: true,
+      showSlips: true,
+      logout: end.signal,
+      expiresAt: Date.now() + 100000,
+    },
   });
   render(
     <>
@@ -143,4 +149,44 @@ it("호스트가 전표 조회를 연결하지 않았으면 예약만 표시한�
   render(<RegisteredOrder desk={api.desk!} order={order} number={42} />);
   expect(screen.queryByText("전표 이력")).toBeNull();
   expect(screen.getByText("예약 관리")).toBeVisible();
+});
+
+const evidence = {
+  store,
+  order,
+  version: 2,
+  order_day: "2027-01-11",
+  total: 20000,
+  collection: "partial",
+  collection_version: 4,
+  outstanding: 10000,
+  history: [
+    { method: "cash", amount: 8000, collected: "2027-01-11", corrected: false, effective: false },
+    { method: "cash", amount: 10000, collected: "2027-01-12", corrected: true, effective: true },
+  ],
+  ready: { version: 2, state: "unknown", attempts: 1 },
+  reminder: { version: 3, state: "confirmed", received_at: null },
+};
+it("정정 전 수금은 이력에만 표시하고 통지 확인과 기기 수신을 분리한다", async () => {
+  const { fetch } = start(evidence, { ...evidence, ready: { ...evidence.ready, state: "manual" } });
+  click("수금·알림");
+  expect(await screen.findByText("부분 수금")).toBeVisible();
+  expect(screen.getByText("정정 전")).toBeVisible();
+  expect(screen.getByText(/미수 잔액 10,000원/)).toBeVisible();
+  expect(screen.getByText(/기기 수신 미확인/)).toBeVisible();
+  expect(screen.getByText(/재전송하지 말고/)).toBeVisible();
+  click("다시 조회");
+  expect(await screen.findByText(/직접 대조/)).toBeVisible();
+  expect(fetch.mock.calls.map(([, opts]) => opts?.method)).toEqual(["GET", "GET"]);
+});
+it.each([
+  { order: crypto.randomUUID() },
+  { outstanding: 8000 },
+  { collection: "app_prepaid" },
+  { ready: { version: 2, state: "unknown", attempts: 5 } },
+])("타 주문·불일치 금액·부적합 통지는 숨긴다 %j", async (invalid) => {
+  start({ ...evidence, ...invalid });
+  click("수금·알림");
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByText("부분 수금")).toBeNull();
 });

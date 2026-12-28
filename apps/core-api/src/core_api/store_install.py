@@ -59,7 +59,9 @@ async def _body(request, fields):
     raise _deny()
 
 
-def install_store(app: FastAPI, profile: StoreProfile, *, routes=None, can_read_slips=None):
+def install_store(
+    app: FastAPI, profile: StoreProfile, *, routes=None, can_read_slips=None, reminders=None
+):
     directory = Directory(profile)
     store = profile.store
     rules = profile.mapping()
@@ -170,6 +172,7 @@ def install_store(app: FastAPI, profile: StoreProfile, *, routes=None, can_read_
                 lambda req, user: pos(req, user).session,
                 directory.active,
                 can_read_slips=can_read_slips,
+                reminders=reminders,
             )
         )
     )

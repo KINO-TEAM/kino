@@ -820,6 +820,19 @@
         "title": "ClosingUnavailable",
         "type": "object"
       },
+      "CollectionLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": { "exclusiveMinimum": 0, "title": "Amount", "type": "integer" },
+          "collected": { "format": "date", "title": "Collected", "type": "string" },
+          "corrected": { "title": "Corrected", "type": "boolean" },
+          "effective": { "title": "Effective", "type": "boolean" },
+          "method": { "enum": ["cash", "external_card"], "title": "Method", "type": "string" }
+        },
+        "required": ["method", "amount", "collected", "corrected", "effective"],
+        "title": "CollectionLine",
+        "type": "object"
+      },
       "ContactInput": {
         "additionalProperties": false,
         "description": "POS 연습용 제안.",
@@ -2113,6 +2126,51 @@
         "title": "OrderEditQuoteRequest",
         "type": "object"
       },
+      "OrderEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "enum": ["unpaid", "partial", "confirmed", "app_prepaid"],
+            "title": "Collection",
+            "type": "string"
+          },
+          "collection_version": {
+            "exclusiveMinimum": 0,
+            "title": "Collection Version",
+            "type": "integer"
+          },
+          "history": {
+            "items": { "$ref": "#/components/schemas/CollectionLine" },
+            "title": "History",
+            "type": "array"
+          },
+          "order": { "format": "uuid", "title": "Order", "type": "string" },
+          "order_day": { "format": "date", "title": "Order Day", "type": "string" },
+          "outstanding": { "minimum": 0, "title": "Outstanding", "type": "integer" },
+          "ready": { "$ref": "#/components/schemas/ReadyStatus" },
+          "reminder": {
+            "anyOf": [{ "$ref": "#/components/schemas/ReminderStatus" }, { "type": "null" }]
+          },
+          "store": { "format": "uuid", "title": "Store", "type": "string" },
+          "total": { "minimum": 0, "title": "Total", "type": "integer" },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": [
+          "store",
+          "order",
+          "version",
+          "order_day",
+          "total",
+          "collection",
+          "collection_version",
+          "outstanding",
+          "history",
+          "ready",
+          "reminder"
+        ],
+        "title": "OrderEvidence",
+        "type": "object"
+      },
       "OrderItem": {
         "additionalProperties": false,
         "properties": {
@@ -2622,6 +2680,21 @@
         "title": "QuoteOption",
         "type": "object"
       },
+      "ReadyStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": { "maximum": 4, "minimum": 0, "title": "Attempts", "type": "integer" },
+          "state": {
+            "enum": ["none", "queued", "sending", "confirmed", "retry", "unknown", "manual"],
+            "title": "State",
+            "type": "string"
+          },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["version", "state", "attempts"],
+        "title": "ReadyStatus",
+        "type": "object"
+      },
       "RecentAction": {
         "additionalProperties": false,
         "properties": {
@@ -2643,6 +2716,34 @@
         },
         "required": ["event", "seconds_ago"],
         "title": "RecentAction",
+        "type": "object"
+      },
+      "ReminderStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "received_at": {
+            "anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }],
+            "title": "Received At"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "cancelled",
+              "unavailable",
+              "queued",
+              "sending",
+              "confirmed",
+              "retry",
+              "unknown",
+              "manual"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": { "exclusiveMinimum": 0, "title": "Version", "type": "integer" }
+        },
+        "required": ["version", "state", "received_at"],
+        "title": "ReminderStatus",
         "type": "object"
       },
       "ReservationRequest": {

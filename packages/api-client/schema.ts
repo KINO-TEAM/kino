@@ -596,6 +596,25 @@ export interface components {
        */
       scope: "unavailable";
     };
+    /** CollectionLine */
+    CollectionLine: {
+      /** Amount */
+      amount: number;
+      /**
+       * Collected
+       * Format: date
+       */
+      collected: string;
+      /** Corrected */
+      corrected: boolean;
+      /** Effective */
+      effective: boolean;
+      /**
+       * Method
+       * @enum {string}
+       */
+      method: "cash" | "external_card";
+    };
     /**
      * ContactInput
      * @description POS 연습용 제안.
@@ -1572,6 +1591,41 @@ export interface components {
       /** Items */
       items: components["schemas"]["OrderEditItem"][];
     };
+    /** OrderEvidence */
+    OrderEvidence: {
+      /**
+       * Collection
+       * @enum {string}
+       */
+      collection: "unpaid" | "partial" | "confirmed" | "app_prepaid";
+      /** Collection Version */
+      collection_version: number;
+      /** History */
+      history: components["schemas"]["CollectionLine"][];
+      /**
+       * Order
+       * Format: uuid
+       */
+      order: string;
+      /**
+       * Order Day
+       * Format: date
+       */
+      order_day: string;
+      /** Outstanding */
+      outstanding: number;
+      ready: components["schemas"]["ReadyStatus"];
+      reminder: components["schemas"]["ReminderStatus"] | null;
+      /**
+       * Store
+       * Format: uuid
+       */
+      store: string;
+      /** Total */
+      total: number;
+      /** Version */
+      version: number;
+    };
     /** OrderItem */
     OrderItem: {
       /**
@@ -1909,6 +1963,18 @@ export interface components {
       /** Quantity */
       quantity: number;
     };
+    /** ReadyStatus */
+    ReadyStatus: {
+      /** Attempts */
+      attempts: number;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "none" | "queued" | "sending" | "confirmed" | "retry" | "unknown" | "manual";
+      /** Version */
+      version: number;
+    };
     /** RecentAction */
     RecentAction: {
       /**
@@ -1925,6 +1991,27 @@ export interface components {
         | "draft.saved";
       /** Seconds Ago */
       seconds_ago: number;
+    };
+    /** ReminderStatus */
+    ReminderStatus: {
+      /** Received At */
+      received_at: string | null;
+      /**
+       * State
+       * @enum {string}
+       */
+      state:
+        | "waiting"
+        | "cancelled"
+        | "unavailable"
+        | "queued"
+        | "sending"
+        | "confirmed"
+        | "retry"
+        | "unknown"
+        | "manual";
+      /** Version */
+      version: number;
     };
     /** ReservationRequest */
     ReservationRequest: {

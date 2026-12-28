@@ -473,3 +473,34 @@ def test_bad_device_record_cannot_block_valid_device_or_receive_its_notice(conne
     assert service.poll() == ["confirmed"]
     assert [job.registration for _, job in calls] == [grant]
     assert service.poll() == []
+
+
+@pytest.mark.integration
+def test_pos_evidence_separates_delivery_receipt_and_revocation(connected):
+    from restaurant.access.public import Permission
+    from restaurant.workflows.order_evidence import ReminderAccess, _reminder
+
+    service, other, grant, _, _, calls = connected
+    ops = service.ops
+    access = ReminderAccess(lambda ctx, session: grant, service.allow)
+
+    def read(binding=access):
+        with ops._open(Permission.ORDER_READ, read_only=True) as (ctx, tx):
+            return _reminder(ops, ctx, tx, REF, DEVICE, binding)
+
+    service.register(grant, "grant")
+    book_due(service)
+    assert read()["state"] == "waiting"
+    assert ops.release_due()[0].ref == REF
+    assert read()["state"] == "queued"
+    assert service.poll() == ["confirmed"]
+    assert read() == dict(state="confirmed", version=1, received_at=None)
+    service.acknowledge(calls[0][1], "ack")
+    assert read()["received_at"] == NOW
+    denied = dict(state="unavailable", version=1, received_at=None)
+    assert read(None) == denied
+    assert read(replace(access, allow=lambda *args: False)) == denied
+    assert read(replace(access, target=lambda *_: replace(grant, store=other.store))) == denied
+    service.revoke(grant, "revoke")
+    assert read() == denied
+    assert len(calls) == 1
