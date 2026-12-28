@@ -35,6 +35,7 @@ RESPONSES = (
     desk.OrderEvidence,
     desk.OrderTrail,
     desk.DeskQueue,
+    desk.DeskReminders,
     bridge.BridgeQueueItem,
     bridge.BridgeAttempt,
     closing.ClosingResult,

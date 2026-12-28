@@ -38,3 +38,15 @@
   padding: var(--space-3);
   border-radius: var(--radius);
 }
+.shift-summary details[open] {
+  flex: 1 0 100%;
+}
+.shift-summary summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+.shift-summary select {
+  font: inherit;
+  min-height: var(--touch-min);
+  padding-inline: var(--space-2);
+}

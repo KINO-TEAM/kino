@@ -184,7 +184,8 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         other, other_ops = other_store_order(client, members, unit_of_work, migrator_engine)
         checks = path + "/evidence"
         trail = path + "/trail"
-        for route in (url, history, queue, checks, trail):
+        reminders = root + "/desk/reminders"
+        for route in (url, history, queue, checks, trail, reminders):
             assert client.get(route).status_code == 403
             assert client.get(route, headers=list(scope.items()) * 2).status_code == 403
         for route in (url, history, checks, trail):
@@ -205,6 +206,12 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         assert before.json()["collection"] == "unpaid"
         assert before.json()["reminder"] == dict(version=2, state="waiting", received_at=None)
         assert before.json()["ready"] == dict(version=1, state="none", attempts=0)
+        assert client.get(reminders, headers=stale).status_code == 403
+        alerts = client.get(reminders, headers=scope)
+        assert alerts.headers["cache-control"] == "no-store"
+        assert alerts.json()["items"] == client.get(queue, headers=scope).json()["items"]
+        with pytest.raises(PermissionError):
+            replace(ops, user=AuthenticatedUser(members["staff"])).reservation_reminders()
         assert client.get(queue, headers=stale).status_code == 403
         assert client.get(queue, headers=scope).json() == {
             "store": str(store),
@@ -224,11 +231,15 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
             is None
         )
         assert client.get(queue, headers=scope).json()["items"] == []
+        assert client.get(reminders, headers=scope).json()["items"] == []
         # A due reminder is no longer pending once released, without cancelling its order.
         later = replace(other_ops, clock=lambda: datetime.now(UTC) + timedelta(hours=3))
         assert [entry.ref for entry in later.release_due()] == [other]
         assert other_ops.read_order(other)["reservation"].released is True
         assert other_ops.pending_reservations()["items"] == []
+        # A worker release is not a human acknowledgement. Keep the latest revision visible.
+        assert later.reservation_reminders()["items"][0]["reservation"].released
+        assert client.get(reminders, headers=scope).json()["items"] == []
         from restaurant.orders.public import Cancel, CancelPolicy
         from restaurant.workflows.order_trail import order_trail
 
@@ -239,6 +250,7 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
             policy=CancelPolicy(frozenset({"test-reason"}), "order_day"),
             approve=lambda target: target.command == other_cancel,
         ).modify(other_cancel, "other-cancel")
+        assert other_ops.reservation_reminders()["items"] == []
         other_trail = order_trail(other_ops, other)
         assert other_trail["items"][0]["action"] == "cancel"
         assert other_trail["items"][0]["after_quantity"] == 0

@@ -1047,6 +1047,23 @@
         "title": "DeskQueue",
         "type": "object"
       },
+      "DeskReminders": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": { "$ref": "#/components/schemas/PendingBooking" },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": { "title": "More", "type": "boolean" },
+          "observed_at": { "format": "date-time", "title": "Observed At", "type": "string" },
+          "store": { "format": "uuid", "title": "Store", "type": "string" }
+        },
+        "required": ["store", "more", "items", "observed_at"],
+        "title": "DeskReminders",
+        "type": "object"
+      },
       "DeskReservation": {
         "additionalProperties": false,
         "properties": {
