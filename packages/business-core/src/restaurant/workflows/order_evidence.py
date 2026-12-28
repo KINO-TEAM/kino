@@ -49,6 +49,15 @@ def _reminder(ops, ctx, tx, order, session, access):
             or row.due < actual.since
         ):
             return result("unavailable")
+        # A missing delivery attempt is only queued if the active signal really exists.
+        created = tx.db.scalar(
+            text("""SELECT created_at FROM kino_ops.signals
+            WHERE store_id=:store AND topic='booking.due' AND entity=:order
+            AND version=:version AND NOT retired"""),
+            dict(store=tx.store, order=order, version=row.version),
+        )
+        if created is None or created <= actual.watermark:
+            return result("unavailable")
         status = ReservationPush(ops, allow=access.allow).status_in(
             ctx, tx, grant, order, row.version
         )

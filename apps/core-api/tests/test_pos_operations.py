@@ -304,6 +304,51 @@ def test_registered_pos_current_order_reservation_approved_change_and_closing(
         ]
         assert str(actor) not in str(result) and str(payment.reference) not in str(result)
         assert client.get(checks, headers=scope).json() == result
+        # Replace the original cash receipt, then collect the remainder by external card.
+        for command_part in (
+            replace(payment, version=3, correct=True, amount=Money.won(6000)),
+            replace(
+                payment,
+                reference=uuid4(),
+                version=4,
+                method="external_card",
+                amount=Money.won(14000),
+            ),
+        ):
+            reference = uuid4()
+            approved[reference] = replace(
+                expired, command=command_part, expires=datetime.now(UTC) + timedelta(minutes=1)
+            )
+            assert apply().status_code == 204
+        settled = client.get(checks, headers=scope).json()
+        assert settled["collection"] == "confirmed" and settled["outstanding"] == 0
+        assert [
+            (r["amount"], r["method"], r["corrected"], r["effective"]) for r in settled["history"]
+        ] == [
+            (10000, "cash", False, False),
+            (6000, "cash", True, True),
+            (14000, "external_card", False, True),
+        ]
+        assert (
+            sum(row["amount"] for row in settled["history"] if row["effective"]) == settled["total"]
+        )
+
+        # Prepaid is an independent source, never a direct POS collection.
+        prepaid = create("/orders", {"items": [{"menu_item_id": str(item), "quantity": 1}]})
+        sale = ops.prepare(prepaid).sale
+        with ops._open() as (_, tx):
+            tx.save(store, "sale", prepaid, replace(sale, bill=replace(sale.bill, prepaid=True)))
+        prepaid_path = checks.replace(str(order), str(prepaid))
+        app = client.get(prepaid_path, headers=scope).json()
+        assert (
+            app["collection"] == "app_prepaid" and app["history"] == [] and app["outstanding"] == 0
+        )
+        from restaurant.workflows.order_evidence import order_evidence
+
+        with pytest.raises(PermissionError):
+            order_evidence(
+                replace(ops, user=AuthenticatedUser(members["staff"])), prepaid, session, None
+            )
         live[0] = False
         assert client.get(closing).status_code == 403
         assert apply().status_code == 403

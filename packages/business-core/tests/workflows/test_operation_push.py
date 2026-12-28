@@ -491,6 +491,8 @@ def test_pos_evidence_separates_delivery_receipt_and_revocation(connected):
     service.register(grant, "grant")
     book_due(service)
     assert read()["state"] == "waiting"
+    assert ops.release_due()[0].ref == REF
+    assert read()["state"] == "queued"
     assert service.poll() == ["confirmed"]
     assert read() == dict(state="confirmed", version=1, received_at=None)
     service.acknowledge(calls[0][1], "ack")
