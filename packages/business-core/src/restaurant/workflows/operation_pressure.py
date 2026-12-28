@@ -176,7 +176,7 @@ def can_interrupt(ops, ctx, tx):
 @dataclass(frozen=True)
 class KitchenMonitor:
     operations: Operations
-    max_gap: timedelta = PRESSURE_MAX_GAP
+    max_gap: timedelta | None = None
     allow: Callable | None = None
 
     def sample(self):

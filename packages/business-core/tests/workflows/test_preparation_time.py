@@ -19,7 +19,7 @@ NOW = datetime(2026, 12, 28, 3, tzinfo=UTC)
 
 
 def test_store_samples_cover_five_seconds_and_expire_at_ten():
-    gap = operation_pressure.KitchenMonitor(None).max_gap
+    gap = operation_pressure.PRESSURE_MAX_GAP
     assert gap == timedelta(seconds=10)
     sample = operation_pressure.pressure(NOW, gap, None, 6, 0, 0, None)
     assert sample.valid_until == NOW + gap

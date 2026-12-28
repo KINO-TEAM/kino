@@ -64,17 +64,19 @@ def test_only_verified_manual_sequence_and_distinct_days_count():
 
 def test_load_needs_continuous_samples_and_expires_at_gap():
     prior = None
-    for minute in range(11):
-        at = NOW + timedelta(minutes=minute)
-        sample = pressure(at, GAP, prior, 2, 1, 3, timedelta(minutes=40))
+    gap = timedelta(seconds=10)
+    for second in range(0, 601, 5):
+        at = NOW + timedelta(seconds=second)
+        sample = pressure(at, gap, prior, 2, 1, 3, timedelta(minutes=40))
         assert sample.level == "busy"
         assert sample.suggest(at, enabled=True, rejected=False) == (
-            "consider_pause" if minute == 10 else "extend"
+            "consider_pause" if second == 600 else "extend"
         )
         prior = sample.continuity
     assert sample.suggest(at, enabled=True, rejected=True) is None
     assert sample.suggest(at, enabled=False, rejected=False) is None
-    assert sample.suggest(at + GAP, enabled=True, rejected=False) is None
+    assert sample.suggest(at + gap, enabled=True, rejected=False) is None
+    assert pressure(at + gap, gap, prior, 6, 0, 0, GAP).busy_for == timedelta()
     assert pressure(at + GAP * 2, GAP, prior, 6, 0, 0, GAP).busy_for == timedelta()
     assert pressure(NOW, GAP, prior, 6, 0, 0, GAP) is None
     assert pressure(at, GAP, prior, 2, 0, 0, GAP).level == "light"
