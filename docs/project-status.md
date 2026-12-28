@@ -6,7 +6,7 @@
 
 **2026-12-28 · 현석 담당 6건의 부분 구현** · [#254](https://github.com/KINO-TEAM/kino/pull/254)부터 [#257](https://github.com/KINO-TEAM/kino/pull/257)까지의 병합 결과를 기준으로 한다. 기존 담당·보류·선행 조건을 유지한다. [MVP 완료 판정](mvp-acceptance.md)에 따라 실제 매장과 연결하기 전에는 완료로 집계하지 않는다.
 
-- [외부 주문·전표](https://github.com/KINO-TEAM/kino/pull/254)에서 합성 수신함은 원주문 ID를 대조하고, 발급 원장은 사본별 원본·정정·재출력을 구분한다. EXT-02의 실채널 영속 연결과 RCP-02의 기기 결과 대조가 남았다.
+- [외부 주문·전표](https://github.com/KINO-TEAM/kino/pull/254)에서 [합성 수신함](contracts/inbox-recovery.md)은 원주문 ID를 대조하고, 발급 원장은 사본별 원본·정정·재출력을 구분한다. EXT-02의 실채널 영속 연결과 RCP-02의 기기 결과 대조가 남았다.
 - [피자 가격](https://github.com/KINO-TEAM/kino/pull/255)은 선택한 피자의 인상 전후 금액을 보여 준다. PRICE-01의 승인·반영과 이력 저장은 보류한다.
 - [오늘의 운영](https://github.com/KINO-TEAM/kino/pull/256)에서 등록된 점주 POS는 영업일별 재료 예약·사용 추정량과 누락·폐기 검토 건수를 조회한다. INV-04는 직원 완료 미확인과 폐기 검토 구분, 재료 중복 소비 방지와 원장 대조가 남았다. 현장에서는 실측과 추정량을 대조한다. LOAD-01은 점주 기준을 확정해야 한다. 혼잡 제안은 초기 상태에서 꺼져 있다.
 - [등록 POS 주문 상세](contracts/store-observation.md)는 RES-01의 알림 등록 전 예약 목록과 예약 등록·변경·취소, RCP-02의 발급 기록을 지원한다. 인증 호스트 연결과 별도 전표 조회 권한이 필요하다. 예약 저장으로 알림 발송이나 제조 시작을 판단하지 않는다.
