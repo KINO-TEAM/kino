@@ -55,11 +55,11 @@ Windows POS는 [Electron 독립 프로그램](decisions/ADR-023-electron-pos.md)
 5. 매장 직접 주문만 토스 POS·토스페이와 대조한다.
 6. 혼잡할 때 점주에게 영업 일시중지를 제안한다. 사용 여부와 실제 중지·재개는 점주가 결정한다.
 
-매장 인증·영수증·실행 이력·정기 업무·모의 외부 주문 어댑터는 공통 기반이다. 장기 매장 기억은 후속 선택 기능이다. 현석은 도메인·POS, 성근은 비서·MCP·공통 기반을 담당하는 방향이다. Redis는 단기 참조 후보로 두고 [비교 후 도입 여부를 판단한다](decisions/ADR-033-store-policies.md). 의도 분석은 합성 평가부터 시작한다.
+매장 인증·영수증·실행 이력·정기 업무·모의 외부 주문 어댑터는 공통 기반이다. 장기 매장 기억은 후속 선택 기능이다. 현석은 도메인·POS, 성근은 비서·MCP·공통 기반을 담당하는 방향이다. Redis는 단기 참조 후보로 두고 [ADR-033의 WIRE-04](decisions/ADR-033-store-policies.md)에 따라 비교 후 도입 여부를 판단한다. 의도 분석은 합성 평가부터 시작한다.
 
 [ADR-033 · 매장 운영 15개 결정](decisions/ADR-033-store-policies.md) 직원 완료 때만 재고를 차감한다. 완료 후 취소는 사유 없이 폐기 여부만 확인한다.
 
-[GUI Observation과 Context 설계](architecture/gui-observation.md) · [40개 결정 ADR-030](decisions/ADR-030-gui-observation.md)에 따라 마지막 판 투입 기준으로 준비 통지를 예약한다. 직원이 먼저 완료하면 즉시 통지하고, 이미 전송했다면 실제 완료 시각만 추가한다. 검증과 승인이 끝난 채널만 자동 발송하며 그전에는 모의 또는 수동으로 처리한다. 실제 완료 시각은 직원 확인으로만 기록한다.
+[GUI Observation과 Context 설계](architecture/gui-observation.md) · [ADR-030의 주방과 채널 결정 01~03·08~09](decisions/ADR-030-gui-observation.md#주방과-채널)에 따라 마지막 판 투입 기준으로 준비 통지를 예약한다. 직원이 먼저 완료하면 즉시 통지하고, 이미 전송했다면 실제 완료 시각만 추가한다. 여기서 준비 통지는 배달앱의 조리 완료 처리에 해당하는 외부 알림이다. 검증과 승인이 끝난 채널만 자동 발송하며 그전에는 모의 또는 수동으로 처리한다. 실제 완료 시각은 직원 확인으로만 기록한다.
 
 **비서 개발의 첫 단계** — [Agent First 실행 계획](architecture/agent-first.md) · [ADR-019](decisions/ADR-019-agent-first.md) · [도구 설계](architecture/agent-tools.md) · [ADR-020](decisions/ADR-020-agent-tools.md) · [ORCA 지시문](context/HANDOFF.md). 단일 비서를 합성 주문으로 검증한 뒤 필요한 만큼 확장한다.
 

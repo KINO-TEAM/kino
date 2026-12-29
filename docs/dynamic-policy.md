@@ -30,4 +30,4 @@
 
 시스템 지침과 도구 권한은 별도로 관리한다. 대화 원문을 시스템 지침에 이어 붙이지 않는다. 정책 버전과 프롬프트 버전을 따로 기록해야 잘못된 설정을 되돌릴 때 모델 지침까지 바뀌지 않는다.
 
-**미결정** — 편집 가능한 항목과 역할, 충돌 우선순위, 보존 기간, 채널별 쓰기 권한과 변경 이력 저장 방식은 확정 전이다. [현재 결정 목록](decisions/open-questions.md)의 D02·D04·D09·D16과 [혼잡 제안 기준](decisions/ADR-035-store-actions.md), [자료가 오래됐을 때의 처리](decisions/ADR-036-store-followup.md)를 유지한다.
+**미결정** — 편집 가능한 항목과 역할, 충돌 우선순위, 보존 기간, 채널별 쓰기 권한과 변경 이력 저장 방식은 확정 전이다. [장기 위임 질문](decisions/open-questions.md#장기-위임을-검토할-때-남은-질문)의 D02·D04·D09·D16과 [혼잡 제안 기준](decisions/ADR-035-store-actions.md), [자료가 오래됐을 때의 처리](decisions/ADR-036-store-followup.md)를 유지한다.
