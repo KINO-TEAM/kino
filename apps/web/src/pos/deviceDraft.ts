@@ -1,9 +1,8 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import type { OrderCreateRequest } from "../shared/api/types";
 
 export const lifetime = 24 * 60 * 60 * 1000;
 const encoder = new TextEncoder();
-export const uuid = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 type Stamp = { id: string; scope: string; created: number; revision: number };
 type Contents = { body: OrderCreateRequest; key: string | null };
 export type SavedDraft = Stamp & Contents & { clockSkew?: boolean };
@@ -85,7 +84,7 @@ function only(value: object, ...keys: string[]) {
 const quantity = (n: number) => Number.isSafeInteger(n) && n > 0;
 function validate({ body, key }: Contents) {
   if (
-    (key !== null && !uuid(key)) ||
+    (key !== null && !isCanonicalUuid(key)) ||
     !only(body, "items", "fulfillment_type", "payment_status") ||
     (body.fulfillment_type !== undefined && body.fulfillment_type !== "takeout") ||
     (body.payment_status !== undefined && body.payment_status !== "unpaid") ||
@@ -94,14 +93,14 @@ function validate({ body, key }: Contents) {
     !body.items.every(
       (i) =>
         only(i, "menu_item_id", "quantity", "options") &&
-        uuid(i.menu_item_id) &&
+        isCanonicalUuid(i.menu_item_id) &&
         quantity(i.quantity) &&
         (i.options === undefined ||
           (Array.isArray(i.options) &&
             i.options.every(
               (o) =>
                 only(o, "option_id", "quantity") &&
-                uuid(o.option_id) &&
+                isCanonicalUuid(o.option_id) &&
                 (o.quantity === undefined || quantity(o.quantity)),
             ))),
     )
@@ -161,7 +160,7 @@ export function createDraftBook(
   const unexpired = (r: Stamp) => Number.isSafeInteger(r.created) && now() < r.created + lifetime;
   let corrupt = false;
   async function scopeId() {
-    if (!uuid(store) || !uuid(actor)) throw Error("identity");
+    if (!isCanonicalUuid(store) || !isCanonicalUuid(actor)) throw Error("identity");
     const hash = await crypto.subtle.digest(
       "SHA-256",
       encoder.encode(JSON.stringify([store, actor])),
@@ -191,7 +190,7 @@ export function createDraftBook(
       return saved.map((row) => {
         validate(row);
         if (
-          !uuid(row.id) ||
+          !isCanonicalUuid(row.id) ||
           !unexpired({ ...row, scope }) ||
           (row.created > now() && !(row.clockSkew && row.key)) ||
           !quantity(row.revision)

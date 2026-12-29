@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import { projectRecent, QuestionGate } from "./questionWire";
 
 import type { ReviewSession as Session } from "./windowProposal";
@@ -19,14 +20,11 @@ type Task = {
   last: number;
   seen: boolean;
 };
-const uuid = (value: string) =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 function validOrder(row: OrderRef) {
   return (
     !!row &&
     Object.keys(row).length === 2 &&
-    uuid(row.id) &&
+    isCanonicalUuid(row.id) &&
     Number.isSafeInteger(row.version) &&
     row.version > 0
   );
@@ -106,7 +104,8 @@ export class WorkflowHistory {
   activate(workflow: string, noticeId: string | null = null) {
     this.prune();
     const next = this.tasks.get(workflow);
-    if (this.closed || this.locked || !next || (noticeId !== null && !uuid(noticeId))) return false;
+    if (this.closed || this.locked || !next || (noticeId !== null && !isCanonicalUuid(noticeId)))
+      return false;
     if (next === this.focus) return true;
     if (!this.verify(structuredClone(next))) return false;
     if (this.focus) this.suspend(this.focus, noticeId);

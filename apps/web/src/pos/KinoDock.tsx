@@ -9,7 +9,7 @@ import { characters, useSettings } from "../shared/settings";
 import { Icon } from "../shared/ui";
 import type { Filter } from "./OrderListScreen";
 
-export type Destination = Filter | "menus" | "customers" | "new";
+type Destination = Filter | "menus" | "customers" | "new";
 const shortcuts = [
   ["오늘 매출", "sales"],
   ["미수 주문", "unpaid"],

@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from "../uuid";
 import type { components } from "../../../../../packages/api-client/schema";
 import type { ApiClientOptions } from "./client";
 type Model = components["schemas"];
@@ -17,8 +18,6 @@ export type Registration = Readonly<{
   showReminders?: boolean;
   preparationMinutes?: number;
 }>;
-const uuid = (s: string) =>
-  typeof s === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s);
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 function validPreparation(item: Model["ReminderBooking"]) {
   const estimate = item.preparation;
@@ -63,8 +62,8 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     location.protocol !== "https:" ||
     options.baseUrl !== "" ||
     !options.local ||
-    !uuid(store) ||
-    !uuid(session) ||
+    !isCanonicalUuid(store) ||
+    !isCanonicalUuid(session) ||
     !options.token.trim() ||
     !Number.isSafeInteger(expiresAt)
   )
@@ -77,7 +76,9 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
     command?: RequestBooking,
   ): Promise<T> {
     if (
-      (path === "reminders" || path === "reservations" ? order !== null : !order || !uuid(order)) ||
+      (path === "reminders" || path === "reservations"
+        ? order !== null
+        : !order || !isCanonicalUuid(order)) ||
       !active()
     )
       throw new Error("invalid access");
@@ -159,7 +160,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
         if (
           !positive(item.number) ||
           item.cancelled !== false ||
-          !uuid(row.ref) ||
+          !isCanonicalUuid(row.ref) ||
           !valid(row, store, row.ref) ||
           !row.due ||
           seen.has(row.ref)
@@ -184,7 +185,7 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
         if (
           !positive(item.number) ||
           typeof item.cancelled !== "boolean" ||
-          !uuid(row.ref) ||
+          !isCanonicalUuid(row.ref) ||
           !valid(row, store, row.ref) ||
           !row.due ||
           row.released ||
@@ -223,9 +224,9 @@ export function registeredDesk(options: ApiClientOptions, registration: Registra
       const ids = new Set<string>();
       for (const row of data.entries) {
         if (
-          !uuid(row.id) ||
+          !isCanonicalUuid(row.id) ||
           ids.has(row.id) ||
-          !(row.original_id === null || uuid(row.original_id)) ||
+          !(row.original_id === null || isCanonicalUuid(row.original_id)) ||
           !positive(row.attempt) ||
           !positive(row.version) ||
           !["customer", "kitchen", "delivery"].includes(row.kind) ||

@@ -1,7 +1,8 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import { useEffect, useState } from "react";
 import { CountSheet } from "../shared/stock/CountSheet";
 import { ConnectedKitchen } from "./ConnectedKitchen";
-import { type KitchenChannel, uuid } from "./kitchenChannel";
+import type { KitchenChannel } from "./kitchenChannel";
 import "./kitchen-device.css";
 import { decodeShift, type ReadShift, ShiftSummary } from "./ShiftSummary";
 
@@ -20,9 +21,9 @@ function identity(input: unknown): Identity {
     !value ||
     typeof value !== "object" ||
     Object.keys(value).length !== 6 ||
-    !uuid(value.device) ||
-    !uuid(value.store) ||
-    !uuid(value.session) ||
+    !isCanonicalUuid(value.device) ||
+    !isCanonicalUuid(value.store) ||
+    !isCanonicalUuid(value.session) ||
     !Number.isSafeInteger(value.epoch) ||
     value.epoch < 0 ||
     !["pos", "kitchen", "display"].includes(value.use) ||

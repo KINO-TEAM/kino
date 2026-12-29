@@ -1,14 +1,15 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../shared/api/client";
 import { useApi } from "../shared/api/context";
 import type { Order, OrderCreateRequest, OrderCreated, Money } from "../shared/api/types";
-import { uuid, type DraftDevice, type SavedDraft } from "./deviceDraft";
+import type { DraftDevice, SavedDraft } from "./deviceDraft";
 
 const money = (m: Money) =>
   m?.currency === "KRW" && Number.isSafeInteger(m.amount) && m.amount >= 0;
 function accepted(order: OrderCreated | Order) {
   return (
-    uuid(order?.id) &&
+    isCanonicalUuid(order?.id) &&
     order.order_no > 0 &&
     Number.isSafeInteger(order.order_no) &&
     order.status === "accepted" &&
@@ -47,7 +48,7 @@ function original(order: Order, actor: string, body: OrderCreateRequest) {
       const item = body.items[index]!;
       const options = item.options ?? [];
       return (
-        uuid(line.id) &&
+        isCanonicalUuid(line.id) &&
         typeof line.name === "string" &&
         money(line.line_total) &&
         money(line.unit_price) &&

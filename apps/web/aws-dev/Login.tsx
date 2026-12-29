@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } fro
 import { PizzaSetLinks } from "../src/shared/practice";
 import pizzaSets from "../../../fixtures/seed/pizzanews-sets.json";
 import { VerifiedPos } from "../src/shared/api/VerifiedPos";
-import { uuid } from "../src/pos/deviceDraft";
+import { isCanonicalUuid } from "../src/shared/uuid";
 import { ApiProvider } from "../src/shared/api/context";
 import { createWorkspace, checkAccess } from "./transport";
 
@@ -121,8 +121,8 @@ export function Login() {
         return;
       }
       if (
-        !uuid(result.actor) ||
-        !uuid(result.store) ||
+        !isCanonicalUuid(result.actor) ||
+        !isCanonicalUuid(result.store) ||
         !Number.isFinite(result.expiresAt) ||
         result.expiresAt <= Date.now() ||
         (workspace && (workspace.actor !== result.actor || workspace.api.storeId !== result.store))

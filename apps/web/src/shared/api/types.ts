@@ -4,8 +4,7 @@ import type { components } from "../../../../../packages/api-client/schema";
 type Api = components["schemas"];
 
 export type Uuid = Api["Order"]["id"];
-export type Timestamp = Api["Order"]["ordered_at"];
-export type BusinessDate = Api["Order"]["business_date"];
+type Timestamp = Api["Order"]["ordered_at"];
 export type Page<T> = Omit<Api["Page_MenuItem_"], "items"> & { items: T[] };
 export type Money = Api["Money"];
 export type CatalogPlan = Api["CatalogPlan"];
@@ -42,12 +41,10 @@ export type MenuItemCreate = Api["MenuItemCreate"];
 export type OrderUpdated = Api["OrderUpdated"];
 export type OrderEditQuoteRequest = Api["OrderEditQuoteRequest"];
 export type SaleStatus = MenuItem["sale_status"];
-export type PriceRule = OptionGroup["price_rule"];
 export type PaymentStatus = Order["payment_status"];
 export type FulfillmentType = Order["fulfillment_type"];
 export type OrderStatus = Order["status"];
 export type OrderChannel = Order["channel"];
-export type AdjustmentKind = Adjustment["kind"];
 export type PaymentMethod = NonNullable<Order["payment_method"]>;
 
 // 연습 서버 전용 제안. 고객 명부와 수금 계약 확정 전까지 유지한다.

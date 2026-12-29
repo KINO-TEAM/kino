@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import type { components } from "../../../../packages/api-client/schema";
 
 type Change = components["schemas"]["KitchenChangedFrame"];
@@ -15,8 +16,6 @@ export type KitchenChannel = Readonly<{
   timeoutMs: number;
 }>;
 
-export const uuid = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const positive = (v: unknown): v is number =>
   typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 function exact(v: unknown, ...keys: string[]): v is Record<string, unknown> {
@@ -41,14 +40,14 @@ function hint(data: unknown): Change["payload"] | null {
     !exact(frame, "schema_version", "message_id", "type", "payload") ||
     frame.schema_version !== "1.0" ||
     frame.type !== "kitchen.changed" ||
-    !uuid(frame.message_id)
+    !isCanonicalUuid(frame.message_id)
   )
     return null;
   const p = frame.payload;
   if (
     !exact(p, "entity_id", "event_id", "version", "occurred_at") ||
-    !uuid(p.entity_id) ||
-    !uuid(p.event_id) ||
+    !isCanonicalUuid(p.entity_id) ||
+    !isCanonicalUuid(p.event_id) ||
     !positive(p.version) ||
     typeof p.occurred_at !== "string" ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z$/.test(p.occurred_at) ||
@@ -73,7 +72,7 @@ function decode(data: unknown, store: string) {
     if (
       !exact(t, "store", "order", "number", "channel", "version", "status") ||
       t.store !== store ||
-      !uuid(t.order) ||
+      !isCanonicalUuid(t.order) ||
       !positive(t.number) ||
       !positive(t.version) ||
       typeof t.channel !== "string" ||
@@ -104,7 +103,7 @@ export function connectKitchen(
     enabled !== true ||
     origin !== location.origin ||
     location.protocol !== "https:" ||
-    !uuid(store) ||
+    !isCanonicalUuid(store) ||
     !Number.isSafeInteger(epoch) ||
     epoch < 0 ||
     !logout ||
