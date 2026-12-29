@@ -36,6 +36,7 @@ jobs:
           npm --prefix apps/agent-runtime/openclaw run doctor
           .venv/bin/python -m harness.evaluations.openclaw
           .venv/bin/python -m pytest -q harness/evaluations/openclaw_integration.py
+          KINO_AFT01_OPENCLAW=1 .venv/bin/python -m pytest -q -W error::pytest.PytestUnraisableExceptionWarning harness/evaluations/test_aft01_async.py harness/evaluations/test_aft01_contracts.py
       - name: Check a second generation against the committed contracts
         run: |
           ./kino contracts

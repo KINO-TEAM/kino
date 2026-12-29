@@ -159,3 +159,121 @@ async def test_watchdog_reaps_silent_runner():
     assert result.reason == "unavailable" and not case.displayed
     process.kill.assert_called_once()
     process.communicate.assert_awaited_once()
+
+
+@offline
+async def test_pipe_parallel_success_correlates_reversed_reads():
+    from harness.evaluations.test_aft01_async import Gate, gated
+
+    case = Case()
+    first, second = Gate(), Gate()
+    finished = []
+    registry = gated(case, {"get_order": first, "get_latest_order": second}, [], finished)
+    process = worker()
+    process.stdout = asyncio.StreamReader()
+    replies = []
+    names = {frame["id"]: frame["name"] for frame in (SELECT, RECENT)}
+
+    def receive_from_host(line):
+        message = json.loads(line)
+        if isinstance(message, list):
+            frames = [SELECT, RECENT]
+        elif message == "answer":
+            frames = [{"type": "finish", "action": "answer"}]
+        elif "tools" in message:
+            frames = [DECIDE]
+        else:
+            key = message["id"]
+            replies.append([key, names[key], message["value"]])
+            if len(replies) != 2:
+                return
+            frames = [dict(DECIDE, results=replies[::-1])]
+        for frame in frames:
+            process.stdout.feed_data(json.dumps(frame).encode() + b"\n")
+
+    process.stdin.write.side_effect = receive_from_host
+    with (
+        patch("shutil.which", return_value="node"),
+        patch("asyncio.create_subprocess_exec", return_value=process),
+    ):
+        task = case.ask(
+            [ORDER, LATEST],
+            "answer",
+            question="선택과 방금 접수 비교",
+            loop=openclaw,
+            registry=registry,
+        )
+        await asyncio.gather(first.entered.wait(), second.entered.wait())
+        second.release.set()
+        await second.finished.wait()
+        first.release.set()
+        result = await task
+    assert finished == ["get_latest_order", "get_order"]
+    assert result.reason == "answer" and result.calls == 2
+    assert result.text.index("A41") < result.text.index("A42")
+
+
+@offline
+async def test_pipe_clarifies_without_lookup():
+    process = worker(DECIDE, {"type": "finish", "action": "ask"})
+    case = Case()
+    with (
+        patch("shutil.which", return_value="node"),
+        patch("asyncio.create_subprocess_exec", return_value=process),
+    ):
+        result = await case.ask("ask", question="7번 주문", loop=openclaw)
+    assert result.reason == "clarify" and result.calls == 0
+    assert result.text == "어느 영업일의 주문인가요?"
+
+
+@pytest.mark.parametrize("expire", [True, False])
+@offline
+async def test_pipe_kills_worker_on_session_loss_or_deadline(expire):
+    process = worker()
+    process.stdout = asyncio.StreamReader()
+    waiting = asyncio.Event()
+    process.stdin.drain.side_effect = waiting.set
+    case = Case()
+    with (
+        patch("shutil.which", return_value="node"),
+        patch("asyncio.create_subprocess_exec", return_value=process),
+    ):
+        task = case.ask([ORDER], "answer", loop=openclaw)
+        await waiting.wait()
+        if expire:
+            case.clock.advance(100)
+        else:
+            case.host.set("one", Case("B").session)
+        result = await task
+    assert not result.text and not case.displayed and not result.calls
+    assert result.reason == ("timeout" if expire else "cancelled")
+    process.kill.assert_called_once()
+    process.communicate.assert_awaited_once()
+
+
+@offline
+async def test_deadline_during_cleanup_still_drains_pipes():
+    case = Case()
+    process = worker(b"{")
+    draining = asyncio.Event()
+    release = asyncio.Event()
+    completed = asyncio.Event()
+
+    async def drain():
+        draining.set()
+        await release.wait()
+        completed.set()
+
+    process.communicate.side_effect = drain
+    with (
+        patch("shutil.which", return_value="node"),
+        patch("asyncio.create_subprocess_exec", return_value=process),
+    ):
+        task = case.ask("ask", loop=openclaw)
+        await draining.wait()
+        case.clock.advance(100)
+        await asyncio.sleep(0)
+        release.set()
+        result = await task
+    assert completed.is_set() and result.reason == "timeout"
+    process.kill.assert_called_once()

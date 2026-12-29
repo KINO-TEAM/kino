@@ -124,4 +124,12 @@ async def openclaw(run: Run) -> Outcome:
                     process.kill()
                 except ProcessLookupError:
                     pass
-                await process.communicate()
+            # The exit code may arrive before the pipe transports have closed.
+            # The host alarm can cancel this task while an earlier budget check
+            # is already unwinding. Finish reaping the worker before propagating it.
+            cleanup = asyncio.create_task(process.communicate())
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                await cleanup
+                raise

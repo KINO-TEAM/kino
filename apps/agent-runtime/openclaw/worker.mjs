@@ -26,6 +26,16 @@ registerHooks({
 const { Agent } = await import("openclaw/plugin-sdk/agent-core");
 if (typeof Agent !== "function") throw new Error("OpenClaw Agent Core unavailable");
 if (process.argv[2] === "--check") {
+  // Test the active module resolver without ever executing a database driver.
+  for (const name of ["node:sqlite", "pg", "kysely"]) {
+    try {
+      import.meta.resolve(name);
+    } catch (error) {
+      if (error.message === "Database modules disabled") continue;
+      throw error;
+    }
+    throw new Error("DB guard inactive");
+  }
   console.log("OpenClaw Agent Core", installed, "Node", process.versions.node);
   process.exit(0);
 }

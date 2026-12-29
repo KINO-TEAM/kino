@@ -11,10 +11,11 @@ npm ci --prefix apps/agent-runtime/openclaw --ignore-scripts --no-audit --no-fun
 npm --prefix apps/agent-runtime/openclaw run doctor
 .venv/bin/python -m harness.evaluations.openclaw
 .venv/bin/python -m pytest -q harness/evaluations/openclaw_integration.py
+KINO_AFT01_OPENCLAW=1 .venv/bin/python -m pytest -q -W error::pytest.PytestUnraisableExceptionWarning harness/evaluations/test_aft01_async.py harness/evaluations/test_aft01_contracts.py
 .venv/bin/python -m harness.evaluations.af03 --summary
 ```
 
-`doctor`는 Node와 SDK 버전, Agent Core 로딩을 검사한다. 첫 번째 평가는 합성 사례마다 OpenClaw SDK와 AFT-01을 별도로 실행한다. 실제 모델 대신 동일한 고정 어휘 대역을 사용한다. 주문 번호만 주어졌을 때 영업일을 묻는 경우 외에 응답·도구 호출·제안 수·중단 이유·가상 시계가 달라지면 실패한다. 후속 검사는 역순으로 끝나는 병렬 호출, 혼잡 신호와 알림 억제를 다룬다. 마지막 명령은 기존 세 경로의 결과를 재현한다. 가상 시계는 Node 기동을 포함한 체감 시간이 아니다.
+`doctor`는 Node와 SDK 버전, Agent Core 로딩과 DB 모듈 차단을 검사한다. `KINO_AFT01_OPENCLAW=1`은 기존 AFT-01 계약과 비동기 시험을 실제 SDK로 반복하는 평가 전용 설정이다. 첫 번째 평가는 합성 사례마다 OpenClaw SDK와 AFT-01을 별도로 실행한다. 실제 모델 대신 동일한 고정 어휘 대역을 사용한다. 주문 번호만 주어졌을 때 영업일을 묻는 경우 외에 응답·도구 호출·제안 수·중단 이유·가상 시계가 달라지면 실패한다. 후속 검사는 역순으로 끝나는 병렬 호출, 혼잡 신호와 알림 억제를 다룬다. 마지막 명령은 기존 세 경로의 결과를 재현한다. 가상 시계는 Node 기동을 포함한 체감 시간이 아니다.
 
 ## 실행 경계
 

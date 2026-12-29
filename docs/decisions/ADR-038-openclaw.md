@@ -2,7 +2,7 @@
 
 ## Status
 
-2026-12-29 KST. 오현석이 OpenClaw 도입, 기존 조회 도구 재사용, 47건 비교 후 전환과 정리를 요청했다. [D16](open-questions.md)의 실행기 선택을 갱신한다. [ADR-020](ADR-020-agent-tools.md)의 LangChain 실행은 비교용으로 남긴다. [ADR-021](ADR-021-agent-async-boundaries.md)의 비동기·도구 경계를 유지한다.
+accepted, 2026-12-29 KST. 오현석 승인. 오현석이 OpenClaw 도입, 기존 조회 도구 재사용, 47건 비교 후 전환과 정리를 요청했다. [ADR-012](ADR-012-langgraph-agent-runtime.md)의 실행기 선택을 합성 조회 비서에 한해 대체한다. 기존 승인 대기·재개 실험은 평가용으로 보존한다. 쓰기와 승인 재개 이관은 보류하며, 추후 권한·건별 확인·멱등성과 재시작 후 복구를 별도로 검증한다. [D16](open-questions.md)의 실행기 선택을 갱신한다. [ADR-020](ADR-020-agent-tools.md)의 LangChain 실행은 비교용으로 남긴다. [ADR-021](ADR-021-agent-async-boundaries.md)의 비동기·도구 경계를 유지한다.
 
 ## Context
 
@@ -19,7 +19,7 @@
 
 LangChain과 LangGraph를 계속 실행하는 대안은 기존 결과를 보존하지만 같은 업무 판단에 두 실행기가 필요해진다. [평가 전용 경로](../../harness/evaluations/reference/)로 옮겨 비교와 품절 승인 실험은 유지한다. 호스트의 직접 Python 의존성은 Pydantic이다. Node 설치 용량과 요청별 프로세스 기동 비용이 추가된다. 운영 지연과 토큰 비용은 실모델로 측정하지 않았다.
 
-OpenClaw 2026.12.22(MIT)는 별도 잠금 파일에 고정한다. 배포 패키지에 pg와 Kysely 등도 따라오므로 설치 스크립트를 끄고, Agent Core를 불러오기 전 Node 모듈 해석 단계에서 해당 DB 모듈 로딩을 차단한다. 이 검사는 네트워크 격리를 보장하지 않는다. 운영 배포 전에는 전이 의존성의 라이선스와 격리도 검토해야 한다.
+OpenClaw 2026.12.22(MIT)는 별도 잠금 파일에 고정한다. 배포 패키지에 pg와 Kysely 등도 따라오므로 설치 스크립트를 끄고, Agent Core를 불러오기 전 Node 모듈 해석 단계에서 해당 DB 모듈 로딩을 차단한다. 이 검사는 네트워크 격리를 보장하지 않는다. 잠금 파일에는 MPL-2.0과 jszip의 MIT 또는 GPL-3.0-or-later 선택 조건도 있다. 운영 배포 전에는 전이 의존성의 라이선스 의무와 격리도 검토해야 한다.
 
 이 결정은 합성 비서용이다. OpenClaw Gateway, 외부 모델·메신저, 일반 도구, 운영 POS, 운영 MCP 전송과 DB를 연결하지 않는다. 백그라운드 상시 실행이나 새 권한을 부여하지 않는다. [기존 MVP와 위임 목표](ADR-037-store-autonomy.md)는 유지한다.
 
