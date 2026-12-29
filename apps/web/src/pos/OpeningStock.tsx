@@ -1,13 +1,5 @@
-import {
-  ActionButton,
-  DialogRoot,
-  DialogBackdrop,
-  DialogPositioner,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogBody,
-} from "@seed-design/react";
+import { PosSheet } from "./PosSheet";
+import { ActionButton } from "@seed-design/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { MenuItem } from "../shared/api/types";
@@ -150,55 +142,43 @@ function OpeningList({ changed }: Props) {
         </ActionButton>
       </div>
       {open && (
-        <DialogRoot
-          open
-          onOpenChange={(v) => {
-            if (!v) close();
-          }}
+        <PosSheet
+          className="opening-sheet"
+          titleId="opening-title"
+          title="영업 시작 · 품절 메뉴"
+          onClose={close}
+          closeButton={{ size: "small", disabled: busy }}
         >
-          <DialogBackdrop />
-          <DialogPositioner>
-            <DialogContent className="sheet opening-sheet" aria-labelledby="opening-title">
-              <DialogHeader className="sheet__header">
-                <DialogTitle id="opening-title">영업 시작 · 품절 메뉴</DialogTitle>
-                <ActionButton size="small" disabled={busy} variant="neutralWeak" onClick={close}>
-                  닫기
-                </ActionButton>
-              </DialogHeader>
-              <DialogBody className="sheet__body">
-                <p>재료를 확인하고 다시 판매할 메뉴만 선택하세요.</p>
-                {error && <p role="alert">{error}</p>}
-                <div className="opening-items">
-                  {list.items.map((row) => (
-                    <label key={row.id}>
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={selected.includes(row.id)}
-                        onChange={(e) =>
-                          select(
-                            e.target.checked
-                              ? [...selected, row.id]
-                              : selected.filter((id) => id !== row.id),
-                          )
-                        }
-                      />
-                      <span>{row.name}</span>
-                      <small>{list.groups.get(row.menu_group_id ?? "") ?? "기타"}</small>
-                    </label>
-                  ))}
-                </div>
-                <ActionButton
-                  variant="brandSolid"
-                  disabled={busy || !selected.length}
-                  onClick={() => void resume()}
-                >
-                  {busy ? "확인 중…" : "선택 " + selected.length + "개 판매 재개"}
-                </ActionButton>
-              </DialogBody>
-            </DialogContent>
-          </DialogPositioner>
-        </DialogRoot>
+          <p>재료를 확인하고 다시 판매할 메뉴만 선택하세요.</p>
+          {error && <p role="alert">{error}</p>}
+          <div className="opening-items">
+            {list.items.map((row) => (
+              <label key={row.id}>
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={selected.includes(row.id)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked
+                        ? [...selected, row.id]
+                        : selected.filter((id) => id !== row.id),
+                    )
+                  }
+                />
+                <span>{row.name}</span>
+                <small>{list.groups.get(row.menu_group_id ?? "") ?? "기타"}</small>
+              </label>
+            ))}
+          </div>
+          <ActionButton
+            variant="brandSolid"
+            disabled={busy || !selected.length}
+            onClick={() => void resume()}
+          >
+            {busy ? "확인 중…" : "선택 " + selected.length + "개 판매 재개"}
+          </ActionButton>
+        </PosSheet>
       )}
     </>
   );

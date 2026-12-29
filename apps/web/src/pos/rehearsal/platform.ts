@@ -2,7 +2,7 @@ import hours from "../../../../../fixtures/mvp/store-hours.json";
 import { amount, type Ticket } from "./shift";
 
 export const channels = ["배민", "쿠팡이츠", "요기요", "땡겨요"] as const;
-export type Channel = (typeof channels)[number];
+type Channel = (typeof channels)[number];
 export type AppOrder = {
   storeId: string;
   channel: Channel;

@@ -1,7 +1,6 @@
 import type { Trail } from "../shared/api/desk";
-import { formatWon } from "../shared/format";
+import { formatWonAmount } from "../shared/format";
 
-const won = (amount: number) => formatWon({ amount, currency: "KRW" });
 const actions = { edit: "주문 수정", partial_cancel: "부분 취소", cancel: "전체 취소" };
 
 export function OrderTrail({ data }: { data: Trail }) {
@@ -35,7 +34,7 @@ export function OrderTrail({ data }: { data: Trail }) {
               </th>
               <td>
                 <span>
-                  {won(row.before_total)} → {won(row.after_total)}
+                  {formatWonAmount(row.before_total)} → {formatWonAmount(row.after_total)}
                 </span>
                 <span>
                   {row.before_quantity}개 → {row.after_quantity}개

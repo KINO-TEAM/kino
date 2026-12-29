@@ -1,13 +1,5 @@
-import {
-  ActionButton,
-  DialogRoot,
-  DialogBackdrop,
-  DialogPositioner,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogBody,
-} from "@seed-design/react";
+import { PosSheet } from "./PosSheet";
+import { ActionButton } from "@seed-design/react";
 import { useEffect, useState } from "react";
 import type { Desk } from "../shared/api/desk";
 
@@ -138,102 +130,85 @@ export function ReminderBoard({ desk }: { desk: Desk }) {
         </span>
       </ActionButton>
       {open && (
-        <DialogRoot open onOpenChange={show}>
-          <DialogBackdrop />
-          <DialogPositioner>
-            <DialogContent className="sheet registered-order" aria-labelledby="reminder-title">
-              <DialogHeader className="sheet__header">
-                <DialogTitle id="reminder-title">예약 알림</DialogTitle>
-                <ActionButton size="medium" variant="neutralWeak" onClick={() => show(false)}>
-                  닫기
-                </ActionButton>
-              </DialogHeader>
-              <DialogBody className="sheet__body">
-                <p>
-                  한국 시간 · 알림 확인은 이 화면에만 적용됩니다. 제조는 주방에서 직접 시작하세요.
+        <PosSheet
+          className="registered-order"
+          titleId="reminder-title"
+          title="예약 알림"
+          onClose={() => show(false)}
+          closeButton={{ size: "medium" }}
+        >
+          <p>한국 시간 · 알림 확인은 이 화면에만 적용됩니다. 제조는 주방에서 직접 시작하세요.</p>
+          <details>
+            <summary>재알림 시각 설정</summary>
+            <p>이 화면에서만 적용됩니다. 각 예약의 첫 알림 시각보다 앞당기지 않습니다.</p>
+            <label>
+              재알림 기준
+              <select value={followUp} onChange={(e) => changeFollowUp(Number(e.target.value))}>
+                {[10, 15, 20, 25].map((value) => (
+                  <option key={value} value={value}>
+                    {value}분 전
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              긴급 표시
+              <select value={urgentBefore} onChange={(e) => changeUrgent(Number(e.target.value))}>
+                {[1, 3, 5].map((value) => (
+                  <option key={value} value={value}>
+                    {value}분 전
+                  </option>
+                ))}
+              </select>
+            </label>
+          </details>
+          {!snapshot ? (
+            <p role="alert">예약 알림을 확인할 수 없습니다.</p>
+          ) : (
+            <>
+              {snapshot.more && (
+                <p role="alert">
+                  예약 시간순으로 50건까지 확인했습니다. 이후 예약은 별도로 확인하세요.
                 </p>
-                <details>
-                  <summary>재알림 시각 설정</summary>
-                  <p>이 화면에서만 적용됩니다. 각 예약의 첫 알림 시각보다 앞당기지 않습니다.</p>
-                  <label>
-                    재알림 기준
-                    <select
-                      value={followUp}
-                      onChange={(e) => changeFollowUp(Number(e.target.value))}
-                    >
-                      {[10, 15, 20, 25].map((value) => (
-                        <option key={value} value={value}>
-                          {value}분 전
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    긴급 표시
-                    <select
-                      value={urgentBefore}
-                      onChange={(e) => changeUrgent(Number(e.target.value))}
-                    >
-                      {[1, 3, 5].map((value) => (
-                        <option key={value} value={value}>
-                          {value}분 전
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </details>
-                {!snapshot ? (
-                  <p role="alert">예약 알림을 확인할 수 없습니다.</p>
-                ) : (
-                  <>
-                    {snapshot.more && (
-                      <p role="alert">
-                        예약 시간순으로 50건까지 확인했습니다. 이후 예약은 별도로 확인하세요.
+              )}
+              {!rows.length && <p>표시할 알림이 없습니다.</p>}
+              {rows.map((row) => (
+                <article key={row.key} className="reminder">
+                  <h3>
+                    #{row.number} · {row.at}
+                  </h3>
+                  {row.level && <strong>{row.level}</strong>}
+                  {row.remaining < 0 && <span> · 예약 시각 지남</span>}
+                  {row.prepare && <p>제조 시작 검토 · 예상 {row.minutes}분</p>}
+                  {row.preparation && (
+                    <>
+                      <p>
+                        시작 권장 {row.start}
+                        {!row.prepare && ` · 예상 ${row.minutes}분`}
                       </p>
-                    )}
-                    {!rows.length && <p>표시할 알림이 없습니다.</p>}
-                    {rows.map((row) => (
-                      <article key={row.key} className="reminder">
-                        <h3>
-                          #{row.number} · {row.at}
-                        </h3>
-                        {row.level && <strong>{row.level}</strong>}
-                        {row.remaining < 0 && <span> · 예약 시각 지남</span>}
-                        {row.prepare && <p>제조 시작 검토 · 예상 {row.minutes}분</p>}
-                        {row.preparation && (
-                          <>
-                            <p>
-                              시작 권장 {row.start}
-                              {!row.prepare && ` · 예상 ${row.minutes}분`}
-                            </p>
-                            <p>
-                              메뉴 최장 {row.preparation.base_minutes}분 · 미완료{" "}
-                              {row.preparation.unfinished_pies}판 · 혼잡 가산{" "}
-                              {row.preparation.extra_minutes}분
-                            </p>
-                          </>
-                        )}
-                        {row.preparation === null && (
-                          <p>예상 시간 미확인 · 주방에 직접 확인하세요.</p>
-                        )}
-                        {row.level && (
-                          <ActionButton
-                            size="medium"
-                            variant="neutralWeak"
-                            aria-label={row.number + "번 알림 확인"}
-                            onClick={() => acknowledge((prev) => new Set(prev).add(row.key))}
-                          >
-                            알림 확인
-                          </ActionButton>
-                        )}
-                      </article>
-                    ))}
-                  </>
-                )}
-              </DialogBody>
-            </DialogContent>
-          </DialogPositioner>
-        </DialogRoot>
+                      <p>
+                        메뉴 최장 {row.preparation.base_minutes}분 · 미완료{" "}
+                        {row.preparation.unfinished_pies}판 · 혼잡 가산{" "}
+                        {row.preparation.extra_minutes}분
+                      </p>
+                    </>
+                  )}
+                  {row.preparation === null && <p>예상 시간 미확인 · 주방에 직접 확인하세요.</p>}
+                  {row.level && (
+                    <ActionButton
+                      size="medium"
+                      variant="neutralWeak"
+                      aria-label={row.number + "번 알림 확인"}
+                      onClick={() => acknowledge((prev) => new Set(prev).add(row.key))}
+                    >
+                      알림 확인
+                    </ActionButton>
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </PosSheet>
       )}
     </>
   );

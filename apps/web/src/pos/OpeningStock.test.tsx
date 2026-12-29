@@ -78,3 +78,15 @@ it("다른 매장과 등록 기기에는 연습용 해제 기능을 표시하지
     expect(screen.queryByRole("button", { name: /품절 .*확인/ })).toBeNull();
   }
 });
+
+it("품절 확인 창의 제목과 닫기 동작을 유지하고 다시 열 때 선택을 지운다", async () => {
+  const { check, write } = await setup();
+  expect(screen.getByRole("dialog", { name: "영업 시작 · 품절 메뉴" })).toBeInTheDocument();
+  fireEvent.click(check[0]!);
+  expect(check[0]).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /품절 .*확인/ }));
+  expect((await screen.findAllByRole("checkbox"))[0]).not.toBeChecked();
+  expect(write).not.toHaveBeenCalled();
+});

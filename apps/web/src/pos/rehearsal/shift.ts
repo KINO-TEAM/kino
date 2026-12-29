@@ -10,7 +10,7 @@ type Product = {
   soldOut: boolean;
   simple: boolean;
 };
-export type Line = {
+type Line = {
   sku: string | null;
   name: string;
   price: number;

@@ -1,3 +1,4 @@
+import { formatWonAmount } from "../../shared/format";
 import { PeakPanel, startPeak } from "./PeakPanel";
 import { OvenPanel } from "./OvenPanel";
 import { Channels, Slip } from "./PlatformPanel";
@@ -22,8 +23,6 @@ import {
   type Action,
 } from "./shift";
 import "./rehearsal.css";
-
-export const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
 function Sale({ shift, send }: { shift: Shift; send: Dispatch<Action> }) {
   const [sku, select] = useState("combo");
@@ -54,7 +53,7 @@ function Sale({ shift, send }: { shift: Shift; send: Dispatch<Action> }) {
       </label>
       <div className="rh-row">
         <span>현재 단가</span>
-        <strong>{won(product.price)}</strong>
+        <strong>{formatWonAmount(product.price)}</strong>
       </div>
       <div className="rh-row">
         <span>시연 역할</span>
@@ -126,7 +125,7 @@ function Sale({ shift, send }: { shift: Shift; send: Dispatch<Action> }) {
             disabled={product.soldOut || !validAmount(subtotal({ price: product.price, quantity }))}
             onClick={() => send({ type: "sell", id: crypto.randomUUID(), sku, quantity })}
           >
-            {won(subtotal({ price: product.price, quantity }))} 시연 접수
+            {formatWonAmount(subtotal({ price: product.price, quantity }))} 시연 접수
           </ActionButton>
         </>
       ) : (
@@ -152,11 +151,11 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
               <strong>
                 {l.name} × {l.quantity}
               </strong>
-              <b>{won(subtotal(l))}</b>
+              <b>{formatWonAmount(subtotal(l))}</b>
             </div>
             <small>{l.options.join(" · ")}</small>
             <p>
-              단가 {won(l.price)}
+              단가 {formatWonAmount(l.price)}
               {l.cancelled > 0 && " · 취소 " + l.cancelled + "개"}
             </p>
             {!order.payment && order.stage === "대기" && (
@@ -174,7 +173,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
                     disabled={!canAdd(order, product)}
                     onClick={() => send({ type: "adjust", id, version, line: i, delta: 1 })}
                   >
-                    +1개 · {won(product.price)}
+                    +1개 · {formatWonAmount(product.price)}
                   </ActionButton>
                 )}
               </div>
@@ -184,7 +183,7 @@ function Details({ order, shift, send }: { order: Ticket; shift: Shift; send: Di
       })}
       <div className="rh-row">
         <strong>합계</strong>
-        <strong className="rh-total">{won(amount(order))}</strong>
+        <strong className="rh-total">{formatWonAmount(amount(order))}</strong>
       </div>
       {order.payment ? (
         <p role="status">
@@ -359,7 +358,7 @@ export function Rehearsal({ close }: { close: () => void }) {
                 </strong>
                 {alertFor(o, now) && <b>{alertFor(o, now)}</b>}
                 <span>
-                  {o.lines[0]?.name} · {won(amount(o))}
+                  {o.lines[0]?.name} · {formatWonAmount(amount(o))}
                 </span>
               </button>
             ))}
@@ -376,7 +375,7 @@ export function Rehearsal({ close }: { close: () => void }) {
                 disabled={pending || shift.orders.some((o) => o.id === row.id)}
                 onClick={() => void copy(row)}
               >
-                포장 {row.order_no}번 복사 · {won(row.total.amount)}
+                포장 {row.order_no}번 복사 · {formatWonAmount(row.total.amount)}
               </ActionButton>
             ))}
           </section>

@@ -1,3 +1,4 @@
+import { SheetTitleBar } from "./PosSheet";
 import { usePractice } from "../shared/practice";
 import {
   ActionButton,
@@ -5,10 +6,8 @@ import {
   DialogBody,
   DialogContent,
   DialogFooter,
-  DialogHeader,
   DialogPositioner,
   DialogRoot,
-  DialogTitle,
 } from "@seed-design/react";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "../shared/api/context";
@@ -194,24 +193,19 @@ export function CustomerDialog({
       <DialogBackdrop />
       <DialogPositioner>
         <DialogContent className="sheet sheet--customer" aria-labelledby="customer-title">
-          <DialogHeader className="sheet__header">
-            <DialogTitle id="customer-title" className="sheet__title">
-              {incoming ? (
-                <>
-                  <span className="ring" aria-hidden="true">
-                    <Icon name="phone" size={22} />
-                  </span>
-                  전화 왔어요
-                  <span className="sheet__price num">{formatPhone(initialQuery)}</span>
-                </>
-              ) : (
-                "손님 찾기"
-              )}
-            </DialogTitle>
-            <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-              <Icon name="close" size={24} />
-            </button>
-          </DialogHeader>
+          <SheetTitleBar id="customer-title" onClose={onClose}>
+            {incoming ? (
+              <>
+                <span className="ring" aria-hidden="true">
+                  <Icon name="phone" size={22} />
+                </span>
+                전화 왔어요
+                <span className="sheet__price num">{formatPhone(initialQuery)}</span>
+              </>
+            ) : (
+              "손님 찾기"
+            )}
+          </SheetTitleBar>
 
           <DialogBody className="cust">
             <div className="cust__pad">

@@ -162,19 +162,8 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
             content = _copy(ctx, tx, request)
         except BusinessRejected as exc:
             failure = exc
-            tx.record(scope, request, None)
-            tx.audit(
-                IssueAudit(
-                    ctx.user.id,
-                    ctx.store_id,
-                    request.order,
-                    request.kind,
-                    request.original,
-                    exc.code,
-                    None,
-                    request.correction_version,
-                )
-            )
+            result = None
+            status = exc.code
         else:
             # Only explicit synthetic output evidence can mean printed.
             evidence = tx.evidence(scope, request)
@@ -189,18 +178,20 @@ def issue(ctx: StoreContext, repo, request: Issue, *, key: str) -> Slip:
                 status,
                 request.correction_version,
             )
-            tx.record(scope, request, result)
-            tx.audit(
-                IssueAudit(
-                    ctx.user.id,
-                    ctx.store_id,
-                    request.order,
-                    request.kind,
-                    request.original,
-                    status,
-                    result.id,
-                    request.correction_version,
-                )
+        # Rejections also commit an audit entry before the error leaves the transaction.
+        tx.record(scope, request, result)
+        tx.audit(
+            IssueAudit(
+                actor=ctx.user.id,
+                store=ctx.store_id,
+                order=request.order,
+                kind=request.kind,
+                original=request.original,
+                outcome=status,
+                slip=result.id if result is not None else None,
+                correction_version=request.correction_version,
             )
+        )
+        if result is not None:
             return result
     raise failure

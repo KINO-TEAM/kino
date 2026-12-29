@@ -1,7 +1,7 @@
 import { isCanonicalUuid } from "../shared/uuid";
 import type { OrderCreateRequest } from "../shared/api/types";
 
-export const lifetime = 24 * 60 * 60 * 1000;
+const lifetime = 24 * 60 * 60 * 1000;
 const encoder = new TextEncoder();
 type Stamp = { id: string; scope: string; created: number; revision: number };
 type Contents = { body: OrderCreateRequest; key: string | null };

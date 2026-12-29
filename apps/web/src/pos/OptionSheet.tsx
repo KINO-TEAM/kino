@@ -1,3 +1,4 @@
+import { SheetTitleBar } from "./PosSheet";
 import {
   ActionButton,
   BadgeLabel,
@@ -6,10 +7,8 @@ import {
   DialogBody,
   DialogContent,
   DialogFooter,
-  DialogHeader,
   DialogPositioner,
   DialogRoot,
-  DialogTitle,
 } from "@seed-design/react";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../shared/api/client";
@@ -159,19 +158,14 @@ export function OptionSheet({
       <DialogBackdrop className="option-backdrop" />
       <DialogPositioner className="option-layer">
         <DialogContent className="sheet pizza-options" aria-labelledby="option-sheet-title">
-          <DialogHeader className="sheet__header">
-            <DialogTitle id="option-sheet-title" className="sheet__title">
-              {base?.name ?? menu?.name ?? "메뉴 불러오는 중"}
-              {menu && (
-                <span className="sheet__price num">
-                  {selectedChoice?.flavorId ? menu.name : formatWon(menu.price)}
-                </span>
-              )}
-            </DialogTitle>
-            <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-              <Icon name="close" size={24} />
-            </button>
-          </DialogHeader>
+          <SheetTitleBar id="option-sheet-title" onClose={onClose}>
+            {base?.name ?? menu?.name ?? "메뉴 불러오는 중"}
+            {menu && (
+              <span className="sheet__price num">
+                {selectedChoice?.flavorId ? menu.name : formatWon(menu.price)}
+              </span>
+            )}
+          </SheetTitleBar>
 
           <DialogBody className="sheet__body">
             {choiceError && (
