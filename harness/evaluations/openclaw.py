@@ -45,7 +45,7 @@ def main():
     print(json.dumps(report, indent=2))
     return int(
         not (
-            report["identical"] == 46
+            report["identical"] == len(af03.CASES) - 1
             and report["business_day_clarified"] == ["number"]
             and not report["unexpected_differences"]
             and not report["effects"]

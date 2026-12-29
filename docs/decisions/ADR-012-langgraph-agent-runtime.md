@@ -1,5 +1,7 @@
 # ADR-012 키노 AI 비서의 실행 프레임워크로 LangGraph 채택
 
+> [ADR-038](ADR-038-openclaw.md) 이후 합성 비서 실행기는 OpenClaw로 변경했고 기존 실행 경로는 비교 검증용으로 유지한다.
+
 Status: accepted, 2026-12-19 (KST). 오현석 승인. 결정 범위는 제품 AI 비서의 실행 프레임워크다. 런타임 구현은 후속 작업이다.
 
 ## Context

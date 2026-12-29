@@ -36,7 +36,7 @@ apps/core-api/src/core_api/
 ├── rest/                                 ✅ 메뉴 라우터 rest/catalog.py. 주문은 후속
 └── mcp/                                  ⏳ AI용 MCP Tool. 예: mcp/orders.py
 apps/core-worker/src/core_worker/         ⏳ outbox/, schedules/, adapters 폴링 실행
-apps/agent-runtime/src/agent_runtime/     ⏳ AI 직원 동작. restaurant·DB 드라이버 import 금지
+apps/agent-runtime/src/agent_runtime/     🔧 합성 OpenClaw 비서. restaurant·DB 드라이버 import 금지
 apps/web/src/                             ✅ pos/, shared/(api·mock·styles) / ⏳ kds/, owner/(사장님 폰)
 ```
 

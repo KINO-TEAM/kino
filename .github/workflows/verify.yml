@@ -33,6 +33,7 @@ jobs:
       - name: Compare the isolated OpenClaw loop with the offline control
         run: |
           npm ci --prefix apps/agent-runtime/openclaw --ignore-scripts --no-audit --no-fund
+          npm --prefix apps/agent-runtime/openclaw run doctor
           .venv/bin/python -m harness.evaluations.openclaw
           .venv/bin/python -m pytest -q harness/evaluations/openclaw_integration.py
       - name: Check a second generation against the committed contracts

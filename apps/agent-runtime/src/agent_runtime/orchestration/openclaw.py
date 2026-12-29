@@ -9,6 +9,7 @@ from ..context.snapshot import Outcome, Stop
 from ..world import clarify_number
 from .runtime import GUIDE, Run
 
+WATCHDOG_SECONDS = 15
 RUNNER = Path(__file__).resolve().parents[3] / "openclaw"
 
 
@@ -60,12 +61,24 @@ async def _exchange(run: Run, process: asyncio.subprocess.Process) -> str:
             if await process.wait() != 0:
                 raise Stop("unavailable")
             return action
+        pending = {item["id"]: item for item in action}
         calls = []
         for _ in action:
             call = await receive()
             if call.keys() != {"type", "name", "args", "id"} or call["type"] != "read":
                 raise Stop()
-            calls.append(call)
+            if type(call["id"]) is not str:
+                raise Stop()
+            item = pending.pop(call["id"], None)
+            # bool/int and float/int compare equal in Python but are not identical wire types.
+            if (
+                item is None
+                or item["name"] != call["name"]
+                or json.dumps(call["args"], sort_keys=True)
+                != json.dumps(item["args"], sort_keys=True)
+            ):
+                raise Stop()
+            calls.append(item)
         # The SDK starts the batch together. Preserve request order on the pipe,
         # even if the host's limited reads complete in the opposite order.
         jobs = [
@@ -89,7 +102,7 @@ async def openclaw(run: Run) -> Outcome:
         raise Stop("unavailable")
     # The host's injected clock still owns the stricter request deadline. The wall
     # watchdog also terminates a hung SDK when using a frozen simulation clock.
-    async with asyncio.timeout(15):
+    async with asyncio.timeout(WATCHDOG_SECONDS):
         process = await asyncio.create_subprocess_exec(
             node,
             "--permission",

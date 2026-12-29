@@ -1,6 +1,34 @@
 // One request per process. No Gateway, user config, memory, providers or built-in tools.
+import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { createInterface } from "node:readline";
-import { Agent } from "openclaw/plugin-sdk/agent-core";
+
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major !== 24 || minor < 16) throw new Error("KINO requires Node >=24.16.0 <25");
+const manifest = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const expected = manifest("./package.json").dependencies.openclaw;
+const installed = manifest("./node_modules/openclaw/package.json").version;
+if (installed !== expected)
+  throw new Error("OpenClaw version mismatch. Run npm ci --ignore-scripts.");
+
+// The full distribution includes database clients. Reject them even on a transitive import.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const resolved = nextResolve(specifier, context);
+    if (
+      resolved.url === "node:sqlite" ||
+      /\/node_modules\/(?:pg|pg-native|kysely|postgres|better-sqlite3|sqlite3)\//.test(resolved.url)
+    )
+      throw new Error("Database modules disabled");
+    return resolved;
+  },
+});
+const { Agent } = await import("openclaw/plugin-sdk/agent-core");
+if (typeof Agent !== "function") throw new Error("OpenClaw Agent Core unavailable");
+if (process.argv[2] === "--check") {
+  console.log("OpenClaw Agent Core", installed, "Node", process.versions.node);
+  process.exit(0);
+}
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const input = lines[Symbol.asyncIterator]();

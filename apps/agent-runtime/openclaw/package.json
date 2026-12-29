@@ -2,6 +2,12 @@
   "name": "kino-openclaw",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.16.0 <25"
+  },
+  "scripts": {
+    "doctor": "node --permission --allow-fs-read=. worker.mjs --check"
+  },
   "dependencies": {
     "openclaw": "2026.12.22"
   }
