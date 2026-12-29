@@ -1,6 +1,5 @@
 """Server-only mapping. Never infer a recipe or a principal from product text."""
 
-import json
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
@@ -8,6 +7,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from restaurant.inventory.public import Ingredient, Recipe
 from restaurant.workflows.operating import ProductionMap
+
+from core_api.json_input import load_unique_json
 
 
 class Entry(BaseModel):
@@ -110,15 +111,8 @@ class StoreProfile(Entry):
 
 
 def load_profile(path: str) -> StoreProfile:
-    def unique(pairs):
-        if len(dict(pairs)) != len(pairs):
-            raise ValueError
-        return dict(pairs)
-
     try:
-        return StoreProfile.model_validate(
-            json.loads(Path(path).read_bytes(), object_pairs_hook=unique)
-        )
+        return StoreProfile.model_validate(load_unique_json(Path(path).read_bytes()))
     except (ValueError, OSError):
         pass
     raise RuntimeError("Missing or invalid store configuration")

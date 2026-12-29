@@ -1,13 +1,11 @@
 """Catalog v1 payloads, including proposed POS edits. No persistence or pricing logic."""
 
-from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
     MISSING,
     AfterValidator,
-    AwareDatetime,
     ConfigDict,
     Field,
     StringConstraints,
@@ -15,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from kino_contracts.common import Contract, Money, PageQuery
+from kino_contracts.common import Contract, Money, PageQuery, Timestamp
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 Description = Annotated[str, StringConstraints(max_length=200)]
@@ -43,16 +41,8 @@ class _CatalogRecord(Contract):
     name: Name
     sort_order: NonNegative
     version: Positive
-    created_at: AwareDatetime
-    updated_at: AwareDatetime
-
-    @field_validator("created_at", "updated_at", mode="before")
-    @classmethod
-    def require_iso_timestamp(cls, value: object) -> object:
-        # AwareDatetime also accepts Unix timestamps, which the POS doesn't consume.
-        if isinstance(value, datetime) or (isinstance(value, str) and "T" in value):
-            return value
-        raise ValueError("expected an ISO-8601 timestamp with time zone")
+    created_at: Timestamp
+    updated_at: Timestamp
 
 
 class MenuGroupCreate(Contract):

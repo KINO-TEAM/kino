@@ -1,7 +1,6 @@
 """Activate a single-store process after schema and permission checks."""
 
 import asyncio
-import json
 import re
 from contextlib import asynccontextmanager
 from datetime import date
@@ -18,6 +17,7 @@ from restaurant.workflows.shift_summary import shift_summary
 from restaurant.workflows.store_facts import FactScope
 
 from core_api.dependencies import CurrentUserDep
+from core_api.json_input import load_unique_json
 from core_api.kitchen_channel import ChannelSettings, KitchenAccess
 from core_api.rest.pos_operations import Desk, create_pos_router
 from core_api.store_profile import StoreProfile
@@ -42,12 +42,7 @@ async def _body(request, fields):
                 raise ValueError
             data.extend(part)
 
-        def unique(pairs):
-            if len(dict(pairs)) != len(pairs):
-                raise ValueError
-            return dict(pairs)
-
-        row = json.loads(data, object_pairs_hook=unique)
+        row = load_unique_json(data)
         if (
             type(row) is dict
             and set(row) == set(fields)

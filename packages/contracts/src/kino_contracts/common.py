@@ -1,9 +1,28 @@
 """Shared JSON shapes at the HTTP boundary."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import MISSING, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    MISSING,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+)
+
+
+# POS timestamps require an explicit time zone and cannot be numeric Unix times.
+def _timestamp(value: object) -> object:
+    if isinstance(value, datetime) or (isinstance(value, str) and "T" in value):
+        return value
+    raise ValueError("expected an ISO-8601 timestamp with time zone")
+
+
+Timestamp = Annotated[AwareDatetime, BeforeValidator(_timestamp)]
 
 
 class Contract(BaseModel):
