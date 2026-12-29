@@ -5,12 +5,14 @@
     {
       "name": "trim table before length check",
       "fields": { "fulfillment_type": "dine_in", "table_label": "    1234567890  " },
-      "valid": true
+      "valid": true,
+      "stored_label": "1234567890"
     },
     {
       "name": "ten Unicode characters",
       "fields": { "fulfillment_type": "dine_in", "table_label": "🍕123456789" },
-      "valid": true
+      "valid": true,
+      "stored_label": "🍕123456789"
     },
     {
       "name": "delivery with empty rider note",
@@ -126,6 +128,70 @@
         "items": [{ "menu_item_id": "7ae040246c495d01b42e94cdf8e6ee6b", "quantity": 2 }]
       },
       "valid": true
+    },
+    {
+      "name": "next line is whitespace",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "\u0085" },
+      "valid": false
+    },
+    {
+      "name": "trim next line",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "\u0085A\u0085" },
+      "valid": true,
+      "stored_label": "A"
+    },
+    {
+      "name": "preserve byte order mark",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "\ufeffA\ufeff" },
+      "valid": true,
+      "stored_label": "\ufeffA\ufeff"
+    },
+    {
+      "name": "preserve file separator",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "\u001cA" },
+      "valid": true,
+      "stored_label": "\u001cA"
+    },
+    {
+      "name": "braced uuid",
+      "fields": {
+        "items": [{ "menu_item_id": "{7ae04024-6c49-5d01-b42e-94cdf8e6ee6b}", "quantity": 2 }]
+      },
+      "valid": true
+    },
+    {
+      "name": "uuid urn",
+      "fields": {
+        "items": [
+          { "menu_item_id": "urn:uuid:7AE04024-6C49-5D01-B42E-94CDF8E6EE6B", "quantity": 2 }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "uppercase urn prefix",
+      "fields": {
+        "items": [
+          { "menu_item_id": "URN:UUID:7ae04024-6c49-5d01-b42e-94cdf8e6ee6b", "quantity": 2 }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "compact braced uuid",
+      "fields": {
+        "items": [{ "menu_item_id": "{7ae040246c495d01b42e94cdf8e6ee6b}", "quantity": 2 }]
+      },
+      "valid": false
+    },
+    {
+      "name": "nested uuid wrappers",
+      "fields": {
+        "items": [
+          { "menu_item_id": "urn:uuid:{7ae04024-6c49-5d01-b42e-94cdf8e6ee6b}", "quantity": 2 }
+        ]
+      },
+      "valid": false
     }
   ]
 }

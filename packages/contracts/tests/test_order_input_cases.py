@@ -18,7 +18,7 @@ def test_order_input(case):
     if case["valid"]:
         order = OrderCreateRequest.model_validate(request)
         if "table_label" in request:
-            assert order.table_label == request["table_label"].strip()
+            assert order.table_label == case["stored_label"]
     else:
         with pytest.raises(ValidationError):
             OrderCreateRequest.model_validate(request)

@@ -169,14 +169,24 @@ function page<T>(all: T[], url: URL) {
 // HTTP IDs are parsed before lookup. Device records and event frames stay strict.
 function orderUuid(value: unknown): string {
   if (typeof value !== "string") throw validation("식별자를 확인해 주세요.");
-  const id = value
-    .toLowerCase()
-    .replace(
-      /^([a-f0-9]{8})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{12})$/,
+  let id: string;
+  if (value.startsWith("urn:uuid:")) id = value.slice(9);
+  else if (value.startsWith("{") && value.endsWith("}")) id = value.slice(1, -1);
+  else
+    id = value.replace(
+      /^([a-f0-9]{8})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{12})$/i,
       "$1-$2-$3-$4-$5",
     );
+  id = id.toLowerCase();
   if (!isCanonicalUuid(id)) throw validation("식별자를 확인해 주세요.");
   return id;
+}
+
+// Pydantic strips Unicode White_Space, unlike JS trim (U+0085 and U+FEFF).
+function tableLabel(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
+    : "";
 }
 
 function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
@@ -250,7 +260,7 @@ function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
   }
   if (body.table_label !== undefined) {
     if (fulfillment !== "dine_in") throw validation("테이블은 홀 주문에만 쓸 수 있어요.");
-    const label = typeof body.table_label === "string" ? body.table_label.trim() : "";
+    const label = tableLabel(body.table_label);
     if (!label || Array.from(label).length > 10) {
       throw validation("테이블 이름은 1~10자예요.");
     }
@@ -594,7 +604,7 @@ export function createMockServer(options: MockServerOptions = {}) {
       status: "accepted",
       channel: extra.channel ?? "pos",
       fulfillment_type: fulfillment,
-      table_label: fulfillment === "dine_in" ? clean(body.table_label) : null,
+      table_label: fulfillment === "dine_in" ? tableLabel(body.table_label) || null : null,
       customer_id: customer?.id ?? null,
       contact,
       store_request: clean(body.store_request),

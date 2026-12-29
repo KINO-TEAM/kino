@@ -167,7 +167,7 @@ describe("Mock 주문 저장", () => {
     return { item, body: { items: [{ menu_item_id: item.id, quantity: 2 }], memo: " 덜 맵게 " } };
   };
 
-  it.each(orderCases.cases)("공통 주문 입력 $name", async ({ fields, valid }) => {
+  it.each(orderCases.cases)("공통 주문 입력 $name", async ({ fields, valid, stored_label }) => {
     const { server, api } = setup();
     const body = JSON.stringify({ ...orderCases.base, ...fields });
     for (const suffix of ["/quote", ""]) {
@@ -181,9 +181,9 @@ describe("Mock 주문 저장", () => {
         expect((await response.json()).code).toBe("VALIDATION_FAILED");
       } else {
         expect(response.status).toBe(suffix ? 200 : 201);
-        if (!suffix && "table_label" in fields && fields.table_label) {
+        if (!suffix && stored_label !== undefined) {
           const stored = await api.getOrder((await response.json()).id);
-          expect(stored.table_label).toBe(fields.table_label.trim());
+          expect(stored.table_label).toBe(stored_label);
         }
       }
     }
