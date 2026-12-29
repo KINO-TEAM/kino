@@ -1,7 +1,6 @@
 import type { Evidence } from "../shared/api/desk";
-import { formatWon } from "../shared/format";
+import { formatWonAmount } from "../shared/format";
 
-const won = (amount: number) => formatWon({ amount, currency: "KRW" });
 const labels = {
   none: "통지 기록 없음",
   waiting: "알림 시각 대기",
@@ -39,7 +38,7 @@ export function OrderEvidence({ data }: { data: Evidence }) {
         {data.collection_version}
       </p>
       <p>
-        주문 합계 {won(data.total)} · 미수 잔액 {won(data.outstanding)}
+        주문 합계 {formatWonAmount(data.total)} · 미수 잔액 {formatWonAmount(data.outstanding)}
       </p>
       {data.collection === "app_prepaid" ? (
         <p>앱 선결제는 매장 직접 수금에 포함되지 않습니다.</p>
@@ -61,7 +60,13 @@ export function OrderEvidence({ data }: { data: Evidence }) {
                 <tr key={index}>
                   <td>{line.collected}</td>
                   <td>{line.method === "cash" ? "현금" : "외부 카드"}</td>
-                  <td>{line.effective ? won(line.amount) : <s>{won(line.amount)}</s>}</td>
+                  <td>
+                    {line.effective ? (
+                      formatWonAmount(line.amount)
+                    ) : (
+                      <s>{formatWonAmount(line.amount)}</s>
+                    )}
+                  </td>
                   <td>{!line.effective ? "정정 전" : line.corrected ? "정정 반영" : "반영"}</td>
                 </tr>
               ))}

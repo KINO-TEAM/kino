@@ -1,13 +1,5 @@
-import {
-  ActionButton,
-  DialogRoot,
-  DialogBackdrop,
-  DialogPositioner,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogBody,
-} from "@seed-design/react";
+import { PosSheet } from "./PosSheet";
+import { ActionButton } from "@seed-design/react";
 import { useLayoutEffect, useState, useRef } from "react";
 import { useApi } from "../shared/api/context";
 import type { MenuItem, MenuGroup } from "../shared/api/types";
@@ -103,110 +95,92 @@ export function PizzaQuote({
     }
   }
   return (
-    <DialogRoot
-      open
-      onOpenChange={(e) => {
-        if (!e) close();
-      }}
+    <PosSheet
+      className="pizza-quote"
+      titleId="quote-title"
+      title="피자 가격 견적"
+      onClose={close}
+      closeButton={{ size: "small" }}
     >
-      <DialogBackdrop />
-      <DialogPositioner>
-        <DialogContent className="sheet pizza-quote" aria-labelledby="quote-title">
-          <DialogHeader className="sheet__header">
-            <DialogTitle id="quote-title">피자 가격 견적</DialogTitle>
-            <ActionButton size="small" variant="neutralWeak" onClick={close}>
-              닫기
-            </ActionButton>
-          </DialogHeader>
-          <DialogBody className="sheet__body">
-            <p>
-              피자 본품을 선택하세요. 전체 선택 견적 후 판매처와 크기를 좁힐 수 있어요. 판매 가격은
-              바뀌지 않아요.
-            </p>
-            <div className="pq-controls">
-              <select
+      <p>
+        피자 본품을 선택하세요. 전체 선택 견적 후 판매처와 크기를 좁힐 수 있어요. 판매 가격은 바뀌지
+        않아요.
+      </p>
+      <div className="pq-controls">
+        <select
+          disabled={busy}
+          value={group}
+          onChange={(e) => filter(e.target.value)}
+          aria-label="대상 분류"
+        >
+          <option value="">전체 분류</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        <label>
+          인상액{" "}
+          <input
+            aria-label="인상액"
+            placeholder="예: 1000"
+            inputMode="numeric"
+            value={amount}
+            disabled={busy}
+            onChange={(e) => edit(e.target.value)}
+          />{" "}
+          원
+        </label>
+        <ActionButton disabled={busy || !valid} onClick={() => void quote()} variant="brandSolid">
+          {busy ? "조회 중" : result ? "다시 견적" : "견적 보기"}
+        </ActionButton>
+      </div>
+      <div className="pq-count">
+        <strong>선택 {selected.length}개</strong>
+        <button type="button" disabled={busy || !selection.length} onClick={() => select([])}>
+          선택 해제
+        </button>
+      </div>
+      {!complete && (
+        <p role="alert">메뉴 목록과 선택이 달라요. 선택을 해제하고 다시 골라 주세요.</p>
+      )}
+      {errors.length > 0 && (
+        <div role="alert">
+          {errors.map((error, index) => (
+            <p key={index}>{error}</p>
+          ))}
+        </div>
+      )}
+      {result && (
+        <PizzaQuoteReview
+          key={result.request}
+          rows={result.rows}
+          previous={result.previous}
+          narrow={quote}
+        />
+      )}
+      <div className="pq-options">
+        {items
+          .filter((item) => !group || group === item.menu_group_id)
+          .map((m) => (
+            <label key={m.id}>
+              <input
+                type="checkbox"
                 disabled={busy}
-                value={group}
-                onChange={(e) => filter(e.target.value)}
-                aria-label="대상 분류"
-              >
-                <option value="">전체 분류</option>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-              <label>
-                인상액{" "}
-                <input
-                  aria-label="인상액"
-                  placeholder="예: 1000"
-                  inputMode="numeric"
-                  value={amount}
-                  disabled={busy}
-                  onChange={(e) => edit(e.target.value)}
-                />{" "}
-                원
-              </label>
-              <ActionButton
-                disabled={busy || !valid}
-                onClick={() => void quote()}
-                variant="brandSolid"
-              >
-                {busy ? "조회 중" : result ? "다시 견적" : "견적 보기"}
-              </ActionButton>
-            </div>
-            <div className="pq-count">
-              <strong>선택 {selected.length}개</strong>
-              <button type="button" disabled={busy || !selection.length} onClick={() => select([])}>
-                선택 해제
-              </button>
-            </div>
-            {!complete && (
-              <p role="alert">메뉴 목록과 선택이 달라요. 선택을 해제하고 다시 골라 주세요.</p>
-            )}
-            {errors.length > 0 && (
-              <div role="alert">
-                {errors.map((error, index) => (
-                  <p key={index}>{error}</p>
-                ))}
-              </div>
-            )}
-            {result && (
-              <PizzaQuoteReview
-                key={result.request}
-                rows={result.rows}
-                previous={result.previous}
-                narrow={quote}
+                checked={selection.includes(m.id)}
+                aria-label={m.name}
+                onChange={(e) => {
+                  select(
+                    e.target.checked ? [...selection, m.id] : selection.filter((id) => id !== m.id),
+                  );
+                }}
               />
-            )}
-            <div className="pq-options">
-              {items
-                .filter((item) => !group || group === item.menu_group_id)
-                .map((m) => (
-                  <label key={m.id}>
-                    <input
-                      type="checkbox"
-                      disabled={busy}
-                      checked={selection.includes(m.id)}
-                      aria-label={m.name}
-                      onChange={(e) => {
-                        select(
-                          e.target.checked
-                            ? [...selection, m.id]
-                            : selection.filter((id) => id !== m.id),
-                        );
-                      }}
-                    />
-                    {m.name}
-                    <span>{formatWon(m.price)}</span>
-                  </label>
-                ))}
-            </div>
-          </DialogBody>
-        </DialogContent>
-      </DialogPositioner>
-    </DialogRoot>
+              {m.name}
+              <span>{formatWon(m.price)}</span>
+            </label>
+          ))}
+      </div>
+    </PosSheet>
   );
 }

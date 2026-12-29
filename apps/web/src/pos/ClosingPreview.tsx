@@ -1,23 +1,13 @@
+import { PosSheet } from "./PosSheet";
 import { useClosingSession, locked, type ClosingSession } from "./closingAccess";
-import {
-  DialogRoot,
-  DialogBackdrop,
-  DialogPositioner,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogBody,
-} from "@seed-design/react";
-import { Icon } from "../shared/ui";
 import { useState, useRef, useLayoutEffect } from "react";
 import type { ApiClient } from "../shared/api/client";
 import { closingPreviewInput, closingSample } from "../shared/api/closing";
 import type { ClosingResult } from "../shared/api/types";
-import { formatWon } from "../shared/format";
+import { formatWonAmount } from "../shared/format";
 import "./closing-preview.css";
 
-const won = (amount: number | null) =>
-  amount === null ? "자료 없음" : formatWon({ amount, currency: "KRW" });
+const won = (amount: number | null) => (amount === null ? "자료 없음" : formatWonAmount(amount));
 const signed = (n: number) => (n > 0 ? "+" : "") + won(n);
 const valid = (value: string) => /^\d{1,16}$/.test(value) && Number.isSafeInteger(Number(value));
 
@@ -239,21 +229,14 @@ function Comparison({ api, session }: { api: ApiClient; session: ClosingSession 
 
 export function ClosingDialog({ api, close }: { api: ApiClient; close: () => void }) {
   return (
-    <DialogRoot open onOpenChange={(open) => !open && close()}>
-      <DialogBackdrop />
-      <DialogPositioner>
-        <DialogContent className="sheet closing-sheet" aria-labelledby="closing-title">
-          <DialogHeader className="sheet__header">
-            <DialogTitle id="closing-title">마감 비교 연습</DialogTitle>
-            <button className="icon-btn" type="button" aria-label="마감 비교 닫기" onClick={close}>
-              <Icon name="close" />
-            </button>
-          </DialogHeader>
-          <DialogBody className="sheet__body">
-            <ClosingPreview api={api} />
-          </DialogBody>
-        </DialogContent>
-      </DialogPositioner>
-    </DialogRoot>
+    <PosSheet
+      className="closing-sheet"
+      titleId="closing-title"
+      title="마감 비교 연습"
+      onClose={close}
+      closeButton={{ label: "마감 비교 닫기" }}
+    >
+      <ClosingPreview api={api} />
+    </PosSheet>
   );
 }

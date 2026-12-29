@@ -236,3 +236,20 @@ def test_reprint_and_correction_fail_closed_with_ambiguous_originals():
         request = Issue(A, ORDER, "customer", original.id, version)
         with pytest.raises(BusinessRejected, match="UNKNOWN_ORIGINAL"):
             issue(ctx(A), db, request, key=f"ambiguous-{version}")
+
+
+def test_rejected_correction_preserves_request_identity_without_issuing_a_copy():
+    db = Memory()
+    original = run(db, kind="delivery")
+    rejected = Issue(A, ORDER, "delivery", original.id, 1)
+    with pytest.raises(BusinessRejected, match="STALE_CORRECTION"):
+        issue(ctx(A), db, rejected, key="stale")
+    assert db.rows == [original]
+    entry = db.audit_log[-1]
+    assert (entry.store, entry.actor, entry.order, entry.kind) == (A, USER, ORDER, "delivery")
+    assert (entry.original, entry.correction_version, entry.outcome, entry.slip) == (
+        original.id,
+        1,
+        "STALE_CORRECTION",
+        None,
+    )

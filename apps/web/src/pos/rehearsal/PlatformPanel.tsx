@@ -1,9 +1,9 @@
+import { formatWonAmount } from "../../shared/format";
 import type { Dispatch } from "react";
 import { ActionButton } from "@seed-design/react";
 import { channels, incoming, summary } from "./platform";
 import { amount, subtotal, type Ticket, type Action } from "./shift";
 
-const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 type Props = { storeId: string; orders: Ticket[]; send: Dispatch<Action> };
 
 export function Channels({ storeId, orders, send }: Props) {
@@ -26,19 +26,19 @@ export function Channels({ storeId, orders, send }: Props) {
       <h3>시연 마감 · {totals.count}건</h3>
       <div className="rh-row">
         <span>직접 수금</span>
-        <strong>{won(totals.collected)}</strong>
+        <strong>{formatWonAmount(totals.collected)}</strong>
       </div>
       <div className="rh-row">
         <span>앱 선결제</span>
-        <strong>{won(totals.prepaid)}</strong>
+        <strong>{formatWonAmount(totals.prepaid)}</strong>
       </div>
       <div className="rh-row">
         <span>미수</span>
-        <strong>{won(totals.unpaid)}</strong>
+        <strong>{formatWonAmount(totals.unpaid)}</strong>
       </div>
       <div className="rh-row">
         <strong>주문 합계</strong>
-        <strong className="rh-total">{won(totals.total)}</strong>
+        <strong className="rh-total">{formatWonAmount(totals.total)}</strong>
       </div>
       <small>이 창에 담긴 주문만 합산해요. 실제 매출과 정산에는 반영되지 않아요.</small>
     </section>
@@ -64,7 +64,7 @@ export function Slip({ order, send }: { order: Ticket; send: Dispatch<Action> })
               <span>
                 {l.name} × {l.quantity}
               </span>
-              <strong>{won(subtotal(l))}</strong>
+              <strong>{formatWonAmount(subtotal(l))}</strong>
             </div>
             {l.options.map((opt, j) => (
               <small key={j}>{opt}</small>
@@ -73,7 +73,7 @@ export function Slip({ order, send }: { order: Ticket; send: Dispatch<Action> })
         ))}
       <div className="rh-row">
         <strong>{order.payment ?? "미수"}</strong>
-        <strong className="rh-total">{won(amount(order))}</strong>
+        <strong className="rh-total">{formatWonAmount(amount(order))}</strong>
       </div>
       {app && (
         <>

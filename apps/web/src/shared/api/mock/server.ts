@@ -154,6 +154,37 @@ function validation(detail: string): MockProblem {
   return new MockProblem(422, "VALIDATION_FAILED", "요청 형식이 맞지 않아요", detail);
 }
 
+function idempotencyKey(headers: Headers, detail: string) {
+  const key = headers.get("Idempotency-Key");
+  if (!key || key.length > 64)
+    throw new MockProblem(400, "IDEMPOTENCY_KEY_REQUIRED", "멱등 키가 필요해요", detail);
+  return key;
+}
+
+function checkVersion(headers: Headers, version: number, detail: string) {
+  if (headers.get("If-Match") !== String(version))
+    throw new MockProblem(412, "VERSION_CONFLICT", "다른 곳에서 먼저 고쳤어요", detail);
+}
+
+function catalogBody(raw: unknown, allowed: string[]) {
+  const body = (raw ?? {}) as Record<string, unknown>;
+  const extra = Object.keys(body).filter((key) => !allowed.includes(key));
+  if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+  return body;
+}
+
+function menuName(value: unknown) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (name.length < 1 || name.length > 40) throw validation("메뉴 이름은 1~40자예요.");
+  return name;
+}
+
+function menuPrice(value: unknown) {
+  const amount = (value as { amount?: unknown } | undefined)?.amount;
+  if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 0)
+    throw validation("가격은 0원 이상 정수예요.");
+  return won(amount);
+}
 function page<T>(all: T[], url: URL) {
   const limit = Number(url.searchParams.get("limit") ?? "50");
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -829,6 +860,71 @@ export function createMockServer(options: MockServerOptions = {}) {
     return body;
   }
 
+  const groupName = (value: unknown) => {
+    const name = typeof value === "string" ? value.trim() : "";
+    if (name.length < 1 || name.length > 40) throw validation("분류 이름은 1~40자예요.");
+    if (menuGroups.some((g) => g.name === name)) throw validation("같은 이름의 분류가 있어요.");
+    return name;
+  };
+
+  function findMenuItem(id: string) {
+    const menu = catalog.menuItems.get(id);
+    if (!menu)
+      throw new MockProblem(404, "MENU_ITEM_NOT_FOUND", "메뉴가 없어요", "메뉴를 찾을 수 없어요.");
+    return menu;
+  }
+
+  function createGroup(raw: unknown) {
+    const body = catalogBody(raw, ["name", "description"]);
+    const at = now().toISOString();
+    const created: MenuGroup = {
+      id: crypto.randomUUID(),
+      name: groupName(body.name),
+      description: typeof body.description === "string" ? body.description : null,
+      sort_order: menuGroups.reduce((max, g) => Math.max(max, g.sort_order), 0) + 1,
+      version: 1,
+      created_at: at,
+      updated_at: at,
+    };
+    menuGroups.push(created);
+
+    return created;
+  }
+
+  function createItem(raw: unknown) {
+    const body = catalogBody(raw, [
+      "name",
+      "price",
+      "sale_status",
+      "sort_order",
+      "menu_group_id",
+      "option_group_ids",
+    ]);
+    const name = menuName(body.name);
+    const price = menuPrice(body.price);
+    const groupId = (body.menu_group_id as string | null | undefined) ?? null;
+    if (groupId && !menuGroups.some((g) => g.id === groupId))
+      throw validation("없는 메뉴 그룹이에요.");
+    const optionIds = (body.option_group_ids as string[] | undefined) ?? [];
+    if (optionIds.some((id) => !optionGroups.has(id))) throw validation("없는 옵션 그룹이에요.");
+    const at = now().toISOString();
+    const created: MenuItem = {
+      id: crypto.randomUUID(),
+      name,
+      price,
+      sale_status: body.sale_status === "sold_out" ? "sold_out" : "on_sale",
+      sort_order: menuItems.reduce((max, m) => Math.max(max, m.sort_order), 0) + 1,
+      menu_group_id: groupId,
+      option_group_ids: optionIds,
+      version: 1,
+      created_at: at,
+      updated_at: at,
+    };
+    menuItems.push(created);
+    catalog.menuItems.set(created.id, created);
+
+    return created;
+  }
   async function route(method: string, url: URL, headers: Headers, rawBody: unknown) {
     const match = url.pathname.match(/^\/v1\/stores\/([^/]+)(\/.*)$/);
     if (!match) throw new MockProblem(404, "NOT_FOUND", "없는 주소예요", url.pathname);
@@ -899,15 +995,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
     const menuMatch = path!.match(/^\/menu-items\/([^/]+)$/);
     if (method === "GET" && menuMatch) {
-      const menu = catalog.menuItems.get(menuMatch[1]!);
-      if (!menu) {
-        throw new MockProblem(
-          404,
-          "MENU_ITEM_NOT_FOUND",
-          "메뉴가 없어요",
-          "메뉴를 찾을 수 없어요.",
-        );
-      }
+      const menu = findMenuItem(menuMatch[1]!);
       const detail: MenuItemDetail = {
         ...menu,
         option_groups: menu.option_group_ids.map((id) => optionGroups.get(id)!),
@@ -916,41 +1004,14 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
 
     const groupMatch = path!.match(/^\/menu-groups\/([^/]+)$/);
-    const groupName = (value: unknown) => {
-      const name = typeof value === "string" ? value.trim() : "";
-      if (name.length < 1 || name.length > 40) throw validation("분류 이름은 1~40자예요.");
-      if (menuGroups.some((g) => g.name === name)) throw validation("같은 이름의 분류가 있어요.");
-      return name;
-    };
-    if (method === "POST" && path === "/menu-groups") {
-      const key = headers.get("Idempotency-Key");
-      if (!key || key.length > 64) {
-        throw new MockProblem(
-          400,
-          "IDEMPOTENCY_KEY_REQUIRED",
-          "멱등 키가 필요해요",
-          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
-        );
-      }
+    if (method === "POST" && (path === "/menu-groups" || path === "/menu-items")) {
+      const key = idempotencyKey(headers, "Idempotency-Key 헤더는 1~64자로 보내 주세요.");
       const receipt = catalogReceipt(
         await requestDigest(path, [storeId, headers.get("Authorization"), key]),
         rawBody,
       );
       if (receipt.result) return [201, receipt.result, true];
-      const body = (rawBody ?? {}) as Record<string, unknown>;
-      const extra = Object.keys(body).filter((k) => !["name", "description"].includes(k));
-      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
-      const at = now().toISOString();
-      const created: MenuGroup = {
-        id: crypto.randomUUID(),
-        name: groupName(body.name),
-        description: typeof body.description === "string" ? body.description : null,
-        sort_order: menuGroups.reduce((max, g) => Math.max(max, g.sort_order), 0) + 1,
-        version: 1,
-        created_at: at,
-        updated_at: at,
-      };
-      menuGroups.push(created);
+      const created = path === "/menu-groups" ? createGroup(rawBody) : createItem(rawBody);
       receipt.result = structuredClone(created);
       return [201, created];
     }
@@ -964,14 +1025,7 @@ export function createMockServer(options: MockServerOptions = {}) {
           "분류를 찾을 수 없어요.",
         );
       }
-      if (headers.get("If-Match") !== String(current.version)) {
-        throw new MockProblem(
-          412,
-          "VERSION_CONFLICT",
-          "다른 곳에서 먼저 고쳤어요",
-          "메뉴를 다시 불러와 주세요.",
-        );
-      }
+      checkVersion(headers, current.version, "메뉴를 다시 불러와 주세요.");
       if (method === "DELETE") {
         const count = menuItems.filter((m) => m.menu_group_id === current.id).length;
         if (count > 0) {
@@ -985,9 +1039,7 @@ export function createMockServer(options: MockServerOptions = {}) {
         menuGroups.splice(menuGroups.indexOf(current), 1);
         return [204, null];
       }
-      const body = (rawBody ?? {}) as Record<string, unknown>;
-      const extra = Object.keys(body).filter((k) => !["name", "sort_order"].includes(k));
-      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const body = catalogBody(rawBody, ["name", "sort_order"]);
       const next: MenuGroup = { ...current };
       if ("name" in body && body.name !== current.name) next.name = groupName(body.name);
       if ("sort_order" in body) {
@@ -1002,99 +1054,14 @@ export function createMockServer(options: MockServerOptions = {}) {
       menuGroups.sort((a, b) => a.sort_order - b.sort_order);
       return [200, next];
     }
-    if (method === "POST" && path === "/menu-items") {
-      const key = headers.get("Idempotency-Key");
-      if (!key || key.length > 64) {
-        throw new MockProblem(
-          400,
-          "IDEMPOTENCY_KEY_REQUIRED",
-          "멱등 키가 필요해요",
-          "Idempotency-Key 헤더는 1~64자로 보내 주세요.",
-        );
-      }
-      const receipt = catalogReceipt(
-        await requestDigest(path, [storeId, headers.get("Authorization"), key]),
-        rawBody,
-      );
-      if (receipt.result) return [201, receipt.result, true];
-      const body = (rawBody ?? {}) as Record<string, unknown>;
-      const extra = Object.keys(body).filter(
-        (k) =>
-          ![
-            "name",
-            "price",
-            "sale_status",
-            "sort_order",
-            "menu_group_id",
-            "option_group_ids",
-          ].includes(k),
-      );
-      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
-      const name = typeof body.name === "string" ? body.name.trim() : "";
-      const price = (body.price as { amount?: unknown } | undefined)?.amount;
-      if (name.length < 1 || name.length > 40) throw validation("메뉴 이름은 1~40자예요.");
-      if (typeof price !== "number" || !Number.isInteger(price) || price < 0) {
-        throw validation("가격은 0원 이상 정수예요.");
-      }
-      const groupId = (body.menu_group_id as string | null | undefined) ?? null;
-      if (groupId && !menuGroups.some((g) => g.id === groupId))
-        throw validation("없는 메뉴 그룹이에요.");
-      const optionIds = (body.option_group_ids as string[] | undefined) ?? [];
-      if (optionIds.some((id) => !optionGroups.has(id))) throw validation("없는 옵션 그룹이에요.");
-      const at = now().toISOString();
-      const created: MenuItem = {
-        id: crypto.randomUUID(),
-        name,
-        price: won(price),
-        sale_status: body.sale_status === "sold_out" ? "sold_out" : "on_sale",
-        sort_order: menuItems.reduce((max, m) => Math.max(max, m.sort_order), 0) + 1,
-        menu_group_id: groupId,
-        option_group_ids: optionIds,
-        version: 1,
-        created_at: at,
-        updated_at: at,
-      };
-      menuItems.push(created);
-      catalog.menuItems.set(created.id, created);
-      receipt.result = structuredClone(created);
-      return [201, created];
-    }
+
     if (method === "PATCH" && menuMatch) {
-      const current = catalog.menuItems.get(menuMatch[1]!);
-      if (!current) {
-        throw new MockProblem(
-          404,
-          "MENU_ITEM_NOT_FOUND",
-          "메뉴가 없어요",
-          "메뉴를 찾을 수 없어요.",
-        );
-      }
-      if (headers.get("If-Match") !== String(current.version)) {
-        throw new MockProblem(
-          412,
-          "VERSION_CONFLICT",
-          "다른 곳에서 먼저 고쳤어요",
-          "메뉴를 다시 불러와 주세요.",
-        );
-      }
-      const body = (rawBody ?? {}) as Record<string, unknown>;
-      const extra = Object.keys(body).filter(
-        (k) => !["name", "price", "sale_status", "menu_group_id"].includes(k),
-      );
-      if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
+      const current = findMenuItem(menuMatch[1]!);
+      checkVersion(headers, current.version, "메뉴를 다시 불러와 주세요.");
+      const body = catalogBody(rawBody, ["name", "price", "sale_status", "menu_group_id"]);
       const next: MenuItem = { ...current };
-      if ("name" in body) {
-        const name = typeof body.name === "string" ? body.name.trim() : "";
-        if (name.length < 1 || name.length > 40) throw validation("메뉴 이름은 1~40자예요.");
-        next.name = name;
-      }
-      if ("price" in body) {
-        const amount = (body.price as { amount?: unknown } | undefined)?.amount;
-        if (typeof amount !== "number" || !Number.isInteger(amount) || amount < 0) {
-          throw validation("가격은 0원 이상 정수예요.");
-        }
-        next.price = won(amount);
-      }
+      if ("name" in body) next.name = menuName(body.name);
+      if ("price" in body) next.price = menuPrice(body.price);
       if ("sale_status" in body) {
         if (body.sale_status !== "on_sale" && body.sale_status !== "sold_out") {
           throw validation("판매 상태는 판매·품절 중 하나예요.");
@@ -1137,15 +1104,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
 
     if (method === "POST" && path === "/orders") {
-      const key = headers.get("Idempotency-Key");
-      if (!key || key.length > 64) {
-        throw new MockProblem(
-          400,
-          "IDEMPOTENCY_KEY_REQUIRED",
-          "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 보내 주세요.",
-        );
-      }
+      const key = idempotencyKey(headers, "Idempotency-Key 헤더를 보내 주세요.");
       const bodyHash = await requestDigest(path, rawBody);
       const previous = orderReceipts.get(key);
       if (previous && previous.bodyHash !== bodyHash) {
@@ -1187,14 +1146,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
     const paymentMatch = path?.match(/^\/orders\/([^/]+)\/payment$/);
     if (method === "POST" && (paymentMatch || path === "/customers")) {
-      const key = headers.get("Idempotency-Key");
-      if (!key || key.length > 64)
-        throw new MockProblem(
-          400,
-          "IDEMPOTENCY_KEY_REQUIRED",
-          "멱등 키가 필요해요",
-          "Idempotency-Key 헤더를 확인해 주세요.",
-        );
+      const key = idempotencyKey(headers, "Idempotency-Key 헤더를 확인해 주세요.");
       const expectedVersion = headers.get("If-Match");
       const expectedTotal = headers.get("X-Kino-Expected-Total");
       const scoped = paymentMatch
@@ -1310,14 +1262,7 @@ export function createMockServer(options: MockServerOptions = {}) {
     }
     if (method === "PATCH" && customerMatch) {
       const current = findCustomer(customerMatch[1]!);
-      if (headers.get("If-Match") !== String(current.version)) {
-        throw new MockProblem(
-          412,
-          "VERSION_CONFLICT",
-          "다른 곳에서 먼저 고쳤어요",
-          "손님 정보를 다시 불러와 주세요.",
-        );
-      }
+      checkVersion(headers, current.version, "손님 정보를 다시 불러와 주세요.");
       const body = checkCustomerBody(rawBody, true);
       for (const key of ["name", "address", "address_detail", "memo"] as const) {
         if (key in body) current[key] = clean(body[key]);

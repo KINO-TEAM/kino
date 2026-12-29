@@ -1,16 +1,15 @@
+import { SheetTitleBar } from "./PosSheet";
 import {
   ActionButton,
   DialogBackdrop,
   DialogBody,
   DialogContent,
   DialogFooter,
-  DialogHeader,
   DialogPositioner,
   DialogRoot,
-  DialogTitle,
 } from "@seed-design/react";
 import { type ReactNode, useState } from "react";
-import { Icon } from "../shared/ui";
+import { formatWonAmount } from "../shared/format";
 
 export interface Requests {
   store: string;
@@ -43,14 +42,9 @@ export function SmallDialog({
       <DialogBackdrop />
       <DialogPositioner>
         <DialogContent className="sheet sheet--small" aria-labelledby="small-title">
-          <DialogHeader className="sheet__header">
-            <DialogTitle id="small-title" className="sheet__title">
-              {title}
-            </DialogTitle>
-            <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-              <Icon name="close" size={24} />
-            </button>
-          </DialogHeader>
+          <SheetTitleBar id="small-title" onClose={onClose}>
+            {title}
+          </SheetTitleBar>
           <DialogBody className="sheet__body">{children}</DialogBody>
           <DialogFooter className="sheet__footer">
             {secondary ?? <span className="sheet__status" />}
@@ -201,7 +195,7 @@ function AmountPicker({
             aria-pressed={value === p}
             onClick={() => onChange(p)}
           >
-            {p === 0 ? "없음" : `${p.toLocaleString("ko-KR")}원`}
+            {p === 0 ? "없음" : formatWonAmount(p)}
           </button>
         ))}
       </div>

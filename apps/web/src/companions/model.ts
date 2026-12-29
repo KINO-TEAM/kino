@@ -4,7 +4,7 @@ type Status = "queued" | "started" | "ready" | "cancelled";
 export const reasons = ["품절", "중복 접수"] as const;
 type Reason = (typeof reasons)[number];
 export type Order = { reason?: Reason; id: string; status: Status; at: number };
-export type Booking = { id: string; at: number; cancelled: boolean; read: boolean };
+type Booking = { id: string; at: number; cancelled: boolean; read: boolean };
 export type State = { epoch: string; rev: number; orders: Order[]; bookings: Booking[] };
 export type Action = {
   type: "start" | "finish" | "cancel" | "reopen" | "read" | "cancelBooking" | "reschedule";

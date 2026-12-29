@@ -997,3 +997,34 @@ it.each(["받음", "미수 복귀"])(
     });
   },
 );
+
+it("분류와 메뉴가 같은 키를 써도 각각 한 번만 등록하고 최초 결과를 재생한다", async () => {
+  const { api } = setup();
+  const key = "shared-key";
+  const item = { name: "연습 메뉴", price: { amount: 3200, currency: "KRW" as const } };
+  const [group, replay, menu, menuReplay] = await Promise.all([
+    api.createMenuGroup("연습 분류", key),
+    api.createMenuGroup("연습 분류", key),
+    api.createMenuItem(item, key),
+    api.createMenuItem(item, key),
+  ]);
+  expect(replay).toEqual(group);
+  expect(menuReplay).toEqual(menu);
+  expect(menu.id).not.toBe(group.id);
+  await api.updateMenuGroup(group.id, group.version, { name: "바꾼 분류" });
+  await api.updateMenuItem(menu.id, menu.version, { name: "바꾼 메뉴" });
+  expect(await api.createMenuGroup("연습 분류", key)).toEqual(group);
+  expect(await api.createMenuItem(item, key)).toEqual(menu);
+  expect((await problemOf(api.deleteMenuGroup(group.id, group.version))).code).toBe(
+    "VERSION_CONFLICT",
+  );
+  expect(
+    (await problemOf(api.updateMenuItem(menu.id, menu.version, { name: "예전 버전" }))).code,
+  ).toBe("VERSION_CONFLICT");
+  expect((await problemOf(api.createMenuGroup("다른 분류", key))).code).toBe(
+    "IDEMPOTENCY_KEY_REUSED",
+  );
+  expect((await problemOf(api.createMenuItem({ ...item, name: "다른 메뉴" }, key))).code).toBe(
+    "IDEMPOTENCY_KEY_REUSED",
+  );
+});

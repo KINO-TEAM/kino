@@ -1,17 +1,9 @@
+import { PosSheet } from "./PosSheet";
 import { OrderEvidence } from "./OrderEvidence";
 import { ReminderBoard } from "./ReminderBoard";
 import { OrderTrail } from "./OrderTrail";
 import type { Evidence, Trail } from "../shared/api/desk";
-import {
-  ActionButton,
-  DialogRoot,
-  DialogBackdrop,
-  DialogPositioner,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogBody,
-} from "@seed-design/react";
+import { ActionButton } from "@seed-design/react";
 import { useEffect, useState, useRef } from "react";
 import type { Desk, Booking, History, RequestBooking, Queue } from "../shared/api/desk";
 import "./registered-order.css";
@@ -357,34 +349,19 @@ export function RegisteredOrder({ desk, order, number }: Props) {
         </ActionButton>
       ))}
       {mode && actions.includes(mode) && (
-        <DialogRoot
-          open
-          onOpenChange={(next: boolean) => {
-            if (!next) open(undefined);
-          }}
+        <PosSheet
+          className="registered-order"
+          titleId="registered-title"
+          title={number ? `#${number} ${mode}` : mode}
+          onClose={() => open(undefined)}
+          closeButton={{ size: "medium" }}
         >
-          <DialogBackdrop />
-          <DialogPositioner>
-            <DialogContent className="sheet registered-order" aria-labelledby="registered-title">
-              <DialogHeader className="sheet__header">
-                <DialogTitle id="registered-title">
-                  {number ? "#" + number + " " : ""}
-                  {mode}
-                </DialogTitle>
-                <ActionButton size="medium" variant="neutralWeak" onClick={() => open(undefined)}>
-                  닫기
-                </ActionButton>
-              </DialogHeader>
-              <DialogBody className="sheet__body">
-                {order ? (
-                  <Panel key={desk.session + order + mode} desk={desk} order={order} mode={mode} />
-                ) : (
-                  <Waiting desk={desk} />
-                )}
-              </DialogBody>
-            </DialogContent>
-          </DialogPositioner>
-        </DialogRoot>
+          {order ? (
+            <Panel key={desk.session + order + mode} desk={desk} order={order} mode={mode} />
+          ) : (
+            <Waiting desk={desk} />
+          )}
+        </PosSheet>
       )}
     </>
   );

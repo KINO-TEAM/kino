@@ -9,8 +9,12 @@ const timeFormat = new Intl.DateTimeFormat("ko-KR", {
 });
 
 /** 서버가 준 금액을 그대로 "21,900원"으로 쓴다. 계산하지 않는다. */
+export function formatWonAmount(amount: number): string {
+  return `${wonFormat.format(amount)}원`;
+}
+
 export function formatWon(money: Money): string {
-  return `${wonFormat.format(money.amount)}원`;
+  return formatWonAmount(money.amount);
 }
 
 /** 서버가 준 추가 금액 표시. 0원이면 빈 문자열. */
