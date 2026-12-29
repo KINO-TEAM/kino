@@ -77,6 +77,8 @@ class Assistant:
             return result
         except Stop as exc:
             return run.outcome(exc.reason)
+        except Exception:
+            return run.outcome("unavailable")
 
 
 def build(

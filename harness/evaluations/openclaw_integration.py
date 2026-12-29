@@ -135,3 +135,36 @@ async def test_lost_host_source_is_silent():
     watch = monitor(case, disconnected, lambda: AT)
     assert watch.poll() is None
     assert not case.displayed
+
+
+@pytest.mark.parametrize("during_display", [False, True])
+@offline
+async def test_session_loss_in_signal_callback_stays_silent(during_display):
+    case = Case()
+    events = [signal(case)] if during_display else []
+
+    def current():
+        if events:
+            return events.pop()
+        raise KeyError("session no longer available")
+
+    watch = monitor(case, current, lambda: AT)
+    task = watch.poll()
+    if during_display:
+        assert (await task).reason == "cancelled"
+    else:
+        assert task is None
+    assert not case.displayed
+
+
+@offline
+async def test_failing_before_display_callback_never_publishes():
+    case = Case()
+
+    def failed(run, result):
+        raise RuntimeError("private")
+
+    app = replace(monitor(case, lambda: None, lambda: AT).app, before_display=failed)
+    outcome = await app.start("one", "주방 몇 판?", AT)
+    assert outcome.reason == "unavailable"
+    assert not outcome.text and not case.displayed and "private" not in repr(outcome)

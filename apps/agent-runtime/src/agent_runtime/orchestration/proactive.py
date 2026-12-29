@@ -57,8 +57,9 @@ class KitchenWatch:
                 event = Signal.model_validate(raw)
                 if self._fresh(event):
                     return event
-        except (OSError, ValueError, TypeError):
-            pass
+        except Exception:
+            # A lost session or failing host callback revokes the suggestion.
+            return None
         return None
 
     def poll(self) -> Task[Outcome] | None:
