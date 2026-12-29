@@ -1,0 +1,194 @@
+[
+  {
+    "case": "selected-42",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "target": {
+        "kind": "selected",
+        "order_id": "00000000-0000-4000-8000-000000000042",
+        "expected_revision": 3
+      },
+      "include": ["kitchen", "notice"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-4000-8000-000000000001",
+      "outcome": "partial",
+      "order_id": "00000000-0000-4000-8000-000000000042",
+      "order_revision": 3,
+      "as_of": "2026-12-26T09:06:10Z",
+      "facts": [
+        {
+          "domain": "kitchen",
+          "source": "ticket",
+          "source_version": 7,
+          "order_revision": 3,
+          "observed_at": "2026-12-26T09:06:10Z",
+          "basis": "unknown",
+          "value": null,
+          "reason": "no_staff_confirmation"
+        },
+        {
+          "domain": "notice",
+          "source": "ready_delivery",
+          "source_version": 2,
+          "order_revision": 3,
+          "observed_at": "2026-12-26T09:06:04Z",
+          "basis": "confirmed",
+          "value": "received"
+        }
+      ]
+    }
+  },
+  {
+    "case": "accepted-43",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000002",
+      "target": {
+        "kind": "latest_accepted",
+        "acceptance_ref": "00000000-0000-0000-0000-000000002694"
+      },
+      "include": ["order"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000002",
+      "outcome": "ok",
+      "order_id": "00000000-0000-4000-8000-000000000043",
+      "order_revision": 1,
+      "as_of": "2026-12-26T09:06:10Z",
+      "facts": [
+        {
+          "domain": "order",
+          "source": "order",
+          "source_version": 1,
+          "order_revision": 1,
+          "observed_at": "2026-12-26T09:06:10Z",
+          "basis": "confirmed",
+          "value": 43
+        }
+      ]
+    }
+  },
+  {
+    "case": "extension",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000003",
+      "target": {
+        "kind": "selected",
+        "order_id": "00000000-0000-4000-8000-000000000042",
+        "expected_revision": 3
+      },
+      "include": ["kitchen"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000003",
+      "outcome": "ok",
+      "order_id": "00000000-0000-4000-8000-000000000042",
+      "order_revision": 3,
+      "as_of": "2026-12-26T09:06:10Z",
+      "facts": [
+        {
+          "domain": "kitchen",
+          "source": "ticket",
+          "source_version": 6,
+          "order_revision": 3,
+          "observed_at": "2026-12-26T09:06:10Z",
+          "basis": "estimated",
+          "value": {
+            "due_at": "2026-12-26T09:08:00Z"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "balance",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000004",
+      "target": {
+        "kind": "selected",
+        "order_id": "00000000-0000-4000-8000-000000000042",
+        "expected_revision": 3
+      },
+      "include": ["collection"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000004",
+      "outcome": "ok",
+      "order_id": "00000000-0000-4000-8000-000000000042",
+      "order_revision": 3,
+      "as_of": "2026-12-26T09:06:10Z",
+      "facts": [
+        {
+          "domain": "collection",
+          "source": "ledger",
+          "source_version": 4,
+          "order_revision": 3,
+          "observed_at": "2026-12-26T09:06:10Z",
+          "basis": "calculated",
+          "value": {
+            "remaining_krw": 15000
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": "lost",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000005",
+      "target": {
+        "kind": "selected",
+        "order_id": "00000000-0000-4000-8000-000000000042",
+        "expected_revision": 3
+      },
+      "include": ["notice"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000005",
+      "outcome": "partial",
+      "order_id": "00000000-0000-4000-8000-000000000042",
+      "order_revision": 3,
+      "as_of": "2026-12-26T09:06:10Z",
+      "facts": [
+        {
+          "domain": "notice",
+          "source": "ready_delivery",
+          "source_version": 1,
+          "order_revision": 3,
+          "observed_at": "2026-12-26T09:06:10Z",
+          "basis": "unknown",
+          "value": null,
+          "reason": "unconfirmed_delivery"
+        }
+      ]
+    }
+  },
+  {
+    "case": "denied",
+    "request": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000006",
+      "target": {
+        "kind": "selected",
+        "order_id": "00000000-0000-4000-8000-000000000042",
+        "expected_revision": 3
+      },
+      "include": ["kitchen", "collection"]
+    },
+    "response": {
+      "schema": "domain-evidence.v1",
+      "request_id": "00000000-0000-0000-0000-000000000006",
+      "outcome": "denied"
+    }
+  }
+]
