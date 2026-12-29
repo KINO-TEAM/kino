@@ -60,6 +60,17 @@ export default defineConfig(({ command, mode, isPreview }) => {
       emptyOutDir: true,
       modulePreload: locked ? false : undefined,
       cssMinify: locked ? false : undefined,
+      // 연습 화면은 처음에 함께 로드하고, 외부 라이브러리만 별도로 캐시한다.
+      rolldownOptions:
+        mode === "practice"
+          ? {
+              output: {
+                codeSplitting: {
+                  groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }],
+                },
+              },
+            }
+          : undefined,
     },
     preview: { proxy: {} },
     plugins: locked ? [staticOnly] : [react(), practiceOnly],

@@ -30,11 +30,20 @@ def build(mode: str, output: Path, *args: str, error: str = "") -> None:
         assert result.returncode == 0, result.stderr
 
 
-def test_verification_has_no_executable_or_copied_assets(tmp_path: Path) -> None:
+def test_practice_keeps_mock_and_limits_each_javascript_chunk(tmp_path: Path) -> None:
     practice = tmp_path / "practice"
     build("practice", practice)
-    scripts = b"".join(file.read_bytes() for file in practice.rglob("*.js"))
+    # File bytes before transport compression, including UTF-8 Korean text.
+    chunks = {p: p.read_bytes() for p in practice.rglob("*.js")}
+    for path, code in chunks.items():
+        assert len(code) <= 500_000, (path, len(code))
+    vendor = [code for path, code in chunks.items() if path.name.startswith("vendor-")]
+    assert vendor and all(b"dev-mock-token" not in code for code in vendor)
+    scripts = b"".join(chunks.values())
     assert b"dev-mock-token" in scripts and b"loadDemoOrders" in scripts
+
+
+def test_verification_has_no_executable_or_copied_assets(tmp_path: Path) -> None:
     output = tmp_path / "verification"
     output.mkdir()
     (output / "companion.html").write_text("stale")
