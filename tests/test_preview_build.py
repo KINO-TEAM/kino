@@ -33,11 +33,13 @@ def build(mode: str, output: Path, *args: str, error: str = "") -> None:
 def test_practice_keeps_mock_and_limits_each_javascript_chunk(tmp_path: Path) -> None:
     practice = tmp_path / "practice"
     build("practice", practice)
-    # Match Vite's default 500 kB warning before transfer compression.
-    chunks = list(practice.rglob("*.js"))
-    for chunk in chunks:
-        assert chunk.stat().st_size <= 500_000, chunk
-    scripts = b"".join(chunk.read_bytes() for chunk in chunks)
+    # File bytes before transport compression, including UTF-8 Korean text.
+    chunks = {p: p.read_bytes() for p in practice.rglob("*.js")}
+    for path, code in chunks.items():
+        assert len(code) <= 500_000, (path, len(code))
+    vendor = [code for path, code in chunks.items() if path.name.startswith("vendor-")]
+    assert vendor and all(b"dev-mock-token" not in code for code in vendor)
+    scripts = b"".join(chunks.values())
     assert b"dev-mock-token" in scripts and b"loadDemoOrders" in scripts
 
 
