@@ -1,3 +1,4 @@
+import { OrderBreakdown } from "./OrderBreakdown";
 import { RegisteredOrder } from "./RegisteredOrder";
 import { readDemoPages } from "./readDemoPages";
 import { CancelWindow } from "./cancellation/CancelWindow";
@@ -1227,23 +1228,7 @@ export function OrderListScreen({
                         ))}
                       </tbody>
                     </table>
-                    {detail.adjustments.length > 0 && (
-                      <dl className="breakdown breakdown--receipt">
-                        <div>
-                          <dt>메뉴</dt>
-                          <dd className="num">{formatWon(detail.items_total)}</dd>
-                        </div>
-                        {detail.adjustments.map((a) => (
-                          <div key={a.kind + a.name}>
-                            <dt>{a.name}</dt>
-                            <dd className="num">
-                              {a.kind === "discount" ? "−" : "+"}
-                              {formatWon(a.amount)}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
+                    <OrderBreakdown price={detail} receipt />
                   </div>
                 </article>
               </div>

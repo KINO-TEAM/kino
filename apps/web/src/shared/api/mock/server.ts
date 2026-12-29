@@ -1,4 +1,5 @@
 import hours from "../../../../../../fixtures/mvp/store-hours.json";
+import { isCanonicalUuid } from "../../uuid";
 import { mockClosing } from "./closing";
 // 가짜 백엔드. 계약 경로를 그대로 받는 fetch 대용 함수라서, 실제 서버가 생기면
 // createApiClient의 fetch만 window.fetch로 바꾸면 된다. 데이터는 메모리에만 있고 새로고침하면 사라진다.
@@ -31,7 +32,7 @@ import type {
   PaymentMethod,
   Problem,
 } from "../types";
-import { type Catalog, MockProblem, priceLine } from "./pricing";
+import { type Catalog, MockProblem, priceLine, won } from "./pricing";
 
 /** Mock 매장 ID. 실제 매장 문맥은 access 모듈(기반 PR)이 정한다. */
 export const MOCK_STORE_ID = hours.mock.storeId;
@@ -40,8 +41,6 @@ export const MOCK_STORE_NAME: string = seed.store.name;
 const SEEDED_AT = "2026-12-16T00:00:00Z";
 // ADR-005의 한국 시간만 지원한다. 다른 시간대 설정은 거절한다.
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-const won = (amount: number) => ({ amount, currency: "KRW" as const });
 
 /** 계약 3-2절 제안: 영업일 전체 건수·합계, 채널별·시간대(한국 시각)별 묶음. 서버가 계산한다. */
 function summarize(ofDay: Order[], firstHour: number): OrderDaySummary {
@@ -98,7 +97,7 @@ const PAYMENT_METHODS: PaymentMethod[] = ["card", "cash", "transfer", "platform_
 const ADJUSTMENT_KINDS = ["discount", "delivery_fee", "packaging_fee", "other_fee"];
 
 /** 번호는 숫자만 남긴다(계약 3-3절). */
-export function phoneDigits(phone: string): string {
+function phoneDigits(phone: string): string {
   return phone.replace(/\D/g, "");
 }
 
@@ -148,6 +147,7 @@ const CONTACT_FIELDS = new Set(["customer_name", "phone", "address", "address_de
 const CUSTOMER_FIELDS = new Set(["phone", "name", "address", "address_detail", "memo"]);
 const ITEM_FIELDS = new Set(["menu_item_id", "quantity", "options"]);
 const EDIT_FIELDS = new Set([...ITEM_FIELDS, "order_item_id"]);
+const ADJUSTMENT_FIELDS = new Set(["kind", "name", "amount"]);
 const OPTION_FIELDS = new Set(["option_id", "quantity"]);
 
 function validation(detail: string): MockProblem {
@@ -164,6 +164,19 @@ function page<T>(all: T[], url: URL) {
   const items = all.slice(start, start + limit);
   const next = start + limit < all.length ? btoa(String(start + limit)) : null;
   return { items, next_cursor: next };
+}
+
+// HTTP IDs are parsed before lookup. Device records and event frames stay strict.
+function orderUuid(value: unknown): string {
+  if (typeof value !== "string") throw validation("식별자를 확인해 주세요.");
+  const id = value
+    .toLowerCase()
+    .replace(
+      /^([a-f0-9]{8})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{4})([a-f0-9]{12})$/,
+      "$1-$2-$3-$4-$5",
+    );
+  if (!isCanonicalUuid(id)) throw validation("식별자를 확인해 주세요.");
+  return id;
 }
 
 function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
@@ -185,46 +198,66 @@ function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
       throw validation("메뉴와 옵션을 확인해 주세요.");
     const itemExtra = unknownKeys(item, editing ? EDIT_FIELDS : ITEM_FIELDS);
     if (itemExtra.length) throw validation(`받지 않는 필드가 있어요: ${itemExtra.join(", ")}`);
+    item.menu_item_id = orderUuid(item.menu_item_id);
+    if (editing && item.order_item_id !== undefined)
+      item.order_item_id = orderUuid(item.order_item_id);
     const q = item.quantity;
     if (typeof q !== "number" || !Number.isInteger(q) || q < 1 || q > 99) {
       throw validation("수량은 1~99개예요.");
     }
+    const selected = new Set<string>();
     for (const option of (item.options as Record<string, unknown>[] | undefined) ?? []) {
       if (
         !option ||
-        typeof option.option_id !== "string" ||
+        typeof option !== "object" ||
         (option.quantity !== undefined &&
-          (!Number.isInteger(option.quantity) || Number(option.quantity) < 1))
+          (typeof option.quantity !== "number" ||
+            !Number.isInteger(option.quantity) ||
+            option.quantity < 1 ||
+            option.quantity > 10))
       )
         throw validation("옵션을 확인해 주세요.");
+      const id = orderUuid(option.option_id);
+      if (selected.has(id)) throw validation("같은 옵션은 수량으로 입력해 주세요.");
+      selected.add(id);
+      option.option_id = id;
       const optExtra = unknownKeys(option, OPTION_FIELDS);
       if (optExtra.length) throw validation(`받지 않는 필드가 있어요: ${optExtra.join(", ")}`);
     }
   }
-  if (body.memo !== undefined && (typeof body.memo !== "string" || body.memo.length > 200)) {
+  if (
+    body.memo !== undefined &&
+    (typeof body.memo !== "string" || Array.from(body.memo).length > 200)
+  ) {
     throw validation("메모는 200자까지 쓸 수 있어요.");
   }
-  const fulfillment = body.fulfillment_type ?? "takeout";
+  const { fulfillment_type: fulfillment = "takeout" } = body;
   if (!FULFILLMENT_TYPES.includes(fulfillment as FulfillmentType)) {
     throw validation("주문 방식은 배달·포장·홀 중 하나예요.");
   }
   for (const key of ["store_request", "rider_request"] as const) {
     const v = body[key];
-    if (v !== undefined && (typeof v !== "string" || v.length > 500)) {
+    if (v !== undefined && (typeof v !== "string" || Array.from(v).length > 500)) {
       throw validation("요청사항은 500자까지 쓸 수 있어요.");
     }
   }
-  if (body.rider_request && fulfillment !== "delivery") {
+  if (
+    body.rider_request !== undefined &&
+    fulfillment !== "delivery" &&
+    !(editing && body.rider_request === "")
+  ) {
     throw validation("배달 요청은 배달 주문에만 쓸 수 있어요.");
   }
   if (body.table_label !== undefined) {
     if (fulfillment !== "dine_in") throw validation("테이블은 홀 주문에만 쓸 수 있어요.");
-    if (typeof body.table_label !== "string" || body.table_label.length > 10) {
-      throw validation("테이블 이름은 10자까지예요.");
+    const label = typeof body.table_label === "string" ? body.table_label.trim() : "";
+    if (!label || Array.from(label).length > 10) {
+      throw validation("테이블 이름은 1~10자예요.");
     }
   }
+  if (body.customer_id !== undefined) body.customer_id = orderUuid(body.customer_id);
   if (body.contact !== undefined) {
-    if (typeof body.contact !== "object" || body.contact === null)
+    if (typeof body.contact !== "object" || body.contact === null || Array.isArray(body.contact))
       throw validation("연락처 형식이 맞지 않아요.");
     const extra = unknownKeys(body.contact, CONTACT_FIELDS);
     if (extra.length) throw validation(`받지 않는 필드가 있어요: ${extra.join(", ")}`);
@@ -249,12 +282,19 @@ function checkOrderBody(raw: unknown, editing = false): OrderCreateRequest {
   if (body.utensils_needed !== undefined && typeof body.utensils_needed !== "boolean") {
     throw validation("수저 여부는 예/아니오예요.");
   }
-  for (const adj of (body.adjustments as Record<string, unknown>[] | undefined) ?? []) {
+  const { adjustments = [] } = body;
+  if (!Array.isArray(adjustments)) throw validation("할인·추가 금액 목록을 확인해 주세요.");
+  for (const adj of adjustments as Record<string, unknown>[]) {
     if (
-      !ADJUSTMENT_KINDS.includes(String(adj.kind)) ||
+      !adj ||
+      typeof adj !== "object" ||
+      Array.isArray(adj) ||
+      unknownKeys(adj, ADJUSTMENT_FIELDS).length ||
+      typeof adj.kind !== "string" ||
+      !ADJUSTMENT_KINDS.includes(adj.kind) ||
       typeof adj.name !== "string" ||
       adj.name.length < 1 ||
-      adj.name.length > 40 ||
+      Array.from(adj.name).length > 40 ||
       typeof adj.amount !== "number" ||
       !Number.isInteger(adj.amount) ||
       adj.amount < 0

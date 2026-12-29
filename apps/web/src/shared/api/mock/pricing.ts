@@ -23,7 +23,7 @@ export class MockProblem extends Error {
   }
 }
 
-const won = (amount: number): Money => ({ amount, currency: "KRW" });
+export const won = (amount: number): Money => ({ amount, currency: "KRW" });
 
 export interface Catalog {
   menuItems: Map<string, MenuItem>;

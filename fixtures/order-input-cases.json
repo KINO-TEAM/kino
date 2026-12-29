@@ -1,0 +1,131 @@
+{
+  "base": { "items": [{ "menu_item_id": "7ae04024-6c49-5d01-b42e-94cdf8e6ee6b", "quantity": 2 }] },
+  "cases": [
+    { "name": "default takeout", "fields": {}, "valid": true },
+    {
+      "name": "trim table before length check",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "    1234567890  " },
+      "valid": true
+    },
+    {
+      "name": "ten Unicode characters",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "🍕123456789" },
+      "valid": true
+    },
+    {
+      "name": "delivery with empty rider note",
+      "fields": {
+        "fulfillment_type": "delivery",
+        "contact": { "phone": "010-0000-0000", "address": "예시동" },
+        "rider_request": ""
+      },
+      "valid": true
+    },
+    {
+      "name": "two discounts with same label",
+      "fields": {
+        "adjustments": [
+          { "kind": "discount", "name": "쿠폰", "amount": 100 },
+          { "kind": "discount", "name": "쿠폰", "amount": 200 }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "empty table",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "   " },
+      "valid": false
+    },
+    {
+      "name": "table too long",
+      "fields": { "fulfillment_type": "dine_in", "table_label": "12345678901" },
+      "valid": false
+    },
+    { "name": "empty rider note for takeout", "fields": { "rider_request": "" }, "valid": false },
+    { "name": "explicit null fulfillment", "fields": { "fulfillment_type": null }, "valid": false },
+    { "name": "null customer reference", "fields": { "customer_id": null }, "valid": false },
+    { "name": "contact array", "fields": { "contact": [] }, "valid": false },
+    { "name": "invalid adjustment shape", "fields": { "adjustments": {} }, "valid": false },
+    { "name": "null adjustment list", "fields": { "adjustments": null }, "valid": false },
+    { "name": "null adjustment", "fields": { "adjustments": [null] }, "valid": false },
+    {
+      "name": "missing adjustment kind",
+      "fields": { "adjustments": [{ "amount": 1, "name": "쿠폰" }] },
+      "valid": false
+    },
+    {
+      "name": "array instead of kind",
+      "fields": { "adjustments": [{ "kind": ["discount"], "name": "쿠폰", "amount": 100 }] },
+      "valid": false
+    },
+    {
+      "name": "unknown adjustment field",
+      "fields": {
+        "adjustments": [{ "kind": "discount", "name": "쿠폰", "amount": 100, "extra": 1 }]
+      },
+      "valid": false
+    },
+    { "name": "invalid customer id", "fields": { "customer_id": "unknown" }, "valid": false },
+    {
+      "name": "invalid menu id",
+      "fields": { "items": [{ "menu_item_id": "unknown", "quantity": 2 }] },
+      "valid": false
+    },
+    {
+      "name": "invalid option id",
+      "fields": {
+        "items": [
+          {
+            "menu_item_id": "7ae04024-6c49-5d01-b42e-94cdf8e6ee6b",
+            "quantity": 2,
+            "options": [{ "option_id": "unknown" }]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "option quantity above ten",
+      "fields": {
+        "items": [
+          {
+            "menu_item_id": "7ae04024-6c49-5d01-b42e-94cdf8e6ee6b",
+            "quantity": 2,
+            "options": [{ "option_id": "0193f0d1-4567-7890-8234-56789abcdef0", "quantity": 11 }]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "duplicate option id",
+      "fields": {
+        "items": [
+          {
+            "menu_item_id": "7ae04024-6c49-5d01-b42e-94cdf8e6ee6b",
+            "quantity": 2,
+            "options": [
+              { "option_id": "0193f0d1-4567-7890-8234-56789abcdef0" },
+              { "option_id": "0193f0d1-4567-7890-8234-56789abcdef0" }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "uppercase menu uuid",
+      "fields": {
+        "items": [{ "menu_item_id": "7AE04024-6C49-5D01-B42E-94CDF8E6EE6B", "quantity": 2 }]
+      },
+      "valid": true
+    },
+    {
+      "name": "compact menu uuid",
+      "fields": {
+        "items": [{ "menu_item_id": "7ae040246c495d01b42e94cdf8e6ee6b", "quantity": 2 }]
+      },
+      "valid": true
+    }
+  ]
+}

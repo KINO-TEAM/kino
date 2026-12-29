@@ -1,3 +1,4 @@
+import { OrderBreakdown } from "./OrderBreakdown";
 import { useConnection } from "./ConnectionStatus";
 import { ActionButton } from "@seed-design/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -937,23 +938,7 @@ export function OrderScreen({
             ) : (
               <Notice tone="error">{errorMessage(submit.error)}</Notice>
             ))}
-          {shownQuote && shownQuote.adjustments.length > 0 && (
-            <dl className="breakdown">
-              <div>
-                <dt>메뉴</dt>
-                <dd className="num">{formatWon(shownQuote.items_total)}</dd>
-              </div>
-              {shownQuote.adjustments.map((a) => (
-                <div key={a.kind + a.name}>
-                  <dt>{a.name}</dt>
-                  <dd className="num">
-                    {a.kind === "discount" ? "−" : "+"}
-                    {formatWon(a.amount)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {shownQuote && <OrderBreakdown price={shownQuote} />}
           <div className="ticket__sum">
             <span>
               합계
