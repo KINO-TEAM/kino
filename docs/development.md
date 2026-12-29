@@ -2,7 +2,7 @@
 
 ## Environment
 
-Git, Python 3.10 이상, Node 24.x(24.15 이상)와 npm을 설치한다. Windows는 [WSL2 절차](#windows-wsl2)를 따른다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. 저장소 루트에서 다음 순서로 준비한다.
+Git, Python 3.10 이상, Node 24.x(24.15 이상)와 npm을 설치한다. [OpenClaw 합성 비서](../apps/agent-runtime/README.md) 실행에는 Node 24.16 이상 24.x가 필요하다. Windows는 [WSL2 절차](#windows-wsl2)를 따른다. `./kino`는 `KINO_PYTHON`, `python3.12`, `python3` 순서로 실행용 Python을 찾는다. 저장소 루트에서 다음 순서로 준비한다.
 
 1. `./kino bootstrap`으로 로컬 도구와 의존성을 설치하고 저장소의 비밀값 검사 훅(`.githooks`)을 설정한다.
 2. `./kino doctor`로 버전·lockfile·Git 상태를 확인한다.

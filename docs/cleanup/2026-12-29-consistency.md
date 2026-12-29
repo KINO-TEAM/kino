@@ -17,7 +17,7 @@
 
 - 주문 견적과 상세의 금액 명세, 연습 서버의 원화 생성, POS·주방·로그인의 소문자 UUID 검사, 메뉴·주문의 시간대 포함 시각 검사, 매장 설정·기기 요청의 JSON 중복 키 검사를 각각 한곳으로 모았다.
 - 웹 내부 타입 별칭 `BusinessDate`, `PriceRule`, `AdjustmentKind`를 삭제했다. 파일 안에서만 쓰는 선언 11개의 `export`를 제거했다. 생성된 API 클라이언트와 HTTP 필드는 유지했다.
-- [주방 진입점](../contracts/subscription-evidence.md)의 `mountKitchen`, [컴파일 검사](../../apps/web/src/shared/api/wire.check.ts)의 `MenuAndOrderWireChecks`, [비서 모델](../../apps/agent-runtime/src/agent_runtime/orchestration/runtime.py)의 `_generate`와 `_agenerate`는 외부 호출·타입 검사·프레임워크 재정의 역할이 있어 유지했다.
+- [주방 진입점](../contracts/subscription-evidence.md)의 `mountKitchen`, [컴파일 검사](../../apps/web/src/shared/api/wire.check.ts)의 `MenuAndOrderWireChecks`, [비서 모델](../../harness/evaluations/reference/langchain.py)의 `_generate`와 `_agenerate`는 외부 호출·타입 검사·프레임워크 재정의 역할이 있어 유지했다.
 
 ## 범위와 한계
 

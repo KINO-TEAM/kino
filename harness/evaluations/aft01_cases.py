@@ -1,6 +1,7 @@
 """Local-only fixtures. The supplied proposals never depend on an expected answer."""
 
 import asyncio
+import os
 import socket
 from datetime import datetime
 from functools import wraps
@@ -111,6 +112,11 @@ class Case:
         from agent_runtime.context.snapshot import Limits
         from agent_runtime.orchestration.bootstrap import build
 
+        # CI replays this same suite through build's real default after installing the SDK.
+        if "loop" not in options and os.environ.get("KINO_AFT01_OPENCLAW") != "1":
+            from harness.evaluations.reference.langchain import reference
+
+            options["loop"] = reference
         actions = iter(steps)
 
         async def model(prompt):

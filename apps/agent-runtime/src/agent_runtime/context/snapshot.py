@@ -1,5 +1,6 @@
 """Host-owned, immutable identity. Business time is independent of elapsed time."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
@@ -61,7 +62,13 @@ class Stop(Exception):
 async def isolated[T](operation: Awaitable[T]) -> T:
     """Injected collaborators cannot set host control flow via an internal exception."""
     try:
-        return await operation
+        result = await operation
+        # A model or adapter may catch CancelledError while finishing cleanup.
+        # Its late value must never restart a cancelled request.
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise asyncio.CancelledError
+        return result
     except Stop as exc:
         raise Stop() from exc
 

@@ -39,6 +39,9 @@ class ScreenHost:
         if old:
             old[1].set()
 
+    def idle_for(self, window: str, session: Session) -> bool:
+        return window not in self._active and self._sessions.get(window) == session
+
     def begin(self, window: str, at: datetime) -> Request:
         req = Request(
             window=window, serial=next(self._serials), session=self._sessions[window], as_of=at

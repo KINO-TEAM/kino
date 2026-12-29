@@ -102,7 +102,7 @@ def test_misrouted_evidence_never_promotes_candidates(monkeypatch):
 def test_ai01_asks_for_missing_selection_without_calling_tools():
     from unittest.mock import Mock
 
-    from agent_runtime.intent import Focus, Line, Plan, Session, evaluate
+    from harness.evaluations.reference.intent import Focus, Line, Plan, Session, evaluate
 
     focus = Focus("draft", 1, "sheet", (Line("x", 1), Line("y", 2)), None)
     session = Session("A", "operator", focus)

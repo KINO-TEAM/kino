@@ -1,5 +1,7 @@
 # KINO 비서 도구 설계 v1
 
+> [ADR-038](../decisions/ADR-038-openclaw.md) 이후 기본 실행기는 OpenClaw다. 이 문서의 LangChain·LangGraph 경로는 비교용으로 보존한다.
+
 [ADR-020](../decisions/ADR-020-agent-tools.md) · [작업표](../../tasks/backlog.json) · [ORCA 지시문](../context/HANDOFF.md) · [가상 매장 평가](agent-first.md)
 
 **M6의 목표**는 선택 주문과 최근 접수, 주방 부하를 같은 질문 안에서도 구별하는 것이다. AF-02는 원래 구현과 테스트를 보존한다. [CLEAN-01~04](../../tasks/cleanup.md)에서 정합성과 경량화를 확인한 뒤 AFT-01은 별도 경로로 세 조회만 연결한다. AF-03은 두 경로를 같은 시점에서 비교한다. 이 문서는 계획이며 현재 제품 연결 상태를 뜻하지 않는다.

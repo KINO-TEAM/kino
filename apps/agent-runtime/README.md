@@ -1,4 +1,32 @@
-# 키노 비서의 오프라인 의도 평가
+# KINO 비서 · OpenClaw
+
+[ADR-038](../../docs/decisions/ADR-038-openclaw.md)에 따라 `orchestration.bootstrap.build`의 기본 실행기는 OpenClaw다. 저장소 소스에서 별도로 실행하는 합성 매장용이다. POS에서 주문을 처리하는 데 Node 비서나 모델은 필요하지 않다.
+
+## 실행
+
+저장소 루트에서 `./kino bootstrap`을 마치고 지원되는 Node 24(24.16 이상)를 사용한다. SDK는 별도 잠금 파일로 설치한다. 설치 후 평가에는 모델 키나 Gateway 설정이 필요 없다.
+
+```sh
+npm ci --prefix apps/agent-runtime/openclaw --ignore-scripts --no-audit --no-fund
+npm --prefix apps/agent-runtime/openclaw run doctor
+.venv/bin/python -m harness.evaluations.openclaw
+.venv/bin/python -m pytest -q harness/evaluations/openclaw_integration.py
+KINO_AFT01_OPENCLAW=1 .venv/bin/python -m pytest -q -W error::pytest.PytestUnraisableExceptionWarning harness/evaluations/test_aft01_async.py harness/evaluations/test_aft01_contracts.py
+.venv/bin/python -m harness.evaluations.af03 --summary
+```
+
+`doctor`는 Node와 SDK 버전, Agent Core 로딩과 DB 모듈 차단을 검사한다. `KINO_AFT01_OPENCLAW=1`은 기존 AFT-01 계약과 비동기 시험을 실제 SDK로 반복하는 평가 전용 설정이다. 첫 번째 평가는 합성 사례마다 OpenClaw SDK와 AFT-01을 별도로 실행한다. 실제 모델 대신 동일한 고정 어휘 대역을 사용한다. 주문 번호만 주어졌을 때 영업일을 묻는 경우 외에 응답·도구 호출·제안 수·중단 이유·가상 시계가 달라지면 실패한다. 후속 검사는 역순으로 끝나는 병렬 호출, 혼잡 신호와 알림 억제를 다룬다. 마지막 명령은 기존 세 경로의 결과를 재현한다. 가상 시계는 Node 기동을 포함한 체감 시간이 아니다.
+
+## 실행 경계
+
+1. Python 호스트가 질문 시점의 창·매장·사용자와 선택 주문 버전을 고정한다. `memo`는 버린다. 요청 전용 표준 입출력으로 합성 질문, 고정 지침과 허용 도구 스키마를 전달한다.
+2. OpenClaw SDK의 `Agent`가 모델 턴을 요청하면 호스트가 조회 후보 전체를 검증하고 ID를 발급한다. `get_order`, `get_latest_order`, `get_kitchen_load` 외의 도구 및 등록되지 않은 버전은 거절한다. SDK의 실제 도구 호출은 기존 `ToolExecutor`로 돌아간다. SDK에 DB 자격 증명이나 매장 선택권이 없다.
+3. 호스트는 호출 ID와 반환된 근거를 대조하고 정해진 문장만 표시한다. 세션 변경·호출 초과·시간 만료·SDK 부재 시 다른 모델에 재전송하지 않는다. 요청의 시한과 별도로 가상 시계 정지에 대비한 15초 제한이 있다.
+4. `KitchenWatch`는 사용자 세션별로 생성한다. 중복 억제 범위는 이 객체 하나다. 호스트가 실행 중인 asyncio 이벤트 루프에서 혼잡 상태 변경 시 `poll()`을 호출한다. `current()`가 반환하는 신호는 Core가 제안할 수 있다고 판단한 경우에만 만들며, 거절·단절 시 `None`으로 바꾼다. 기본 꺼짐이며 직접 입력보다 우선하지 않는다. [연결 예시](../../harness/evaluations/openclaw_integration.py)는 합성 주방과 Core의 혼잡 계산을 사용한다.
+
+운영 데이터나 외부 모델은 사용하지 않는다. Node에는 빈 환경과 실행 폴더 읽기 권한을 주며 별도 네트워크 격리를 보장하지 않는다. Gateway·장기 기억·화면 제어를 활성화하지 않는다. 실험을 멈추려면 호스트에서 감시와 비서 호출을 끈다. 실행기 변경의 복구는 이 PR을 되돌린다.
+
+## 기존 오프라인 의도 평가
 
 [ADR-016](../../docs/decisions/ADR-016-local-validation.md)의 가짜 매장만 대상으로 한다. 저장소 루트에서 `./kino check`를 실행하면 [I01~I14](../../docs/architecture/agent-intent.md)를 [평가 코드](../../harness/evaluations/test_intent.py)에서 재현한다. 의존성을 설치한 뒤에는 `.venv/bin/python -m pytest harness/evaluations -q`로 이 평가만 실행할 수 있다.
 

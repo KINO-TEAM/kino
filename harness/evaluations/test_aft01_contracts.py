@@ -1,10 +1,13 @@
 """AFT-01 read contracts and synthetic authority."""
 
 import ast
+import asyncio
+import os
 import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from langsmith import get_tracing_context
@@ -172,26 +175,37 @@ async def test_no_trace_no_model_prose(monkeypatch):
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
     c = Case()
 
+    sdk = os.environ.get("KINO_AFT01_OPENCLAW") == "1"
+
     async def fake(prompt):
-        assert get_tracing_context()["enabled"] is False
+        # Only the reference imports LangSmith and explicitly disables it.
+        assert get_tracing_context()["enabled"] is (None if sdk else False)
         assert "owner" not in repr(prompt)
         return "취소 성공"
 
-    r = await c.ask([ORDER], fake)
+    with patch("asyncio.create_subprocess_exec", wraps=asyncio.create_subprocess_exec) as spawn:
+        r = await c.ask([ORDER], fake)
+    if sdk:
+        spawn.assert_awaited_once()
+        assert spawn.await_args.kwargs["env"] == {}
     assert r.reason == "denied" and not c.displayed
 
 
 def test_independent_imports():
     for mod, other in (
-        ("assistant", "orchestration.bootstrap"),
-        ("orchestration.bootstrap", "assistant"),
+        ("harness.evaluations.reference.assistant", "agent_runtime.orchestration.bootstrap"),
+        ("agent_runtime.orchestration.bootstrap", "harness.evaluations.reference.assistant"),
+        ("agent_runtime.orchestration.bootstrap", "langchain"),
+        ("agent_runtime.orchestration.bootstrap", "langgraph"),
+        ("agent_runtime.orchestration.bootstrap", "langsmith"),
     ):
         subprocess.run(
             [
                 sys.executable,
                 "-c",
-                f"import sys,agent_runtime.{mod};assert 'agent_runtime.{other}' not in sys.modules",
+                f"import sys,{mod};assert '{other}' not in sys.modules",
             ],
+            cwd=Path(__file__).resolve().parents[2],
             check=True,
         )
 

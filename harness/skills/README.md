@@ -17,13 +17,13 @@
 | 주문 생성 계약과 클라이언트·Mock 비교 | `$kino-api-sync`          | `/kino-api-sync`          | [계약 대조](kino-api-sync/SKILL.md)            |
 | DB 변경·Alembic 복구 확인             | `$kino-db-migration`      | `/kino-db-migration`      | [마이그레이션](kino-db-migration/SKILL.md)     |
 | 연습 주문과 비서 창 검증              | `$kino-pos-e2e`           | `/kino-pos-e2e`           | [브라우저 검사](kino-pos-e2e/SKILL.md)         |
-| LangGraph 승인·재개 설계              | `$kino-agent-builder`     | `/kino-agent-builder`     | [비서](kino-agent-builder/SKILL.md)            |
+| OpenClaw 비서와 승인·재개 설계        | `$kino-agent-builder`     | `/kino-agent-builder`     | [비서](kino-agent-builder/SKILL.md)            |
 | PR 지적 재현·수정·검증                | `$kino-review-fix`        | `/kino-review-fix`        | [리뷰 반영](kino-review-fix/SKILL.md)          |
 | Git·노션 차이 확인과 요청 범위 동기화 | `$kino-doc-sync`          | `/kino-doc-sync`          | [문서](kino-doc-sync/SKILL.md)                 |
 | FastAPI 경로·모델                     | `$fastapi`                | `/fastapi`                | [FastAPI](fastapi/SKILL.md)                    |
 | 로컬 Playwright 시나리오              | `$webapp-testing`         | `/webapp-testing`         | [Anthropic](webapp-testing/SKILL.md)           |
 | MCP 도구 설계                         | `$mcp-builder`            | `/mcp-builder`            | [Anthropic](mcp-builder/SKILL.md)              |
-| LangGraph 구현 참고                   | `$langchain-build-agent`  | `/langchain-build-agent`  | [LangChain](langchain-build-agent/SKILL.md)    |
+| 평가용 LangGraph 구현 참고            | `$langchain-build-agent`  | `/langchain-build-agent`  | [LangChain](langchain-build-agent/SKILL.md)    |
 | 화면의 반복 장식과 배치 점검          | `$frontend-design-deslop` | `/frontend-design-deslop` | [Samber 연결](frontend-design-deslop/SKILL.md) |
 
 예시 요청은 `$kino-api-sync 주문 생성 응답 차이를 파일과 줄 번호로 정리해 줘`, `/frontend-design-deslop 주문 장부에서 고객 식별을 방해하는 장식과 잘린 글자를 점검해 줘`처럼 쓴다.

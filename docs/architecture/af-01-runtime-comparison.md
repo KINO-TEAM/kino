@@ -1,5 +1,7 @@
 # AF-01 · 선택한 주문과 최근 주문을 구분하는 실행 방식
 
+> [ADR-038](../decisions/ADR-038-openclaw.md) 이후 기본 실행기는 OpenClaw다. 이 문서의 LangChain·LangGraph 경로는 비교용으로 보존한다.
+
 **기본안은 Python LangGraph 유지다.** Pydantic AI로 옮기려면 기존 분기와 세션 검사를 새 실행 방식에 연결하고 회귀 사례를 다시 검증해야 한다. 전환 비용을 상쇄할 만큼 오류나 관리 비용이 줄어든다는 측정 근거는 없다. 두 후보 모두 새 주문 조회 도구를 연결할 때 KINO가 조회 전과 결과 표시 전에 화면과 권한을 대조해야 한다.
 
 [ADR-012](../decisions/ADR-012-langgraph-agent-runtime.md)에서 대안으로 검토한 Pydantic AI를 같은 사례로 다시 비교했다. [ADR-019](../decisions/ADR-019-agent-first.md)가 승인한 범위는 “개발 순서와 보류 범위”다. 교체를 제안하려면 별도 ADR과 회귀 근거가 필요하다.
@@ -24,8 +26,8 @@
 
 ## 저장소에서 확인한 출발점
 
-- [현재 의존성](../../apps/agent-runtime/pyproject.toml)은 LangGraph 1.3.5와 LangSmith 0.18.0을 고정한다. [AI-01](../../apps/agent-runtime/src/agent_runtime/intent.py)의 `evaluate`는 고정 문구와 모델 대역으로 분기하고 세션을 대조한다. 조회는 견적·기존 결과·메뉴로 제한하며 추적을 끈다. 선택 주문과 최근 주문 조회는 아직 없다.
-- 기존 [`evaluate`의 조회 직전과 반환 직전 세션 검사](../../apps/agent-runtime/src/agent_runtime/intent.py)는 견적 예시에서 해석 중 권한이 사라지면 조회를 막고([test_no_read_after_session_changes_in_model](../../harness/evaluations/test_intent.py)), 조회 후 세션이 사라지면 결과를 폐기한다([test_i06_stale_after_read](../../harness/evaluations/test_intent.py)). 새 주문 도구의 대상·개정과 수집 범위는 따로 검증해야 한다.
+- [개발 의존성](../../pyproject.toml)은 LangGraph 1.3.5와 LangSmith 0.18.0을 고정한다. [AI-01](../../harness/evaluations/reference/intent.py)의 `evaluate`는 고정 문구와 모델 대역으로 분기하고 세션을 대조한다. 조회는 견적·기존 결과·메뉴로 제한하며 추적을 끈다. 선택 주문과 최근 주문 조회는 아직 없다.
+- 기존 [`evaluate`의 조회 직전과 반환 직전 세션 검사](../../harness/evaluations/reference/intent.py)는 견적 예시에서 해석 중 권한이 사라지면 조회를 막고([test_no_read_after_session_changes_in_model](../../harness/evaluations/test_intent.py)), 조회 후 세션이 사라지면 결과를 폐기한다([test_i06_stale_after_read](../../harness/evaluations/test_intent.py)). 새 주문 도구의 대상·개정과 수집 범위는 따로 검증해야 한다.
 - [MCP-01](../../apps/core-api/src/core_api/mcp/menu.py)은 매장과 인증 정보를 호출 인자에서 분리하고 메뉴 한 건을 검증하는 로컬 예시다. 두 후보 모두 공개 계약을 유지한다. 향후 실제 조회는 REST와 같은 Core 서비스를 거치고 Core가 권한을 재확인한다. Runtime에는 운영 DB 자격 증명과 쓰기 도구를 주지 않는다.
 
 ## 결정표

@@ -370,21 +370,11 @@ name = "kino-agent-runtime"
 version = "0.1.0"
 source = { editable = "apps/agent-runtime" }
 dependencies = [
-    { name = "langchain" },
-    { name = "langchain-core" },
-    { name = "langgraph" },
-    { name = "langsmith" },
     { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "langchain", specifier = "==1.7.1" },
-    { name = "langchain-core", specifier = "==1.9.5" },
-    { name = "langgraph", specifier = "==1.3.5" },
-    { name = "langsmith", specifier = "==0.18.0" },
-    { name = "pydantic", specifier = "==2.14.4" },
-]
+requires-dist = [{ name = "pydantic", specifier = "==2.14.4" }]
 
 [[package]]
 name = "kino-business-core"
@@ -452,6 +442,10 @@ dev = [
     { name = "kino-business-core" },
     { name = "kino-contracts" },
     { name = "kino-core-api" },
+    { name = "langchain" },
+    { name = "langchain-core" },
+    { name = "langgraph" },
+    { name = "langsmith" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -474,6 +468,10 @@ dev = [
     { name = "kino-business-core", editable = "packages/business-core" },
     { name = "kino-contracts", editable = "packages/contracts" },
     { name = "kino-core-api", editable = "apps/core-api" },
+    { name = "langchain", specifier = "==1.7.1" },
+    { name = "langchain-core", specifier = "==1.9.5" },
+    { name = "langgraph", specifier = "==1.3.5" },
+    { name = "langsmith", specifier = "==0.18.0" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "ruff", specifier = "==0.17.7" },
 ]

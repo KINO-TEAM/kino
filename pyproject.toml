@@ -26,6 +26,11 @@ dev = [
   "kino-business-core",
   "kino-contracts",
   "kino-core-api",
+  # Offline evaluation references only.
+  "langchain==1.7.1",
+  "langchain-core==1.9.5",
+  "langgraph==1.3.5",
+  "langsmith==0.18.0",
   "pytest==9.2.0",
   "ruff==0.17.7",
 ]

@@ -1,6 +1,6 @@
 # AF-03 · 같은 가상 매장 관측으로 비서 비교
 
-2026-12-22, 기준 [main a297928](https://github.com/KINO-TEAM/kino/commit/a297928e315ef73dc49c6af3a294d627c8017505). [AF-02](af-02-offline-assistant.md)와 [AFT-01](aft-01-offline.md)의 기존 합성 대역을 비교했다. [의도 분기](../../apps/agent-runtime/src/agent_runtime/intent.py)는 수동 전환과 주문일 확인을 비교할 때 사용했다. 원본 재생기와 세 실행 경로는 변경하지 않았다. 실모델 품질과 영업 효과는 미평가다.
+2026-12-22, 기준 [main a297928](https://github.com/KINO-TEAM/kino/commit/a297928e315ef73dc49c6af3a294d627c8017505). [AF-02](af-02-offline-assistant.md)와 [AFT-01](aft-01-offline.md)의 기존 합성 대역을 비교했다. [의도 분기](../../harness/evaluations/reference/intent.py)는 수동 전환과 주문일 확인을 비교할 때 사용했다. 원본 재생기와 세 실행 경로는 변경하지 않았다. 실모델 품질과 영업 효과는 미평가다.
 
 ## 재현
 

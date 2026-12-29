@@ -5,10 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TypedDict
 
-from langgraph.graph import END, START, StateGraph
-from langsmith import tracing_context
-
-from .assistant_reads import (
+from agent_runtime.assistant_reads import (
     Evidence,
     Rejected,
     Reply,
@@ -18,6 +15,8 @@ from .assistant_reads import (
     valid_target,
     verify,
 )
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
 
 VERSION = "af02-v1"
 GUIDE = """피자 매장 비서 키노다. 이 주문은 화면 선택, 방금은 최근 확정 접수다.
