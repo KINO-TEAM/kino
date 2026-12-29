@@ -178,6 +178,8 @@ curl -H "Authorization: Bearer $(./kino token owner)" http://127.0.0.1:8000/v1/s
 | 검증 | `pnpm run build` 또는 `pnpm run build:verification` | `pnpm run preview`          | `dist/verification/index.html` |
 | 연습 | `pnpm run build:practice`                           | `pnpm run preview:practice` | `dist/practice/`               |
 
+연습 빌드는 POS 코드와 외부 라이브러리를 분리하고 첫 화면에서 함께 불러온다. 파일별 JavaScript 크기는 전송 압축 전 500 kB 이내로 검사한다. 미리보기에는 `dist/practice/` 전체를 사용한다.
+
 검증에는 검증 디렉터리만 사용한다. 상위 `dist`에는 연습 파일이나 과거 빌드가 남을 수 있다. [ADR-025](decisions/ADR-025-windows-practice.md)에 따라 승인된 주소와 인증 계약이 없는 동안 검증 화면은 모든 연결을 차단한다. URL이나 환경 변수로 열 수 없다. 두 preview 모두 Core 프록시를 쓰지 않는다. 연습은 세션마다 한 번 만든 Mock과 API를 창에 주입한다.
 
 `tests/test_preview_build.py`는 실제 빌드와 오염된 입력을 검사한다. `apps/web/src/test/verification-rehearsal.test.ts`의 인증과 매장 응답 표식은 격리 시험 전용이다. 운영 연동 전에는 승인된 대상·인증 계약에 맞춰 매장 소속과 만료, 응답 순서, 리다이렉트 차단을 다시 검증한다. 실패 시 검증 산출물을 폐기하고 로컬 개발 모드만 사용한다.

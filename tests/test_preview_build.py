@@ -30,11 +30,18 @@ def build(mode: str, output: Path, *args: str, error: str = "") -> None:
         assert result.returncode == 0, result.stderr
 
 
-def test_verification_has_no_executable_or_copied_assets(tmp_path: Path) -> None:
+def test_practice_keeps_mock_and_limits_each_javascript_chunk(tmp_path: Path) -> None:
     practice = tmp_path / "practice"
     build("practice", practice)
-    scripts = b"".join(file.read_bytes() for file in practice.rglob("*.js"))
+    # Match Vite's default 500 kB warning before transfer compression.
+    chunks = list(practice.rglob("*.js"))
+    for chunk in chunks:
+        assert chunk.stat().st_size <= 500_000, chunk
+    scripts = b"".join(chunk.read_bytes() for chunk in chunks)
     assert b"dev-mock-token" in scripts and b"loadDemoOrders" in scripts
+
+
+def test_verification_has_no_executable_or_copied_assets(tmp_path: Path) -> None:
     output = tmp_path / "verification"
     output.mkdir()
     (output / "companion.html").write_text("stale")
