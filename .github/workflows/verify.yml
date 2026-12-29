@@ -30,6 +30,11 @@ jobs:
         run: ./kino tasks check --pr="$TASK_BRANCH" --base=HEAD^1
       - name: Check contracts, generated types and tests
         run: ./kino check
+      - name: Compare the isolated OpenClaw loop with the offline control
+        run: |
+          npm ci --prefix apps/agent-runtime/openclaw --ignore-scripts --no-audit --no-fund
+          .venv/bin/python -m harness.evaluations.openclaw
+          .venv/bin/python -m pytest -q harness/evaluations/openclaw_integration.py
       - name: Check a second generation against the committed contracts
         run: |
           ./kino contracts

@@ -76,15 +76,15 @@ Core의 일곱 모듈을 유지한다. 주문·주방·재고는 orders·kitchen
 
 아래는 2026-12-21 [기준 커밋](https://github.com/KINO-TEAM/kino/commit/6b2175842021e2fdd2abe8e21e65c5afba88422c)의 대조 기록이다. 최신 진행률은 [작업표](../../tasks/backlog.json), [완료 기록](../../tasks/completed/README.md), [열린 PR](https://github.com/KINO-TEAM/kino/pulls)로 다시 확인한다.
 
-| 영역            | 코드·검증 근거                                                                                                                                                                                 | 이 근거만으로 판단할 수 없는 것                                               |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 개발 하네스     | [오케스트레이션](../../harness/orchestrate.py) · [CI](../../.github/workflows/verify.yml) · [인계](../context/HANDOFF.md)                                                                      | 제품 비서가 실주문을 처리할 수 있는지                                         |
-| 수집·상태       | [주문 생성과 Outbox](../../packages/business-core/src/restaurant/orders/public.py) · [합성 판수](../../fixtures/pizza_replay.py) · [주방 모의](../../fixtures/kitchen_rehearsal.py)            | 운영 Worker 전달, 통합 상태 조회, 실시간 배달앱 수집                          |
-| 화면·기억       | [선택 주문·줄](../../apps/web/src/pos/assistantFocus.tsx) · [기억 실험](../../fixtures/memory_rehearsal.py)                                                                                    | 일곱 맥락의 조립, 고객·주문 연결 정확도, 영속 기억·철회                       |
-| 에이전트 하네스 | [의도 분기](../../apps/agent-runtime/src/agent_runtime/intent.py) · [품절 승인·복구](../../apps/agent-runtime/src/agent_runtime/sold_out.py) · [실험 한도](../../apps/agent-runtime/README.md) | 실제 모델의 자유 발화 이해, 공통 계획·반복·예산 제어, 프로세스 재시작 뒤 복구 |
-| 도구와 실행     | [로컬 메뉴 단건 조회](../../apps/core-api/src/core_api/mcp/menu.py) · [로컬 계약](../contracts/local-assistant-tools.md)                                                                       | 네트워크 MCP 서버나 주문·마감 도구의 운영 연결. 품절 변경은 모의다.           |
-| 평가 하네스     | [I01~I14 회귀](../../harness/evaluations/test_intent.py) · [K01~K24 자료](assistant-cases.json) · [채점 설계](assistant-evaluation.md)                                                         | 실제 모델 정확도, 사용량·비용·지연 실측, 배포 후 자동 회귀와 복귀             |
-| 현장과 운영     | [합성 검증](../verification.md) · [AWS 설계 인계](../../tasks/completed/AWS-01.json)                                                                                                           | 실매장 출시 조건 통과, AWS 자원 생성, 복구 실측                               |
+| 영역            | 코드·검증 근거                                                                                                                                                                      | 이 근거만으로 판단할 수 없는 것                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 개발 하네스     | [오케스트레이션](../../harness/orchestrate.py) · [CI](../../.github/workflows/verify.yml) · [인계](../context/HANDOFF.md)                                                           | 제품 비서가 실주문을 처리할 수 있는지                                         |
+| 수집·상태       | [주문 생성과 Outbox](../../packages/business-core/src/restaurant/orders/public.py) · [합성 판수](../../fixtures/pizza_replay.py) · [주방 모의](../../fixtures/kitchen_rehearsal.py) | 운영 Worker 전달, 통합 상태 조회, 실시간 배달앱 수집                          |
+| 화면·기억       | [선택 주문·줄](../../apps/web/src/pos/assistantFocus.tsx) · [기억 실험](../../fixtures/memory_rehearsal.py)                                                                         | 일곱 맥락의 조립, 고객·주문 연결 정확도, 영속 기억·철회                       |
+| 에이전트 하네스 | [의도 분기](../../harness/evaluations/reference/intent.py) · [품절 승인·복구](../../harness/evaluations/reference/sold_out.py) · [실험 한도](../../apps/agent-runtime/README.md)    | 실제 모델의 자유 발화 이해, 공통 계획·반복·예산 제어, 프로세스 재시작 뒤 복구 |
+| 도구와 실행     | [로컬 메뉴 단건 조회](../../apps/core-api/src/core_api/mcp/menu.py) · [로컬 계약](../contracts/local-assistant-tools.md)                                                            | 네트워크 MCP 서버나 주문·마감 도구의 운영 연결. 품절 변경은 모의다.           |
+| 평가 하네스     | [I01~I14 회귀](../../harness/evaluations/test_intent.py) · [K01~K24 자료](assistant-cases.json) · [채점 설계](assistant-evaluation.md)                                              | 실제 모델 정확도, 사용량·비용·지연 실측, 배포 후 자동 회귀와 복귀             |
+| 현장과 운영     | [합성 검증](../verification.md) · [AWS 설계 인계](../../tasks/completed/AWS-01.json)                                                                                                | 실매장 출시 조건 통과, AWS 자원 생성, 복구 실측                               |
 
 ### 엇갈린 기록 정리
 

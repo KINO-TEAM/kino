@@ -8,11 +8,12 @@ from threading import Event, Lock
 from uuid import UUID, uuid4
 
 import pytest
-from agent_runtime.sold_out import SoldOutRehearsal
 from core_api.mcp.menu import LocalMenuTools
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
+
+from harness.evaluations.reference.sold_out import SoldOutRehearsal
 
 APPLY = "sold_out_apply_v1"
 RESULT = "sold_out_result_v1"

@@ -1,5 +1,7 @@
 # Agent First · 첫 비서가 풀 문제
 
+> [ADR-038](../decisions/ADR-038-openclaw.md) 이후 기본 실행기는 OpenClaw다. 이 문서의 LangChain·LangGraph 경로는 비교용으로 보존한다.
+
 [ADR-028](../decisions/ADR-028-cloud-host.md) · [GUI와 Agent Host의 Context 계약](../contracts/gui-agent-context-v1.md) · [WIRE 개발 순서](../roadmap.md#클라우드-비서-연결-순서)
 
 [ADR-019](../decisions/ADR-019-agent-first.md) · [작업표](../../tasks/backlog.json) · [ORCA 지시문](../context/HANDOFF.md) · [노션 v2](https://app.notion.com/p/43caea34554c816eba40e5ae5beb1e1f)
@@ -14,7 +16,7 @@
 
 ## 무엇을 재사용하나
 
-- [현재 화면 선택](../../apps/web/src/pos/assistantFocus.tsx)과 [기존 의도 분기](../../apps/agent-runtime/src/agent_runtime/intent.py)를 기준으로 삼는다. 첫 시험은 화면 입력을 합성 대역으로 주며 POS 화면을 교체하지 않는다.
+- [현재 화면 선택](../../apps/web/src/pos/assistantFocus.tsx)과 [기존 의도 분기](../../harness/evaluations/reference/intent.py)를 기준으로 삼는다. 첫 시험은 화면 입력을 합성 대역으로 주며 POS 화면을 교체하지 않는다.
 - [매장 업무](../context/STORE.md)의 용어와 [지침](assistant-prompts.md)의 금지 추론을 가져온다. [주방·주문 상태](../context/STATE.md)는 각 업무의 기존 근거를 그대로 읽는다. 미수·결제·출력·조리 완료·기사 인계는 개별 사실이다.
 - [가상 하루](../../fixtures/day_replay.py)와 [장애 변형](../../fixtures/replay_faults.py)은 합성 입력과 외부 채점에 재사용한다. 실행 중 볼 수 있는 관측 기록과 미래 사건·정답을 분리한다. 전화 초안과 창 전환 사례는 별도 합성 입력이다.
 

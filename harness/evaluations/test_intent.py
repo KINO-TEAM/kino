@@ -5,7 +5,8 @@ from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
-from agent_runtime.intent import Focus, Line, Plan, Session, evaluate
+
+from harness.evaluations.reference.intent import Focus, Line, Plan, Session, evaluate
 
 BASE = Session("A", "owner", Focus("draft", 1, "sheet1", (Line("x", 2),), "x"))
 ORDER = replace(BASE, focus=Focus("order", 2, "order1", (Line("x", 2), Line("y", 1)), "y"))

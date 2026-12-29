@@ -32,8 +32,9 @@ def fixture_model(prompt):
 
 @pytest.fixture
 def case():
-    from agent_runtime.assistant import Limits, run
     from agent_runtime.assistant_reads import Kitchen, Order, Screen, SyntheticReads, Target
+
+    from harness.evaluations.reference.assistant import Limits, run
 
     screen = Screen("A", "owner", "pos", 7, Target("A41", 3))
     first = Order("A", screen.selected, "치즈 피자", 2, AT.replace(minute=52))
@@ -263,7 +264,7 @@ def test_wrong_order_reply_and_tampered_envelopes(case):
 
 
 def test_draft_and_missing_or_outdated_selection(case):
-    from agent_runtime.assistant import run
+    from harness.evaluations.reference.assistant import run
 
     empty = replace(case.now, selected=None)
     outcome = run(
@@ -379,7 +380,7 @@ def test_trace_disabled_and_manual_paths(case, monkeypatch):
     ("question", "proposal"), [(KITCHEN, LOAD), (LATEST, RECENT), (SELECTED, ORDER)]
 )
 def test_two_authorized_stores_share_alias_but_not_reads(case, question, proposal):
-    from agent_runtime.assistant import run
+    from harness.evaluations.reference.assistant import run
 
     b = replace(case.now, store="B", actor="ownerB", device="posB")
     other = replace(
@@ -425,7 +426,7 @@ def test_new_version_in_snapshot_cannot_be_read_as_old(case):
 
 
 def test_clock_failure_does_not_escape(case):
-    from agent_runtime.assistant import run
+    from harness.evaluations.reference.assistant import run
 
     result = run(
         SELECTED,
@@ -485,7 +486,7 @@ def test_incomplete_missing_selection_cannot_imply_stale_revision(case, action):
 @pytest.mark.parametrize("during", ["before_read", "after_read"])
 @pytest.mark.parametrize("failure", ["closed", "unavailable"])
 def test_closed_or_failed_screen_provider(case, during, failure):
-    from agent_runtime.assistant import run
+    from harness.evaluations.reference.assistant import run
 
     def current():
         if during == "after_read" and not case.read.called:

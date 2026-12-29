@@ -1,0 +1,8 @@
+{
+  "name": "kino-openclaw",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "openclaw": "2026.12.22"
+  }
+}

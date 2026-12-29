@@ -1,5 +1,7 @@
 # AFT-01 · 합성 조회 세 개의 비동기 실행
 
+> [ADR-038](../decisions/ADR-038-openclaw.md) 이후 기본 실행기는 OpenClaw다. 이 문서의 LangChain·LangGraph 경로는 비교용으로 보존한다.
+
 ## 구현 전 배치 대조와 PR 계획
 
 [#113](https://github.com/KINO-TEAM/kino/pull/113) 병합 기준 `0cbbb92`의 [설계](agent-tools.md)와 예약 직후 `fdbe792`의 트리를 대조했다. 기존 `agent_runtime`에는 패키지 진입점과 `assistant.py`, `assistant_reads.py`, `intent.py`, `sold_out.py`만 있다. AF-02의 두 모듈과 `harness/evaluations/test_af02.py`는 그대로 둔다. 기존 진입점에서 새 경로를 불러오지 않는다.
@@ -49,4 +51,4 @@
 
 호스트와 자료원은 신뢰하는 합성 메모리 구현이다. 동기 스냅숏과 계산이 이벤트 루프를 오래 막거나 하위 작업이 취소에 영구히 응하지 않는 상황에서 강제 회수는 보장하지 않는다. 마감은 새 호출과 결과 전달을 차단한다. 하위 작업 정리를 기다리므로 Task가 마감까지 종료된다는 보장은 없다. 취소를 받고 늦게 종료하는 대역까지 검증했다. 시험용 한도는 운영값으로 확정하지 않는다. 외부 추적을 끄고 합성 시험에서 네트워크 시도를 차단한다. 실모델의 판단 품질·비용, 실제 POS 응답 속도, 업무 쓰기, UIA·MCP·DB 격리와 복구, S0 비교는 평가하지 않았다.
 
-기존 진입점은 새 경로를 호출하지 않는다. 문제가 생기면 `orchestration.bootstrap` 사용을 중단하고 `agent_runtime.assistant`와 기존 대조군을 사용한다. 의존성까지 되돌릴 때는 AFT-01 변경을 별도 복구 PR로 되돌리고 기준 `0cbbb92`의 `apps/agent-runtime/pyproject.toml`과 `uv.lock`을 함께 대조한다. 잠금 설치 뒤 AF-02와 전체 검사를 다시 실행한다. AF-03은 병합과 회귀 확인 후 별도 요청이 있을 때만 진행한다.
+기존 진입점은 새 경로를 호출하지 않는다. 문제가 생기면 `orchestration.bootstrap` 사용을 중단하고 `harness.evaluations.reference.assistant`와 기존 대조군을 사용한다. 의존성까지 되돌릴 때는 AFT-01 변경을 별도 복구 PR로 되돌리고 기준 `0cbbb92`의 `apps/agent-runtime/pyproject.toml`과 `uv.lock`을 함께 대조한다. 잠금 설치 뒤 AF-02와 전체 검사를 다시 실행한다. AF-03은 병합과 회귀 확인 후 별도 요청이 있을 때만 진행한다.

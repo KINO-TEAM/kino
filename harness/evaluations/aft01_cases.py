@@ -111,6 +111,9 @@ class Case:
         from agent_runtime.context.snapshot import Limits
         from agent_runtime.orchestration.bootstrap import build
 
+        from harness.evaluations.reference.langchain import reference
+
+        options.setdefault("loop", reference)
         actions = iter(steps)
 
         async def model(prompt):

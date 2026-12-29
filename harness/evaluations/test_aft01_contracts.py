@@ -183,14 +183,17 @@ async def test_no_trace_no_model_prose(monkeypatch):
 
 def test_independent_imports():
     for mod, other in (
-        ("assistant", "orchestration.bootstrap"),
-        ("orchestration.bootstrap", "assistant"),
+        ("harness.evaluations.reference.assistant", "agent_runtime.orchestration.bootstrap"),
+        ("agent_runtime.orchestration.bootstrap", "harness.evaluations.reference.assistant"),
+        ("agent_runtime.orchestration.bootstrap", "langchain"),
+        ("agent_runtime.orchestration.bootstrap", "langgraph"),
+        ("agent_runtime.orchestration.bootstrap", "langsmith"),
     ):
         subprocess.run(
             [
                 sys.executable,
                 "-c",
-                f"import sys,agent_runtime.{mod};assert 'agent_runtime.{other}' not in sys.modules",
+                f"import sys,{mod};assert '{other}' not in sys.modules",
             ],
             check=True,
         )

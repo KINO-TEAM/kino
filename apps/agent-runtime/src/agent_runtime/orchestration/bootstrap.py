@@ -12,17 +12,20 @@ from ..adapters.screen import ScreenContextProvider, ScreenHost
 from ..context.provider import ContextProvider
 from ..context.snapshot import Budget, Clock, Limits, Outcome, Request, Stop
 from ..tools.registry import ToolRegistry
-from .runtime import Run, SyntheticModel
+from .openclaw import openclaw
+from .runtime import Loop, Run, SyntheticModel
 
 
 @dataclass(frozen=True)
 class Assistant:
     host: ScreenHost
     model: SyntheticModel
+    loop: Loop
     clock: Clock
     limits: Limits
     provider: ContextProvider
     registry: Callable[[Request], ToolRegistry]
+    before_display: Callable[[Run, Outcome], Outcome] | None = None
 
     def start(
         self, window: str, question: str, at: datetime, *, memo: str = ""
@@ -36,7 +39,7 @@ class Assistant:
             return asyncio.create_task(self._unavailable(started))
         budget = Budget(req, self.host, self.clock, self.limits, started)
         try:
-            run = Run(budget, question, self.provider, self.registry(req), self.model)
+            run = Run(budget, question, self.provider, self.registry(req), self.model, self.loop)
         except Exception:
             task = asyncio.create_task(self._unavailable(started, budget))
         else:
@@ -66,6 +69,9 @@ class Assistant:
         result = await run.run()
         try:
             run.budget.check()
+            if self.before_display is not None:
+                result = self.before_display(run, result)
+                run.budget.check()
             if result.text:
                 self.host.publish(run.budget.request, result)
             return result
@@ -78,6 +84,7 @@ def build(
     model: SyntheticModel,
     clock: Clock,
     *,
+    loop: Loop = openclaw,
     limits: Limits,
     source: Callable,
     provider: ContextProvider | None = None,
@@ -89,6 +96,7 @@ def build(
     return Assistant(
         host,
         model,
+        loop,
         clock,
         Limits.model_validate(limits),
         provider if provider is not None else ScreenContextProvider(),

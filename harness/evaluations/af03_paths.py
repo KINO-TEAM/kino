@@ -4,13 +4,14 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from unittest.mock import Mock
 
-from agent_runtime import assistant, intent
 from agent_runtime.adapters.screen import ScreenHost
 from agent_runtime.context.snapshot import Limits, Selection, Session
 from agent_runtime.orchestration.bootstrap import build
 
 from harness.evaluations.af03_inputs import Question
 from harness.evaluations.aft01_cases import Clock, synthetic
+from harness.evaluations.reference import assistant, intent
+from harness.evaluations.reference.langchain import reference
 from harness.evaluations.test_af02 import fixture_model
 
 READS = {"get_order", "get_latest_order", "get_kitchen_load"}
@@ -105,7 +106,7 @@ class Probe:
             raise ValueError("AF-02 call mismatch")
         return self.result(r, r.text)
 
-    async def aft01(self, q):
+    async def assistant_run(self, q, *, loop=reference):
         async def model(prompt):
             action = self.proposals(await synthetic(prompt))
             if isinstance(action, list):
@@ -118,6 +119,7 @@ class Probe:
             model,
             self.clock,
             source=lambda req: self,
+            loop=loop,
             limits=Limits(calls=2, turns=4, parallel=2, timeout_ms=100),
         )
         r = await app.start("pos", q.text, self.source.as_of, memo=q.memo)
@@ -161,5 +163,5 @@ async def exercise(path: str, q: Question) -> Observed:
     if path == "AF-02":
         return probe.af02(q)
     if path == "AFT-01":
-        return await probe.aft01(q)
+        return await probe.assistant_run(q)
     raise ValueError(path)
