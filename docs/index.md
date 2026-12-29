@@ -1,5 +1,9 @@
 # Knowledge map
 
+[피크 시나리오](store-scenarios.md) · [현재 MVP와 장기 목표](product.md) · [ADR-037](decisions/ADR-037-store-autonomy.md)
+
+[업무 위임](agent-autonomy.md) · [대화로 바꾸는 기준](dynamic-policy.md) · [매장별 학습](agent-learning.md) · [AI 비용 평가](ai-cost-strategy.md)
+
 [KINO 문제 정의](problem-definition.md) · 매장에서 반복되는 확인 업무와 첫 현장 시험
 
 [MVP 6개 업무의 완료 판정과 코드 근거](mvp-acceptance.md) · [ADR-034](decisions/ADR-034-mvp-acceptance.md) · [담당별 잔여 작업 조회](../tasks/README.md)

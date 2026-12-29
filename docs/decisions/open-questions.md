@@ -1,5 +1,7 @@
 # Decisions and open questions
 
+[ADR-037 · 매장 PC 업무 위임](ADR-037-store-autonomy.md)은 장기 제품 방향을 기록한다. D02·D04·D09·D16의 현재 승인 범위와 미결 사항을 유지한다.
+
 [ADR-035](ADR-035-store-actions.md)에서 운영 판단 기준을 추가했다. 실제 계정, 공통 저장 경계, 채널·기기별 적용과 자료 보존은 별도 승인한다.
 
 [ADR-033 · 매장 운영 15개 결정](ADR-033-store-policies.md) 기존 결정 중 재고 차감 시점과 완료 후 사유 조건을 대체한다.

@@ -1,5 +1,7 @@
 # KINO 개발 문맥
 
+[피크 상황](../store-scenarios.md)과 [제품 범위](../product.md)를 함께 읽는다. [ADR-037](../decisions/ADR-037-store-autonomy.md)의 자율화 5단계는 장기 목표다. [정책 갱신](../dynamic-policy.md)·[학습](../agent-learning.md)·[비용 관리](../ai-cost-strategy.md) 제안으로 현재 업무 권한을 확대하지 않는다.
+
 [KINO 문제 정의](../problem-definition.md)에서 매장 관찰, 제품 결정, 효과를 확인할 가설을 구분한다.
 
 [여섯 업무의 완료 판정](../mvp-acceptance.md)과 `./kino tasks board --mvp`를 먼저 확인한다. DATA-01·RELAY-01·TICKET-01은 완료 기록이 있다. FACT-01은 #216의 검토와 공개 계약 대조를 확인한다. 과거 24·33·38·44·47건은 시점과 범위가 겹치므로 합산하지 않는다.
