@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
 import "./count-sheet.css";
 
-export type CountLine = {
+type CountLine = {
   name: string;
   unit: string;
   expected: number;

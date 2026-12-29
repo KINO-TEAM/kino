@@ -1,7 +1,7 @@
+import { isCanonicalUuid } from "../uuid";
 import { useEffect, useState, type FormEvent } from "react";
 import { ActionButton, TextFieldInput, TextFieldRoot } from "@seed-design/react";
 import { VerifiedPos } from "./VerifiedPos";
-import { uuid } from "../../pos/deviceDraft";
 import { ApiProvider } from "./context";
 import { localApi, type StoreName } from "./local";
 import { lostOrderAccess, type ApiClient } from "./client";
@@ -57,7 +57,7 @@ export function LocalSession() {
       );
       if (
         !valid ||
-        !uuid(sub) ||
+        !isCanonicalUuid(sub) ||
         iss !== "kino-dev" ||
         aud !== "kino-core-api" ||
         !Number.isFinite(exp) ||

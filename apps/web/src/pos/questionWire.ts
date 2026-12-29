@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import type { WindowProposal, ReviewSession } from "./windowProposal";
 import type { components } from "../../../../packages/api-client/schema";
 
@@ -15,9 +16,6 @@ const events: readonly Recent["event"][] = [
   "task.interrupted",
   "task.resumed",
 ];
-const uuid = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 function exact(value: unknown, ...keys: string[]): boolean {
   return (
     !!value &&
@@ -56,7 +54,7 @@ function safeLine(value: unknown): value is Schemas["QuoteLine"] {
   if (!exact(value, "menu_id", "quantity", "options")) return false;
   const { menu_id, quantity, options } = value as Schemas["QuoteLine"];
   return (
-    uuid(menu_id) &&
+    isCanonicalUuid(menu_id) &&
     Number.isInteger(quantity) &&
     quantity >= 1 &&
     quantity <= 999 &&
@@ -65,7 +63,7 @@ function safeLine(value: unknown): value is Schemas["QuoteLine"] {
     options.every(
       (o) =>
         exact(o, "option_id", "quantity") &&
-        uuid(o.option_id) &&
+        isCanonicalUuid(o.option_id) &&
         Number.isInteger(o.quantity) &&
         o.quantity >= 1 &&
         o.quantity <= 10,
@@ -79,7 +77,7 @@ function sameTarget(target: Target, known: Target | null) {
     !!known &&
     exact(target, "id", "type", "version", "selected_item_id") &&
     target.type === "order" &&
-    uuid(target.id) &&
+    isCanonicalUuid(target.id) &&
     target.id === known.id &&
     target.version === known.version &&
     Number.isSafeInteger(target.version) &&
@@ -135,7 +133,7 @@ export class QuestionGate {
     const matches = (source: Session, f: Extract<Frame, { request_id: string }>) =>
       sameSession(source) &&
       exact(f, ...Object.keys(envelope), "type", "message_id", "payload") &&
-      uuid(f.message_id) &&
+      isCanonicalUuid(f.message_id) &&
       f.schema_version === "1.0" &&
       f.request_id === q.request_id &&
       f.conversation_id === q.conversation_id &&
@@ -151,14 +149,14 @@ export class QuestionGate {
           !exact(f, "type", "schema_version", "message_id", "payload") ||
           f.schema_version !== "1.0" ||
           f.type !== "notification" ||
-          !uuid(f.message_id)
+          !isCanonicalUuid(f.message_id)
         )
           return;
         const p = f.payload;
         if (
           exact(p, "kind", "entity_id", "expires_at") &&
           (p.kind === "order_accepted" || p.kind === "kitchen_ready") &&
-          uuid(p.entity_id) &&
+          isCanonicalUuid(p.entity_id) &&
           future(p.expires_at, now())
         )
           return p.entity_id;
@@ -218,7 +216,7 @@ export class QuestionGate {
         const p = f.payload;
         if (
           !exact(p, "context_id", "sheet_id", "draft_revision", "expires_at", "fields") ||
-          !uuid(p.context_id) ||
+          !isCanonicalUuid(p.context_id) ||
           p.sheet_id !== task.sheet_id ||
           p.draft_revision !== task.draft_revision ||
           !future(p.expires_at, now()) ||
@@ -260,7 +258,7 @@ export class QuestionGate {
           if (
             exact(p, "response_type", "message", "basis", "as_of", "action_id") &&
             p.response_type === "action" &&
-            uuid(p.action_id) &&
+            isCanonicalUuid(p.action_id) &&
             future(p.as_of, Date.parse(q.payload.captured_at) - 1) &&
             Date.parse(p.as_of) <= now()
           )
@@ -291,7 +289,7 @@ export class QuestionGate {
           completed.message === "항목을 강조할게요." &&
           completed.basis === "selection" &&
           sameTarget(p.target, chosen) &&
-          uuid(p.target.selected_item_id)
+          isCanonicalUuid(p.target.selected_item_id)
         ) {
           const item = p.target.selected_item_id;
           execute = () => actions.highlight(item);

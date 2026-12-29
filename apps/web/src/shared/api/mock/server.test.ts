@@ -1,3 +1,4 @@
+import orderCases from "../../../../../../fixtures/order-input-cases.json";
 import hours from "../../../../../../fixtures/mvp/store-hours.json";
 import { describe, expect, it } from "vitest";
 import seed from "../../../../../../fixtures/seed/pizzanews-menu.json";
@@ -165,6 +166,29 @@ describe("Mock 주문 저장", () => {
     const item = seed.menu_items.find((m) => m.option_group_ids.length === 0)!;
     return { item, body: { items: [{ menu_item_id: item.id, quantity: 2 }], memo: " 덜 맵게 " } };
   };
+
+  it.each(orderCases.cases)("공통 주문 입력 $name", async ({ fields, valid, stored_label }) => {
+    const { server, api } = setup();
+    const body = JSON.stringify({ ...orderCases.base, ...fields });
+    for (const suffix of ["/quote", ""]) {
+      const response = await server.fetch(`/v1/stores/${MOCK_STORE_ID}/orders${suffix}`, {
+        method: "POST",
+        headers: { "Idempotency-Key": "contract-order" },
+        body,
+      });
+      if (!valid) {
+        expect(response.status).toBe(422);
+        expect((await response.json()).code).toBe("VALIDATION_FAILED");
+      } else {
+        expect(response.status).toBe(suffix ? 200 : 201);
+        if (!suffix && stored_label !== undefined) {
+          const stored = await api.getOrder((await response.json()).id);
+          expect(stored.table_label).toBe(stored_label);
+        }
+      }
+    }
+    expect((await api.listOrders()).items).toHaveLength(valid ? 1 : 0);
+  });
 
   it("같은 멱등 키 + 같은 본문은 주문을 하나만 만들고 같은 응답을 돌려준다", async () => {
     const { api, server } = setup();

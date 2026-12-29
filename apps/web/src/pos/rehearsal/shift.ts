@@ -3,7 +3,7 @@ import type { AppOrder } from "./platform";
 import { validBooking } from "./kitchen";
 import type { Order, OrderSummary, MenuItem } from "../../shared/api/types";
 
-export type Product = {
+type Product = {
   sku: string;
   name: string;
   price: number;

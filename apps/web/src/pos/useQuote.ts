@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "../shared/api/context";
 import type { OrderCreateRequest, OrderQuote } from "../shared/api/types";
 
-export type QuoteState =
+type QuoteState =
   | { status: "idle" }
   | { status: "loading"; previous: OrderQuote | null }
   | { status: "ok"; quote: OrderQuote }

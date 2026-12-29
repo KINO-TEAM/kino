@@ -235,7 +235,12 @@ def test_option_availability_and_required_group(catalog):
     ok, out = (o["id"] for o in group["options"])
     body = order(item, ok)
     body["items"][0]["options"][0]["quantity"] = 2
+    too_many = order(item, ok)
+    too_many["items"][0]["options"][0]["quantity"] = 11
     for path in (root + "/orders/quote", root + "/orders"):
+        for bad in (order(item, ok, ok), too_many):
+            rejected = post(c, path, bad)
+            assert rejected.status_code == 422 and rejected.json()["code"] == "VALIDATION_FAILED"
         assert post(c, path, order(item)).json()["code"] == "OPTION_SELECTION_INVALID"
         assert post(c, path, order(item, str(uuid4()))).json()["code"] == "OPTION_SELECTION_INVALID"
         sold = post(c, path, order(item, out))

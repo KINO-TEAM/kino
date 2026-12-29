@@ -6,14 +6,14 @@ import type { MenuGroup, MenuItem } from "../shared/api/types";
 export const SIZE_ORDER = ["R", "L", "F"] as const;
 export type Size = (typeof SIZE_ORDER)[number];
 
-export interface BoardTile {
+interface BoardTile {
   key: string;
   name: string;
   /** 사이즈가 없는 메뉴면 길이 1, size는 null. */
   variants: { size: Size | null; item: MenuItem }[];
 }
 
-export interface BoardCategory {
+interface BoardCategory {
   id: string;
   label: string;
   tiles: BoardTile[];

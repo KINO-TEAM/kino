@@ -1,14 +1,13 @@
 """POS order contracts. The quote and POS extension fields follow draft sections 3-2/3-3."""
 
 import re
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
     MISSING,
     AfterValidator,
-    AwareDatetime,
     BeforeValidator,
     ConfigDict,
     Field,
@@ -19,7 +18,7 @@ from pydantic import (
 )
 
 from kino_contracts.catalog import NonNegative, Positive, PriceRule, SelectedOptions
-from kino_contracts.common import Contract, Money, Page, PageQuery
+from kino_contracts.common import Contract, Money, Page, PageQuery, Timestamp
 
 OrderChannel = Literal["pos", "baemin", "coupang_eats", "yogiyo", "ddangyo"]
 OrderStatus = Literal["accepted"]
@@ -42,14 +41,7 @@ def _calendar_date(value: object) -> object:
     raise ValueError("expected YYYY-MM-DD")
 
 
-def _timestamp(value: object) -> object:
-    if isinstance(value, datetime) or (isinstance(value, str) and "T" in value):
-        return value
-    raise ValueError("expected an ISO-8601 timestamp with time zone")
-
-
 BusinessDate = Annotated[date, BeforeValidator(_calendar_date)]
-Timestamp = Annotated[AwareDatetime, BeforeValidator(_timestamp)]
 
 
 class OrderItemInput(Contract):

@@ -1,3 +1,4 @@
+import { isCanonicalUuid } from "../shared/uuid";
 import { useState } from "react";
 import { useClosingSession } from "./closingAccess";
 
@@ -63,7 +64,7 @@ function Lookup({ reference, lookup, open, ledger }: Props) {
         result.store === reference.store &&
         result.actor === reference.actor &&
         result.request === reference.request &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(result.id) &&
+        isCanonicalUuid(result.id) &&
         Number.isSafeInteger(result.number) &&
         result.number > 0
       ) {

@@ -1,8 +1,8 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 // 기기마다 다르게 쓰는 화면 설정(오케이포스식). 이 기기에만 저장하고 서버로 보내지 않는다.
-export type TextSize = "normal" | "large" | "xlarge";
-export type Theme = "light" | "dark";
+type TextSize = "normal" | "large" | "xlarge";
+type Theme = "light" | "dark";
 
 export const characters = [
   { id: "pizza", name: "피자 키노" },
@@ -18,7 +18,7 @@ export interface Settings {
   hideSoldOut: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = {
+const DEFAULT_SETTINGS: Settings = {
   character: "pizza",
   textSize: "normal",
   tileCols: 5,
